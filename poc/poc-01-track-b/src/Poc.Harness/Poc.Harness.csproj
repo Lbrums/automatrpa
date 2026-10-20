@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Poc.Common\Poc.Common.csproj" />
+    <ProjectReference Include="..\Poc.Verifier\Poc.Verifier.csproj" />
+  </ItemGroup>
+</Project>
