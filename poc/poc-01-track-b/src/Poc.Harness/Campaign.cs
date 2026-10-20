@@ -215,5 +215,6 @@ public sealed class Campaign(Cluster cluster, CampaignOptions o)
     private string Template(string cmd, int agent) =>
         cmd.Replace("{agent}", cluster.AgentId(agent))
             .Replace("{port}", (cluster.Options.UseProxy ? cluster.Options.CorePort + 1 + agent : cluster.Options.CorePort).ToString())
-            .Replace("{core_port}", cluster.Options.CorePort.ToString());
+            .Replace("{core_port}", cluster.Options.CorePort.ToString())
+            .Replace("{agent_exe}", cmd.Contains("{agent_exe}") ? cluster.AgentExe(agent) : "");
 }

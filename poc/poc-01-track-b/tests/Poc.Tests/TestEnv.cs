@@ -27,6 +27,13 @@ public sealed class TestEnv : IDisposable
         if (Environment.GetEnvironmentVariable("POC_PG") is not null) yield return ["postgres"];
     }
 
+    static TestEnv()
+    {
+        // Run the core and agent built with the same configuration as the tests.
+        var config = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}") ? "Release" : "Debug";
+        Environment.SetEnvironmentVariable("POC_BUILD_CONFIG", config);
+    }
+
     public TestEnv(string db, ITestOutputHelper output, Func<ClusterOptions, ClusterOptions>? tune = null)
     {
         _out = output;

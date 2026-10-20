@@ -91,7 +91,22 @@ public sealed class Cluster : IDisposable
             "--slots", _o.Slots.ToString(), "--protocol-version", _o.AgentProtocolVersion.ToString(),
         };
         if (_o.Python is not null) { args.Add("--python"); args.Add(_o.Python); }
-        _agents[i] = new ManagedProcess(Bins.Dotnet, args, Path.Combine(LogDir, $"{AgentId(i)}.log"));
+        if (OperatingSystem.IsWindows() && !_o.UseProxy)
+        {
+            // Firewall mode: one executable per agent so a program-based rule
+            // can cut a single agent (the apphost loads Poc.Agent.dll).
+            args.RemoveAt(0);
+            _agents[i] = new ManagedProcess(AgentExe(i), args, Path.Combine(LogDir, $"{AgentId(i)}.log"));
+        }
+        else _agents[i] = new ManagedProcess(Bins.Dotnet, args, Path.Combine(LogDir, $"{AgentId(i)}.log"));
+    }
+
+    public string AgentExe(int i)
+    {
+        var dir = Path.GetDirectoryName(Bins.Dll("Poc.Agent"))!;
+        var copy = Path.Combine(dir, $"{AgentId(i)}.exe");
+        if (!File.Exists(copy)) File.Copy(Path.Combine(dir, "Poc.Agent.exe"), copy);
+        return copy;
     }
 
     public void KillAgent(int i) => _agents[i]?.Kill();

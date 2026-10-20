@@ -19,17 +19,20 @@ public static class Bins
 
     public static string StepScript => Path.Combine(Root, "steps", "work_step.py");
 
-    // Published layout (out/<project>/<project>.dll) or build output.
+    // Fixed preference so a campaign never mixes builds: POC_BIN, then the
+    // published layout (out/<project>/<project>.dll), then build output.
     public static string Dll(string project)
     {
-        var candidates = new[]
-        {
-            Path.Combine(Root, "out", project, project + ".dll"),
-            Path.Combine(Root, "src", project, "bin", "Release", "net10.0", project + ".dll"),
-            Path.Combine(Root, "src", project, "bin", "Debug", "net10.0", project + ".dll"),
-        };
-        return candidates.Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault()
-               ?? throw new FileNotFoundException($"{project}.dll not found; build or publish first", candidates[0]);
+        var candidates = new List<string>();
+        if (Environment.GetEnvironmentVariable("POC_BIN") is { } bin) candidates.Add(Path.Combine(bin, project, project + ".dll"));
+        // Tests pin the build configuration they were compiled with.
+        if (Environment.GetEnvironmentVariable("POC_BUILD_CONFIG") is { } config)
+            candidates.Add(Path.Combine(Root, "src", project, "bin", config, "net10.0", project + ".dll"));
+        candidates.Add(Path.Combine(Root, "out", project, project + ".dll"));
+        candidates.Add(Path.Combine(Root, "src", project, "bin", "Release", "net10.0", project + ".dll"));
+        candidates.Add(Path.Combine(Root, "src", project, "bin", "Debug", "net10.0", project + ".dll"));
+        return candidates.FirstOrDefault(File.Exists)
+               ?? throw new FileNotFoundException($"{project}.dll not found; build or publish first", candidates[1]);
     }
 
     public static string Dotnet
