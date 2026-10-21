@@ -1,0 +1,4 @@
+# Build output and campaign work directories (certificates, databases, logs).
+out/
+work/
+results/raw/

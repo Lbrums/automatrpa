@@ -1,0 +1,167 @@
+// Agent <-> core protocol, version 1 (PoC-01 Track B).
+// Implements the PROPOSED ADR-007 Part 1 (gRPC bidirectional streaming over
+// HTTP/2 with mutual TLS). This is NOT an accepted contract.
+syntax = "proto3";
+
+package automatos.poc.agent.v1;
+
+option csharp_namespace = "Automatos.Poc.Protocol.V1";
+
+// The agent always opens the stream (AP-03, RF-012).
+service AgentChannel {
+  rpc Connect(stream AgentMessage) returns (stream CoreMessage);
+}
+
+// PoC-only control surface used by the harness to submit and inspect runs.
+// It is NOT a proposal for the product's public API (RF-017).
+service PocAdmin {
+  rpc SubmitRun(SubmitRunRequest) returns (SubmitRunReply);
+  rpc CancelRun(CancelRunRequest) returns (CancelRunReply);
+  rpc GetStatus(StatusRequest) returns (StatusReply);
+}
+
+// Identifies one attempt of one step run. The attempt number is the
+// ownership token (AP-05, CA-009.4).
+message AttemptRef {
+  string run_id = 1;
+  string step_key = 2;
+  uint32 attempt = 3;
+}
+
+message AgentMessage {
+  oneof body {
+    Hello hello = 1;
+    Heartbeat heartbeat = 2;
+    StepResult result = 3;
+  }
+}
+
+message Hello {
+  uint32 protocol_version = 1;
+  string agent_id = 2;
+  uint32 slots = 3;
+  repeated string capabilities = 4;
+  // Attempts the agent still owns: running processes plus finished attempts
+  // whose result is waiting in the outbox for an acknowledgement.
+  repeated AttemptRef in_flight = 5;
+  string agent_version = 6;
+  string incarnation_id = 7;
+}
+
+message Heartbeat {
+  repeated AttemptRef in_flight = 1;
+  // Agent monotonic clock when this heartbeat was sent; echoed in the ack.
+  int64 sent_at_agent_ms = 2;
+}
+
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  OUTCOME_SUCCEEDED = 1;
+  OUTCOME_FAILED = 2;
+}
+
+message StepResult {
+  // Generated once by the agent and kept in its outbox, so redelivery after a
+  // network loss is recognised as a duplicate (CA-009.5).
+  string result_id = 1;
+  AttemptRef attempt = 2;
+  Outcome outcome = 3;
+  string outputs_json = 4;
+  // RF-003 category when outcome is FAILED: transient, timeout, permanent,
+  // interrupted, internal.
+  string failure_category = 5;
+  string message = 6;
+}
+
+message CoreMessage {
+  oneof body {
+    Welcome welcome = 1;
+    Reject reject = 2;
+    Dispatch dispatch = 3;
+    Cancel cancel = 4;
+    ResultAck ack = 5;
+    HeartbeatAck heartbeat_ack = 6;
+  }
+}
+
+message Welcome {
+  string session_id = 1;
+  uint32 heartbeat_interval_ms = 2;
+  // The agent stops its own attempts when it has not received a heartbeat
+  // acknowledgement for this long (self-fencing lease, PoC proposal).
+  uint32 lease_ms = 3;
+}
+
+message Reject {
+  string reason = 1;
+}
+
+message Dispatch {
+  AttemptRef attempt = 1;
+  string step_type = 2;
+  string input_json = 3;
+  bool idempotent = 4;
+  uint32 timeout_ms = 5;
+}
+
+message Cancel {
+  AttemptRef attempt = 1;
+  string reason = 2;
+}
+
+enum AckStatus {
+  ACK_UNSPECIFIED = 0;
+  ACK_ACCEPTED = 1;
+  ACK_DUPLICATE = 2;
+  ACK_STALE = 3;
+}
+
+message ResultAck {
+  string result_id = 1;
+  AckStatus status = 2;
+}
+
+message HeartbeatAck {
+  int64 core_time_unix_ms = 1;
+  // The agent anchors its lease on the SEND time of the acknowledged heartbeat,
+  // never on the time the ack arrives: a delayed ack (e.g. buffered during a
+  // partition) must not extend the lease.
+  int64 echo_sent_at_agent_ms = 2;
+}
+
+message SubmitRunRequest {
+  string idempotency_key = 1;
+  string flow = 2;
+  // 0 = low, 1 = normal, 2 = high (RF-008, DEC-24).
+  int32 priority = 3;
+  // Maximum queue wait; 0 uses the core default (RF-008).
+  int64 max_wait_ms = 4;
+}
+
+message SubmitRunReply {
+  string run_id = 1;
+  bool created = 2;
+}
+
+message CancelRunRequest {
+  string run_id = 1;
+}
+
+message CancelRunReply {
+  bool cancelled = 1;
+  string status = 2;
+}
+
+message StatusRequest {}
+
+message StatusReply {
+  bool ready = 1;
+  int64 started_at_unix_ms = 2;
+  int64 ready_at_unix_ms = 3;
+  int64 dispatches_since_start = 4;
+  int64 accepted_results_since_start = 5;
+  int64 first_accepted_result_at_unix_ms = 6;
+  int32 connected_agents = 7;
+  bool database_healthy = 8;
+  string database = 9;
+}

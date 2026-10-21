@@ -1,0 +1,4 @@
+# Track C load steps (PoC-01, disposable). Licenses: playwright Apache-2.0, psutil BSD-3-Clause, openpyxl MIT.
+playwright
+psutil
+openpyxl
