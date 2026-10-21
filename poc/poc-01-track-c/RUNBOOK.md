@@ -25,7 +25,7 @@
 | Servidor medido, perfil Mínimo | `Standard_D4s_v4` (4 vCPU, 16 GB) | Ponto inferior da curva |
 | Servidor medido, perfil Base | `Standard_D8s_v4` (8 vCPU, 32 GB) | Candidato a servidor de referência (cenários obrigatórios) |
 | Servidor medido, alto desempenho | `Standard_D32s_v4` (32 vCPU, 128 GB) | Só no teste de limite (R-20) |
-| Apoio | `Standard_B2s` (2 vCPU) | Aplicação web de teste e API simulada; nunca no servidor medido |
+| Apoio | `Standard_B2as_v2` (2 vCPU, 8 GB) | Aplicação web de teste e API simulada; nunca no servidor medido |
 
 - Versões: medições em **2022 e 2025** no perfil Base; verificação pontual em 2019 (plano da PoC-01).
 - **Quota.** Cada servidor medido fica num grupo de recursos próprio, com a sua máquina de Apoio, na mesma VNet. Confira antes de provisionar:

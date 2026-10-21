@@ -16,7 +16,7 @@ case "$POC_PROFILE" in
   high)    POC_VM_SIZE=${POC_VM_SIZE:-Standard_D32s_v4} ;;  # 32 vCPU, 128 GB (limit test)
   *) echo "unknown POC_PROFILE $POC_PROFILE (minimum, base, high)" >&2; exit 2 ;;
 esac
-POC_SUPPORT_SIZE=${POC_SUPPORT_SIZE:-Standard_B2s}            # 2 vCPU, 4 GB
+POC_SUPPORT_SIZE=${POC_SUPPORT_SIZE:-Standard_B2as_v2}        # 2 vCPU, 8 GB (plan "Apoio")
 POC_PREFIX=${POC_PREFIX:-atpc}
 POC_VERSIONS=${POC_VERSIONS:-"2022 2025"}                     # plan: capacity on 2022 and 2025
 POC_STATE_DIR=${POC_STATE_DIR:-$HOME/.automatos-poc-azure-c}   # SAS URLs etc., outside the repo
