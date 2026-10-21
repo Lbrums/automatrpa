@@ -44,7 +44,7 @@ Os valores abaixo são **sugestões**: o plano da PoC não fixa o perfil da Tril
 2. Copie o código da PoC para `C:\poc\src`. Use um destes caminhos:
    - `git clone --branch poc/poc-01-track-b <url-do-repositório> C:\poc\src` (repositório privado: use credencial própria da equipe, nunca grave o token em script);
    - ou um zip da branch.
-3. Escolha o instalador do PostgreSQL para Windows x64 na página oficial da EDB (https://www.enterprisedb.com/downloads/postgres-postgresql-downloads) e copie o link direto.
+3. Escolha o instalador do PostgreSQL para Windows x64 na página oficial da EDB (<https://www.enterprisedb.com/downloads/postgres-postgresql-downloads>) e copie o link direto.
    - Use a **mesma versão** nas três máquinas.
    - Sugestão: a mesma série principal usada em Linux (16.x).
 4. Rode a instalação:
@@ -56,11 +56,12 @@ cd C:\poc\src\poc\poc-01-track-b\scripts\windows
 ```
 
 O script:
+
 - instala o .NET 10 SDK, o Python e o PostgreSQL;
 - usa como senha do superusuário um valor aleatório, gravado só num arquivo de opções temporário que é apagado em seguida;
 - troca o acesso local (`127.0.0.1`) do PostgreSQL para `trust`. **Faça isso apenas nesta VM de teste descartável.**
 
-5. **Feche e abra** uma nova janela do PowerShell como administrador, para o PATH novo valer. Confira:
+Depois, **feche e abra** uma nova janela do PowerShell como administrador, para o PATH novo valer. Confira:
 
 ```powershell
 dotnet --list-sdks
@@ -130,6 +131,7 @@ Para cada banco (um por vez):
 ```
 
 Funcionamento:
+
 - Uma tarefa agendada (`AutomatOS-PoC-RebootCycle`, conta SYSTEM, disparo na inicialização) roda um ciclo por boot:
   1. sobe o core e os agentes;
   2. mede o tempo até o core ficar pronto e até o primeiro resultado aceito;
@@ -145,6 +147,7 @@ Funcionamento:
   3. colete os resultados.
 
 `Restart-Computer -Force` é um reinício do sistema, não um corte de energia.
+
 - Se a equipe quiser testar também o corte abrupto, use "Force stop" + "Start" da instância pelo console da AWS, uma vez por ciclo.
 - Anote na ficha que modo foi usado.
 
@@ -157,6 +160,7 @@ Ao fim de cada parte:
 ```
 
 O zip contém:
+
 - `campaign.csv` ou `reboot.csv`;
 - `environment.json`, com versões, tipo de instância e estado do Defender;
 - `parameters.txt` e `stdout.txt`;

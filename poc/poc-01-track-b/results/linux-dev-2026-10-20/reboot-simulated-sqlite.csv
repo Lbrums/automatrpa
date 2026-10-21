@@ -1,0 +1,4 @@
+seq,seed,db,fault,target,injected_at_utc,duration_ms,inv1_completed_not_rerun,inv2_no_lost_run,inv3_no_duplicate_request,inv4_interrupted_handled,inv5_no_unowned_result,recovery_ready_ms,recovery_first_progress_ms,runs,runs_final,attempts_interrupted,results_rejected_stale,detail
+1,9,sqlite,server_reboot,vm,2026-10-20T21:14:19.6740000+00:00,2769,ok,ok,ok,ok,ok,1204,2613,28,17,6,0,"simulated reboot; harness_start_to_core_ready_ms=1204; core_start_to_ready_ms=234"
+2,9,sqlite,server_reboot,vm,2026-10-20T21:14:41.1760000+00:00,2731,ok,ok,ok,ok,ok,1362,2679,47,37,14,0,"simulated reboot; harness_start_to_core_ready_ms=1362; core_start_to_ready_ms=216"
+3,9,sqlite,final_quiesced,-,2026-10-20T21:14:51.9471835+00:00,8036,ok,ok,ok,ok,ok,,,47,47,14,0,"drained in 8s"

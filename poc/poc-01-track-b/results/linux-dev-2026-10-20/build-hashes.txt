@@ -1,0 +1,4 @@
+2abfd4094dda24ca4b86b70fe467a388f57b653bde6b26706a6ba6cbf498b939  out/Poc.Core/Poc.Core.dll
+69bc0f6f78c5ae5e601fba91f6757a9f56c19f4b574bb9880390ec120210973c  out/Poc.Agent/Poc.Agent.dll
+5a17137011de437a224f5673c030d6c6e7338233062e48efe7618e8f282375e9  out/Poc.Harness/Poc.Harness.dll
+4efda07da70d3cc21d99687b92b154b4bbdb610b

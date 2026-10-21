@@ -1,6 +1,6 @@
 # PoC-01 Track B — Findings
 
-> Status: **Linux development run complete; Windows Server rounds pending.**
+> Status: **Linux development run complete (0 violations in 2 × 1,000 injections); Windows Server rounds pending.**
 > Disposable PoC (DEC-50). This report feeds ADR-007 (proposed) and ADR-004
 > (pending). It does **not** decide either of them.
 
@@ -22,9 +22,9 @@ substitute for the Windows Server rounds required by the plan (DEC-45, DEC-51).
 
 | Activity | Where | Result |
 | --- | --- | --- |
-| Automated tests (26 = 13 scenarios × SQLite/PostgreSQL) | Linux | {{TESTS}} |
-| Campaign, 1,000 injections, SQLite | Linux | {{SQLITE_SUMMARY}} |
-| Campaign, 1,000 injections, PostgreSQL | Linux | {{PG_SUMMARY}} |
+| Automated tests (26 = 13 scenarios × SQLite/PostgreSQL) | Linux | **26/26 passed** in 7.6 min (`results/linux-dev-2026-10-20/test-results.txt`) |
+| Campaign, 1,000 injections, SQLite | Linux | 1,000 injections (seed 20261020): **0 invariant violations**, final quiesced verification ok |
+| Campaign, 1,000 injections, PostgreSQL | Linux | 1,000 injections (seed 20261021): **0 invariant violations**, final quiesced verification ok |
 | Server reboot series | Linux, **simulated only** (2 cycles: forced kill of every component + database restart) | 0 violations; logic exercised, not a real reboot |
 | Windows Server 2019 / 2022 / 2025: tests, campaigns, 20-reboot series | — | **Pending — run on Windows** (`RUNBOOK.md`) |
 | Network loss via Windows Firewall rule | — | **Pending — run on Windows**; Linux used the harness TCP proxy (not representative) |
@@ -37,7 +37,34 @@ output, environment). Reproduce a campaign with the same seed
 
 ## 2. Campaign results (Linux)
 
-{{CAMPAIGN_RESULTS}}
+Both campaigns ran in parallel on the same container (2026-10-20 21:15 to 2026-10-21 00:18 UTC), each with one core, two agents of 4 slots, global limit 6 runs, per-flow limit 3, continuous workload.
+
+| | SQLite | PostgreSQL |
+| --- | --- | --- |
+| Injections | 1,000 | 1,000 |
+| — core crash | 326 | 233 |
+| — agent crash (down 0.5–15 s) | 322 | 266 |
+| — network loss (0.5–15 s, TCP proxy) | 352 | 246 |
+| — database restart (`pg_ctl stop -m immediate` + start) | n/a | 255 |
+| **Invariant violations (after each injection + final)** | **0** | **0** |
+| Runs submitted / final after drain | 7,919 / 7,919 | 6,674 / 6,674 |
+| Runs succeeded / failed | 7,358 / 561 | 6,240 / 434 |
+| Attempts / interrupted | 55,218 / 1,732 | 46,504 / 1,334 |
+| Stale results rejected by the ownership token | 530 | 336 |
+| Drain time at the end | 14 s | 18 s |
+
+**Recovery time after a core crash** (from the forced kill to the event, ms; Linux, not representative of Windows):
+
+| | SQLite (n=326) | PostgreSQL (n=233) |
+| --- | --- | --- |
+| Core ready (state restored, accepting agents): p50 / p95 / max | 1,194 / 1,271 / 1,459 | 1,200 / 1,266 / 2,796 |
+| First step result accepted after restart: p50 / p95 / max | 1,256 / 1,355 / 1,493 | 1,294 / 1,367 / 2,804 |
+
+Most of that time is .NET process start-up; the core itself reported 200–250 ms from process start to ready (`core_start_to_ready_ms` in the CSV details).
+
+Failed runs are expected: they are runs whose non-idempotent step (`b2` or `d`) was interrupted and therefore failed with category `interrupted` (DEC-22), the default error policy then failed the run. No run was lost or left unfinished.
+
+Full per-injection data: `results/linux-dev-2026-10-20/campaign-*.csv`; summary: `summary.md`.
 
 ### How the invariants were checked
 
@@ -68,6 +95,7 @@ smoke runs before it and are the most useful output of the PoC so far.
 | D-1 | **Stale dispatch after a partition.** A `Dispatch` sent just before a network partition stayed in the TCP buffers. The core declared the agent lost, re-dispatched the idempotent step to the other agent, which completed it. When the partition healed, the *same* TCP connection delivered the old dispatch and the agent executed the already completed step (INV-1 violation; the result itself was rejected by the ownership token, INV-5 held). Self-fencing did not help because the agent renewed its lease when an acknowledgement *arrived*, and old acknowledgements were buffered too. | Mini-campaign test on PostgreSQL | The agent anchors its lease on the **send time** of the heartbeat the core acknowledged (echoed in `HeartbeatAck`) and refuses any dispatch outside the lease. With lease < lost timeout, an agent can only start or keep running an attempt before the moment the core may reassign it. | Protocol semantics for ADR-007 (see 4.1) |
 | D-2 | Verifier read tables in separate statements and saw a half-applied commit (false INV-5). | PostgreSQL smoke run | Single snapshot (`REPEATABLE READ` / SQLite read transaction). | Verifier only |
 | D-3 | Verifier read the ledger before the database snapshot (could miss evidence) and could not see violations a defective core had overwritten in the current rows. | Code review / mutation test flakiness | Ledger read after the snapshot; history checks on the append-only `transitions` table. | Verifier only; argues for keeping an append-only transition log in the product |
+| D-5 | **Refused dispatches are reported as interruptions.** When an agent cannot start a dispatch (all slots still busy because a cancelled process had not exited yet — 16 cases — or the lease had expired, D-1 fix — 9 cases), it simply does not start it; the core notices through the in-flight list and marks the attempt `interrupted`. Safe (no invariant affected), but pessimistic: a non-idempotent step that never ran fails the run (3 such cases in the SQLite campaign). | Log review after the campaigns | **Not fixed** (would change the code the campaigns validated). Proposal: an explicit `DispatchRefused` message so the core returns the step to `pending` without consuming an attempt, and the agent counts a slot free only after the cancelled process exits. | ADR-007 Part 1 |
 | D-4 | First version of the CA-009.3 test interrupted `b1` (idempotent) and `b2` (not idempotent) together; `b2` failed the run and the default policy cancelled `b1`'s retry, so the test expected the wrong thing. | Test run | Test now interrupts each kind of step while it runs alone. | Spec question, see 6 |
 
 ## 4. Findings for ADR-007 (agent–core protocol and step contract)
@@ -96,7 +124,15 @@ smoke runs before it and are the most useful output of the PoC so far.
 
 ADR-004 is **not decided here**: it depends on the Windows Server rounds. Observations from Linux:
 
-{{ADR004_TABLE}}
+| Observation (Linux) | SQLite | PostgreSQL |
+| --- | --- | --- |
+| Invariant violations in 1,000 injections | 0 | 0 |
+| Failure modes covered | core, agent, network | core, agent, network, database restart |
+| Core recovery, p50 / max (ms) | 1,194 / 1,459 | 1,200 / 2,796 |
+| Runs completed in ~3 h of the same workload | 7,919 | 6,674 |
+| Transient core errors during the campaign | none | 255 `engine_failure` (connection lost during database restarts), all recovered |
+
+The run count difference is **not** a throughput benchmark: the PostgreSQL campaign also spent time on 255 database restarts and both campaigns shared the same 4 vCPUs.
 
 Qualitative points:
 
@@ -115,6 +151,7 @@ Qualitative points:
 | Q-B3 | Question | RF-023 names run states only in Portuguese. The PoC used `queued`, `running`, `succeeded`, `failed`, `cancelled`, `expired` as **provisional** English names. Confirm or choose others. |
 | Q-B4 | Question | With the default error policy, a non-idempotent step interrupted in one parallel branch fails the run and cancels a pending retry of an interrupted idempotent sibling (D-4). Is that the intended RF-003 behaviour, or should siblings finish first? |
 | Q-B5 | Question | A step that finished during a partition longer than the lost timeout has its result rejected; a non-idempotent step is then marked failed (`interrupted`) even though its effect happened. This is the "honest limit" of RF-009, but operators will see it: should the UI/notifications distinguish "result arrived late and was rejected"? (The core records these in `rejected_results`.) |
+| Q-B7 | Proposal | Add an explicit `DispatchRefused` agent message (D-5). |
 | Q-B6 | Risk | Self-fencing means a **core outage longer than the lease (7 s) stops every running step**. Core restarts measured ~1.2 s on Linux, but Windows service restarts, updates or a slow database start may exceed it. Needs a decision: longer lease/lost values, or a planned-maintenance mode that drains agents first. |
 
 ## 7. New risks
