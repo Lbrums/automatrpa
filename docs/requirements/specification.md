@@ -1,6 +1,6 @@
 # AutomatOS — Especificação de Requisitos
 
-> Atualizado em 2026-10-20 · Autor: Luciano Brum Silva
+> Atualizado em 2026-10-21 · Autor: Luciano Brum Silva
 
 ## Convenções e glossário
 
@@ -83,7 +83,7 @@ O termo em inglês é o nome canônico no código e na documentação técnica (
 
 **Regras adicionais:**
 
-- Falha em um ramo paralelo: por padrão, os ramos irmãos em andamento são cancelados e a falha propaga ao bloco. Uma opção por bloco permite aguardar os demais antes de propagar.
+- Falha em um ramo paralelo: por padrão, os ramos irmãos em andamento são cancelados e a falha propaga ao bloco. Uma opção por bloco permite aguardar os demais antes de propagar. Ramos irmãos em andamento incluem etapas em execução e etapas aguardando retentativa (DEC-58).
 - Laço sem limite explícito recebe o limite padrão da instalação; atingir o limite é uma falha, não um encerramento silencioso.
 - Ciclos só existem dentro de laços e retentativas; ciclos no grafo de etapas são rejeitados na validação (RF-001).
 
@@ -264,6 +264,19 @@ stateDiagram-v2
 ```
 
 A única saída de um estado final é a retomada manual de uma execução que falhou, que a devolve a "Em execução" mantendo o mesmo identificador (Q-04).
+
+**Estados da execução:**
+
+| Estado | Inglês | Significado |
+| --- | --- | --- |
+| Enfileirada | queued | Aguarda prioridade e vaga |
+| Em execução | running | Despachada e ainda não terminada |
+| Concluída | succeeded | Fim sem falha não tratada |
+| Falhou | failed | Falha não tratada ou parada |
+| Cancelada | cancelled | Por usuário ou API |
+| Expirada | expired | Espera máxima esgotada |
+
+Os nomes em inglês são usados na API, nos eventos e no código (DEC-57).
 
 **Estados da execução de etapa:**
 
@@ -755,7 +768,7 @@ A única saída de um estado final é a retomada manual de uma execução que fa
 - **Tempo real**: cada transição de estado (RF-023) chega à interface em até 5 segundos (meta proposta), sem recarregar a página.
 - **Painel de operação**: execuções em andamento; fila com posição e motivo da espera (ex.: sem vaga, capacidade ausente); falhas recentes; estado dos agentes.
 - **Histórico**: filtros por fluxo, pasta, estado, período, origem do disparo (agenda, manual, API) e ambiente.
-- **Detalhe da execução**: diagrama somente leitura do fluxo com o estado de cada etapa (DEC-44), tentativas, durações, logs, saídas e artefatos, conforme permissões.
+- **Detalhe da execução**: diagrama somente leitura do fluxo com o estado de cada etapa (DEC-44), tentativas, durações, logs, saídas e artefatos, conforme permissões. Um resultado que chegou depois que a tentativa foi reatribuída, e por isso foi recusado (RF-009), aparece no detalhe da tentativa com o horário de recebimento (DEC-59).
 - **Logs**: acompanhamento ao vivo, filtro por nível e busca por texto.
 - **Métricas**: execuções por estado e período, duração média, taxa de falha por fluxo, tamanho da fila e uso de vagas; expostas também em formato aberto para ferramentas externas de monitoramento.
 - **Notificações**: por fluxo, e-mail para usuários ou grupos em falha, expiração ou disparo de agenda perdido, sem exigir etapas no fluxo (DEC-43, P0).
@@ -770,6 +783,7 @@ A única saída de um estado final é a retomada manual de uma execução que fa
 | CA-015.4 | Um usuário sem papel na pasta não recebe eventos em tempo real de fluxos dela |
 | CA-015.5 | Uma falha configurada para notificar gera e-mail com fluxo, execução, etapa e link para o detalhe, sem dados das saídas |
 | CA-015.6 | As métricas expostas batem com os números do histórico no mesmo período |
+| CA-015.7 | Um resultado recusado por ter chegado depois da reatribuição da tentativa aparece no detalhe da tentativa, com o horário de recebimento |
 
 ## RF-016 — Interface web
 
@@ -921,7 +935,7 @@ Siglas de documentação: GD = guia de desenvolvimento; GO = guia de operação;
 | Req. | Casos de uso | Decisões | Critérios | Componentes | Docs |
 | --- | --- | --- | --- | --- | --- |
 | RF-001 | UC-01, UC-02 | DEC-02, DEC-19 | CA-001.1 a 6 | Core, IDE, SDK, CLI | GD |
-| RF-002 | UC-01 | DEC-19, DEC-20 | CA-002.1 a 6 | Core | GD |
+| RF-002 | UC-01 | DEC-19, DEC-20, DEC-58 | CA-002.1 a 6 | Core | GD |
 | RF-003 | UC-05 | DEC-22 | CA-003.1 a 6 | Core, Agente | GD, GO |
 | RF-004 | UC-01 | DEC-05, DEC-13 | CA-004.1 a 7 | Agente, SDK | GD |
 | RF-005 | UC-01 | DEC-25 | CA-005.1 a 4 | SDK, CLI | GD |
@@ -933,14 +947,14 @@ Siglas de documentação: GD = guia de desenvolvimento; GO = guia de operação;
 | RF-012 | UC-07 | DEC-06, DEC-26 | CA-012.1 a 6 | Agente, CLI | GA |
 | RF-013 | UC-01, UC-05 | DEC-38 | CA-013.1 a 5 | Agente | GD |
 | RF-014 | UC-01 | DEC-39, DEC-40 | CA-014.1 a 5 | Etapas oficiais | GD |
-| RF-015 | UC-05 | DEC-43, DEC-44 | CA-015.1 a 6 | Core, Web | GO |
+| RF-015 | UC-05 | DEC-43, DEC-44, DEC-59 | CA-015.1 a 7 | Core, Web | GO |
 | RF-016 | UC-03 a UC-06, UC-09 | DEC-10, DEC-15 | CA-016.1 a 5 | Web | GO |
 | RF-017 | UC-02, UC-03 | DEC-08 | CA-017.1 a 5 | Core (API) | RA |
 | RF-018 | UC-02, UC-07 | DEC-08, DEC-23, DEC-35 | CA-018.1 a 5 | CLI | GA |
 | RF-019 | Todos | DEC-27, DEC-36, DEC-37 | CA-019.1 a 9 | Core, Web | GA, GS |
 | RF-020 | UC-09 | DEC-35 | CA-020.1 a 5 | Core, CLI | GA, GS |
 | RF-022 | UC-04 | DEC-30 | CA-022.1 a 4 | Core, Web | GO |
-| RF-023 | UC-05 | DEC-21 | CA-023.1 a 3 | Core | RA, GO |
+| RF-023 | UC-05 | DEC-21, DEC-57 | CA-023.1 a 3 | Core | RA, GO |
 | RF-024 | UC-01, UC-07 | DEC-23 | CA-024.1 a 7 | CLI, Core, Agente | GA |
 | RF-025 | UC-01 | DEC-25, DEC-28 | CA-025.1 a 6 | IDE, Web, Core | GD |
 | RF-026 | UC-07 | DEC-26, DEC-35 | CA-026.1 a 4 | Core, CLI | GA |
