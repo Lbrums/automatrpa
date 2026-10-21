@@ -1,10 +1,10 @@
 # AutomatOS — Plano da prova de conceito (PoC-01)
 
-> Atualizado em 2026-10-20 · Autor: Luciano Brum Silva
+> Atualizado em 2026-10-21 · Autor: Luciano Brum Silva
 
 ## Resumo
 
-A PoC-01 responde, com medições em Windows Server, às três incertezas que ainda bloqueiam a arquitetura: isolamento de execução, núcleo durável próprio e capacidade em um único servidor. Estado: Aprovado em 20/10/2026 (DEC-50 a DEC-52).
+A PoC-01 responde, com medições em Windows Server, às três incertezas que ainda bloqueiam a arquitetura: isolamento de execução, núcleo durável próprio e capacidade em um único servidor. Estado: Aprovado em 20/10/2026 (DEC-50 a DEC-52); ambiente de teste alterado para Azure em 21/10/2026 (DEC-55).
 
 | Trilha | Pergunta | Decisões que destrava |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ A PoC-01 responde, com medições em Windows Server, às três incertezas que ai
 
 ## Ambiente de teste recomendado
 
-Sem hardware definido, a recomendação é usar máquinas virtuais Windows Server sob demanda na AWS (nuvem já prevista no projeto), pagando apenas as horas de teste. As configurações abaixo são pontos de partida para medição, não requisitos: o resultado da Trilha C dirá o que é de fato necessário.
+Sem hardware definido, a PoC usa máquinas virtuais Windows Server sob demanda no Azure (DEC-55, que substituiu a recomendação original de AWS da DEC-51), provisionadas e operadas pelo Azure CLI, pagando apenas as horas de teste. As configurações abaixo são pontos de partida para medição, não requisitos: o resultado da Trilha C dirá o que é de fato necessário.
 
 | Perfil | vCPU | Memória | Disco | Uso |
 | --- | --- | --- | --- | --- |
@@ -165,5 +165,5 @@ Todo o código da PoC fica em repositório separado do produto, sob Apache-2.0, 
 | ID | Questão | Resposta |
 | --- | --- | --- |
 | Q-25 | O código da PoC é descartável ou evolui para o produto? | Descartável; o desenho é reaproveitado por meio das ADRs (DEC-50) |
-| Q-26 | Usar máquinas Windows Server sob demanda na AWS para a PoC? | Sim, enquanto não houver hardware próprio (DEC-51) |
+| Q-26 | Usar máquinas Windows Server sob demanda na AWS para a PoC? | Sim, enquanto não houver hardware próprio (DEC-51); substituída por máquinas no Azure (DEC-55) |
 | Q-27 | Comparar SQLite e PostgreSQL como banco da plataforma na Trilha B? | Sim; SQL Server só com demanda das adotantes (DEC-52) |
