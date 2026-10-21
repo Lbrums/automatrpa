@@ -1,16 +1,25 @@
 #!/bin/bash
-# Shared settings for the Azure rounds of PoC-01 Track B (DEC-55).
+# Shared settings for the Azure rounds of PoC-01 Track C (DEC-55, DEC-60).
 # Non-secret settings only. Credentials come from environment variables whose
 # NAMES are configurable below; their values are never printed or written.
 set -euo pipefail
 
 AZ=${AZ:-az}
-POC_RG=${POC_RG:-rg-automatos-poc01}
+POC_RG=${POC_RG:-rg-automatos-poc01c}
 POC_LOCATION=${POC_LOCATION:-eastus2}
-POC_VM_SIZE=${POC_VM_SIZE:-Standard_D4s_v5}     # plan profile "Minimo": 4 vCPU, 16 GB
-POC_PREFIX=${POC_PREFIX:-atpoc}
-POC_VERSIONS=${POC_VERSIONS:-"2019 2022 2025"}
-POC_STATE_DIR=${POC_STATE_DIR:-$HOME/.automatos-poc-azure}   # SAS URLs etc., outside the repo
+# PoC-01 plan profiles for the measured server; the support machine is
+# separate (test web app and simulated API, never on the measured server).
+POC_PROFILE=${POC_PROFILE:-minimum}
+case "$POC_PROFILE" in
+  minimum) POC_VM_SIZE=${POC_VM_SIZE:-Standard_D4s_v4} ;;   # 4 vCPU, 16 GB
+  base)    POC_VM_SIZE=${POC_VM_SIZE:-Standard_D8s_v4} ;;   # 8 vCPU, 32 GB (reference server)
+  high)    POC_VM_SIZE=${POC_VM_SIZE:-Standard_D32s_v4} ;;  # 32 vCPU, 128 GB (limit test)
+  *) echo "unknown POC_PROFILE $POC_PROFILE (minimum, base, high)" >&2; exit 2 ;;
+esac
+POC_SUPPORT_SIZE=${POC_SUPPORT_SIZE:-Standard_B2s}            # 2 vCPU, 4 GB
+POC_PREFIX=${POC_PREFIX:-atpc}
+POC_VERSIONS=${POC_VERSIONS:-"2022 2025"}                     # plan: capacity on 2022 and 2025
+POC_STATE_DIR=${POC_STATE_DIR:-$HOME/.automatos-poc-azure-c}   # SAS URLs etc., outside the repo
 PYTHON_VERSION=${PYTHON_VERSION:-3.13.16}
 PG_INSTALLER_URL=${PG_INSTALLER_URL:-https://get.enterprisedb.com/postgresql/postgresql-16.15-1-windows-x64.exe}
 
@@ -24,6 +33,7 @@ chmod 700 "$POC_STATE_DIR"
 POC_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 
 vm_name() { echo "${POC_PREFIX}-ws$1"; }
+support_vm_name() { echo "${POC_PREFIX}-sup"; }
 
 image_for() {
   case "$1" in

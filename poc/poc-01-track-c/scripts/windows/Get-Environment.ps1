@@ -48,5 +48,8 @@ $pg = if (Test-Path "$PostgresBin\postgres.exe") { & "$PostgresBin\postgres.exe"
     postgresql        = "$pg"
     defender          = $defender
     defender_exclusions = $exclusions
+    # Track C: Playwright and the browser build (PoC-01 plan: same versions in every round).
+    playwright        = (python -c "import importlib.metadata as m; print(m.version('playwright'))" 2>&1) -join ''
+    browsers          = if ($env:PLAYWRIGHT_BROWSERS_PATH -and (Test-Path $env:PLAYWRIGHT_BROWSERS_PATH)) { (Get-ChildItem $env:PLAYWRIGHT_BROWSERS_PATH -Directory).Name -join '; ' } else { 'not installed' }
 } | ConvertTo-Json -Depth 4 | Set-Content -Path $OutFile -Encoding UTF8
 Get-Content $OutFile
