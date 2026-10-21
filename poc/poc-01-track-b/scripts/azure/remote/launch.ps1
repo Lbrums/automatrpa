@@ -9,9 +9,16 @@ Remove-Item -ErrorAction SilentlyContinue "C:\poc\jobs\$job.exit", "C:\poc\jobs\
 $wrapper = "C:\poc\jobs\$job-run.ps1"
 @"
 `$ErrorActionPreference = 'Continue'
-& '$script' -Version {{VERSION}} {{ARGS}} *>&1 | Out-File -FilePath 'C:\poc\jobs\$job.log' -Encoding utf8 -Append
-`$code = if (`$?) { 0 } else { 1 }
-if (`$LASTEXITCODE) { `$code = `$LASTEXITCODE }
+# A terminating error (e.g. native stderr turned into an error by PowerShell 5.1
+# under 'Stop') must still be logged and must still produce an exit file.
+try {
+    & '$script' -Version {{VERSION}} {{ARGS}} *>&1 | Out-File -FilePath 'C:\poc\jobs\$job.log' -Encoding utf8 -Append
+    `$code = if (`$?) { 0 } else { 1 }
+    if (`$LASTEXITCODE) { `$code = `$LASTEXITCODE }
+} catch {
+    "TERMINATING ERROR: `$(`$_ | Out-String)`n`$(`$_.ScriptStackTrace)" | Out-File -FilePath 'C:\poc\jobs\$job.log' -Encoding utf8 -Append
+    `$code = 1
+}
 Set-Content -Path 'C:\poc\jobs\$job.exit' -Value `$code
 "@ | Set-Content -Path $wrapper -Encoding utf8
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$wrapper`""
