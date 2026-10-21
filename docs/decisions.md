@@ -1,6 +1,6 @@
 # AutomatOS — Registro de decisões e ADRs
 
-> Atualizado em 2026-10-20 · Autor: Luciano Brum Silva
+> Atualizado em 2026-10-21 · Autor: Luciano Brum Silva
 
 ## Como usar este registro
 
@@ -14,7 +14,7 @@ Este registro é a fonte de verdade de todas as decisões do projeto: substitui 
 
 ## Registro de decisões
 
-Cinquenta e quatro decisões aprovadas em 20/10/2026, agrupadas por tema. Nenhuma foi substituída até agora; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
+Cinquenta e cinco decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026 e DEC-55 em 21/10/2026, agrupadas por tema. A DEC-51 foi substituída pela DEC-55; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
 
 | ID | Decisão | Referência |
 | --- | --- | --- |
@@ -68,10 +68,11 @@ Cinquenta e quatro decisões aprovadas em 20/10/2026, agrupadas por tema. Nenhum
 | DEC-48 | Core, agente e CLI em C# sobre .NET 10 LTS; núcleo durável próprio | ADR-003 |
 | DEC-49 | Meta de 200 fluxos e 20 execuções simultâneas em um servidor | RNF-014 |
 | DEC-50 | Código da PoC-01 descartável | Plano da PoC-01 |
-| DEC-51 | PoC em máquinas Windows Server sob demanda na AWS | Plano da PoC-01 |
+| DEC-51 | PoC em máquinas Windows Server sob demanda na AWS (**Substituída por DEC-55**) | Plano da PoC-01 |
 | DEC-52 | PoC compara SQLite e PostgreSQL | Plano da PoC-01 |
 | DEC-53 | Propostas P-01 a P-05 do modelo de ameaças aprovadas | Arquitetura v0 |
 | DEC-54 | Princípios AP-02 a AP-05 como base da PoC-01, sujeitos às medições | Arquitetura v0 |
+| DEC-55 | PoC em máquinas Windows Server sob demanda no Azure, provisionadas e operadas pelo Azure CLI; substitui a DEC-51. Não altera a restrição de implantação do produto (C-07) | Plano da PoC-01; aprovada pelos mantenedores em 21/10/2026 |
 
 ## ADRs registrados
 

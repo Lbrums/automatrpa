@@ -10,7 +10,7 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | --- | --- | --- | --- |
 | Relatório de Descoberta | [`discovery-report.md`](discovery-report.md) | Problema, objetivos, público, escopo da v1, casos de uso, restrições, riscos | v1.0 |
 | Especificação de Requisitos | [`requirements/specification.md`](requirements/specification.md) | RF-001 a RF-029, RNF-001 a RNF-020, critérios de aceitação (CA-xxx.n), matriz de rastreabilidade | Aprovada, exceto RF-001 (aguarda ADR-005) |
-| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-54 e índice de ADRs | Vigente |
+| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-55 e índice de ADRs | Vigente |
 | ADRs | [`adr/`](adr/) | Decisões arquiteturais (ADR-nnn) | ADR-001, 002, 003 aceitas; ADR-007 proposta |
 | Arquitetura v0 e modelo de ameaças | [`architecture/architecture-v0.md`](architecture/architecture-v0.md) | Componentes, princípios AP-01 a AP-08, implantação, ameaças T-01 a T-14 | Proposta (AP-02 a AP-05 aprovados como base da PoC, DEC-54) |
 | Avaliação DP-06 | [`evaluations/dp-06-build-vs-extend.md`](evaluations/dp-06-build-vs-extend.md) | Análise construir ou estender | Concluída (ADR-002) |
