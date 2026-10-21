@@ -27,6 +27,11 @@ Step 'build'
 & "$scripts\Build.ps1"
 & "$scripts\Get-Environment.ps1" -OutFile C:\poc\runs\environment.json | Out-Null
 
+# From here on, native stderr (e.g. "[FAIL]" from dotnet test) must not abort
+# the round: Windows PowerShell 5.1 turns it into a terminating error under
+# 'Stop'. Exit codes are reported instead.
+$ErrorActionPreference = 'Continue'
+
 Step 'tests (part A)'
 & "$scripts\Invoke-Tests.ps1" -PgConnection 'Host=127.0.0.1;Port=5432;Username=postgres' -OutFile C:\poc\runs\test-results.txt
 "tests exit code: $LASTEXITCODE"
