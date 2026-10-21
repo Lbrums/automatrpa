@@ -7,10 +7,10 @@
   .\Invoke-Campaign.ps1 -Db sqlite   -WorkDir C:\poc\runs\2022-sqlite -Seed 101
   .\Invoke-Campaign.ps1 -Db postgres -WorkDir C:\poc\runs\2022-pg -Seed 102 -PgService postgresql-x64-16
 #>
-[CmdletBinding()]
+# Not an advanced script on purpose: -Db would clash with -Debug's alias 'db'.
 param(
-    [Parameter(Mandatory)] [ValidateSet('sqlite', 'postgres')] [string] $Db,
-    [Parameter(Mandatory)] [string] $WorkDir,
+    [ValidateSet('sqlite', 'postgres')] [string] $Db,
+    [string] $WorkDir,
     [int] $Injections = 1000,
     [int] $Seed = (Get-Random -Maximum 2147483647),
     [ValidateSet('proxy', 'firewall')] [string] $NetMode = 'proxy',
@@ -21,6 +21,8 @@ param(
     [string] $Faults
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Db) { throw '-Db is required' }
+if (-not $WorkDir) { throw '-WorkDir is required' }
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $harness = Join-Path $root 'out\Poc.Harness\Poc.Harness.dll'
 if (-not (Test-Path $harness)) { throw "Run scripts\windows\Build.ps1 first ($harness not found)" }

@@ -9,10 +9,10 @@
 .EXAMPLE
   .\Register-RebootCycle.ps1 -Db sqlite -WorkDir C:\poc\runs\2022-sqlite-reboot -Cycles 20 -Seed 201
 #>
-[CmdletBinding()]
+# Not an advanced script on purpose: -Db would clash with -Debug's alias 'db'.
 param(
-    [Parameter(Mandatory)] [ValidateSet('sqlite', 'postgres')] [string] $Db,
-    [Parameter(Mandatory)] [string] $WorkDir,
+    [ValidateSet('sqlite', 'postgres')] [string] $Db,
+    [string] $WorkDir,
     [int] $Cycles = 20,
     [int] $Seed = (Get-Random -Maximum 2147483647),
     [string] $PgService = 'postgresql-x64-16',
@@ -20,6 +20,8 @@ param(
     [string] $PsqlExe = 'C:\PostgreSQL\bin\psql.exe'
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Db) { throw '-Db is required' }
+if (-not $WorkDir) { throw '-WorkDir is required' }
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 $script = Join-Path $PSScriptRoot 'Invoke-RebootCycle.ps1'
 $cfg = [ordered]@{ Db = $Db; WorkDir = $WorkDir; Cycles = $Cycles; Seed = $Seed; PgPort = $PgPort; PgService = $PgService }
