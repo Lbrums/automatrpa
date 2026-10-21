@@ -48,6 +48,9 @@ if ($NetMode -eq 'firewall') {
 }
 if ($Faults) { $harnessArgs += @('--faults', $Faults) }
 
+# Windows PowerShell 5.1 turns native stderr lines into errors; never let that
+# stop a campaign.
+$ErrorActionPreference = 'Continue'
 "seed=$Seed db=$Db injections=$Injections netmode=$NetMode" | Tee-Object -FilePath (Join-Path $WorkDir 'parameters.txt')
-dotnet $harness @args 2>&1 | Tee-Object -FilePath (Join-Path $WorkDir 'stdout.txt')
+dotnet $harness @harnessArgs 2>&1 | Tee-Object -FilePath (Join-Path $WorkDir 'stdout.txt')
 exit $LASTEXITCODE

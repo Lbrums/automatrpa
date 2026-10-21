@@ -17,7 +17,8 @@ if ($cfg.Db -eq 'sqlite') {
 } else {
     $harnessArgs += @('--db-target', "Host=127.0.0.1;Port=$($cfg.PgPort);Username=postgres;Database=$($cfg.DbName)")
 }
-dotnet $harness @args 2>&1 | Add-Content -Path (Join-Path $WorkDir 'stdout.txt')
+$ErrorActionPreference = 'Continue'  # native stderr must not stop the series
+dotnet $harness @harnessArgs 2>&1 | Add-Content -Path (Join-Path $WorkDir 'stdout.txt')
 if ($LASTEXITCODE -ne 2) {
     # 0 or 1: the series finished (2 means a reboot was requested).
     Unregister-ScheduledTask -TaskName 'AutomatOS-PoC-RebootCycle' -Confirm:$false

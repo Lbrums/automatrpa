@@ -1,6 +1,6 @@
 # Roteiro de execução — PoC-01, Trilha B (Windows Server)
 
-> Código descartável (DEC-50). Este roteiro é para a equipe executar a Trilha B em máquinas Windows Server sob demanda na AWS (DEC-51) e devolver os resultados brutos. **Nenhum passo deste roteiro foi executado em Windows pelos autores**: os scripts foram escritos e tiveram a sintaxe validada no PowerShell 7 em Linux, mas o comportamento no Windows está **pendente — executar no Windows**. Qualquer erro encontrado é um resultado da PoC: registre-o em vez de contorná-lo em silêncio.
+> Código descartável (DEC-50). Este roteiro é para a equipe executar a Trilha B em máquinas Windows Server sob demanda no Azure (DEC-55, que substituiu a DEC-51) e devolver os resultados brutos. **Nenhum passo deste roteiro foi executado em Windows pelos autores**: os scripts foram escritos e tiveram a sintaxe validada no PowerShell 7 em Linux, mas o comportamento no Windows está **pendente — executar no Windows**. Qualquer erro encontrado é um resultado da PoC: registre-o em vez de contorná-lo em silêncio.
 
 ## 1. O que será executado
 
@@ -27,16 +27,61 @@ Tipos de falha da campanha:
 
 Rode as partes uma de cada vez na mesma máquina. Não rode B e C em paralelo, para que o tempo de retomada medido não sofra interferência.
 
-## 2. Provisionamento na AWS
+## 2. Provisionamento no Azure (DEC-55)
+
+A DEC-55 substituiu a AWS (DEC-51) pelo Azure. Há dois modos: **automatizado**, preferido, em que o Azure CLI cria as máquinas e executa tudo sem RDP; e **manual**, com as seções 3 a 9 executadas na própria VM.
 
 Os valores abaixo são **sugestões**: o plano da PoC não fixa o perfil da Trilha B. Qualquer escolha serve, desde que seja registrada (seção 9).
 
-- **Imagem:** AMIs oficiais "Microsoft Windows Server 2019/2022/2025 Base" (inglês).
-- **Instância:** perfil Mínimo do plano (4 vCPU, 16 GB), por exemplo `m6i.xlarge`. Use o mesmo tipo nas três versões.
-- **Disco:** SSD gp3 de 100 GB.
-- **Acesso:** RDP restrito ao IP da equipe ou Session Manager (SSM). Não exponha a porta 7443.
-- **Custo (R-20):** desligue a instância fora das rodadas.
+- **Imagens:** `MicrosoftWindowsServer:WindowsServer:2019-datacenter-gensecond`, `2022-datacenter-g2` e `2025-datacenter-g2`.
+- **Tamanho:** `Standard_D4s_v5`, o perfil Mínimo do plano (4 vCPU, 16 GB). Use o mesmo nas três versões.
+- **Disco:** SSD Premium de 128 GB.
+- **Rede:** NSG **sem nenhuma regra de entrada** (nem RDP). O IP público serve só para downloads de saída.
+- **Custo (R-20):** apague o grupo de recursos ao fim (`teardown.sh`).
 - **Antivírus:** mantenha o Microsoft Defender **ativo**, como em produção. O script `Get-Environment.ps1` registra o estado dele em cada rodada.
+
+### Modo automatizado (Azure CLI)
+
+#### Pré-requisitos do modo automatizado
+
+- Uma máquina de controle com `az`, `git` e `python3`.
+- Um *service principal* com a função Contributor no grupo de recursos da PoC.
+- As credenciais em variáveis de ambiente. Os **nomes** são configuráveis em `scripts/azure/common.sh`; os padrões são `AZ_APP_CLIENT`, `AZ_APP_TENTANT` e `AZ_SECRET_VALUE`.
+
+#### Execução
+
+```sh
+cd scripts/azure
+./login.sh                      # segredo entregue ao az por descritor de arquivo, nunca na linha de comando
+./provision.sh                  # grupo de recursos, storage, rede sem entrada, 3 VMs
+./upload-code.sh                # git archive do commit atual + SAS de curta duração (guardados fora do repositório)
+for v in 2019 2022 2025; do
+  ./remote.sh $v bootstrap.ps1
+  ./remote.sh $v launch.ps1 JOB=round "ARGS=-PythonVersion {{PYTHON_VERSION}} -PostgresInstallerUrl '{{PG_INSTALLER_URL}}'"
+done
+./remote.sh 2022 status.ps1 TAIL=5                   # acompanhar (repetir)
+./remote.sh 2022 launch.ps1 JOB=reboot "ARGS=-Db sqlite"     # depois que o round terminar
+./remote.sh 2022 launch.ps1 JOB=reboot "ARGS=-Db postgres"   # depois que a série do SQLite terminar
+./remote.sh 2022 upload.ps1 LABEL=final              # zip dos resultados para o storage
+./fetch-results.sh ../../results/azure-<data>
+./teardown.sh --yes
+```
+
+**O que faz o job `round`**, nas partes A a C:
+
+1. instala os pré-requisitos;
+2. compila;
+3. roda os testes;
+4. testa o firewall e escolhe o modo de perda de rede;
+5. roda a campanha SQLite e depois a campanha PostgreSQL.
+
+As sementes são derivadas da versão do Windows: 2019001 (SQLite), 2019002 (PostgreSQL), 2019003 e 2019004 (reinícios).
+
+#### Segurança
+
+- O código e os resultados trafegam por um Storage Account privado, com URLs SAS válidas por 3 dias. As de código só permitem leitura; as de resultado só permitem criar e gravar.
+- As URLs ficam só no diretório de estado local (`~/.automatos-poc-azure`) e no script entregue à VM pelo run-command.
+- A senha de administrador da VM é aleatória, usada uma vez e descartada; ninguém faz logon.
 
 ## 3. Pré-requisitos
 
@@ -148,7 +193,7 @@ Funcionamento:
 
 `Restart-Computer -Force` é um reinício do sistema, não um corte de energia.
 
-- Se a equipe quiser testar também o corte abrupto, use "Force stop" + "Start" da instância pelo console da AWS, uma vez por ciclo.
+- Se a equipe quiser testar também o corte abrupto, use `az vm stop --skip-shutdown` seguido de `az vm start`, uma vez por ciclo.
 - Anote na ficha que modo foi usado.
 
 ## 9. Coleta e devolução
@@ -181,13 +226,13 @@ python .\analysis\summarize.py C:\poc\runs\ws2022-sqlite\campaign.csv C:\poc\run
 | Campo | Valor |
 | --- | --- |
 | Versão e build do Windows Server | |
-| Tipo de instância AWS / região | |
+| Tamanho da VM Azure / região | |
 | Versão do .NET SDK / runtime | |
 | Versão do Python | |
 | Versão do PostgreSQL | |
 | Defender ativo? Exclusões? | |
 | Modo de perda de rede (firewall ou proxy) | |
-| Modo de reinício (Restart-Computer ou parada forçada AWS) | |
+| Modo de reinício (Restart-Computer ou parada forçada no Azure) | |
 | Sementes (SQLite, PostgreSQL, reinício SQLite, reinício PostgreSQL) | |
 | Resultado dos testes (aprovados / total) | |
 | Violações na campanha SQLite / PostgreSQL | |

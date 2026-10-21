@@ -15,6 +15,13 @@ function Get-ImdsValue([string] $path) {
     } catch { 'unknown (not on EC2 or IMDS disabled)' }
 }
 
+function Get-AzureCompute {
+    try {
+        Invoke-RestMethod -Uri 'http://169.254.169.254/metadata/instance/compute?api-version=2021-02-01' -Headers @{ Metadata = 'true' } -TimeoutSec 2
+    } catch { $null }
+}
+
+$azure = Get-AzureCompute
 $os = Get-CimInstance Win32_OperatingSystem
 $cs = Get-CimInstance Win32_ComputerSystem
 $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
@@ -29,6 +36,9 @@ $pg = if (Test-Path "$PostgresBin\postgres.exe") { & "$PostgresBin\postgres.exe"
     os_build          = $os.BuildNumber
     ec2_instance_type = Get-ImdsValue 'instance-type'
     ec2_instance_id   = Get-ImdsValue 'instance-id'
+    azure_vm_size     = if ($azure) { $azure.vmSize } else { 'unknown (not on Azure)' }
+    azure_location    = if ($azure) { $azure.location } else { '' }
+    azure_image       = if ($azure) { "$($azure.publisher):$($azure.offer):$($azure.sku):$($azure.version)" } else { '' }
     logical_cpus      = $cs.NumberOfLogicalProcessors
     memory_gb         = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
     cpu_name          = $cpu.Name
