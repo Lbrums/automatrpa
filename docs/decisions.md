@@ -14,7 +14,7 @@ Este registro é a fonte de verdade de todas as decisões do projeto: substitui 
 
 ## Registro de decisões
 
-Cinquenta e cinco decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026 e DEC-55 em 21/10/2026, agrupadas por tema. A DEC-51 foi substituída pela DEC-55; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
+Cinquenta e nove decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026 e DEC-55 a DEC-59 em 21/10/2026, agrupadas por tema. A DEC-51 foi substituída pela DEC-55; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
 
 | ID | Decisão | Referência |
 | --- | --- | --- |
@@ -73,6 +73,10 @@ Cinquenta e cinco decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026 e DEC-55 em
 | DEC-53 | Propostas P-01 a P-05 do modelo de ameaças aprovadas | Arquitetura v0 |
 | DEC-54 | Princípios AP-02 a AP-05 como base da PoC-01, sujeitos às medições | Arquitetura v0 |
 | DEC-55 | PoC em máquinas Windows Server sob demanda no Azure, provisionadas e operadas pelo Azure CLI; substitui a DEC-51. Não altera a restrição de implantação do produto (C-07) | Plano da PoC-01; aprovada pelos mantenedores em 21/10/2026 |
+| DEC-56 | ADR-007: Parte 1 (agente–core) aceita, com regras de lease, recusa de despacho e conexão; HTTP/2 com TLS verificado no Windows Server 2019, sem necessidade da contingência WebSocket. Parte 2 segue proposta até a medição da Trilha A | ADR-007; PoC-01 Trilha B (Q-B1, Q-B2, Q-B6 a Q-B9); aprovada em 21/10/2026 |
+| DEC-57 | Nomes em inglês dos estados da execução: queued, running, succeeded, failed, cancelled, expired | RF-023; PoC-01 Trilha B (Q-B3); aprovada em 21/10/2026 |
+| DEC-58 | Na falha de um ramo paralelo, irmãos aguardando retentativa contam como em andamento e são cancelados | RF-002; PoC-01 Trilha B (Q-B4); aprovada em 21/10/2026 |
+| DEC-59 | Resultado recusado por chegar após a reatribuição aparece no detalhe da tentativa, sem estado nem notificação novos | RF-015, RF-009; PoC-01 Trilha B (Q-B5); aprovada em 21/10/2026 |
 
 ## ADRs registrados
 
@@ -83,7 +87,7 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 | [ADR-001](adr/ADR-001-license-apache-2-dco.md) | Licença Apache-2.0 com DCO | Aceita em 20/10/2026 |
 | [ADR-002](adr/ADR-002-build-own-product.md) | Construir o AutomatOS como produto próprio | Aceita em 20/10/2026 |
 | [ADR-003](adr/ADR-003-csharp-dotnet-10.md) | C# sobre .NET 10 no core, no agente e na CLI | Aceita em 20/10/2026 |
-| [ADR-007](adr/ADR-007-agent-core-protocol-and-step-contract.md) | Protocolo agente–core e contrato de etapa | Proposta |
+| [ADR-007](adr/ADR-007-agent-core-protocol-and-step-contract.md) | Protocolo agente–core e contrato de etapa | Parte 1 aceita em 21/10/2026 (DEC-56); Parte 2 proposta |
 
 ## ADRs pendentes
 
@@ -92,7 +96,7 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 | ADR-004 | Banco da plataforma: SQLite ou PostgreSQL | Trilha B da PoC-01 | Após a PoC |
 | ADR-005 | Formato do fluxo e linguagem de expressões (destrava RF-001) | Nenhuma | Antes da implementação |
 | ADR-006 | Mecanismo de isolamento de execução no Windows | Trilha A da PoC-01 | Após a PoC |
-| ADR-007 | Protocolo agente–core e contrato de etapa | Trilhas A e B da PoC-01 | Proposta registrada em `adr/ADR-007-…`; aceitar após a PoC |
+| ADR-007 (Parte 2) | Contrato agente–etapa | Trilha A da PoC-01 (custo no início da tentativa) | Parte 1 aceita (DEC-56); aceitar a Parte 2 após a Trilha A |
 | ADR-008 | Tecnologia da interface web e do editor da IDE | Nenhuma | Antes da implementação da interface |
 | ADR-009 | Canal de eventos em tempo real para a interface | ADR-008 | Antes da implementação da interface |
 | ADR-010 | Assinatura de pacotes de promoção e gestão das chaves (P-01) | ADR-003 | Antes da implementação do RF-027 |

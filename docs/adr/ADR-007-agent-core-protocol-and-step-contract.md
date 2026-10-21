@@ -1,6 +1,6 @@
 # ADR-007 — Protocolo agente–core e contrato de etapa
 
-**Estado:** Proposta. Será validada pela PoC-01 (Trilhas A e B) antes de ser aceita.
+**Estado:** Parte 1 **aceita** em 21/10/2026 (DEC-56), validada pela PoC-01 Trilha B no Linux e no Windows Server 2019, 2022 e 2025 (DEC-55). Parte 2 **proposta**: funcionou na Trilha B; falta a medição de custo da Trilha A.
 
 **Contexto.** Há duas interfaces distintas. Entre agente e core: o agente inicia a conexão, com autenticação mútua (AP-03), e a conversa é contínua nos dois sentidos (despacho, logs, sinal de vida, cancelamento, resultados com ficha de posse). Entre agente e etapa: o contrato precisa ser neutro em linguagem, implementável sem SDK (CA-004.2), sem abrir portas de rede e compatível com o isolamento por processo (RNF-004).
 
@@ -8,11 +8,26 @@
 
 | Opção | A favor | Contra |
 | --- | --- | --- |
-| gRPC com fluxo bidirecional sobre HTTP/2 e TLS mútuo | Contrato tipado e versionado; fluxo contínuo nos dois sentidos; suporte nativo no .NET | Exige HTTP/2 com TLS no Windows Server 2019, a confirmar na PoC |
+| gRPC com fluxo bidirecional sobre HTTP/2 e TLS mútuo | Contrato tipado e versionado; fluxo contínuo nos dois sentidos; suporte nativo no .NET | Exige HTTP/2 com TLS no Windows Server 2019 — verificado na PoC-01: funciona no 2019, 2022 e 2025 |
 | WebSocket com mensagens JSON | Funciona em qualquer versão do Windows; simples de depurar | Contrato sem tipagem forte; versionamento e validação manuais |
 | HTTP com consulta periódica | Mais simples | Latência e carga maiores; ruim para logs ao vivo e cancelamento rápido |
 
-**Proposta:** gRPC com fluxo bidirecional, TLS mútuo e contrato em Protocol Buffers versionado. Plano de contingência: WebSocket com JSON, se a PoC encontrar limitação no Windows Server 2019.
+**Decisão:** gRPC com fluxo bidirecional, TLS mútuo e contrato em Protocol Buffers versionado. A contingência WebSocket com JSON, prevista para o caso de limitação no Windows Server 2019, não foi necessária.
+
+**Regras do protocolo:**
+
+1. **Versão.** A primeira mensagem do agente declara a versão do protocolo; versão incompatível é recusada com motivo (CA-012.2).
+2. **Sinal de vida e perda.** O agente envia sinal de vida periodicamente; o core o confirma devolvendo o horário de envio do agente. O core dá o agente como perdido após `perda` ms sem sinal de vida e só então reatribui as tentativas dele.
+3. **Lease do agente.** O agente só inicia ou mantém tentativas dentro de uma lease de `lease` ms (`lease < perda`), contada a partir do horário de envio do último sinal de vida confirmado. Fora da lease, encerra as tentativas e recusa despachos. Durações em relógio monotônico; não exige relógios sincronizados. Motivo: mensagens retidas no TCP durante uma queda de rede podem chegar depois da reatribuição.
+4. **Valores configuráveis.** `perda`, `lease` e o intervalo do sinal de vida são configuráveis por instalação. Os padrões serão definidos com a medição da Trilha C e devem tolerar o reinício normal do core. Reinícios planejados usam drenagem: o core para de despachar e espera as tentativas terminarem.
+5. **Keepalive.** Ping HTTP/2 nos dois lados, para detectar quedas silenciosas da conexão.
+6. **Ficha de posse.** O core só aceita um resultado da tentativa atual da etapa, em execução, no agente para o qual foi despachada. Resultados recusados são registrados.
+7. **Resultados duráveis.** Cada resultado tem identificador estável e é gravado numa fila local do agente antes do envio; o agente reenvia até a confirmação. O core responde aceito, duplicado ou obsoleto pelo identificador. O agente nunca acessa o banco (AP-04).
+8. **Reconciliação.** A mensagem inicial e os sinais de vida carregam as tentativas em andamento do agente, inclusive as já terminadas com resultado ainda não confirmado. O core cancela as que o agente não possui mais (CA-009.4) e interrompe as que o agente não conhece.
+9. **Recusa de despacho.** Se o agente não puder iniciar um despacho (sem slot livre, lease vencida), envia `DispatchRefused` com o motivo; o core devolve a etapa a "Pendente" sem consumir tentativa. O agente só envia essa mensagem se não iniciou o processo, e só conta um slot como livre depois que o processo cancelado terminou.
+10. **Conexão.** O core escuta na família de endereços que divulga (ou nas duas). O agente usa prazo de conexão bem acima de 2 s por endereço, porque no Windows Server 2022 e 2025 uma conexão recusada leva cerca de 2 s, mesmo em loopback.
+
+**Pendente nesta parte:** limites de tamanho de mensagem e de resultados em trânsito (RF-004 remete a esta ADR).
 
 ## Parte 2: agente–etapa
 
@@ -25,7 +40,9 @@
 **Proposta:** entrada e saída padrão, uma mensagem JSON por linha, com estas regras:
 
 - A primeira mensagem de cada lado declara a versão do protocolo; versão incompatível encerra a tentativa antes de começar (CA-004.3).
+- A primeira mensagem do agente, na primeira linha da entrada padrão, traz o marcador da tentativa, a versão do protocolo e as entradas.
 - Cada linha do protocolo começa com um marcador aleatório gerado por tentativa; qualquer outra linha na saída é tratada como log comum. Assim, um print acidental do código do usuário vira log em vez de corromper o canal. O SDK redireciona os prints para log automaticamente.
+- O fim da entrada padrão significa "pare agora": a etapa deve encerrar imediatamente. Isso não substitui o mecanismo de isolamento da ADR-006, que garante o encerramento dos processos se o agente morrer.
 - A saída de erro é capturada como log não estruturado.
 - Entradas e segredos chegam pela entrada padrão, nunca por variável de ambiente ou argumento de linha de comando, que outros processos podem ler.
 - Dados volumosos trafegam como arquivos no diretório da tentativa, referenciados por caminho (RF-010).
@@ -33,8 +50,9 @@
 **Consequências.**
 
 - Os esquemas das mensagens viram API pública versionada (RNF-011), publicados no repositório com a suíte de conformidade (CA-004.1).
-- A Trilha B implementa a Parte 1; a Trilha A mede o custo da Parte 2 no início de cada tentativa.
+- A Trilha B implementou e validou a Parte 1 (8.000 falhas injetadas, 120 reinícios reais, zero violações das invariantes; resultados em `poc/poc-01-track-b/FINDINGS.md`, na branch da PoC). A Trilha A mede o custo da Parte 2 no início de cada tentativa.
 - O SDK C# futuro reutiliza a Parte 2 sem mudanças.
+- Os testes de injeção de falhas da PoC viram testes permanentes do produto (RNF-005, R-15).
 
 ---
-Fonte: migrado do Registro de decisões ([`../decisions.md`](../decisions.md)) em 2026-10-20.
+Fonte: migrado do Registro de decisões ([`../decisions.md`](../decisions.md)) em 2026-10-20. Revisado em 2026-10-21 com os achados da PoC-01 Trilha B (Q-B1, Q-B2, Q-B6 a Q-B9; DEC-56).

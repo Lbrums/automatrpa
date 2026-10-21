@@ -113,7 +113,7 @@ Oito princípios orientam esta versão; os marcados como proposta viram ADR apó
 | AP-07 | Dados tabulares de execução e estado persistente de fluxos ficam em arquivos SQLite, fora do banco da plataforma | O banco guarda só metadados e não cresce com dados de negócio (DEC-39, RF-028) | Aprovado |
 | AP-08 | Código específico do Windows isolado em módulos de plataforma | Permite Linux no futuro (RNF-001) | Aprovado |
 
-**Pendentes de ADR:** banco da plataforma (ADR-004, Trilha B), formato do fluxo (ADR-005), mecanismo de isolamento (ADR-006, Trilha A), transporte e serialização do protocolo agente–core e do contrato de etapa (ADR-007), tecnologia da interface web e do editor da IDE (ADR-008), canal de eventos em tempo real (ADR-009).
+**Pendentes de ADR:** banco da plataforma (ADR-004, Trilha B), formato do fluxo (ADR-005), mecanismo de isolamento (ADR-006, Trilha A), contrato de etapa (ADR-007, Parte 2; a Parte 1, protocolo agente–core, foi aceita pela DEC-56), tecnologia da interface web e do editor da IDE (ADR-008), canal de eventos em tempo real (ADR-009).
 
 ## Implantação em um único servidor
 

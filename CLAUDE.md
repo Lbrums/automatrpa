@@ -29,7 +29,7 @@ Design documents are in **Brazilian Portuguese** for now (pending translation, s
 ## 3. Hard rules
 
 1. **Do not invent requirements, decisions or features.** If something is not in the docs, say so and propose it as a *proposal*, never as fact. Distinguish clearly: confirmed / proposed / pending / unknown.
-2. **Do not decide pending ADRs silently.** Pending: ADR-004 (platform DB: SQLite vs PostgreSQL), ADR-005 (flow format and expression language; blocks RF-001), ADR-006 (Windows isolation mechanism), ADR-008 (web UI and IDE editor technology), ADR-009 (real-time events channel), ADR-010 (promotion package signing). ADR-007 (agent–core protocol and step contract) is **Proposed**, not accepted. If work needs one of these, stop and ask, or implement behind an interface and flag it.
+2. **Do not decide pending ADRs silently.** Pending: ADR-004 (platform DB: SQLite vs PostgreSQL), ADR-005 (flow format and expression language; blocks RF-001), ADR-006 (Windows isolation mechanism), ADR-008 (web UI and IDE editor technology), ADR-009 (real-time events channel), ADR-010 (promotion package signing). ADR-007 Part 1 (agent–core protocol) is **Accepted** (DEC-56); ADR-007 Part 2 (step contract) is **Proposed**, not accepted. If work needs one of these, stop and ask, or implement behind an interface and flag it.
 3. **Traceability.** Every PR, commit body and test that implements or verifies a requirement references its IDs (`RF-009`, `CA-009.4`, `RNF-005`, `ADR-007`). Tests for acceptance criteria are named after them (e.g. `CA_009_4_returning_agent_cannot_complete_reassigned_step`).
 4. **Changing a requirement or decision** requires maintainer approval. When approved, update the single source of truth and the traceability matrix in the same PR. Decisions are never deleted; they are marked "Superseded by …".
 5. **Never commit the reference product's requirements document** or anything derived from that product or any other proprietary product (DEC-01, DEC-16). Nothing in this repository may copy their text, code, names or structure, or name the reference product.
@@ -59,10 +59,13 @@ Confirmed:
 - Step SDK and steps in v1: **Python** (DEC-13). C# SDK later. The step contract is language-neutral (DEC-05).
 - Python libraries only from the homologated catalog, managed exclusively through the core CLI (DEC-23). Steps must never `pip install` at run time (CA-024.3).
 
-Proposed (ADR-007, validate in PoC-01):
+Accepted (ADR-007 Part 1, DEC-56, validated by PoC-01 Track B on Windows Server 2019/2022/2025):
 
-- Agent ↔ core: gRPC bidirectional streaming over HTTP/2 with mutual TLS, versioned Protocol Buffers. Fallback: WebSocket + JSON if Windows Server 2019 blocks HTTP/2+TLS.
-- Agent ↔ step: stdin/stdout, one JSON message per line, each protocol line prefixed by a random per-attempt marker; other stdout lines are logs; stderr is unstructured log; first message on each side declares protocol version; inputs and secrets arrive via stdin; large data via files in the attempt directory.
+- Agent ↔ core: gRPC bidirectional streaming over HTTP/2 with mutual TLS, versioned Protocol Buffers. Protocol rules in ADR-007: heartbeat and lost timeout, agent lease anchored on the acknowledged heartbeat send time, ownership token, durable result outbox, reconciliation on Hello, `DispatchRefused`, connect timeouts above 2 s per address on Windows. The WebSocket fallback was not needed.
+
+Proposed (ADR-007 Part 2, cost measured by PoC-01 Track A):
+
+- Agent ↔ step: stdin/stdout, one JSON message per line, each protocol line prefixed by a random per-attempt marker; other stdout lines are logs; stderr is unstructured log; first message on each side declares protocol version; the agent's first stdin line carries the marker; stdin EOF means stop now; inputs and secrets arrive via stdin; large data via files in the attempt directory.
 
 Not decided: platform DB, flow format, UI framework, isolation mechanism, event channel.
 
