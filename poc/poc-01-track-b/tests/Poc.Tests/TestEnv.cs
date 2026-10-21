@@ -142,7 +142,14 @@ public sealed class TestEnv : IDisposable
         return report;
     }
 
-    public string Logs(string name) => File.Exists(Path.Combine(Cluster.LogDir, name)) ? File.ReadAllText(Path.Combine(Cluster.LogDir, name)) : "";
+    // The harness keeps log files open for writing; Windows refuses File.ReadAllText (FileShare.Read) on them.
+    public string Logs(string name)
+    {
+        var path = Path.Combine(Cluster.LogDir, name);
+        if (!File.Exists(path)) return "";
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return new StreamReader(fs).ReadToEnd();
+    }
 
     public void Dispose()
     {

@@ -20,7 +20,7 @@ ClusterOptions ClusterFrom(Args x) => new()
     GlobalLimit = x.Int("global-limit", 6),
     FlowLimit = x.Int("flow-limit", 3),
     MaxAttempts = x.Int("max-attempts", 5),
-    CoreHost = x.Get("core-host", "localhost"),
+    CoreHost = x.Get("core-host", "127.0.0.1"),
     UnsafeSkipOwnershipCheck = x.Flag("unsafe-skip-ownership-check"),
 };
 

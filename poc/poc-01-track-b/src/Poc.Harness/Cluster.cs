@@ -25,8 +25,11 @@ public sealed record ClusterOptions
     public int StepSleepMinMs { get; init; } = 200;
     public int StepSleepMaxMs { get; init; } = 1500;
     public uint AgentProtocolVersion { get; init; } = ProtocolVersions.AgentCore;
-    // Host name the agents use to reach the core (certificate SAN).
-    public string CoreHost { get; init; } = "localhost";
+    // Host name the agents use to reach the core (certificate SAN). The core
+    // listens on 127.0.0.1 only; "localhost" resolves to ::1 first and on
+    // Windows Server 2022/2025 a refused loopback connect takes ~2 s, which
+    // exhausted the 2 s connect timeout before IPv4 was tried.
+    public string CoreHost { get; init; } = "127.0.0.1";
     public bool UnsafeSkipOwnershipCheck { get; init; }
 }
 
