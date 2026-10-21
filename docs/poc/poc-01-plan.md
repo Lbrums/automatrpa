@@ -4,7 +4,7 @@
 
 ## Resumo
 
-A PoC-01 responde, com medições em Windows Server, às três incertezas que ainda bloqueiam a arquitetura: isolamento de execução, núcleo durável próprio e capacidade em um único servidor. Estado: Aprovado em 20/10/2026 (DEC-50 a DEC-52); ambiente de teste alterado para Azure em 21/10/2026 (DEC-55).
+A PoC-01 responde, com medições em Windows Server, às três incertezas que ainda bloqueiam a arquitetura: isolamento de execução, núcleo durável próprio e capacidade em um único servidor. Estado: Aprovado em 20/10/2026 (DEC-50 a DEC-52); ambiente de teste alterado para Azure em 21/10/2026 (DEC-55); Trilha B concluída em 21/10/2026 (DEC-56); Trilha A pendente, com a equipe (DEC-60).
 
 | Trilha | Pergunta | Decisões que destrava |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ A PoC-01 responde, com medições em Windows Server, às três incertezas que ai
 
 **Natureza do código.** O código da PoC é descartável: valida hipóteses e mede. O que se reaproveita é o desenho (protocolo, máquina de estados, mecanismo de isolamento), registrado nas ADRs. Ver Q-25.
 
-**Divisão de trabalho.** Eu escrevo o plano, o código da PoC, a suíte de etapas maliciosas, o gerador de carga e os scripts de análise. A equipe provisiona as máquinas Windows Server, executa os roteiros e devolve os resultados brutos; eu analiso e proponho as ADRs. Não consigo executar medições em Windows Server no meu ambiente de trabalho.
+**Divisão de trabalho.** Eu escrevo o plano, o código da PoC, a suíte de etapas maliciosas, o gerador de carga e os scripts de análise. A equipe provisiona as máquinas Windows Server, executa os roteiros e devolve os resultados brutos; eu analiso e proponho as ADRs. Não consigo executar medições em Windows Server no meu ambiente de trabalho. Alteração em 21/10/2026 (DEC-60): a Trilha A inteira, inclusive a suíte de etapas de violação, fica com a equipe.
 
 ## Ambiente de teste recomendado
 
@@ -127,7 +127,7 @@ flowchart LR
     C --> RNF["Metas do RNF-014<br/>guia de dimensionamento"]
 ```
 
-A Trilha C só começa depois de A e B, porque mede o custo do mecanismo de isolamento escolhido rodando sobre o protótipo do núcleo.
+A Trilha C só começa depois de A e B, porque mede o custo do mecanismo de isolamento escolhido rodando sobre o protótipo do núcleo. Enquanto a Trilha A está pendente (DEC-60), a aplicação de teste, os serviços simulados, o gerador de carga e o roteiro da Trilha C podem ser preparados; a medição final continua esperando o mecanismo escolhido na Trilha A.
 
 ## Critérios de saída, entregáveis e responsabilidades
 
@@ -144,7 +144,8 @@ A PoC-01 termina quando as três trilhas atingem seus critérios ou quando um re
 | Entregável | Responsável |
 | --- | --- |
 | Código da PoC: protótipo do core e do agente em C#, etapas Python de teste | Claude |
-| Suíte de etapas maliciosas e campanha de falhas automatizada | Claude |
+| Suíte de etapas maliciosas (Trilha A) | Equipe (DEC-60) |
+| Campanha de falhas automatizada (Trilha B) | Claude |
 | Aplicação web de teste, serviços simulados e gerador de carga | Claude |
 | Roteiro passo a passo de execução e coleta | Claude |
 | Provisionamento das máquinas e execução dos roteiros | Equipe |
