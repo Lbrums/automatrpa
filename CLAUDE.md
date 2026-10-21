@@ -1,0 +1,102 @@
+# CLAUDE.md — AutomatOS
+
+Guidance for Claude Code (and any AI coding agent) working in this repository. Read this file fully before making changes.
+
+## 1. What this project is
+
+AutomatOS is an open-source (Apache-2.0) enterprise process automation platform, built from scratch. Developers write automations as code: a declarative **flow** made of **steps**. The platform orchestrates, schedules, queues, executes steps in isolation, and monitors them through a local web UI.
+
+- v1 automation types: web UI automation (Playwright, headless only), API/integrations, data processing. Desktop automation is v2 (DEC-06).
+- Deployment: on-premises **Windows Server 2019, 2022, 2025**, internal network, one organization per installation (DEC-09, DEC-12, DEC-45).
+- Capacity target: 200 published flows and 20 concurrent runs on a single server (DEC-49, RNF-014).
+- Project stage: discovery and requirements are done; architecture (Stage 3) is in progress. **There is no product code yet.** The first code is a disposable proof of concept (PoC-01).
+
+## 2. Sources of truth — read before acting
+
+| Topic | File |
+| --- | --- |
+| Document map and maintenance rules | `docs/README.md` |
+| Requirements (RF-001…RF-029, RNF-001…RNF-020, acceptance criteria CA-xxx.n, traceability matrix) | `docs/requirements/specification.md` |
+| All decisions (DEC-01…DEC-55) and ADR index | `docs/decisions.md` |
+| Architecture decision records | `docs/adr/ADR-nnn-*.md` |
+| Architecture v0, principles AP-01…AP-08, threat model T-01…T-14 | `docs/architecture/architecture-v0.md` |
+| Problem, scope, use cases, risks | `docs/discovery-report.md` |
+| PoC-01 plan (tracks A, B, C) | `docs/poc/poc-01-plan.md` |
+| Build-vs-extend evaluation | `docs/evaluations/dp-06-build-vs-extend.md` |
+
+Design documents are in **Brazilian Portuguese** for now (pending translation, see DEC-15). Read them as they are; do not translate them unless asked.
+
+## 3. Hard rules
+
+1. **Do not invent requirements, decisions or features.** If something is not in the docs, say so and propose it as a *proposal*, never as fact. Distinguish clearly: confirmed / proposed / pending / unknown.
+2. **Do not decide pending ADRs silently.** Pending: ADR-004 (platform DB: SQLite vs PostgreSQL), ADR-005 (flow format and expression language; blocks RF-001), ADR-006 (Windows isolation mechanism), ADR-008 (web UI and IDE editor technology), ADR-009 (real-time events channel), ADR-010 (promotion package signing). ADR-007 (agent–core protocol and step contract) is **Proposed**, not accepted. If work needs one of these, stop and ask, or implement behind an interface and flag it.
+3. **Traceability.** Every PR, commit body and test that implements or verifies a requirement references its IDs (`RF-009`, `CA-009.4`, `RNF-005`, `ADR-007`). Tests for acceptance criteria are named after them (e.g. `CA_009_4_returning_agent_cannot_complete_reassigned_step`).
+4. **Changing a requirement or decision** requires maintainer approval. When approved, update the single source of truth and the traceability matrix in the same PR. Decisions are never deleted; they are marked "Superseded by …".
+5. **Never commit the reference product's requirements document** or anything derived from that product or any other proprietary product (DEC-01, DEC-16). Nothing in this repository may copy their text, code, names or structure, or name the reference product.
+6. **PoC code is disposable** (DEC-50). It lives under `poc/` (or a separate repository) and is never imported by product code. Reuse design via ADRs, not code (R-19).
+
+## 4. Architecture principles (from `docs/architecture/architecture-v0.md`)
+
+| ID | Principle | Status |
+| --- | --- | --- |
+| AP-01 | The core never executes step code; only the agent does, in isolated processes | Approved |
+| AP-02 | Core is a modular monolith: one service, explicit module boundaries, no microservices | Approved as PoC basis (DEC-54) |
+| AP-03 | The agent always initiates the connection to the core, over mutually authenticated TLS | Approved as PoC basis |
+| AP-04 | The core is the single writer to the database and file storage; agents have no DB credentials | Approved as PoC basis |
+| AP-05 | Every state change is persisted before it is acknowledged; results require the current ownership token (attempt number) | Approved as PoC basis; validated by Track B |
+| AP-06 | The web UI is static and talks only to the public API | Approved |
+| AP-07 | Run tabular data and persistent flow state live in SQLite files, not in the platform DB | Approved |
+| AP-08 | Windows-specific code is isolated in platform modules | Approved |
+
+Do not add microservices, message brokers, caches, containers or new infrastructure without a documented, measured reason and an ADR.
+
+## 5. Technology baseline
+
+Confirmed:
+
+- Core, agent and CLI: **C# on .NET 10 LTS** (ADR-003). Support ends Nov 2028; migration to the next LTS is on the v1 roadmap.
+- Durable execution core: **in-house** (ADR-002). No Temporal, no DBOS.
+- Step SDK and steps in v1: **Python** (DEC-13). C# SDK later. The step contract is language-neutral (DEC-05).
+- Python libraries only from the homologated catalog, managed exclusively through the core CLI (DEC-23). Steps must never `pip install` at run time (CA-024.3).
+
+Proposed (ADR-007, validate in PoC-01):
+
+- Agent ↔ core: gRPC bidirectional streaming over HTTP/2 with mutual TLS, versioned Protocol Buffers. Fallback: WebSocket + JSON if Windows Server 2019 blocks HTTP/2+TLS.
+- Agent ↔ step: stdin/stdout, one JSON message per line, each protocol line prefixed by a random per-attempt marker; other stdout lines are logs; stderr is unstructured log; first message on each side declares protocol version; inputs and secrets arrive via stdin; large data via files in the attempt directory.
+
+Not decided: platform DB, flow format, UI framework, isolation mechanism, event channel.
+
+## 6. Security rules (non-negotiable)
+
+- **Secrets** are never passed as command-line arguments or environment variables, never written to logs, config files in clear text, or responses, and are never returned by any interface (RF-011, RNF-003). Deliver them only to authorized attempts, over stdin, and wipe them after the attempt.
+- Step code is **untrusted**. Treat everything an attempt sends (logs, outputs, artifacts, captured pages) as untrusted input: validate, size-limit, render as text (T-09).
+- Every API route authenticates and authorizes per resource (RF-019, T-08). Every critical action is written to the append-only audit trail (RF-020).
+- TLS 1.2+ on all network traffic (RNF-002). LDAPS for AD, TLS for SMTP.
+- Never commit credentials, keys, certificates, real company data or personal data. Test fixtures use obviously fake values.
+- New dependencies (NuGet, PyPI, npm) must have a license compatible with Apache-2.0, be pinned (with hashes where the ecosystem supports it) and be justified in the PR (RNF-012).
+
+## 7. Code and contribution conventions
+
+- Language: code, identifiers, comments, commit messages, PR descriptions and new code-level docs are in **English** (DEC-15). UI strings are externalized for i18n; v1 ships pt-BR (RNF-017). No hard-coded user-visible text.
+- Every commit carries a DCO sign-off: `git commit -s` (ADR-001). No CLA.
+- All changes land through pull requests; CI must pass: formatting, static analysis, type checks, tests, license and vulnerability scans, secret scanning (RNF-009, RNF-012, RNF-019).
+- Conventional, small commits; one logical change per PR.
+- Store times in UTC; use named time zones for schedules and display (RNF-007).
+- Structured logs with run, step and attempt correlation IDs (RNF-006).
+- Respect module boundaries: no module reads another module's storage directly (RNF-020).
+- Glossary (canonical English names): flow, flow version, run, step, step type, step run, attempt, agent, slot, artifact, expression (see the spec glossary).
+
+## 8. Build, run and test
+
+There is no build yet. When the first buildable code lands, replace this section with the exact commands to restore, build, test, format and run each component on Windows and (where applicable) Linux. Do not document commands that have not been run.
+
+## 9. Environment limits for AI agents
+
+- The authoritative test targets are Windows Server 2019/2022/2025. If you work in a Linux sandbox you cannot validate Windows isolation, Windows services, Job Objects, IIS or Windows performance. Say so explicitly; never claim Windows behavior was verified unless it was executed there.
+- Do not claim tests passed, benchmarks ran or integrations work unless you ran them and can show the output.
+
+## 10. Open risks to keep in mind
+
+- **R-11:** the name "AutomatOS" may conflict with existing projects/companies. Keep the repository private until the name check is done and governance files (LICENSE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, GOVERNANCE) exist.
+- **R-15:** concurrency and recovery defects in the in-house durable core. Fault-injection tests are permanent, not just a PoC activity (RNF-005).
+- **T-02 / T-03 / T-05:** self-approval, network egress of secrets, promotion package tampering. Mitigations are P-01…P-05 (approved, DEC-53): signed promotion packages (RF-027, ADR-010), per-slot egress control (RF-029, P1), browser/library security update notice (RF-024), self-approval warning (RF-027), disk quotas (RF-010).
