@@ -50,6 +50,8 @@ public sealed class Workload(Cluster cluster, Random rng, int maxOutstanding = 1
                 await Task.Delay(rng.Next(150, 450), ct);
             }
             catch (OperationCanceledException) { return; }
+            // gRPC reports a call cancelled through ct as RpcException(Cancelled).
+            catch (RpcException ex) when (ex.StatusCode == StatusCode.Cancelled && ct.IsCancellationRequested) { return; }
         }
     }
 
