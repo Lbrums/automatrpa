@@ -1,0 +1,3 @@
+[reboot 20/20] downtime=26788ms ready=3452ms progress=7316ms inv1_completed_not_rerun=ok, inv2_no_lost_run=ok, inv3_no_duplicate_request=ok, inv4_interrupted_handled=ok, inv5_no_unowned_result=ok
+final (quiesced): inv1_completed_not_rerun=ok, inv2_no_lost_run=ok, inv3_no_duplicate_request=ok, inv4_interrupted_handled=ok, inv5_no_unowned_result=ok
+series finished with exit code 0

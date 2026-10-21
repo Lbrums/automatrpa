@@ -1,0 +1,9 @@
+﻿{
+    "Db":  "postgres",
+    "WorkDir":  "C:\\poc\\runs\\ws2022-postgres-reboot",
+    "Cycles":  20,
+    "Seed":  2022004,
+    "PgPort":  5432,
+    "PgService":  "postgresql-x64-16",
+    "DbName":  "poc_reboot_2022004"
+}

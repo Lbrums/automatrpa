@@ -25,7 +25,8 @@ repeated forced failures, on SQLite and on PostgreSQL?
 | `src/Poc.Harness` | Cluster control, workload, fault injection, CSV output, reboot series | Track B campaign |
 | `tests/Poc.Tests` | xUnit tests named after CA-008.x, CA-009.1..5, CA-012.2 and the invariants | RNF-005 |
 | `analysis/summarize.py` | Campaign CSV summary | — |
-| `scripts/windows/*.ps1` | Windows Server rounds | DEC-51 |
+| `scripts/windows/*.ps1` | Windows Server rounds | DEC-51, superseded by DEC-55 |
+| `scripts/azure/` | Azure CLI orchestration of the Windows Server rounds (provision, run, collect, teardown) | DEC-55 |
 | `scripts/linux/*.sh` | Linux development runs — **not representative** | — |
 
 The test flow (`a → parallel(b1, b2) → loop c0..c2 → d`) is defined in C#

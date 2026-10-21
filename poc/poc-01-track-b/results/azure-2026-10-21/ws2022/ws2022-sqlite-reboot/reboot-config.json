@@ -1,0 +1,8 @@
+﻿{
+    "Db":  "sqlite",
+    "WorkDir":  "C:\\poc\\runs\\ws2022-sqlite-reboot",
+    "Cycles":  20,
+    "Seed":  2022003,
+    "PgPort":  5432,
+    "PgService":  "postgresql-x64-16"
+}

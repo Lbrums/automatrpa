@@ -1,0 +1,3 @@
+before rule: TcpTestSucceeded=True
+with rule:   TcpTestSucceeded=True
+RESULT: firewall does NOT block this path -> use -NetMode proxy and record it in the results.
