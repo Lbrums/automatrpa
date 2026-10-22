@@ -146,6 +146,12 @@ O-C2 (process private bytes on Windows) from the smoke stage still applies.
 | Q-C3 | Question | What duty cycle do the target automations have (share of a run spent computing vs waiting)? It decides whether the Base profile meets RNF-014 (section 4). |
 | Q-C4 | Decision needed | Quota or another subscription for the final round (Base and high performance), with a non-burstable support machine. |
 
+Answers (maintainers, 2026-10-22): Q-C1 approved as ADR-007 rule 8 (DEC-62);
+Q-C2 approved (DEC-63; process priority goes to ADR-006); Q-C3 answered with an
+initial duty-cycle assumption (browser 30%, API 10%, data 90%; mix about 40%) and
+a provisional reference server of 16 vCPU / 32 GB (DEC-64); Q-C4: requirements
+of the final round recorded in DEC-65. ADR-004 direction (SQLite) approved (DEC-61).
+
 ## 7. Open items
 
 1. Final measurement with the Track A mechanism (DEC-60), on the Base profile, with 15-minute levels, the 24 h test and a non-burstable support machine.
