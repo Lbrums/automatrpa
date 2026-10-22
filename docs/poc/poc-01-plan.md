@@ -4,7 +4,7 @@
 
 ## Resumo
 
-A PoC-01 responde, com medições em Windows Server, às três incertezas que ainda bloqueiam a arquitetura: isolamento de execução, núcleo durável próprio e capacidade em um único servidor. Estado: Aprovado em 20/10/2026 (DEC-50 a DEC-52); ambiente de teste alterado para Azure em 21/10/2026 (DEC-55); Trilha B concluída em 21/10/2026 (DEC-56); Trilha A pendente, com a equipe (DEC-60).
+A PoC-01 responde, com medições em Windows Server, às três incertezas que ainda bloqueiam a arquitetura: isolamento de execução, núcleo durável próprio e capacidade em um único servidor. Estado: Aprovado em 20/10/2026 (DEC-50 a DEC-52); ambiente de teste alterado para Azure em 21/10/2026 (DEC-55); Trilha B concluída em 21/10/2026 (DEC-56); Trilha A pendente, com a equipe (DEC-60); Trilha C com rodada preliminar no perfil Mínimo em 21/10/2026 e requisitos da rodada final definidos em 22/10/2026 (DEC-64, DEC-65).
 
 | Trilha | Pergunta | Decisões que destrava |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Sem hardware definido, a PoC usa máquinas virtuais Windows Server sob demanda n
 | Perfil | vCPU | Memória | Disco | Uso |
 | --- | --- | --- | --- | --- |
 | Mínimo | 4 | 16 GB | SSD | Ponto inferior da curva de capacidade |
-| Base | 8 | 32 GB | SSD | Candidato a servidor de referência da meta (20 simultâneas) |
+| Base | 8 | 32 GB | SSD | Candidato a servidor de referência da meta (20 simultâneas). A rodada preliminar indica que não basta para 20 execuções da carga mista: servidor de referência provisório de 16 vCPU e 32 GB (DEC-64) |
 | Alto desempenho | 32 | 128 GB | SSD rápido | Teste de limite e identificação do gargalo |
 | Apoio | 2 | 8 GB | SSD | Aplicação web de teste e serviços simulados, fora do servidor medido |
 

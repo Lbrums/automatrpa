@@ -23,7 +23,7 @@
 5. **Keepalive.** Ping HTTP/2 nos dois lados, para detectar quedas silenciosas da conexão.
 6. **Ficha de posse.** O core só aceita um resultado da tentativa atual da etapa, em execução, no agente para o qual foi despachada. Resultados recusados são registrados.
 7. **Resultados duráveis.** Cada resultado tem identificador estável e é gravado numa fila local do agente antes do envio; o agente reenvia até a confirmação. O core responde aceito, duplicado ou obsoleto pelo identificador. O agente nunca acessa o banco (AP-04).
-8. **Reconciliação.** A mensagem inicial e os sinais de vida carregam as tentativas em andamento do agente, inclusive as já terminadas com resultado ainda não confirmado. O core cancela as que o agente não possui mais (CA-009.4) e interrompe as que o agente não conhece.
+8. **Reconciliação.** A mensagem inicial e os sinais de vida carregam as tentativas em andamento do agente, inclusive as já terminadas com resultado ainda não confirmado, e o número de sequência do último despacho que o agente recebeu. O core cancela as que o agente não possui mais (CA-009.4). Só trata uma tentativa como desconhecida pelo agente, e a interrompe, quando o sinal de vida comprova que o agente já tinha recebido aquele despacho e mesmo assim não a lista. O agente registra a tentativa ao receber o despacho, antes de iniciar o processo; se receber uma tentativa nova de uma etapa que ainda executa, encerra primeiro a antiga. Motivo: sob CPU saturada, um sinal de vida montado antes de o despacho ser processado fazia o core interromper e reatribuir uma tentativa em execução, e as duas rodavam ao mesmo tempo (PoC-01 Trilha C, defeito C-5; DEC-62).
 9. **Recusa de despacho.** Se o agente não puder iniciar um despacho (sem slot livre, lease vencida), envia `DispatchRefused` com o motivo; o core devolve a etapa a "Pendente" sem consumir tentativa. O agente só envia essa mensagem se não iniciou o processo, e só conta um slot como livre depois que o processo cancelado terminou.
 10. **Conexão.** O core escuta na família de endereços que divulga (ou nas duas). O agente usa prazo de conexão bem acima de 2 s por endereço, porque no Windows Server 2022 e 2025 uma conexão recusada leva cerca de 2 s, mesmo em loopback.
 
@@ -55,4 +55,4 @@
 - Os testes de injeção de falhas da PoC viram testes permanentes do produto (RNF-005, R-15).
 
 ---
-Fonte: migrado do Registro de decisões ([`../decisions.md`](../decisions.md)) em 2026-10-20. Revisado em 2026-10-21 com os achados da PoC-01 Trilha B (Q-B1, Q-B2, Q-B6 a Q-B9; DEC-56).
+Fonte: migrado do Registro de decisões ([`../decisions.md`](../decisions.md)) em 2026-10-20. Revisado em 2026-10-21 com os achados da PoC-01 Trilha B (Q-B1, Q-B2, Q-B6 a Q-B9; DEC-56) e em 2026-10-22 com os da Trilha C preliminar (regra 8; Q-C1, DEC-62).

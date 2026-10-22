@@ -14,7 +14,7 @@ Este registro é a fonte de verdade de todas as decisões do projeto: substitui 
 
 ## Registro de decisões
 
-Sessenta decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026 e DEC-55 a DEC-60 em 21/10/2026, agrupadas por tema. A DEC-51 foi substituída pela DEC-55; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
+Sessenta e cinco decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC-60 em 21/10/2026 e DEC-61 a DEC-65 em 22/10/2026, agrupadas por tema. A DEC-51 foi substituída pela DEC-55; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
 
 | ID | Decisão | Referência |
 | --- | --- | --- |
@@ -78,6 +78,11 @@ Sessenta decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026 e DEC-55 a DEC-60 em
 | DEC-58 | Na falha de um ramo paralelo, irmãos aguardando retentativa contam como em andamento e são cancelados | RF-002; PoC-01 Trilha B (Q-B4); aprovada em 21/10/2026 |
 | DEC-59 | Resultado recusado por chegar após a reatribuição aparece no detalhe da tentativa, sem estado nem notificação novos | RF-015, RF-009; PoC-01 Trilha B (Q-B5); aprovada em 21/10/2026 |
 | DEC-60 | Trilha A da PoC-01 fica pendente, com a equipe; a preparação da Trilha C pode começar antes, mas sua medição final espera o mecanismo da Trilha A | Plano da PoC-01; aprovada em 21/10/2026 |
+| DEC-61 | Banco da plataforma: SQLite na v1, atrás de uma interface do módulo de persistência (direção aprovada da ADR-004; aceitação formal após a medição final da Trilha C) | ADR-004; PoC-01 Trilhas B e C; aprovada em 22/10/2026 |
+| DEC-62 | ADR-007, regra 8: o core só trata uma tentativa como desconhecida pelo agente quando o sinal de vida comprova que o despacho foi recebido; o agente registra a tentativa ao receber o despacho e encerra a tentativa antiga ao receber uma nova da mesma etapa | ADR-007; PoC-01 Trilha C (Q-C1, defeito C-5); aprovada em 22/10/2026 |
+| DEC-63 | O limite global de concorrência de cada instalação vem da capacidade do servidor (padrão do instalador a partir do guia de dimensionamento), com alerta quando a CPU passa de 85% de forma sustentada; a prioridade dos processos de etapa em relação ao core e ao agente é insumo da ADR-006 | RNF-014, RF-008; PoC-01 Trilha C (Q-C2); aprovada em 22/10/2026 |
+| DEC-64 | Dimensionamento pelo ciclo de trabalho (fração do tempo de uma execução usando CPU) de cada tipo de carga. Premissa inicial, a validar com os primeiros adotantes (R-17): navegador 30%, API 10%, dados 90% (carga mista cerca de 40%). Servidor de referência provisório: 16 vCPU e 32 GB, até a medição final da Trilha C | RNF-014; PoC-01 Trilha C (Q-C3); aprovada em 22/10/2026 |
+| DEC-65 | Rodada final da Trilha C: assinatura com quota regional de pelo menos 40 vCPU em família de uso geral, máquina de Apoio não burstable de 2 vCPU, patamares de 15 minutos e teste de 24 horas; a obtenção da assinatura é providência da equipe | Plano da PoC-01; PoC-01 Trilha C (Q-C4); aprovada em 22/10/2026 |
 
 ## ADRs registrados
 
@@ -88,13 +93,14 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 | [ADR-001](adr/ADR-001-license-apache-2-dco.md) | Licença Apache-2.0 com DCO | Aceita em 20/10/2026 |
 | [ADR-002](adr/ADR-002-build-own-product.md) | Construir o AutomatOS como produto próprio | Aceita em 20/10/2026 |
 | [ADR-003](adr/ADR-003-csharp-dotnet-10.md) | C# sobre .NET 10 no core, no agente e na CLI | Aceita em 20/10/2026 |
-| [ADR-007](adr/ADR-007-agent-core-protocol-and-step-contract.md) | Protocolo agente–core e contrato de etapa | Parte 1 aceita em 21/10/2026 (DEC-56); Parte 2 proposta |
+| [ADR-004](adr/ADR-004-platform-database.md) | Banco da plataforma: SQLite ou PostgreSQL | Proposta; direção (SQLite) aprovada em 22/10/2026 (DEC-61) |
+| [ADR-007](adr/ADR-007-agent-core-protocol-and-step-contract.md) | Protocolo agente–core e contrato de etapa | Parte 1 aceita em 21/10/2026 (DEC-56), regra 8 revisada em 22/10/2026 (DEC-62); Parte 2 proposta |
 
 ## ADRs pendentes
 
 | ADR | Tema | Depende de | Momento |
 | --- | --- | --- | --- |
-| ADR-004 | Banco da plataforma: SQLite ou PostgreSQL | Trilha B da PoC-01 | Após a PoC |
+| ADR-004 | Banco da plataforma: SQLite ou PostgreSQL | Medição final da Trilha C (DEC-65) | Proposta registrada em `adr/ADR-004-…`; aceitar após a Trilha C final |
 | ADR-005 | Formato do fluxo e linguagem de expressões (destrava RF-001) | Nenhuma | Antes da implementação |
 | ADR-006 | Mecanismo de isolamento de execução no Windows | Trilha A da PoC-01, pendente com a equipe (DEC-60) | Após a Trilha A |
 | ADR-007 (Parte 2) | Contrato agente–etapa | Trilha A da PoC-01 (custo no início da tentativa) | Parte 1 aceita (DEC-56); aceitar a Parte 2 após a Trilha A |

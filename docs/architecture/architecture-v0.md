@@ -113,7 +113,7 @@ Oito princípios orientam esta versão; os marcados como proposta viram ADR apó
 | AP-07 | Dados tabulares de execução e estado persistente de fluxos ficam em arquivos SQLite, fora do banco da plataforma | O banco guarda só metadados e não cresce com dados de negócio (DEC-39, RF-028) | Aprovado |
 | AP-08 | Código específico do Windows isolado em módulos de plataforma | Permite Linux no futuro (RNF-001) | Aprovado |
 
-**Pendentes de ADR:** banco da plataforma (ADR-004, Trilha B), formato do fluxo (ADR-005), mecanismo de isolamento (ADR-006, Trilha A), contrato de etapa (ADR-007, Parte 2; a Parte 1, protocolo agente–core, foi aceita pela DEC-56), tecnologia da interface web e do editor da IDE (ADR-008), canal de eventos em tempo real (ADR-009).
+**Pendentes de ADR:** banco da plataforma (ADR-004; direção SQLite aprovada, DEC-61, aceitação após a Trilha C final), formato do fluxo (ADR-005), mecanismo de isolamento (ADR-006, Trilha A), contrato de etapa (ADR-007, Parte 2; a Parte 1, protocolo agente–core, foi aceita pela DEC-56), tecnologia da interface web e do editor da IDE (ADR-008), canal de eventos em tempo real (ADR-009).
 
 ## Implantação em um único servidor
 
@@ -123,7 +123,7 @@ A topologia de referência (DEC-49) põe tudo em um Windows Server, com contas s
 | --- | --- | --- | --- |
 | Servidor web | IIS ou outro, servindo arquivos estáticos | Conta do servidor web | Só os arquivos da interface |
 | Core | Serviço Windows | Conta de serviço própria, sem privilégio de administrador | Banco, armazenamento de arquivos, chave mestra, AD e SMTP |
-| Banco da plataforma | Serviço local ou arquivo, conforme ADR-004 | Conta do banco | Acessível só pelo core, sem porta exposta na rede |
+| Banco da plataforma | Arquivo SQLite local (direção da ADR-004, DEC-61) | Conta do banco | Acessível só pelo core, sem porta exposta na rede |
 | Agente | Serviço Windows | Conta de serviço própria | Conexão ao core; ambientes Python; diretórios de tentativa |
 | Tentativas | Processos filhos do agente | Uma conta local de baixo privilégio por vaga (hipótese da Trilha A) | Só o próprio diretório e a rede |
 | CLI local | Linha de comando | Administrador do sistema operacional | Comandos privilegiados, sempre auditados |
