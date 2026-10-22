@@ -1,64 +1,153 @@
-# PoC-01 Track C — Findings (tooling stage)
+# PoC-01 Track C — Findings (preliminary)
 
-> Status: **tooling ready; Windows smoke run done; no Track C measurement yet.**
-> Per DEC-60 the final measurement waits for the Track A isolation mechanism,
-> and the reference ("Base", 8 vCPU) profile does not fit the current Azure
-> subscription's quota. Disposable PoC (DEC-50). This report does **not**
-> decide ADR-004 or the RNF-014 values.
+> Status: **preliminary capacity round done on the Minimum profile (4 vCPU),
+> Windows Server 2022 and 2025; Base and high-performance profiles inferred
+> by calculation.** Per DEC-60 these results are preliminary: they measure the
+> prototype without the Track A isolation mechanism and must be repeated with
+> it. The Base (8 vCPU) profile does not fit the current Azure subscription's
+> quota. Disposable PoC (DEC-50). This report does **not** decide ADR-004 or
+> the RNF-014 values.
 
 ## 1. What was executed
 
 | Activity | Where | Result |
 | --- | --- | --- |
-| Each workload step alone (W1, W2, W3) | Linux container | W1 3.7 s, W2 0.4 s, W3 0.6 s; contract, outputs and resource figures ok |
-| Ramp 1/2/4, 1 min per level; burst of 30 in 10 s | Linux container | No failed run; all invariants ok |
-| Smoke round: prepare (prerequisites, build, 26 tests), ramp 1/2/4 with 2 min per level, 200-trigger burst | Azure, Windows Server 2022, `Standard_D4s_v4` (Minimum profile) + support `Standard_B2as_v2`, Belgium Central, Defender on, SQLite | 26/26 tests; ramp ok and stopped at level 4 by the CPU criterion (87.0% > 85%); burst: 200/200 final, 198 succeeded, 2 failed (see O-C1); final invariant verification ok in both |
+| Tooling checks | Linux container | Steps, ramp and burst work; not results |
+| Smoke round (2026-10-21) | Azure WS 2022, `Standard_D4s_v4`, SQLite | Tooling works on Windows; see `results/azure-smoke-2026-10-21/` |
+| **Preliminary round (2026-10-21)** | Azure, `Standard_D4s_v4` (4 vCPU, 16 GB, Premium SSD), one server per version: **WS 2022** (Belgium Central, Xeon Platinum 8370C 2.8 GHz) and **WS 2025** (Spain Central, Xeon Platinum 8272CL 2.6 GHz); support machine `Standard_B2as_v2` in the same VNet; Defender real-time protection on (no exclusions unless stated); Playwright 1.64.0, Chromium 1248; .NET 10.0.402; Python 3.13.16; PostgreSQL 16.15 | 16 runs (8 per version), see below |
 
-The smoke round used a 4 vCPU server, two-minute levels and SQLite only: its
-numbers check the tooling and are **not** capacity results. Raw data:
-`results/azure-smoke-2026-10-21/ws2022/`.
+Each server ran, one at a time: ramps of W1, W2, W3 and the mix with SQLite;
+the mixed ramp with PostgreSQL; the 200-trigger burst with SQLite and with
+PostgreSQL; and the mixed SQLite ramp with the Defender exclusion of `C:\poc`.
+Ramp levels 1, 2, 4, 6, 8, 10, 15, 20 with 1 min warm-up and **10 min measured
+per level (the plan asks for 15; shortened to fit the day — deviation)**, stopping
+at the plan's saturation criteria. Every run ends with the Track B invariant
+verification. The 24 h test was not run: on 4 vCPU, 20 concurrent runs only
+measure saturation (inferred instead, section 4).
 
-Smoke figures, for orientation only:
+Raw data: `results/azure-prelim-2026-10-21/ws2022/` and `ws2025/` (CSV, JSON,
+stdout, environment; raw core/agent logs summarised in `log-digest.md`).
 
-| Run | Level | Runs | Failed | Dispatch p95 | API read p95 | CPU avg |
+## 2. Results (Minimum profile, 4 vCPU)
+
+Ramps (closed loop: each concurrent "slot" always has one run in flight, with
+no think time). Last healthy level = last level below every saturation criterion.
+
+| Ramp | Version | Stopped at level (reason) | Last healthy level: runs/min, CPU | Dispatch p95, max over levels | API read p95, max over levels | Failed runs |
 | --- | --- | --- | --- | --- | --- | --- |
-| Ramp, mixed | 1 | 84 | 0 | 102 ms | 2 ms (1 probe error) | 35.4% |
-| Ramp, mixed | 2 | 140 | 0 | 101 ms | 11 ms | 65.5% |
-| Ramp, mixed | 4 | 175 | 0 | 103 ms | 26 ms | 87.0% (stop) |
-| Burst, 200 published flows, limit 20 | — | 200 | 2 | 104 s (queue wait; 152 queued at peak) | — | ~94–100% |
+| W1 browser | 2022 | 4 (CPU 85.7%) | 2: 55.9/min, 74.3% | 102 ms | 52 ms | 0 |
+| W1 browser | 2025 | 4 (CPU 88.3%) | 2: 44.6/min, 74.8% | 104 ms | 50 ms | 0 |
+| W2 API | 2022 | not reached at 20 (CPU 79.7%) | 20: 445/min | 271 ms | 56 ms | 0 |
+| W2 API | 2025 | 8 (CPU 85.9%) | 6: 222/min, 80.1% | 118 ms | 46 ms | 0 |
+| W3 data | 2022 | 8 (CPU 87.8%) | 6: 115.9/min, 81.1% | 165 ms | 194 ms | 0 |
+| W3 data | 2025 | 6 (CPU 88.5%) | 4: 97.8/min, 78.2% | 102 ms | 36 ms | 0 |
+| Mixed, SQLite | 2022 | 6 (CPU 85.3%) | 4: 89.1/min, 82.7% | 109 ms | 56 ms | 0 |
+| Mixed, SQLite | 2025 | 4 (CPU 85.3%) | 2: 60.7/min, 68.6% | 103 ms | 33 ms | 0 |
+| Mixed, PostgreSQL | 2022 | 8 (CPU 87.3%, 1 failed run) | 6: 87.4/min, 83.5% | 120 ms | 90 ms | 1 (at level 8) |
+| Mixed, PostgreSQL | 2025 | 4 (CPU 87.0%) | 2: 59.6/min, 67.8% | 108 ms | 31 ms | 0 |
+| Mixed, SQLite, Defender exclusion | 2022 | 6 (CPU 85.3%) | 4: 91.9/min, 81.9% | 136 ms | 57 ms | 0 |
+| Mixed, SQLite, Defender exclusion | 2025 | 6 (CPU 87.2%) | 4: 76.6/min, 84.2% | 120 ms | 46 ms | 0 |
 
-## 2. Defects found and fixed while preparing
+Bursts (200 triggers of the 200 published flows within 60 s, global limit 20 on 4 vCPU):
 
-| # | Defect | Found by | Fix |
+| Burst | Version | Final | Succeeded | Max queued | Dispatch p95 (queue wait) | All final after |
+| --- | --- | --- | --- | --- | --- | --- |
+| SQLite | 2022 | 200 | 196 | 137 | 98 s | 167 s |
+| PostgreSQL | 2022 | 200 | 168 | 144 | 156 s | 239 s |
+| SQLite | 2025 | 200 | 151 | 145 | 241 s | 332 s |
+| PostgreSQL | 2025 | 200 | 150 | 154 | 214 s | 308 s |
+
+Invariants: **15 of 16 runs verified clean**; the W1 ramp on 2022 found one
+INV-1 violation (defect C-5, section 3). No run was lost or duplicated in any
+run (INV-2, INV-3), including all four bursts. All failed runs failed with
+category `interrupted` (sections 3 and 5).
+
+Per-step resource figures reported by the steps themselves (Windows, process
+tree including the browser): W1 peak memory p50 445–464 MB, p95 525–560 MB,
+max 582 MB; W2 and W3 below 40 MB.
+
+## 3. Defects
+
+| # | Defect | Found by | Status |
 | --- | --- | --- | --- |
-| C-1 | `check-quota.sh` read multi-line `az ... -o tsv` output with one `read`: it reported `Standard_D4s_v4` as restricted and printed empty limits. | First quota check | Lines joined; only `Location` restrictions count (`e32203b`) |
-| C-2 | `Standard_B2s` (planned support size) is not offered in the subscription's allowed regions. | Quota check | Support machine is `Standard_B2as_v2` (2 vCPU, 8 GB, the plan's "Apoio" profile) |
-| C-3 | **First `dotnet` run on a machine writes a first-use notice to stderr**; Windows PowerShell 5.1 under `Stop` with redirected output turned it into a terminating error at `dotnet restore`. This is the cause left unconfirmed in Track B FINDINGS D-6. | Smoke `prepare` job (captured by the Track B D-6 wrapper fix) | `Build.ps1` sets `DOTNET_NOLOGO` / `DOTNET_SKIP_FIRST_TIME_EXPERIENCE`, runs native commands under `Continue` and checks every exit code (`98199da`) |
-| C-4 | `-Levels 1,2,4` passed without quotes reaches a `[string]` parameter as "1 2 4". | Review before the smoke run | `load.ps1` joins an array back to "1,2,4" |
+| C-1 | `check-quota.sh` misread multi-line `az -o tsv` output | Quota check | Fixed (`e32203b`) |
+| C-2 | `Standard_B2s` not offered in the allowed regions | Quota check | Support machine is `Standard_B2as_v2` |
+| C-3 | First `dotnet` run writes a first-use notice to stderr; PowerShell 5.1 under `Stop` aborted the build. Confirms the cause of Track B D-6 | Smoke `prepare` | Fixed (`98199da`) |
+| C-4 | Unquoted `-Levels 1,2,4` reached a `[string]` parameter as "1 2 4" | Review | Fixed |
+| **C-5** | **False "unknown to agent" under CPU saturation → two attempts of the same step ran at once.** The core interrupts a running attempt when a heartbeat received more than `ReconcileGraceMs` (3 s) after the dispatch does not list it (`Engine.cs`, reconciliation; ADR-007 Part 1 rule 8). It does not check whether the agent had processed the dispatch when it built that heartbeat. On WS 2022 at 86% CPU the agent took 2.4 s to start attempt 1; a heartbeat built before that arrived after the grace; the core interrupted attempt 1 and dispatched attempt 2 to the same agent; both ran; attempt 2 completed the step and attempt 1 wrote its effect 60 ms later (INV-1). Its result was rejected (INV-5 held). In the bursts the same reason (`unknown_to_agent`, 168–179 per burst) interrupted many running attempts and consumed their attempt budget. | W1 ramp, WS 2022 (evidence in `ws2022/ws2022-ramp-w1-sqlite/`) | **Not fixed** (the code under measurement and an accepted ADR-007 rule would change). Proposal Q-C1 |
+| C-6 | `wait-job.sh` inherited `set -euo pipefail` from `common.sh`; a run-command status call failing with `Conflict` (diagnostics running at the same time) ended the wait with exit 1, and the driver took a running PostgreSQL ramp for finished. The ramp was not disturbed and completed with exit 0. | Preliminary round | Fixed (`51837ec`) |
 
-## 3. Observations
+## 4. Inference for the profiles that do not fit the quota
 
-**O-C1 — Agent declared lost under CPU saturation (input for ADR-007 rule 4, DEC-56).**
-During the burst, 20 concurrent runs (about a third with a browser) kept the
-4 vCPU server at 94–100% CPU. The agent's HTTP/2 keepalive ping timed out five
-times in two minutes (`session_ended: ... didn't respond to ping`), the agent
-lease expired (`dispatch_refused_lease_expired`, lease age 7.1–9.4 s against a
-7 s lease) and the core interrupted the refused attempts. Each refusal consumed
-an attempt (Track B D-5), and two runs exhausted their five attempts and
-failed. No invariant was violated.
+Model, fitted per version on the mixed SQLite ramp (levels 1 and 2, where CPU
+grows linearly): server CPU in cores = `b + c × N`, with `N` concurrent runs,
+`c` the cores one busy run uses and `b` the fixed cost (core, agent, OS).
 
-- This is the risk recorded as R-B2 / Q-B6 in Track B, now observed under load.
-- It supports two accepted ADR-007 rules: `DispatchRefused` without consuming an attempt (rule 9) and lost/lease defaults chosen from Track C measurements (rule 4).
-- Track C should record, per profile, the CPU level at which liveness starts failing, and test whether higher priority for the core and agent processes, or longer timeouts, removes it.
+| | WS 2022 (8370C) | WS 2025 (8272CL) |
+| --- | --- | --- |
+| `c`, mixed run | (56.6% − 29.4%) × 4 = **1.09 cores** | (68.6% − 37.9%) × 4 = **1.23 cores** |
+| `b` | 29.4% × 4 − 1.09 = **0.09 cores** | 37.9% × 4 − 1.23 = **0.29 cores** |
+| Check: W1, W2, W3 at level 1 minus `b` | 1.60 / 0.63 / 0.76 → mix 0.5·W1 + 0.25·W2 + 0.25·W3 = 1.15 | 1.72 / 0.77 / 0.66 → mix 1.22 |
 
-**O-C2 — Process memory figures on Windows.** `Process.PrivateMemorySize64`
-reports about 20–25 MB for the core on Windows against 60–90 MB of working set
-(on Linux both were 150–170 MB). The guide should use the working set for
-memory sizing and keep private bytes only as a trend signal for the 24 h test.
+Maximum concurrent runs at 85% CPU: `N = (0.85 × vCPU − b) / c`.
 
-## 4. Open items
+| Profile | vCPU | Mixed, WS 2022 | Mixed, WS 2025 | W1 only (`c` ≈ 1.6–1.7) | Measured |
+| --- | --- | --- | --- | --- | --- |
+| Minimum | 4 | 3.0 | 2.5 | 1.8–2.1 | mixed: 4 (2022), 2 (2025; 4 with the Defender exclusion); W1: 2 |
+| **Base** | 8 | **6.2** | **5.3** | **3.8–4.2** | not measured |
+| High performance | 32 | **24.9** | **21.9** | **15.6–16.9** | not measured |
 
-1. **Quota or another subscription** for the Base (8 vCPU) and high-performance (32 vCPU) profiles; `check-quota.sh` reports what is missing.
-2. **Analysis script** (summary per level and sizing guide): not written in this stage; the raw outputs are plain CSV/JSON (`ramp.csv`, `runs.csv`, `process-samples.csv`, `counters.csv`, `burst-summary.json`, agent log `attempt_finished` outputs).
-3. **Track A mechanism** (DEC-60) before the final measurement.
-4. Not measured by this prototype: real-time event latency (ADR-009) and schedule trigger delay (no scheduler).
+- vCPU needed for **20 concurrent mixed runs**: `(20 × c + b) / 0.85` = **25.7 (2022) to 29.3 (2025)**, i.e. a 32 vCPU server. For 20 concurrent W1 (browser) runs: about 38–41 vCPU.
+- The model is **conservative**: on 4 vCPU it predicts 2.5–3.0 mixed runs, while the measured last healthy level was 2 (2025) and 4 (2022). Per-run CPU falls a little under contention.
+- **Memory is not the limit:** idle use is 2.6–3.0 GB; W1 peaks at about 0.56 GB per run (p95). Twenty concurrent W1 runs need about 14 GB, twenty mixed runs about 9 GB, so the Base profile's 32 GB is enough.
+- **The RNF-014 latency targets hold up to CPU saturation:** dispatch p95 stayed at or below 271 ms (target 2 s) and API read p95 at or below 194 ms (target 500 ms) in every healthy level.
+- **Main caveat:** the synthetic workloads are CPU-dense and have no think time. Real automations spend much of a run waiting for external systems, so the CPU per concurrent run is `c × duty cycle`. With a 25% duty cycle, for example, the Base profile would hold about 20 mixed runs. The sizing guide must state the duty cycle of the target automations; this PoC does not measure it (R-17).
+
+## 5. Observations
+
+**O-C1 — Liveness under CPU saturation (input for ADR-007 rule 4, DEC-56).**
+Above saturation the agent's HTTP/2 ping times out (the agent reconnects), the
+agent lease expires, and dispatches are refused or interrupted. In the bursts
+(limit 20 on 4 vCPU) this, together with C-5, made 4 to 50 of the 200 runs fail
+with category `interrupted` after exhausting five attempts; no run was lost or
+duplicated. Lost/lease defaults and process priority must come from the final
+Track C measurement.
+
+**O-C3 — The global limit must stay within the server's capacity.**
+All failures happened only when the configured concurrency exceeded what the
+CPU could serve (bursts at 20 on 4 vCPU, the mixed PostgreSQL ramp at level 8).
+Below saturation, no run failed. Proposal Q-C2.
+
+**O-C4 — The support machine can bottleneck W2.** On WS 2022 the W2 ramp
+reached level 20 without saturating the server, and server CPU even dropped
+between levels 2 and 4: the burstable support machine (`B2as_v2`, CPU credits)
+served the simulated API more slowly. W2 figures are a lower bound; the final
+round needs a non-burstable support machine.
+
+**O-C5 — Defender cost.** With `C:\poc` excluded, CPU at levels 1–2 fell by
+up to 15% on WS 2025 (37.9% → 32.4%, 68.6% → 59.6%) and throughput at the last
+healthy level rose by 10% (69.5 → 76.6 runs/min). On WS 2022 the effect was
+small (+3% throughput at saturation). The benefit depends on the hardware.
+
+**O-C6 — SQLite and PostgreSQL perform the same on this profile.** At the same
+level the mixed ramps differ by under 2% in throughput and a few milliseconds in
+dispatch p95. The workloads, not the database, saturate the CPU. Burst success
+varied more between runs (SQLite 196 vs PostgreSQL 168 on 2022; 151 vs 150 on
+2025) than between databases. Input for ADR-004.
+
+O-C2 (process private bytes on Windows) from the smoke stage still applies.
+
+## 6. Questions and proposals for the maintainers
+
+| # | Type | Item |
+| --- | --- | --- |
+| Q-C1 | Proposal (changes accepted ADR-007 rule 8) | Mark an attempt "unknown to the agent" only when the agent's heartbeat proves it had **processed** that dispatch, for example by echoing the sequence number of the last dispatch it received. The agent registers an attempt when the dispatch arrives, not when the process starts. If a dispatch arrives for a newer attempt of a step the agent still runs, the agent stops the older attempt first. Fixes C-5. |
+| Q-C2 | Proposal | Size the global concurrency limit from the server's capacity (installer default from the sizing guide) and alert when CPU stays above 85%. Optionally run the core and agent at higher process priority than step processes. |
+| Q-C3 | Question | What duty cycle do the target automations have (share of a run spent computing vs waiting)? It decides whether the Base profile meets RNF-014 (section 4). |
+| Q-C4 | Decision needed | Quota or another subscription for the final round (Base and high performance), with a non-burstable support machine. |
+
+## 7. Open items
+
+1. Final measurement with the Track A mechanism (DEC-60), on the Base profile, with 15-minute levels, the 24 h test and a non-burstable support machine.
+2. Analysis script (summary per level and sizing guide): not written; the figures above were computed directly from `ramp.csv` and `burst-summary.json`.
+3. Not measured by this prototype: real-time event latency (ADR-009) and schedule trigger delay (no scheduler).

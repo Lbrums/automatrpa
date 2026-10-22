@@ -1,0 +1,1 @@
+kind=burst db=sqlite mix=mixed levels=1,2,5,10,20,30,40 warmup=1 level_minutes=15 max_concurrency=20 support=http://10.43.0.4:8080 seed=2026
