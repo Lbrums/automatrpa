@@ -294,12 +294,12 @@ public sealed class Agent
             }
             if (slot < 0) await Task.Delay(100);
         }
-        if (slot < 0 || entry.Cancelled)
+        if (slot < 0 || !entry.TryBeginStart())
         {
             // The core never exceeds the declared slots (CA-008.3); if it did,
             // the attempt is not started and the core reconciles it.
             if (slot >= 0) lock (_slotsInUse) _slotsInUse[slot] = false;
-            if (slot < 0)
+            if (slot < 0 && !entry.Cancelled)
             {
                 Log.Error("no_free_slot", new { run = d.Attempt.RunId, step = d.Attempt.StepKey, attempt = d.Attempt.Attempt });
                 await RefuseAsync(d.Attempt, "no_free_slot");
@@ -377,7 +377,16 @@ public sealed class Agent
             if (silent <= _leaseMs || _running.IsEmpty) continue;
             foreach (var (k, e) in _running.ToArray())
             {
-                if (_running.TryRemove(k, out _))
+                // An attempt whose process has not started yet is refused
+                // (ADR-007 rule 9) instead of fenced, so it does not cost an
+                // attempt; the refusal leaves before heartbeats stop listing it.
+                if (e.TryCancelBeforeStart())
+                {
+                    await RefuseAsync(e.Attempt, "lease_expired");
+                    if (_running.TryRemove(new KeyValuePair<(string, string, uint), AttemptEntry>(k, e)))
+                        Log.Warn("dispatch_refused_lease_expired", new { agent = _o.AgentId, run = k.Item1, step = k.Item2, attempt = k.Item3, leaseAgeMs = silent });
+                }
+                else if (_running.TryRemove(new KeyValuePair<(string, string, uint), AttemptEntry>(k, e)))
                 {
                     e.Cancel();
                     Log.Warn("self_fenced", new { agent = _o.AgentId, run = k.Item1, step = k.Item2, attempt = k.Item3, silentMs = silent });
@@ -410,11 +419,24 @@ internal sealed class AttemptEntry(AttemptRef attempt)
     private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private StepProcess? _process;
     private bool _cancelled;
+    private bool _starting;
 
     public AttemptRef Attempt { get; } = attempt;
     public bool Cancelled { get { lock (_gate) return _cancelled; } }
     // Completes when the attempt holds no process and no slot any more.
     public Task Exited => _exited.Task;
+
+    // Called right before the process starts; false if already cancelled.
+    public bool TryBeginStart()
+    {
+        lock (_gate) { if (_cancelled) return false; _starting = true; return true; }
+    }
+
+    // Cancels only if the process was never going to start (rule 9 refusal).
+    public bool TryCancelBeforeStart()
+    {
+        lock (_gate) { if (_starting) return false; _cancelled = true; return true; }
+    }
 
     public void Attach(StepProcess p)
     {

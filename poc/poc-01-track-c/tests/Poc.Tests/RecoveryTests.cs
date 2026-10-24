@@ -192,7 +192,9 @@ public sealed class RecoveryTests(ITestOutputHelper output)
     public async Task ADR_007_rule_8_slow_attempt_start_is_not_unknown_to_agent(string db)
     {
         // Start delay above the old fixed grace (3 s) and many heartbeats long.
-        using var env = new TestEnv(db, output, o => o with { AgentCount = 1, AgentStartDelayMs = 4500 });
+        // Lease above the test default: a slow first Hello on Windows left the
+        // 2 s lease almost spent at connection (seen on WS 2019 and 2025).
+        using var env = new TestEnv(db, output, o => o with { AgentCount = 1, AgentStartDelayMs = 4500, LeaseMs = 6000, LostMs = 8000 });
         await env.StartCoreAsync();
         env.Cluster.StartAgent(0);
         for (var i = 0; i < 3; i++) await env.SubmitAsync($"rule8-{i}");
