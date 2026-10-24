@@ -33,7 +33,17 @@ message AgentMessage {
     Hello hello = 1;
     Heartbeat heartbeat = 2;
     StepResult result = 3;
+    DispatchRefused refused = 4;
   }
+}
+
+// ADR-007 rule 9: the agent did not start this dispatch (lease expired, no
+// free slot, process could not start). Sent only when no process was started,
+// and always before any heartbeat that stops listing the attempt. The core
+// returns the step to pending without counting the attempt.
+message DispatchRefused {
+  AttemptRef attempt = 1;
+  string reason = 2;
 }
 
 message Hello {

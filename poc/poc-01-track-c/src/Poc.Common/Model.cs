@@ -42,6 +42,8 @@ public static class AttemptStatus
     public const string Succeeded = "succeeded";
     public const string Failed = "failed";
     public const string Cancelled = "cancelled";
+    // ADR-007 rule 9: never started by the agent; not counted as an attempt.
+    public const string Refused = "refused";
 }
 
 public static class FailureCategory

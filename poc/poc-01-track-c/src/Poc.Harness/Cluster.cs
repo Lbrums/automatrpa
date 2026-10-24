@@ -40,6 +40,8 @@ public sealed record ClusterOptions
     public int AgentStartDelayMs { get; init; }
     // O-C1 / DEC-63: priority class of step processes (normal, belownormal).
     public string StepPriority { get; init; } = "normal";
+    // Test-only: the agents refuse their first N dispatches (ADR-007 rule 9).
+    public int AgentRefuseFirst { get; init; }
 }
 
 // Starts and kills the core and the agents of one test installation.
@@ -107,6 +109,7 @@ public sealed class Cluster : IDisposable
             "--slots", _o.Slots.ToString(), "--protocol-version", _o.AgentProtocolVersion.ToString(),
         };
         if (_o.Python is not null) { args.Add("--python"); args.Add(_o.Python); }
+        if (_o.AgentRefuseFirst > 0) { args.Add("--test-refuse-first"); args.Add(_o.AgentRefuseFirst.ToString()); }
         if (_o.StepPriority != "normal") { args.Add("--step-priority"); args.Add(_o.StepPriority); }
         if (_o.AgentStartDelayMs > 0) { args.Add("--test-start-delay-ms"); args.Add(_o.AgentStartDelayMs.ToString()); }
         if (OperatingSystem.IsWindows() && !_o.UseProxy)

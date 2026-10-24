@@ -22,6 +22,8 @@ public sealed record AgentOptions
     public uint ProtocolVersion { get; init; } = ProtocolVersions.AgentCore;
     // Test-only: see ClusterOptions.AgentStartDelayMs.
     public int TestStartDelayMs { get; init; }
+    // Test-only: refuse the first N dispatches (ADR-007 rule 9).
+    public int TestRefuseFirst { get; init; }
     // O-C1 / DEC-63 (input for ADR-006): run step processes below the agent
     // and the core, so a saturated server still serves heartbeats.
     public string StepPriority { get; init; } = "normal";
@@ -41,6 +43,7 @@ public sealed record AgentOptions
             Slots = a.Int("slots", 4),
             ProtocolVersion = (uint)a.Int("protocol-version", (int)ProtocolVersions.AgentCore),
             TestStartDelayMs = a.Int("test-start-delay-ms", 0),
+            TestRefuseFirst = a.Int("test-refuse-first", 0),
             StepPriority = a.Get("step-priority", "normal"),
         };
     }
@@ -64,6 +67,7 @@ public sealed class Agent
     private int _leaseMs = 7000;
     // Highest Dispatch.dispatch_seq processed in the current session.
     private long _lastDispatchSeq;
+    private int _testRefusals;
 
     private long LeaseAge => Environment.TickCount64 - Interlocked.Read(ref _leaseAnchor);
 
@@ -76,6 +80,7 @@ public sealed class Agent
         Directory.CreateDirectory(o.LedgerDir);
         _slotsInUse = new bool[o.Slots];
         if (OperatingSystem.IsWindows()) _job = new WindowsJob();
+        _testRefusals = o.TestRefuseFirst;
         KillLeftovers();
         _outbox = new Outbox(Path.Combine(o.WorkDir, "outbox.jsonl"));
     }
@@ -208,7 +213,7 @@ public sealed class Agent
                         if (echo > Interlocked.Read(ref _leaseAnchor)) Interlocked.Exchange(ref _leaseAnchor, echo);
                         break;
                     case CoreMessage.BodyOneofCase.Dispatch:
-                        AcceptDispatch(m.Dispatch);
+                        await AcceptDispatchAsync(m.Dispatch, call.RequestStream, sessionCts.Token);
                         // Counted only after the attempt is registered (or refused).
                         Interlocked.Exchange(ref _lastDispatchSeq, (long)m.Dispatch.DispatchSeq);
                         break;
@@ -239,7 +244,7 @@ public sealed class Agent
 
     // Runs on the stream reader and must stay fast: it only registers the
     // attempt; the step process starts on another thread.
-    private void AcceptDispatch(Dispatch d)
+    private async Task AcceptDispatchAsync(Dispatch d, IClientStreamWriter<AgentMessage> stream, CancellationToken ct)
     {
         if (_running.ContainsKey(Key(d.Attempt))) return;
         // A dispatch delivered late (e.g. held in a TCP buffer during a
@@ -249,6 +254,14 @@ public sealed class Agent
         if (LeaseAge > _leaseMs)
         {
             Log.Warn("dispatch_refused_lease_expired", new { agent = _o.AgentId, run = d.Attempt.RunId, step = d.Attempt.StepKey, attempt = d.Attempt.Attempt, leaseAgeMs = LeaseAge });
+            // Sent before the dispatch is counted in heartbeats (rule 9).
+            await WriteAsync(stream, Refusal(d.Attempt, "lease_expired"), ct);
+            return;
+        }
+        if (Interlocked.Decrement(ref _testRefusals) >= 0)
+        {
+            Log.Warn("dispatch_refused_test", new { agent = _o.AgentId, run = d.Attempt.RunId, step = d.Attempt.StepKey, attempt = d.Attempt.Attempt });
+            await WriteAsync(stream, Refusal(d.Attempt, "test"), ct);
             return;
         }
         // A newer attempt of a step this agent still runs means the core gave
@@ -286,7 +299,11 @@ public sealed class Agent
             // The core never exceeds the declared slots (CA-008.3); if it did,
             // the attempt is not started and the core reconciles it.
             if (slot >= 0) lock (_slotsInUse) _slotsInUse[slot] = false;
-            if (slot < 0) Log.Error("no_free_slot", new { run = d.Attempt.RunId, step = d.Attempt.StepKey, attempt = d.Attempt.Attempt });
+            if (slot < 0)
+            {
+                Log.Error("no_free_slot", new { run = d.Attempt.RunId, step = d.Attempt.StepKey, attempt = d.Attempt.Attempt });
+                await RefuseAsync(d.Attempt, "no_free_slot");
+            }
             _running.TryRemove(new KeyValuePair<(string, string, uint), AttemptEntry>(Key(d.Attempt), entry));
             entry.MarkExited();
             return;
@@ -299,14 +316,27 @@ public sealed class Agent
         catch (Exception ex)
         {
             lock (_slotsInUse) _slotsInUse[slot] = false;
+            Log.Error("step_start_failed", new { run = d.Attempt.RunId, step = d.Attempt.StepKey, error = ex.Message });
+            await RefuseAsync(d.Attempt, "start_failed");
             _running.TryRemove(new KeyValuePair<(string, string, uint), AttemptEntry>(Key(d.Attempt), entry));
             entry.MarkExited();
-            Log.Error("step_start_failed", new { run = d.Attempt.RunId, step = d.Attempt.StepKey, error = ex.Message });
             return;
         }
         entry.Attach(p);
         Log.Info("attempt_started", new { agent = _o.AgentId, run = d.Attempt.RunId, step = d.Attempt.StepKey, attempt = d.Attempt.Attempt, slot });
         _ = p.Completion.ContinueWith(t => OnFinished(entry, p, t.Result));
+    }
+
+    private static AgentMessage Refusal(AttemptRef a, string reason) => new() { Refused = new DispatchRefused { Attempt = a, Reason = reason } };
+
+    // Refusal of a registered attempt: sent while the attempt is still listed
+    // in heartbeats, so the core sees the refusal first. Without a session the
+    // next Hello reconciles it instead.
+    private async Task RefuseAsync(AttemptRef a, string reason)
+    {
+        if (_stream is not { } s) return;
+        try { await WriteAsync(s, Refusal(a, reason), CancellationToken.None); }
+        catch { /* stream broken: Hello reconciles */ }
     }
 
     private void OnFinished(AttemptEntry entry, StepProcess p, StepResult? result)

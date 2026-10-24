@@ -51,6 +51,9 @@ public sealed class AgentChannelService(Engine engine) : AgentChannel.AgentChann
                         session.OnAlive(Clock.NowMs(), m.Heartbeat.InFlight, m.Heartbeat.LastDispatchSeq);
                         session.Send(new CoreMessage { HeartbeatAck = new HeartbeatAck { CoreTimeUnixMs = Clock.NowMs(), EchoSentAtAgentMs = m.Heartbeat.SentAtAgentMs } });
                         break;
+                    case AgentMessage.BodyOneofCase.Refused:
+                        session.OnRefused(m.Refused.Attempt, m.Refused.Reason);
+                        break;
                     case AgentMessage.BodyOneofCase.Result:
                         engine.OnResult(session, m.Result);
                         break;

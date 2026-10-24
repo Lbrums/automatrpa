@@ -204,6 +204,25 @@ public sealed class RecoveryTests(ITestOutputHelper output)
         Assert.True(env.Verify().Ok);
     }
 
+    // ADR-007 rule 9: a dispatch the agent did not start goes back to the
+    // queue without counting as an attempt, for idempotent and non-idempotent
+    // steps alike. With one attempt allowed, any counted refusal (or a refusal
+    // treated as an interruption) would fail the run.
+    [Theory, MemberData(nameof(Databases))]
+    public async Task ADR_007_rule_9_refused_dispatch_returns_step_without_consuming_an_attempt(string db)
+    {
+        using var env = new TestEnv(db, output, o => o with { AgentCount = 1, MaxAttempts = 1, AgentRefuseFirst = 3 });
+        await env.StartCoreAsync();
+        env.Cluster.StartAgent(0);
+        for (var i = 0; i < 3; i++) await env.SubmitAsync($"rule9-{i}");
+        await env.WaitAllFinalAsync(TimeSpan.FromSeconds(120));
+
+        Assert.Equal(3, env.Scalar("SELECT COUNT(*) FROM runs WHERE status = 'succeeded'"));
+        Assert.Equal(3, env.Scalar("SELECT COUNT(*) FROM attempts WHERE status = 'refused'"));
+        Assert.Equal(0, env.Scalar("SELECT COUNT(*) FROM attempts WHERE failure_category = 'interrupted'"));
+        Assert.True(env.Verify().Ok);
+    }
+
     [Theory, MemberData(nameof(Databases))]
     public async Task INV_mini_campaign_has_zero_violations(string db)
     {

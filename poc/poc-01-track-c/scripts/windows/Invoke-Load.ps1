@@ -48,7 +48,8 @@ if (-not (Test-Path $DatasetPath)) { throw "Run Install-LoadPrerequisites.ps1 fi
 $health = Invoke-WebRequest -Uri "$($SupportUrl.TrimEnd('/'))/healthz" -UseBasicParsing -TimeoutSec 5
 if ($health.Content -ne 'ok') { throw "support server at $SupportUrl is not healthy" }
 
-$top = if ($Kind -eq 'burst') { 20 } else { ($Levels -split ',' | ForEach-Object { [int]$_ } | Measure-Object -Maximum).Maximum }
+# Burst: the RNF-014 limit of 20 unless -MaxConcurrency sizes it to the server (DEC-63).
+$top = if ($Kind -eq 'burst') { if ($MaxConcurrency -gt 0) { $MaxConcurrency } else { 20 } } else { ($Levels -split ',' | ForEach-Object { [int]$_ } | Measure-Object -Maximum).Maximum }
 if ($MaxConcurrency -lt $top) { $MaxConcurrency = $top }
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 & (Join-Path $PSScriptRoot 'Get-Environment.ps1') -OutFile (Join-Path $WorkDir 'environment.json') | Out-Null

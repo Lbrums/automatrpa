@@ -413,7 +413,7 @@ public sealed class Engine
             var idempotent = Convert.ToInt64(c.Scalar(tx, "SELECT idempotent FROM step_runs WHERE run_id = @r AND step_key = @k",
                 ("@r", k.RunId), ("@k", k.StepKey))) == 1;
             var retryable = category is FailureCategory.Transient or FailureCategory.Timeout;
-            if (retryable && k.Attempt < _o.MaxAttempts) ScheduleRetry(c, tx, k, category!, now);
+            if (retryable && CountedAttempts(c, tx, k) < _o.MaxAttempts) ScheduleRetry(c, tx, k, category!, now);
             else SetStepStatus(c, tx, k.RunId, k.StepKey, StepStatus.Running, StepStatus.Failed, now, category, $"result_failed idempotent={idempotent}", k.Attempt);
         }
 
@@ -488,8 +488,11 @@ public sealed class Engine
             // without a result). Elapsed time alone proves nothing: under CPU
             // saturation a late heartbeat built before the dispatch arrived
             // made the core interrupt a running attempt (defect C-5).
+            // The report is read BEFORE the refusals: a report that no longer
+            // lists a refused attempt arrived after its DispatchRefused.
             var report = s.LastReport;
-            if (report.LastDispatchSeq >= s.DispatchSeqOf(a.Key) && !report.InFlight.Contains(a.Key))
+            if (s.TakeRefused(a.Key, out var why)) Refuse(c, tx, a.Key, now, why);
+            else if (report.LastDispatchSeq >= s.DispatchSeqOf(a.Key) && !report.InFlight.Contains(a.Key))
                 Interrupt(c, tx, a.Key, now, "unknown_to_agent");
         }
         var keys = running.Select(a => a.Key).ToHashSet();
@@ -505,9 +508,28 @@ public sealed class Engine
         if (step.Status != StepStatus.Running || step.Current != k.Attempt) return;
         // CA-009.3 / DEC-22: idempotent steps are retried, the others fail
         // with category "interrupted".
-        if (step.Idem && k.Attempt < _o.MaxAttempts) ScheduleRetry(c, tx, k, FailureCategory.Interrupted, now);
+        if (step.Idem && CountedAttempts(c, tx, k) < _o.MaxAttempts) ScheduleRetry(c, tx, k, FailureCategory.Interrupted, now);
         else SetStepStatus(c, tx, k.RunId, k.StepKey, StepStatus.Running, StepStatus.Failed, now, FailureCategory.Interrupted, reason, k.Attempt);
     }
+
+    // ADR-007 rule 9: the agent never started the attempt, so the step goes
+    // back to be dispatched again without counting it (idempotent or not).
+    // A short delay keeps an agent with an expired lease from being
+    // re-offered the step on every tick.
+    private void Refuse(DbConnection c, DbTransaction tx, AttemptKey k, long now, string reason)
+    {
+        if (!FinishAttempt(c, tx, k, AttemptStatus.Refused, null, reason, now)) return;
+        Log.Warn("dispatch_refused", new { run = k.RunId, step = k.StepKey, attempt = k.Attempt, reason });
+        var n = c.Exec(tx, """
+            UPDATE step_runs SET status = @w, retry_at = @t WHERE run_id = @r AND step_key = @k AND status = @run AND current_attempt = @a
+            """, ("@w", StepStatus.WaitingRetry), ("@t", now + 500), ("@r", k.RunId), ("@k", k.StepKey), ("@run", StepStatus.Running), ("@a", k.Attempt));
+        if (n == 1) Transition(c, tx, now, "step", k.RunId, k.StepKey, k.Attempt, StepStatus.Running, StepStatus.WaitingRetry, "dispatch_refused");
+    }
+
+    // Attempts that count against MaxAttempts: refused dispatches do not.
+    private static long CountedAttempts(DbConnection c, DbTransaction tx, AttemptKey k) =>
+        Convert.ToInt64(c.Scalar(tx, "SELECT COUNT(*) FROM attempts WHERE run_id = @r AND step_key = @k AND status <> @refused",
+            ("@r", k.RunId), ("@k", k.StepKey), ("@refused", AttemptStatus.Refused)));
 
     private void ScheduleRetry(DbConnection c, DbTransaction tx, AttemptKey k, string category, long now)
     {

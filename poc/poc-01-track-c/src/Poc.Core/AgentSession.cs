@@ -21,6 +21,7 @@ public sealed class AgentSession(string agentId, string incarnationId, int slots
     // on this session.
     private readonly Dictionary<AttemptKey, ulong> _dispatchSeq = new();
     private ulong _nextDispatchSeq;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<AttemptKey, string> _refused = new();
 
     public string AgentId { get; } = agentId;
     public string IncarnationId { get; } = incarnationId;
@@ -41,6 +42,11 @@ public sealed class AgentSession(string agentId, string incarnationId, int slots
         Interlocked.Exchange(ref _lastHeartbeatMs, nowMs);
     }
 
+    // Stream reader: recorded before any later heartbeat of the same stream.
+    public void OnRefused(AttemptRef a, string reason) => _refused[AttemptKey.From(a)] = reason;
+
+    public bool TakeRefused(AttemptKey k, out string reason) => _refused.TryRemove(k, out reason!);
+
     // Engine thread only.
     public ulong NextDispatchSeq(AttemptKey k) => _dispatchSeq[k] = ++_nextDispatchSeq;
 
@@ -51,6 +57,7 @@ public sealed class AgentSession(string agentId, string incarnationId, int slots
     public void ForgetDispatches(IReadOnlySet<AttemptKey> running)
     {
         foreach (var k in _dispatchSeq.Keys.Where(k => !running.Contains(k)).ToList()) _dispatchSeq.Remove(k);
+        foreach (var k in _refused.Keys.Where(k => !running.Contains(k)).ToList()) _refused.TryRemove(k, out _);
     }
 
     public void Send(CoreMessage m)
