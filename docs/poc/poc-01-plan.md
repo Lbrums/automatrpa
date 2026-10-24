@@ -1,10 +1,10 @@
 # AutomatOS — Plano da prova de conceito (PoC-01)
 
-> Atualizado em 2026-10-21 · Autor: Luciano Brum Silva
+> Atualizado em 2026-10-25 · Autor: Luciano Brum Silva
 
 ## Resumo
 
-A PoC-01 responde, com medições em Windows Server, às três incertezas que ainda bloqueiam a arquitetura: isolamento de execução, núcleo durável próprio e capacidade em um único servidor. Estado: Aprovado em 20/10/2026 (DEC-50 a DEC-52); ambiente de teste alterado para Azure em 21/10/2026 (DEC-55); Trilha B concluída em 21/10/2026 (DEC-56); Trilha A pendente, com a equipe (DEC-60); Trilha C com rodada preliminar no perfil Mínimo em 21/10/2026 e requisitos da rodada final definidos em 22/10/2026 (DEC-64, DEC-65).
+A PoC-01 responde, com medições em Windows Server, às três incertezas que ainda bloqueiam a arquitetura: isolamento de execução, núcleo durável próprio e capacidade em um único servidor. Estado: Aprovado em 20/10/2026 (DEC-50 a DEC-52); ambiente de teste alterado para Azure em 21/10/2026 (DEC-55); Trilha B concluída em 21/10/2026 (DEC-56); Trilha A considerada concluída pelos mantenedores em 24/10/2026, com as evidências e a ADR-006 com a equipe (DEC-66); Trilha C com rodada preliminar em 21/10/2026 e rodada final no perfil Mínimo em 24 e 25/10/2026 (DEC-67). **PoC-01 encerrada em 25/10/2026 (DEC-71).** Resultados, guia de dimensionamento e conclusão no [Relatório da PoC-01](poc-01-report.md).
 
 | Trilha | Pergunta | Decisões que destrava |
 | --- | --- | --- |
@@ -127,7 +127,7 @@ flowchart LR
     C --> RNF["Metas do RNF-014<br/>guia de dimensionamento"]
 ```
 
-A Trilha C só começa depois de A e B, porque mede o custo do mecanismo de isolamento escolhido rodando sobre o protótipo do núcleo. Enquanto a Trilha A está pendente (DEC-60), a aplicação de teste, os serviços simulados, o gerador de carga e o roteiro da Trilha C podem ser preparados; a medição final continua esperando o mecanismo escolhido na Trilha A.
+A Trilha C só começa depois de A e B, porque mede o custo do mecanismo de isolamento escolhido rodando sobre o protótipo do núcleo. Alteração em 24/10/2026 (DEC-66): a medição final da Trilha C deixou de esperar o mecanismo da Trilha A; o custo do isolamento entra como margem no guia de dimensionamento até a ADR-006.
 
 ## Critérios de saída, entregáveis e responsabilidades
 
@@ -138,6 +138,14 @@ A PoC-01 termina quando as três trilhas atingem seus critérios ou quando um re
 | A | Dez violações contidas em 2019, 2022 e 2025; custo de partida compatível com despacho de 2 s | Avaliar mecanismo mais forte (contêiner ou VM leve) ou rever o suporte ao 2019 |
 | B | Zero violação de invariante em mil falhas injetadas, no banco escolhido | Corrigir o desenho do protocolo e repetir; se persistir, reabrir a estratégia B da avaliação DP-06 |
 | C | Meta do RNF-014 cumprida no perfil Base com a carga mista | Ajustar o servidor de referência ou rever a meta com os mantenedores |
+
+**Resultado (25/10/2026, detalhes no [Relatório da PoC-01](poc-01-report.md)):**
+
+| Trilha | Resultado |
+| --- | --- |
+| A | Considerada concluída pelos mantenedores; evidências e ADR-006 com a equipe, fora deste repositório (DEC-66) |
+| B | Critério atingido: zero violação em todas as campanhas, nos dois bancos e nas três versões (DEC-56); repetido na rodada final da Trilha C |
+| C | Ramo "se falhar": o perfil Base não comporta 20 execuções mistas; servidor de referência ajustado para 16 vCPU e 32 GB (DEC-64, confirmado pela DEC-70). Medido no perfil Mínimo nas três versões e calculado para os demais perfis (DEC-67); confirmação no servidor de referência antes da 1.0 |
 
 **Entregáveis:**
 

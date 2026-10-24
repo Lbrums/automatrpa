@@ -9,7 +9,7 @@ AutomatOS is an open-source (Apache-2.0) enterprise process automation platform,
 - v1 automation types: web UI automation (Playwright, headless only), API/integrations, data processing. Desktop automation is v2 (DEC-06).
 - Deployment: on-premises **Windows Server 2019, 2022, 2025**, internal network, one organization per installation (DEC-09, DEC-12, DEC-45).
 - Capacity target: 200 published flows and 20 concurrent runs on a single server (DEC-49, RNF-014).
-- Project stage: discovery and requirements are done; architecture (Stage 3) is in progress. **There is no product code yet.** The first code is a disposable proof of concept (PoC-01).
+- Project stage: discovery and requirements are done; architecture (Stage 3) is in progress. **There is no product code yet.** The disposable proof of concept (PoC-01) is concluded (DEC-71); its code stays on the `poc/*` branches and is never merged.
 
 ## 2. Sources of truth — read before acting
 
@@ -17,11 +17,11 @@ AutomatOS is an open-source (Apache-2.0) enterprise process automation platform,
 | --- | --- |
 | Document map and maintenance rules | `docs/README.md` |
 | Requirements (RF-001…RF-029, RNF-001…RNF-020, acceptance criteria CA-xxx.n, traceability matrix) | `docs/requirements/specification.md` |
-| All decisions (DEC-01…DEC-65) and ADR index | `docs/decisions.md` |
+| All decisions (DEC-01…DEC-71) and ADR index | `docs/decisions.md` |
 | Architecture decision records | `docs/adr/ADR-nnn-*.md` |
 | Architecture v0, principles AP-01…AP-08, threat model T-01…T-14 | `docs/architecture/architecture-v0.md` |
 | Problem, scope, use cases, risks | `docs/discovery-report.md` |
-| PoC-01 plan (tracks A, B, C) | `docs/poc/poc-01-plan.md` |
+| PoC-01 plan (tracks A, B, C) and final report (results, sizing guide) | `docs/poc/poc-01-plan.md`, `docs/poc/poc-01-report.md` |
 | Build-vs-extend evaluation | `docs/evaluations/dp-06-build-vs-extend.md` |
 
 Design documents are in **Brazilian Portuguese** for now (pending translation, see DEC-15). Read them as they are; do not translate them unless asked.
@@ -29,7 +29,7 @@ Design documents are in **Brazilian Portuguese** for now (pending translation, s
 ## 3. Hard rules
 
 1. **Do not invent requirements, decisions or features.** If something is not in the docs, say so and propose it as a *proposal*, never as fact. Distinguish clearly: confirmed / proposed / pending / unknown.
-2. **Do not decide pending ADRs silently.** Pending: ADR-004 (platform DB; SQLite approved as direction, DEC-61, not accepted until the final Track C measurement), ADR-005 (flow format and expression language; blocks RF-001), ADR-006 (Windows isolation mechanism), ADR-008 (web UI and IDE editor technology), ADR-009 (real-time events channel), ADR-010 (promotion package signing). ADR-007 Part 1 (agent–core protocol) is **Accepted** (DEC-56); ADR-007 Part 2 (step contract) is **Proposed**, not accepted. If work needs one of these, stop and ask, or implement behind an interface and flag it.
+2. **Do not decide pending ADRs silently.** Pending: ADR-005 (flow format and expression language; blocks RF-001), ADR-006 (Windows isolation mechanism; proposed by the team with the Track A evidence, DEC-66), ADR-008 (web UI and IDE editor technology), ADR-009 (real-time events channel), ADR-010 (promotion package signing). Accepted: ADR-004 (SQLite, DEC-68) and ADR-007 Parts 1 and 2 (DEC-56, DEC-69). If work needs a pending one, stop and ask, or implement behind an interface and flag it.
 3. **Traceability.** Every PR, commit body and test that implements or verifies a requirement references its IDs (`RF-009`, `CA-009.4`, `RNF-005`, `ADR-007`). Tests for acceptance criteria are named after them (e.g. `CA_009_4_returning_agent_cannot_complete_reassigned_step`).
 4. **Changing a requirement or decision** requires maintainer approval. When approved, update the single source of truth and the traceability matrix in the same PR. Decisions are never deleted; they are marked "Superseded by …".
 5. **Never commit the reference product's requirements document** or anything derived from that product or any other proprietary product (DEC-01, DEC-16). Nothing in this repository may copy their text, code, names or structure, or name the reference product.
@@ -63,13 +63,15 @@ Accepted (ADR-007 Part 1, DEC-56, validated by PoC-01 Track B on Windows Server 
 
 - Agent ↔ core: gRPC bidirectional streaming over HTTP/2 with mutual TLS, versioned Protocol Buffers. Protocol rules in ADR-007: heartbeat and lost timeout, agent lease anchored on the acknowledged heartbeat send time, ownership token, durable result outbox, reconciliation on Hello, `DispatchRefused`, connect timeouts above 2 s per address on Windows. The WebSocket fallback was not needed.
 
-Proposed (ADR-007 Part 2, cost measured by PoC-01 Track A):
+Accepted (ADR-007 Part 2, DEC-69, validated by PoC-01 Tracks B and C on Windows Server 2019/2022/2025):
 
 - Agent ↔ step: stdin/stdout, one JSON message per line, each protocol line prefixed by a random per-attempt marker; other stdout lines are logs; stderr is unstructured log; first message on each side declares protocol version; the agent's first stdin line carries the marker; stdin EOF means stop now; inputs and secrets arrive via stdin; large data via files in the attempt directory.
 
-Platform DB: SQLite approved as direction (ADR-004 proposed, DEC-61), behind a persistence-module interface.
+Platform DB: SQLite (ADR-004 accepted, DEC-68), behind a persistence-module interface.
 
-Not decided: flow format, UI framework, isolation mechanism, event channel.
+Capacity (RNF-014, DEC-70): reference server 16 vCPU / 32 GB; installer default global limit 1.25 runs per vCPU, up to 20; protocol defaults heartbeat 2 s, lease 7 s, lost 10 s (DEC-69).
+
+Not decided: flow format, UI framework, isolation mechanism, event channel, package signing.
 
 ## 6. Security rules (non-negotiable)
 

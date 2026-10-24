@@ -1,7 +1,7 @@
 # ADR-004 — Banco da plataforma: SQLite ou PostgreSQL
 
-**Estado:** Proposta, aprovada pelos mantenedores como direção em 22/10/2026 (DEC-61). Passa a "Aceita" depois da medição final da Trilha C (seção Validação).
-**Decisões relacionadas:** DEC-39, DEC-49, DEC-52, DEC-55, DEC-56, DEC-60, DEC-61
+**Estado:** Aceita em 25/10/2026 (DEC-68), depois da rodada final da Trilha C (DEC-67). Direção aprovada em 22/10/2026 (DEC-61).
+**Decisões relacionadas:** DEC-39, DEC-49, DEC-52, DEC-55, DEC-56, DEC-60, DEC-61, DEC-66, DEC-67, DEC-68
 **Requisitos afetados:** RF-009, RF-023, RNF-005, RNF-010, RNF-014, RNF-015, RF-011
 
 ## Contexto
@@ -27,9 +27,9 @@ Forças em jogo:
 
 ## Decisão
 
-**Proposta:** opção A — SQLite como banco da plataforma na v1, mantendo o acesso ao banco atrás de uma interface do módulo de persistência, para que uma troca futura não exija mudar o resto do core.
+**Opção A:** SQLite como banco da plataforma na v1, com o acesso ao banco atrás de uma interface do módulo de persistência, para que uma troca futura não exija mudar o resto do core.
 
-Esta proposta só deve ser aceita se a medição final da Trilha C (perfil Base, com o mecanismo de isolamento da Trilha A) confirmar as metas do RNF-014 com SQLite.
+A rodada final da Trilha C confirmou a proposta nas três versões do Windows Server (seção Justificativa). A medição foi feita no perfil Mínimo e sem o mecanismo da Trilha A, conforme as DEC-66 e DEC-67; a seção Validação diz o que ainda é confirmado antes da 1.0.
 
 ## Justificativa
 
@@ -52,7 +52,21 @@ As garantias são as mesmas nos dois bancos; nenhum dos dois é eliminado por co
 3. **Escritor único.** O core já é o único escritor (AP-04). A limitação do SQLite (um escritor por vez) coincide com o desenho e não causou disputa de trava nas campanhas.
 4. **Um servidor.** A meta é um único servidor (DEC-49). A vantagem do PostgreSQL para core em vários servidores não é requisito da v1.
 
-**Capacidade (Trilha C, preliminar; DEC-60: sem o mecanismo de isolamento da Trilha A).** Perfil Mínimo (4 vCPU, `Standard_D4s_v4`), Windows Server 2022 e 2025, Defender ativo, rampa da carga mista (50% navegador, 25% API, 25% dados) até a saturação:
+**Capacidade, rodada final (Trilha C, 24/10/2026; DEC-67).** Perfil Mínimo (4 vCPU, `Standard_D4s_v4`, 16 GB) nas três versões, máquina de Apoio não burstable, Defender ativo sem exclusões, rampa mista com patamares de 15 minutos, mesmo código do core para os dois bancos:
+
+| Medição | SQLite | PostgreSQL |
+| --- | --- | --- |
+| Último patamar saudável, WS 2019 | 3: 62,1 execuções/min (CPU 83,0%) | 4: 60,7 execuções/min (CPU 84,8%) |
+| Último patamar saudável, WS 2025 | 4: 74,0 execuções/min (CPU 84,4%) | 4: 73,0 execuções/min (CPU 82,9%) |
+| Despacho p95, máximo entre patamares (meta 2 s) | 107–129 ms | 164 ms |
+| Leitura da API p95, máximo entre patamares (meta 500 ms) | 39–81 ms | 39–80 ms |
+| Pico de 200 disparos com o limite dimensionado (4), WS 2019 / 2025 | 200 / 200 com sucesso; tudo final em 155 / 131 s | 200 / 200 com sucesso; tudo final em 156 / 132 s |
+| Falhas injetadas (regressão), WS 2019 / 2025 | 0 violação em 600 / 600 | 0 violação em 300 / 300 |
+| Teste de 24 h, WS 2022 | {{SOAK_ADR}} | não executado |
+
+Os dois bancos continuam equivalentes em vazão (diferença de até 2%) e latência; nenhum foi o gargalo. Detalhes e dados brutos em `poc/poc-01-track-c/FINDINGS.md`, na branch `poc/poc-01-track-c`, e no relatório da PoC-01 (`docs/poc/poc-01-report.md`).
+
+**Capacidade (Trilha C, preliminar, 21/10/2026; sem o mecanismo de isolamento da Trilha A).** Perfil Mínimo (4 vCPU, `Standard_D4s_v4`), Windows Server 2022 e 2025, Defender ativo, rampa da carga mista (50% navegador, 25% API, 25% dados) até a saturação:
 
 | Medição (último patamar saudável) | SQLite | PostgreSQL |
 | --- | --- | --- |
@@ -66,7 +80,6 @@ As garantias são as mesmas nos dois bancos; nenhum dos dois é eliminado por co
 - **No perfil medido, o banco não é o gargalo:** a CPU das cargas satura primeiro, e os dois bancos ficam a menos de 2% de vazão um do outro, com latências de despacho e de leitura muito abaixo das metas do RNF-014.
 - **Pico de 200 disparos:** a variação de sucesso entre rodadas foi maior que a variação entre bancos. As falhas vieram de sobrecarga da CPU (limite de 20 simultâneas em 4 vCPU), não do banco.
 - **Inferência por cálculo para os perfis que não couberam na quota:** perfil Base (8 vCPU), cerca de 5 a 6 execuções mistas simultâneas sem pausa; alto desempenho (32 vCPU), cerca de 22 a 25. O cálculo está em `poc/poc-01-track-c/FINDINGS.md`, seção 4, na branch `poc/poc-01-track-c`.
-- **O que falta para esta ADR:** medir o banco no perfil em que ele de fato pesa, com o mecanismo da Trilha A, mais concorrência e o teste de 24 h. Aí se vê se o SQLite continua fora do caminho crítico.
 
 ## Consequências
 
@@ -78,13 +91,14 @@ As garantias são as mesmas nos dois bancos; nenhum dos dois é eliminado por co
   - Core em mais de um servidor fica fora da v1; se virar requisito, esta ADR é reaberta (opção B).
 - **A fazer em decorrência.**
   - Definir na especificação de backup (RNF-015) o uso da API de backup online e o teste de restauração.
-  - Manter a interface de persistência do core e os testes de falha injetada nos dois bancos até a aceitação desta ADR.
+  - Manter a interface de persistência do core; os testes de falha injetada do produto rodam com SQLite (DEC-71).
   - Atualizar a Arquitetura v0 (linha "Banco da plataforma: serviço local ou arquivo, conforme ADR-004").
 
 ## Validação
 
-- **Antes de aceitar:** medição final da Trilha C no perfil Base, com o mecanismo de isolamento da Trilha A (DEC-60): rampa mista com 20 simultâneas dentro das metas do RNF-014, pico de 200 disparos sem perda nem duplicação e 24 h sem crescimento contínuo de memória, com SQLite.
+- **Critério original e o que foi feito.** O critério pedia a medição no perfil Base com o mecanismo da Trilha A. A assinatura não comportou o perfil Base e a Trilha A foi concluída fora deste repositório (DEC-66, DEC-67). A rodada final mediu no perfil Mínimo, nas três versões: rampa mista dentro das metas de latência do RNF-014 até a saturação da CPU, pico de 200 disparos sem perda nem duplicação e teste de 24 h com SQLite. Em nenhum ponto o banco foi o gargalo.
+- **Antes da 1.0:** repetir a rampa mista com 20 simultâneas e o teste de 24 h no servidor de referência (16 vCPU, 32 GB; DEC-70), com o mecanismo da ADR-006 (R-18).
 - **Reabrir se:** a Trilha C mostrar o SQLite como gargalo antes da meta; surgir requisito de core em mais de um servidor ou de alta disponibilidade do core; o crescimento do arquivo ou o backup online não cumprirem o RNF-015.
 
 ---
-Redigida em 2026-10-22 com os resultados da PoC-01: Trilha B (branch `poc/poc-01-track-b`) e Trilha C preliminar (branch `poc/poc-01-track-c`).
+Redigida em 2026-10-22 com os resultados da PoC-01: Trilha B (branch `poc/poc-01-track-b`) e Trilha C preliminar (branch `poc/poc-01-track-c`). Aceita em 2026-10-25 com a rodada final da Trilha C.

@@ -1,6 +1,6 @@
 # Documentação do AutomatOS
 
-> Estado em 2026-10-20 · Etapas 1 (Descoberta) e 2 (Requisitos) concluídas; Etapa 3 (Concepção) em andamento.
+> Estado em 2026-10-25 · Etapas 1 (Descoberta) e 2 (Requisitos) concluídas; Etapa 3 (Concepção) em andamento; PoC-01 encerrada.
 
 Este diretório é a **fonte de verdade** do projeto a partir da criação do repositório (RNF-018, documentação como código). As versões anteriores em Claude Docs passam a ser apenas histórico; qualquer mudança é feita aqui, por pull request.
 
@@ -10,11 +10,12 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | --- | --- | --- | --- |
 | Relatório de Descoberta | [`discovery-report.md`](discovery-report.md) | Problema, objetivos, público, escopo da v1, casos de uso, restrições, riscos | v1.0 |
 | Especificação de Requisitos | [`requirements/specification.md`](requirements/specification.md) | RF-001 a RF-029, RNF-001 a RNF-020, critérios de aceitação (CA-xxx.n), matriz de rastreabilidade | Aprovada, exceto RF-001 (aguarda ADR-005) |
-| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-65 e índice de ADRs | Vigente |
-| ADRs | [`adr/`](adr/) | Decisões arquiteturais (ADR-nnn) | ADR-001, 002, 003 aceitas; ADR-004 proposta, com direção aprovada (DEC-61); ADR-007 Parte 1 aceita, Parte 2 proposta |
-| Arquitetura v0 e modelo de ameaças | [`architecture/architecture-v0.md`](architecture/architecture-v0.md) | Componentes, princípios AP-01 a AP-08, implantação, ameaças T-01 a T-14 | Proposta (AP-02 a AP-05 aprovados como base da PoC, DEC-54) |
+| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-71 e índice de ADRs | Vigente |
+| ADRs | [`adr/`](adr/) | Decisões arquiteturais (ADR-nnn) | ADR-001, 002, 003, 004 e 007 aceitas |
+| Arquitetura v0 e modelo de ameaças | [`architecture/architecture-v0.md`](architecture/architecture-v0.md) | Componentes, princípios AP-01 a AP-08, implantação, ameaças T-01 a T-14 | Proposta; princípios AP-01 a AP-08 aprovados (DEC-71) |
 | Avaliação DP-06 | [`evaluations/dp-06-build-vs-extend.md`](evaluations/dp-06-build-vs-extend.md) | Análise construir ou estender | Concluída (ADR-002) |
-| Plano da PoC-01 | [`poc/poc-01-plan.md`](poc/poc-01-plan.md) | Trilhas A, B e C, critérios de sucesso, entregáveis | Aprovado (DEC-50 a DEC-52) |
+| Plano da PoC-01 | [`poc/poc-01-plan.md`](poc/poc-01-plan.md) | Trilhas A, B e C, critérios de sucesso, entregáveis | Concluído (DEC-71) |
+| Relatório da PoC-01 | [`poc/poc-01-report.md`](poc/poc-01-report.md) | Resultados das Trilhas B e C, guia de dimensionamento, conclusão | Final (DEC-67 a DEC-71) |
 
 Nos textos, os documentos são citados pelo nome (por exemplo, "Especificação de Requisitos"); a tabela acima faz a correspondência com os arquivos.
 
@@ -32,6 +33,6 @@ A DEC-15 determina documentação técnica em inglês. Estes documentos de conce
 
 ## Pendências principais
 
-- ADR-004, 005, 006, 008, 009 e 010 (ver `decisions.md`).
+- ADR-005, 006, 008, 009 e 010 (ver `decisions.md`); a ADR-006 é proposta pela equipe com as evidências da Trilha A (DEC-66).
 - Modelo de dados, especificação da API, estratégia de testes, arquivos de governança e plano da Etapa 6.
 - R-11: verificação de conflito do nome AutomatOS antes de tornar o repositório público.

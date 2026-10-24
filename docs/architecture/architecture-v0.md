@@ -1,6 +1,6 @@
 # AutomatOS — Arquitetura v0 e modelo de ameaças
 
-> Atualizado em 2026-10-20 · Autor: Luciano Brum Silva
+> Atualizado em 2026-10-25 · Autor: Luciano Brum Silva
 
 ## Resumo
 
@@ -8,7 +8,7 @@ A arquitetura v0 tem quatro componentes executáveis (interface web estática, c
 
 O modelo de ameaças encontrou três riscos residuais altos: autoaprovação permite a quem é desenvolvedor e aprovador levar código próprio à produção sem revisão (T-02); uma etapa autorizada pode enviar segredos para fora pela rede, porque o isolamento não controla a saída de rede (T-03); e o hash do pacote de promoção não impede adulteração entre instalações separadas (T-05). As propostas P-01 a P-05 tratam essas e outras lacunas.
 
-Este documento orienta a PoC-01 e será revisado com os resultados dela; as decisões abertas estão listadas em Princípios e decisões.
+Revisado em 25/10/2026 com o encerramento da PoC-01 (relatório em `poc/poc-01-report.md`): AP-02 a AP-05 aprovados (DEC-71), banco da plataforma em SQLite (ADR-004) e protocolo e contrato de etapa aceitos (ADR-007). As decisões abertas estão listadas em Princípios e decisões.
 
 ## Contexto e limites do sistema
 
@@ -100,20 +100,20 @@ Cada etapa passa por dez passos; o estado é gravado antes de cada confirmação
 
 ## Princípios e decisões arquiteturais
 
-Oito princípios orientam esta versão; os marcados como proposta viram ADR após a PoC-01.
+Oito princípios orientam esta versão, todos aprovados.
 
 | ID | Princípio | Justificativa | Estado |
 | --- | --- | --- | --- |
 | AP-01 | O core nunca executa código de etapa | Mantém o cofre e o banco fora do alcance de código não confiável (RNF-004) | Aprovado |
-| AP-02 | Core como monólito modular: um único serviço com módulos de fronteira explícita, sem microsserviços | Meta de um servidor (DEC-49) e equipe de 1 a 2 pessoas; módulos permitem separar depois, se medições exigirem (RNF-020) | Proposta |
-| AP-03 | O agente sempre inicia a conexão com o core, em canal cifrado com autenticação mútua | Nenhuma porta de entrada no servidor do agente; facilita aprovação pela segurança (RF-012) | Proposta |
-| AP-04 | O core é o único que escreve no banco e no armazenamento de arquivos | Simplifica consistência e recuperação; agentes não têm credencial de banco | Proposta |
-| AP-05 | Toda mudança de estado é persistida antes de ser confirmada, e resultados exigem ficha de posse vigente | Garantias do RF-009 sem depender de mecanismo de terceiros (DEC-48) | Proposta, validada na Trilha B |
+| AP-02 | Core como monólito modular: um único serviço com módulos de fronteira explícita, sem microsserviços | Meta de um servidor (DEC-49) e equipe de 1 a 2 pessoas; módulos permitem separar depois, se medições exigirem (RNF-020) | Aprovado (DEC-71) |
+| AP-03 | O agente sempre inicia a conexão com o core, em canal cifrado com autenticação mútua | Nenhuma porta de entrada no servidor do agente; facilita aprovação pela segurança (RF-012) | Aprovado (DEC-71; ADR-007) |
+| AP-04 | O core é o único que escreve no banco e no armazenamento de arquivos | Simplifica consistência e recuperação; agentes não têm credencial de banco | Aprovado (DEC-71) |
+| AP-05 | Toda mudança de estado é persistida antes de ser confirmada, e resultados exigem ficha de posse vigente | Garantias do RF-009 sem depender de mecanismo de terceiros (DEC-48) | Aprovado (DEC-71), validado nas Trilhas B e C |
 | AP-06 | Interface web estática, que só conversa com a API pública | Toda ação é testável e auditável pela API (RF-016, RF-017) | Aprovado |
 | AP-07 | Dados tabulares de execução e estado persistente de fluxos ficam em arquivos SQLite, fora do banco da plataforma | O banco guarda só metadados e não cresce com dados de negócio (DEC-39, RF-028) | Aprovado |
 | AP-08 | Código específico do Windows isolado em módulos de plataforma | Permite Linux no futuro (RNF-001) | Aprovado |
 
-**Pendentes de ADR:** banco da plataforma (ADR-004; direção SQLite aprovada, DEC-61, aceitação após a Trilha C final), formato do fluxo (ADR-005), mecanismo de isolamento (ADR-006, Trilha A), contrato de etapa (ADR-007, Parte 2; a Parte 1, protocolo agente–core, foi aceita pela DEC-56), tecnologia da interface web e do editor da IDE (ADR-008), canal de eventos em tempo real (ADR-009).
+**Pendentes de ADR:** formato do fluxo (ADR-005), mecanismo de isolamento (ADR-006, com a equipe, DEC-66), tecnologia da interface web e do editor da IDE (ADR-008), canal de eventos em tempo real (ADR-009) e assinatura dos pacotes de promoção (ADR-010). Decididos com a PoC-01: banco da plataforma (ADR-004, SQLite) e protocolo agente–core e contrato de etapa (ADR-007).
 
 ## Implantação em um único servidor
 
@@ -123,9 +123,9 @@ A topologia de referência (DEC-49) põe tudo em um Windows Server, com contas s
 | --- | --- | --- | --- |
 | Servidor web | IIS ou outro, servindo arquivos estáticos | Conta do servidor web | Só os arquivos da interface |
 | Core | Serviço Windows | Conta de serviço própria, sem privilégio de administrador | Banco, armazenamento de arquivos, chave mestra, AD e SMTP |
-| Banco da plataforma | Arquivo SQLite local (direção da ADR-004, DEC-61) | Conta do banco | Acessível só pelo core, sem porta exposta na rede |
+| Banco da plataforma | Arquivo SQLite local (ADR-004) | Conta de serviço do core | Acessível só pelo core, sem porta exposta na rede |
 | Agente | Serviço Windows | Conta de serviço própria | Conexão ao core; ambientes Python; diretórios de tentativa |
-| Tentativas | Processos filhos do agente | Uma conta local de baixo privilégio por vaga (hipótese da Trilha A) | Só o próprio diretório e a rede |
+| Tentativas | Processos filhos do agente | Uma conta local de baixo privilégio por vaga (hipótese; mecanismo na ADR-006) | Só o próprio diretório e a rede |
 | CLI local | Linha de comando | Administrador do sistema operacional | Comandos privilegiados, sempre auditados |
 
 **Rede.** Expostas na rede interna: só a interface web e a API, ambas em HTTPS. A porta usada pelos agentes é aberta apenas se houver agentes em outros servidores.

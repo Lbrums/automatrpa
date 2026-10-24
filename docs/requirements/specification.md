@@ -1,6 +1,6 @@
 # AutomatOS — Especificação de Requisitos
 
-> Atualizado em 2026-10-21 · Autor: Luciano Brum Silva
+> Atualizado em 2026-10-25 · Autor: Luciano Brum Silva
 
 ## Convenções e glossário
 
@@ -895,7 +895,7 @@ Os RNF do Relatório de Descoberta foram revisados à luz das decisões DEC-19 a
 | RNF-011 | Versionamento semântico do produto, da API e do contrato de etapa; sem garantia de compatibilidade nas versões 0.x; a partir da 1.0, recurso descontinuado funciona por pelo menos duas versões menores e seis meses (DEC-46) | Política publicada; teste de compatibilidade entre versões do contrato | P0 |
 | RNF-012 | Cadeia de suprimentos: dependências fixadas com hash; SBOM por release; licenças compatíveis com Apache-2.0; varredura de vulnerabilidades e de segredos no CI; releases assinadas e build reproduzível | CI falha com licença incompatível, vulnerabilidade crítica ou segredo no código; assinatura verificável em cada release | P0 |
 | RNF-013 | Acessibilidade WCAG 2.2 nível AA na interface | Verificação automática sem erros críticos e revisão manual das telas principais | P1 |
-| RNF-014 | Capacidade (proposta a partir da meta dos mantenedores): até 200 fluxos publicados por ambiente e 20 execuções simultâneas sustentadas sem degradação; latências p95: despacho com vaga livre até 2 s, disparo de agenda até 5 s após o horário, eventos até 5 s, leituras da API até 500 ms; memória do core estável em 24 h. Meta válida em um único servidor com core e agente (DEC-49); a prova de conceito mede núcleos e memória por execução, por tipo de carga, e o limite atingível em servidor de alto desempenho, gerando o guia de dimensionamento | Teste de carga no CI noturno: 200 fluxos publicados e 200 disparos no mesmo minuto; a fila absorve, 20 executam em paralelo, nenhum disparo é perdido ou duplicado e as latências ficam dentro das metas; teste de 24 h sem crescimento contínuo de memória | P0 |
+| RNF-014 | Capacidade (valores finais da PoC-01, DEC-70): até 200 fluxos publicados por ambiente e 20 execuções simultâneas sustentadas sem degradação; latências p95: despacho com vaga livre até 2 s, disparo de agenda até 5 s após o horário, eventos até 5 s, leituras da API até 500 ms; memória do core estável em 24 h. Meta válida em um único servidor com core e agente (DEC-49), no servidor de referência de 16 vCPU e 32 GB para a carga mista com ciclo de trabalho de cerca de 40% (DEC-64); o guia de dimensionamento do relatório da PoC-01 dá os valores para outras cargas e servidores. O limite global de concorrência padrão do instalador é de 1,25 execução por vCPU, até 20, ajustável, com alerta quando a CPU passa de 85% de forma sustentada (DEC-63) | Teste de carga no CI noturno: 200 fluxos publicados e 200 disparos no mesmo minuto; a fila absorve, 20 executam em paralelo, nenhum disparo é perdido ou duplicado e as latências ficam dentro das metas; teste de 24 h sem crescimento contínuo de memória. Antes da 1.0, o teste roda no servidor de referência (DEC-67) | P0 |
 | RNF-015 | Backup e restauração de banco, armazenamentos de execução e estado, e cofre, com procedimento testado; RPO e RTO definidos por cada empresa | CA-018.4 passa; documentação explica como atingir RPO e RTO escolhidos | P0 |
 | RNF-016 | Privacidade (LGPD): retenção configurável, apagamento definitivo, mascaramento de segredos, auditoria de downloads de artefatos, minimização de dados em logs e notificações | Testes CA-010.5, CA-015.5 e CA-020.1 passam; guia de privacidade publicado | P0 |
 | RNF-017 | Internacionalização da interface e da documentação de uso, com pt-BR na v1 (DEC-15) | Nenhum texto visível fixo no código (CA-016.3) | P0 |
@@ -980,7 +980,7 @@ Acréscimo de 20/10/2026: RF-029 — casos de uso UC-01 e UC-05; decisão DEC-53
 | RNF-011 | RF-004, RF-017 | Core, SDK | Testes de compatibilidade de versões |
 | RNF-012 | RF-024 | CI, releases | Licenças, vulnerabilidades, segredos e assinatura no CI |
 | RNF-013 | RF-016, RF-025 | Web, IDE | Verificação automática e revisão manual |
-| RNF-014 | RF-008, RF-012, RF-013 | Core, Agente | Teste de carga após a prova de conceito |
+| RNF-014 | RF-008, RF-012, RF-013 | Core, Agente | Teste de carga no CI noturno; servidor de referência antes da 1.0 (DEC-67, DEC-70) |
 | RNF-015 | RF-018 | Core, CLI | CA-018.4 |
 | RNF-016 | RF-010, RF-013, RF-015, RF-020 | Core, Agente | CA-010.5, CA-015.5, CA-020.1 |
 | RNF-017 | RF-016 | Web, IDE | CA-016.3 |
