@@ -13,6 +13,18 @@ public sealed class RecoveryTests(ITestOutputHelper output)
 {
     public static IEnumerable<object[]> Databases() => TestEnv.Databases();
 
+    // The database marks an attempt running when it is dispatched, before the
+    // agent has received it. Tests that cut the agent off "while it runs a
+    // step" wait for the agent's own log instead: a dispatch still in flight
+    // when the partition starts never reaches the agent (seen on WS 2019).
+    private static bool AgentRunsAStep(TestEnv env, string agent)
+    {
+        var log = env.Logs($"{agent}.log");
+        int Count(string evt) => log.Split('\n').Count(l => l.Contains($"\"evt\":\"{evt}\""));
+        return env.Scalar("SELECT COUNT(*) FROM attempts WHERE status = 'running' AND agent_id = @a", ("@a", agent)) > 0
+               && Count("attempt_started") > Count("attempt_finished");
+    }
+
     [Theory, MemberData(nameof(Databases))]
     public async Task CA_009_1_core_killed_mid_run_does_not_rerun_completed_steps(string db)
     {
@@ -74,7 +86,10 @@ public sealed class RecoveryTests(ITestOutputHelper output)
         // Each step is interrupted while it runs alone, so the outcome is not
         // masked by a sibling failure (an unhandled sibling failure fails the
         // run and cancels a pending retry, RF-003 default policy).
-        using var env = new TestEnv(db, output, o => o with { AgentCount = 1, StepSleepMinMs = 1500, StepSleepMaxMs = 2000 });
+        // Lease and lost timeout well above the test default: the steps are
+        // interrupted by killing the agent, and a single late heartbeat ack on
+        // a slow machine must not self-fence another step (seen on WS 2019).
+        using var env = new TestEnv(db, output, o => o with { AgentCount = 1, StepSleepMinMs = 1500, StepSleepMaxMs = 2000, LeaseMs = 6000, LostMs = 8000 });
         await env.StartCoreAsync();
         env.Cluster.StartAgent(0);
 
@@ -119,8 +134,7 @@ public sealed class RecoveryTests(ITestOutputHelper output)
         env.Cluster.StartAgent(0);
         env.Cluster.StartAgent(1);
         for (var i = 0; i < 4; i++) await env.SubmitAsync($"ca0094-{i}");
-        await TestEnv.WaitUntilAsync(() => env.Scalar("SELECT COUNT(*) FROM attempts WHERE status = 'running' AND agent_id = 'agent-1'") > 0,
-            TimeSpan.FromSeconds(30), "agent-1 running a step");
+        await TestEnv.WaitUntilAsync(() => AgentRunsAStep(env, "agent-1"), TimeSpan.FromSeconds(30), "agent-1 running a step");
 
         env.Cluster.Proxy(0)!.Block();
         await TestEnv.WaitUntilAsync(() => env.Scalar("SELECT COUNT(*) FROM attempts WHERE agent_id = 'agent-1' AND failure_category = 'interrupted'") > 0,
@@ -224,8 +238,7 @@ public sealed class RecoveryTests(ITestOutputHelper output)
         env.Cluster.StartAgent(0);
         env.Cluster.StartAgent(1);
         for (var i = 0; i < 4; i++) await env.SubmitAsync($"mut-{i}");
-        await TestEnv.WaitUntilAsync(() => env.Scalar("SELECT COUNT(*) FROM attempts WHERE status = 'running' AND agent_id = 'agent-1'") > 0,
-            TimeSpan.FromSeconds(30), "agent-1 running a step");
+        await TestEnv.WaitUntilAsync(() => AgentRunsAStep(env, "agent-1"), TimeSpan.FromSeconds(30), "agent-1 running a step");
         env.Cluster.Proxy(0)!.Block();
         await TestEnv.WaitUntilAsync(() => env.Scalar("SELECT COUNT(*) FROM attempts WHERE agent_id = 'agent-1' AND failure_category = 'interrupted'") > 0,
             TimeSpan.FromSeconds(30), "agent-1 declared lost");
