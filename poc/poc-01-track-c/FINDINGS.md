@@ -1,12 +1,17 @@
-# PoC-01 Track C — Findings (preliminary)
+# PoC-01 Track C — Findings
 
-> Status: **preliminary capacity round done on the Minimum profile (4 vCPU),
-> Windows Server 2022 and 2025; Base and high-performance profiles inferred
-> by calculation.** Per DEC-60 these results are preliminary: they measure the
-> prototype without the Track A isolation mechanism and must be repeated with
-> it. The Base (8 vCPU) profile does not fit the current Azure subscription's
-> quota. Disposable PoC (DEC-50). This report does **not** decide ADR-004 or
-> the RNF-014 values.
+> Status: **final round done (2026-10-24/25) on the Minimum profile (4 vCPU),
+> Windows Server 2019, 2022 and 2025**, after the preliminary round of
+> 2026-10-21 (sections 1 to 7, kept as history). Per DEC-66/DEC-67 the final
+> round measures without the Track A isolation mechanism and only on the
+> profile the Azure quota allows; other profiles are calculated. Disposable PoC
+> (DEC-50). Decisions taken from these results: DEC-67 to DEC-71 (ADR-004
+> accepted, ADR-007 Part 2 accepted, RNF-014 final values); see
+> `docs/poc/poc-01-report.md` on `main`.
+
+{{FINAL_SECTION}}
+
+# Preliminary round (2026-10-21, history)
 
 ## 1. What was executed
 
@@ -74,7 +79,7 @@ max 582 MB; W2 and W3 below 40 MB.
 | C-2 | `Standard_B2s` not offered in the allowed regions | Quota check | Support machine is `Standard_B2as_v2` |
 | C-3 | First `dotnet` run writes a first-use notice to stderr; PowerShell 5.1 under `Stop` aborted the build. Confirms the cause of Track B D-6 | Smoke `prepare` | Fixed (`98199da`) |
 | C-4 | Unquoted `-Levels 1,2,4` reached a `[string]` parameter as "1 2 4" | Review | Fixed |
-| **C-5** | **False "unknown to agent" under CPU saturation → two attempts of the same step ran at once.** The core interrupts a running attempt when a heartbeat received more than `ReconcileGraceMs` (3 s) after the dispatch does not list it (`Engine.cs`, reconciliation; ADR-007 Part 1 rule 8). It does not check whether the agent had processed the dispatch when it built that heartbeat. On WS 2022 at 86% CPU the agent took 2.4 s to start attempt 1; a heartbeat built before that arrived after the grace; the core interrupted attempt 1 and dispatched attempt 2 to the same agent; both ran; attempt 2 completed the step and attempt 1 wrote its effect 60 ms later (INV-1). Its result was rejected (INV-5 held). In the bursts the same reason (`unknown_to_agent`, 168–179 per burst) interrupted many running attempts and consumed their attempt budget. | W1 ramp, WS 2022 (evidence in `ws2022/ws2022-ramp-w1-sqlite/`) | **Not fixed** (the code under measurement and an accepted ADR-007 rule would change). Proposal Q-C1 |
+| **C-5** | **False "unknown to agent" under CPU saturation → two attempts of the same step ran at once.** The core interrupts a running attempt when a heartbeat received more than `ReconcileGraceMs` (3 s) after the dispatch does not list it (`Engine.cs`, reconciliation; ADR-007 Part 1 rule 8). It does not check whether the agent had processed the dispatch when it built that heartbeat. On WS 2022 at 86% CPU the agent took 2.4 s to start attempt 1; a heartbeat built before that arrived after the grace; the core interrupted attempt 1 and dispatched attempt 2 to the same agent; both ran; attempt 2 completed the step and attempt 1 wrote its effect 60 ms later (INV-1). Its result was rejected (INV-5 held). In the bursts the same reason (`unknown_to_agent`, 168–179 per burst) interrupted many running attempts and consumed their attempt budget. | W1 ramp, WS 2022 (evidence in `ws2022/ws2022-ramp-w1-sqlite/`) | **Fixed in the final round** (`5ab545e`, ADR-007 rule 8 revised by DEC-62; section F.3) |
 | C-6 | `wait-job.sh` inherited `set -euo pipefail` from `common.sh`; a run-command status call failing with `Conflict` (diagnostics running at the same time) ended the wait with exit 1, and the driver took a running PostgreSQL ramp for finished. The ramp was not disturbed and completed with exit 0. | Preliminary round | Fixed (`51837ec`) |
 
 ## 4. Inference for the profiles that do not fit the quota
