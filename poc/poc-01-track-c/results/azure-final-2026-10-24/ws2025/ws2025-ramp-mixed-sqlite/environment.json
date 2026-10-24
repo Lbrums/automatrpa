@@ -1,0 +1,26 @@
+﻿{
+    "recorded_at_utc":  "2026-10-24T06:49:51.2751811Z",
+    "os_caption":  "Microsoft Windows Server 2025 Datacenter",
+    "os_version":  "10.0.26100",
+    "os_build":  "26100",
+    "ec2_instance_type":  "unknown (not on EC2 or IMDS disabled)",
+    "ec2_instance_id":  "unknown (not on EC2 or IMDS disabled)",
+    "azure_vm_size":  "Standard_D4s_v4",
+    "azure_location":  "SpainCentral",
+    "azure_image":  "MicrosoftWindowsServer:WindowsServer:2025-datacenter-g2:26100.33650.261013",
+    "logical_cpus":  4,
+    "memory_gb":  16,
+    "cpu_name":  "Intel(R) Xeon(R) Platinum 8272CL CPU @ 2.60GHz",
+    "dotnet_sdks":  "10.0.402 [C:\\dotnet\\sdk]",
+    "dotnet_runtimes":  "Microsoft.AspNetCore.App 10.0.13 [C:\\dotnet\\shared\\Microsoft.AspNetCore.App]; Microsoft.NETCore.App 10.0.13 [C:\\dotnet\\shared\\Microsoft.NETCore.App]; Microsoft.WindowsDesktop.App 10.0.13 [C:\\dotnet\\shared\\Microsoft.WindowsDesktop.App]",
+    "python":  "Python 3.13.16",
+    "postgresql":  "postgres (PostgreSQL) 16.15",
+    "defender":  {
+                     "AMServiceEnabled":  true,
+                     "RealTimeProtectionEnabled":  true,
+                     "AMProductVersion":  "4.18.26090.9"
+                 },
+    "defender_exclusions":  null,
+    "playwright":  "1.64.0",
+    "browsers":  ".links; chromium-1248; chromium_headless_shell-1248; ffmpeg-1013; winldd-1007"
+}

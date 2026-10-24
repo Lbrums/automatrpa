@@ -1,0 +1,1 @@
+kind=ramp db=sqlite mix=w1 levels=1,2,4,6,8,10 warmup=1 level_minutes=10 max_concurrency=10 support=http://10.43.0.4:8080 seed=2026 step_priority=belownormal

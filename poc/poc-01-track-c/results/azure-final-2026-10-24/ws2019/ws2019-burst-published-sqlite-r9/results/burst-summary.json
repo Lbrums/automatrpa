@@ -1,0 +1,14 @@
+{
+  "submitted": 200,
+  "distinct_runs": 200,
+  "submit_window_s": 60.9,
+  "runs_final": 200,
+  "runs_succeeded": 161,
+  "max_running": 20,
+  "max_queued": 131,
+  "submit_rpc_ms_p95": 429,
+  "dispatch_ms_p50": 112672,
+  "dispatch_ms_p95": 212938,
+  "dispatch_ms_max": 221595,
+  "all_final_after_s": 317.2
+}

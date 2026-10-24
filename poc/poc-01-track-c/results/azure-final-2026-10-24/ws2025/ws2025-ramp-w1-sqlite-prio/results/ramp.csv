@@ -1,0 +1,4 @@
+level,from_utc,to_utc,runs,succeeded,failed,completed_per_min,dispatch_p50_ms,dispatch_p95_ms,dispatch_max_ms,duration_p50_ms,duration_p95_ms,api_p50_ms,api_p95_ms,api_errors,cpu_avg_pct,cpu_p95_pct,mem_max_pct,disk_queue_avg,processes_max,handles_max,core_private_mb_max,agent_private_mb_max,failure_categories,stop_reasons
+1,2026-10-24T12:00:07Z,2026-10-24T12:10:07Z,304,304,0,30.3,47,103,112,1766,2128,0,2,1,45.6,52.0,20.7,0.0,118.0,37936.0,29.7,35.5,"",""
+2,2026-10-24T12:11:08Z,2026-10-24T12:21:08Z,460,460,0,45.8,58,106,148,2347,3199,0,19,4,74.8,79.7,22.2,0.1,125.0,40859.0,25.3,35.6,"",""
+4,2026-10-24T12:22:10Z,2026-10-24T12:32:10Z,496,496,0,49.2,49,98,331,4187,6988,3,42,1,87.5,97.8,24.7,0.1,135.0,44442.0,27.9,40.8,"","cpu avg 87.5% > 85%"
