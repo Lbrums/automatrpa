@@ -171,6 +171,25 @@ public sealed class RecoveryTests(ITestOutputHelper output)
         Assert.True(env.Verify().Ok);
     }
 
+    // Defect C-5 (PoC-01 Track C), ADR-007 rule 8 as revised by DEC-62: an
+    // attempt whose process starts long after its dispatch (saturated server)
+    // is not "unknown to the agent", is not interrupted and never runs twice.
+    [Theory, MemberData(nameof(Databases))]
+    public async Task ADR_007_rule_8_slow_attempt_start_is_not_unknown_to_agent(string db)
+    {
+        // Start delay above the old fixed grace (3 s) and many heartbeats long.
+        using var env = new TestEnv(db, output, o => o with { AgentCount = 1, AgentStartDelayMs = 4500 });
+        await env.StartCoreAsync();
+        env.Cluster.StartAgent(0);
+        for (var i = 0; i < 3; i++) await env.SubmitAsync($"rule8-{i}");
+        await env.WaitAllFinalAsync(TimeSpan.FromSeconds(120));
+
+        Assert.Equal(3, env.Scalar("SELECT COUNT(*) FROM runs WHERE status = 'succeeded'"));
+        Assert.Equal(0, env.Scalar("SELECT COUNT(*) FROM attempts WHERE reason LIKE 'unknown_to_agent%'"));
+        Assert.Equal(0, env.Scalar("SELECT COUNT(*) FROM attempts WHERE attempt_no > 1"));
+        Assert.True(env.Verify().Ok);
+    }
+
     [Theory, MemberData(nameof(Databases))]
     public async Task INV_mini_campaign_has_zero_violations(string db)
     {

@@ -323,7 +323,7 @@ public sealed class Engine
             if (_sessions.TryGetValue(s.AgentId, out var old) && old != s) old.Close();
             _sessions[s.AgentId] = s;
             _lastSeen[s.AgentId] = now;
-            s.OnAlive(now, h.InFlight);
+            s.OnAlive(now, h.InFlight, 0);
             Volatile.Write(ref _connectedAgents, _sessions.Count);
             s.Send(new CoreMessage
             {
@@ -471,24 +471,29 @@ public sealed class Engine
             }
         }
 
-        foreach (var a in RunningAttempts(c, tx))
+        var running = RunningAttempts(c, tx);
+        foreach (var a in running)
         {
             var s = LiveSession(a.AgentId);
             var lastAlive = Math.Max(StartedAt, s?.LastHeartbeatMs ?? _lastSeen.GetValueOrDefault(a.AgentId));
             if (now - lastAlive > _o.LostMs)
             {
                 Interrupt(c, tx, a.Key, now, "agent_lost");
+                continue;
             }
-            else if (s is not null
-                     && s.LastInFlightAtMs > a.DispatchedAt + _o.ReconcileGraceMs
-                     && !s.LastInFlight.Contains(a.Key))
-            {
-                // The agent reports in-flight attempts on every heartbeat; one
-                // that is missing long after dispatch never reached the agent
-                // (e.g. the stream broke right after the dispatch commit).
+            if (s is null || a.SessionId != s.SessionId) continue;
+            // ADR-007 rule 8 (DEC-62): an attempt is unknown to the agent only
+            // when a report proves the agent had processed its dispatch and
+            // still did not list it (it refused it, or the attempt ended
+            // without a result). Elapsed time alone proves nothing: under CPU
+            // saturation a late heartbeat built before the dispatch arrived
+            // made the core interrupt a running attempt (defect C-5).
+            var report = s.LastReport;
+            if (report.LastDispatchSeq >= s.DispatchSeqOf(a.Key) && !report.InFlight.Contains(a.Key))
                 Interrupt(c, tx, a.Key, now, "unknown_to_agent");
-            }
         }
+        var keys = running.Select(a => a.Key).ToHashSet();
+        foreach (var s in _sessions.Values) s.ForgetDispatches(keys);
     }
 
     private void Interrupt(DbConnection c, DbTransaction tx, AttemptKey k, long now, string reason)
@@ -669,6 +674,7 @@ public sealed class Engine
                     InputJson = input,
                     Idempotent = def.Idempotent,
                     TimeoutMs = (uint)_o.StepTimeoutMs,
+                    DispatchSeq = target.NextDispatchSeq(new AttemptKey(s.RunId, s.StepKey, attempt)),
                 },
             });
             var prev = _completion;

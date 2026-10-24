@@ -20,6 +20,8 @@ public sealed record AgentOptions
     public string Python { get; init; } = OperatingSystem.IsWindows() ? "python" : "python3";
     public int Slots { get; init; } = 4;
     public uint ProtocolVersion { get; init; } = ProtocolVersions.AgentCore;
+    // Test-only: see ClusterOptions.AgentStartDelayMs.
+    public int TestStartDelayMs { get; init; }
 
     public static AgentOptions FromArgs(Args a)
     {
@@ -35,6 +37,7 @@ public sealed record AgentOptions
             Python = a.Get("python") ?? (OperatingSystem.IsWindows() ? "python" : "python3"),
             Slots = a.Int("slots", 4),
             ProtocolVersion = (uint)a.Int("protocol-version", (int)ProtocolVersions.AgentCore),
+            TestStartDelayMs = a.Int("test-start-delay-ms", 0),
         };
     }
 }
@@ -44,7 +47,9 @@ public sealed class Agent
     private readonly AgentOptions _o;
     private readonly string _incarnation = Guid.NewGuid().ToString("N")[..12];
     private readonly Outbox _outbox;
-    private readonly ConcurrentDictionary<(string, string, uint), StepProcess> _running = new();
+    // Attempts this agent owns from the moment their dispatch arrives, before
+    // the step process exists (ADR-007 rule 8, DEC-62).
+    private readonly ConcurrentDictionary<(string, string, uint), AttemptEntry> _running = new();
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly bool[] _slotsInUse;
     private readonly WindowsJob? _job;
@@ -53,6 +58,8 @@ public sealed class Agent
     // newest heartbeat acknowledged by the core was SENT.
     private long _leaseAnchor;
     private int _leaseMs = 7000;
+    // Highest Dispatch.dispatch_seq processed in the current session.
+    private long _lastDispatchSeq;
 
     private long LeaseAge => Environment.TickCount64 - Interlocked.Read(ref _leaseAnchor);
 
@@ -133,7 +140,7 @@ public sealed class Agent
     }
 
     private List<AttemptRef> InFlight() =>
-        _running.Values.Select(p => p.Attempt).Concat(_outbox.Attempts())
+        _running.Values.Select(e => e.Attempt).Concat(_outbox.Attempts())
             .DistinctBy(Key).ToList();
 
     private async Task SessionAsync(AgentChannel.AgentChannelClient client, CancellationToken ct)
@@ -163,6 +170,7 @@ public sealed class Agent
         }
         if (first.BodyCase != CoreMessage.BodyOneofCase.Welcome) throw new IOException("expected Welcome");
         _leaseMs = (int)first.Welcome.LeaseMs;
+        Interlocked.Exchange(ref _lastDispatchSeq, 0);
         Interlocked.Exchange(ref _leaseAnchor, helloSentAt);
         _stream = call.RequestStream;
         Log.Info("connected", new { agent = _o.AgentId, session = first.Welcome.SessionId, inFlight = hello.InFlight.Count });
@@ -173,7 +181,9 @@ public sealed class Agent
             while (!sessionCts.IsCancellationRequested)
             {
                 await Task.Delay(hbInterval, sessionCts.Token);
-                var hb = new Heartbeat { SentAtAgentMs = Environment.TickCount64 };
+                // The sequence number is read BEFORE the in-flight list: every
+                // dispatch it covers was registered before it was counted.
+                var hb = new Heartbeat { SentAtAgentMs = Environment.TickCount64, LastDispatchSeq = (ulong)Interlocked.Read(ref _lastDispatchSeq) };
                 hb.InFlight.AddRange(InFlight());
                 await WriteAsync(call.RequestStream, new AgentMessage { Heartbeat = hb }, sessionCts.Token);
             }
@@ -194,7 +204,9 @@ public sealed class Agent
                         if (echo > Interlocked.Read(ref _leaseAnchor)) Interlocked.Exchange(ref _leaseAnchor, echo);
                         break;
                     case CoreMessage.BodyOneofCase.Dispatch:
-                        StartAttempt(m.Dispatch);
+                        AcceptDispatch(m.Dispatch);
+                        // Counted only after the attempt is registered (or refused).
+                        Interlocked.Exchange(ref _lastDispatchSeq, (long)m.Dispatch.DispatchSeq);
                         break;
                     case CoreMessage.BodyOneofCase.Cancel:
                         CancelAttempt(m.Cancel.Attempt, m.Cancel.Reason);
@@ -221,7 +233,9 @@ public sealed class Agent
         finally { _writeLock.Release(); }
     }
 
-    private void StartAttempt(Dispatch d)
+    // Runs on the stream reader and must stay fast: it only registers the
+    // attempt; the step process starts on another thread.
+    private void AcceptDispatch(Dispatch d)
     {
         if (_running.ContainsKey(Key(d.Attempt))) return;
         // A dispatch delivered late (e.g. held in a TCP buffer during a
@@ -233,18 +247,45 @@ public sealed class Agent
             Log.Warn("dispatch_refused_lease_expired", new { agent = _o.AgentId, run = d.Attempt.RunId, step = d.Attempt.StepKey, attempt = d.Attempt.Attempt, leaseAgeMs = LeaseAge });
             return;
         }
-        int slot;
-        lock (_slotsInUse)
+        // A newer attempt of a step this agent still runs means the core gave
+        // up on the older one: stop it before the new one starts, so two
+        // attempts of the same step never run at once (DEC-62).
+        var older = _running.Where(kv => kv.Key.Item1 == d.Attempt.RunId && kv.Key.Item2 == d.Attempt.StepKey && kv.Key.Item3 < d.Attempt.Attempt).ToList();
+        foreach (var (k, e) in older)
         {
-            slot = Array.IndexOf(_slotsInUse, false);
-            if (slot < 0)
+            if (!_running.TryRemove(k, out _)) continue;
+            e.Cancel();
+            Log.Warn("attempt_superseded", new { agent = _o.AgentId, run = k.Item1, step = k.Item2, attempt = k.Item3, by = d.Attempt.Attempt });
+        }
+        var entry = new AttemptEntry(d.Attempt);
+        _running[Key(d.Attempt)] = entry;
+        _ = Task.Run(() => StartAttemptAsync(d, entry, older.Select(o => o.Value.Exited).ToList()));
+    }
+
+    private async Task StartAttemptAsync(Dispatch d, AttemptEntry entry, List<Task> older)
+    {
+        if (older.Count > 0) await Task.WhenAny(Task.WhenAll(older), Task.Delay(10_000));
+        if (_o.TestStartDelayMs > 0) await Task.Delay(_o.TestStartDelayMs);
+        // A superseded attempt may still hold its slot for a moment.
+        var slot = -1;
+        for (var i = 0; i < 50 && slot < 0 && !entry.Cancelled; i++)
+        {
+            lock (_slotsInUse)
             {
-                // The core never exceeds the declared slots (CA-008.3); if it
-                // did, the attempt is not started and the core reconciles it.
-                Log.Error("no_free_slot", new { run = d.Attempt.RunId, step = d.Attempt.StepKey, attempt = d.Attempt.Attempt });
-                return;
+                slot = Array.IndexOf(_slotsInUse, false);
+                if (slot >= 0) _slotsInUse[slot] = true;
             }
-            _slotsInUse[slot] = true;
+            if (slot < 0) await Task.Delay(100);
+        }
+        if (slot < 0 || entry.Cancelled)
+        {
+            // The core never exceeds the declared slots (CA-008.3); if it did,
+            // the attempt is not started and the core reconciles it.
+            if (slot >= 0) lock (_slotsInUse) _slotsInUse[slot] = false;
+            if (slot < 0) Log.Error("no_free_slot", new { run = d.Attempt.RunId, step = d.Attempt.StepKey, attempt = d.Attempt.Attempt });
+            _running.TryRemove(new KeyValuePair<(string, string, uint), AttemptEntry>(Key(d.Attempt), entry));
+            entry.MarkExited();
+            return;
         }
         StepProcess p;
         try
@@ -254,20 +295,24 @@ public sealed class Agent
         catch (Exception ex)
         {
             lock (_slotsInUse) _slotsInUse[slot] = false;
+            _running.TryRemove(new KeyValuePair<(string, string, uint), AttemptEntry>(Key(d.Attempt), entry));
+            entry.MarkExited();
             Log.Error("step_start_failed", new { run = d.Attempt.RunId, step = d.Attempt.StepKey, error = ex.Message });
             return;
         }
-        _running[Key(d.Attempt)] = p;
+        entry.Attach(p);
         Log.Info("attempt_started", new { agent = _o.AgentId, run = d.Attempt.RunId, step = d.Attempt.StepKey, attempt = d.Attempt.Attempt, slot });
-        _ = p.Completion.ContinueWith(t => OnFinished(p, t.Result));
+        _ = p.Completion.ContinueWith(t => OnFinished(entry, p, t.Result));
     }
 
-    private void OnFinished(StepProcess p, StepResult? result)
+    private void OnFinished(AttemptEntry entry, StepProcess p, StepResult? result)
     {
         // Persist the result before freeing the slot and before sending it.
-        if (result is not null && _running.ContainsKey(Key(p.Attempt))) _outbox.Put(result);
-        _running.TryRemove(Key(p.Attempt), out _);
+        var key = new KeyValuePair<(string, string, uint), AttemptEntry>(Key(p.Attempt), entry);
+        if (result is not null && _running.TryGetValue(key.Key, out var current) && current == entry) _outbox.Put(result);
+        _running.TryRemove(key);
         lock (_slotsInUse) _slotsInUse[p.Slot] = false;
+        entry.MarkExited();
         // Outputs are untrusted step data (T-09): logged as size-limited text.
         // Track C load steps report their resource use there.
         var outputs = result?.OutputsJson is { Length: > 0 and <= 4096 } json ? json : null;
@@ -278,9 +323,9 @@ public sealed class Agent
 
     private void CancelAttempt(AttemptRef a, string reason)
     {
-        if (_running.TryRemove(Key(a), out var p))
+        if (_running.TryRemove(Key(a), out var e))
         {
-            p.Cancel();
+            e.Cancel();
             Log.Info("attempt_cancelled", new { agent = _o.AgentId, run = a.RunId, step = a.StepKey, attempt = a.Attempt, reason });
         }
         _outbox.DropAttempt(a);
@@ -296,11 +341,11 @@ public sealed class Agent
             await Task.Delay(200, ct);
             var silent = LeaseAge;
             if (silent <= _leaseMs || _running.IsEmpty) continue;
-            foreach (var (k, p) in _running.ToArray())
+            foreach (var (k, e) in _running.ToArray())
             {
                 if (_running.TryRemove(k, out _))
                 {
-                    p.Cancel();
+                    e.Cancel();
                     Log.Warn("self_fenced", new { agent = _o.AgentId, run = k.Item1, step = k.Item2, attempt = k.Item3, silentMs = silent });
                 }
             }
@@ -320,6 +365,38 @@ public sealed class Agent
             }
         }
     }
+}
+
+// One owned attempt: registered when its dispatch arrives; the process is
+// attached once started. A cancel before the process exists stops it as soon
+// as it is attached.
+internal sealed class AttemptEntry(AttemptRef attempt)
+{
+    private readonly object _gate = new();
+    private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private StepProcess? _process;
+    private bool _cancelled;
+
+    public AttemptRef Attempt { get; } = attempt;
+    public bool Cancelled { get { lock (_gate) return _cancelled; } }
+    // Completes when the attempt holds no process and no slot any more.
+    public Task Exited => _exited.Task;
+
+    public void Attach(StepProcess p)
+    {
+        bool cancel;
+        lock (_gate) { _process = p; cancel = _cancelled; }
+        if (cancel) p.Cancel();
+    }
+
+    public void Cancel()
+    {
+        StepProcess? p;
+        lock (_gate) { _cancelled = true; p = _process; }
+        p?.Cancel();
+    }
+
+    public void MarkExited() => _exited.TrySetResult();
 }
 
 internal static class AgentMessageExtensions

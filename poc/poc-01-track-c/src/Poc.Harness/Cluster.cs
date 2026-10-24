@@ -35,6 +35,9 @@ public sealed record ClusterOptions
     public int StepTimeoutMs { get; init; } = 30_000;
     public string SupportUrl { get; init; } = "http://127.0.0.1:8080";
     public string DatasetPath { get; init; } = "";
+    // Test-only: delay between a dispatch arriving at the agent and the step
+    // process start, to reproduce a saturated server (defect C-5).
+    public int AgentStartDelayMs { get; init; }
 }
 
 // Starts and kills the core and the agents of one test installation.
@@ -102,6 +105,7 @@ public sealed class Cluster : IDisposable
             "--slots", _o.Slots.ToString(), "--protocol-version", _o.AgentProtocolVersion.ToString(),
         };
         if (_o.Python is not null) { args.Add("--python"); args.Add(_o.Python); }
+        if (_o.AgentStartDelayMs > 0) { args.Add("--test-start-delay-ms"); args.Add(_o.AgentStartDelayMs.ToString()); }
         if (OperatingSystem.IsWindows() && !_o.UseProxy)
         {
             // Firewall mode: one executable per agent so a program-based rule

@@ -48,7 +48,7 @@ public sealed class AgentChannelService(Engine engine) : AgentChannel.AgentChann
                 switch (m.BodyCase)
                 {
                     case AgentMessage.BodyOneofCase.Heartbeat:
-                        session.OnAlive(Clock.NowMs(), m.Heartbeat.InFlight);
+                        session.OnAlive(Clock.NowMs(), m.Heartbeat.InFlight, m.Heartbeat.LastDispatchSeq);
                         session.Send(new CoreMessage { HeartbeatAck = new HeartbeatAck { CoreTimeUnixMs = Clock.NowMs(), EchoSentAtAgentMs = m.Heartbeat.SentAtAgentMs } });
                         break;
                     case AgentMessage.BodyOneofCase.Result:

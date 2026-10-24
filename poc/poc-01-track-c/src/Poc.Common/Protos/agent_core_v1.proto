@@ -52,6 +52,11 @@ message Heartbeat {
   repeated AttemptRef in_flight = 1;
   // Agent monotonic clock when this heartbeat was sent; echoed in the ack.
   int64 sent_at_agent_ms = 2;
+  // Highest Dispatch.dispatch_seq of this session the agent had processed
+  // (registered or refused) before it built in_flight. The core treats a
+  // dispatched attempt as unknown to the agent only when this proves the
+  // agent saw the dispatch (ADR-007 rule 8, DEC-62; defect C-5).
+  uint64 last_dispatch_seq = 3;
 }
 
 enum Outcome {
@@ -102,6 +107,9 @@ message Dispatch {
   string input_json = 3;
   bool idempotent = 4;
   uint32 timeout_ms = 5;
+  // Per-session sequence number, starting at 1 and increasing with every
+  // dispatch sent on the session; echoed in Heartbeat.last_dispatch_seq.
+  uint64 dispatch_seq = 6;
 }
 
 message Cancel {

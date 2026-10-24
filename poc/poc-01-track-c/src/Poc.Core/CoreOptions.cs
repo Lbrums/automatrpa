@@ -13,7 +13,6 @@ public sealed record CoreOptions
     public int HeartbeatMs { get; init; } = 2000;
     public int LostMs { get; init; } = 10000;
     public int LeaseMs { get; init; } = 7000;
-    public int ReconcileGraceMs { get; init; } = 3000;
     public int GlobalLimit { get; init; } = 6;
     public int FlowLimit { get; init; } = 3;
     public int MaxAttempts { get; init; } = 5;
@@ -39,7 +38,6 @@ public sealed record CoreOptions
         HeartbeatMs = a.Int("heartbeat-ms", 2000),
         LostMs = a.Int("lost-ms", 10000),
         LeaseMs = a.Int("lease-ms", 7000),
-        ReconcileGraceMs = a.Int("reconcile-grace-ms", 3000),
         GlobalLimit = a.Int("global-limit", 6),
         FlowLimit = a.Int("flow-limit", 3),
         MaxAttempts = a.Int("max-attempts", 5),
