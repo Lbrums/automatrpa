@@ -165,9 +165,14 @@ public sealed class RecoveryTests(ITestOutputHelper output)
         await env.StartCoreAsync();
         env.Cluster.StartAgent(0);
         for (var i = 0; i < 3; i++) await env.SubmitAsync($"ca0095-{i}");
-        await TestEnv.WaitUntilAsync(() => env.Scalar("SELECT COUNT(*) FROM attempts WHERE status = 'running'") > 0,
-            TimeSpan.FromSeconds(30), "running attempts");
-        var during = env.Query("SELECT run_id, step_key, attempt_no FROM attempts WHERE status = 'running'", r => (r.S(0), r.S(1), r.L(2)));
+        await TestEnv.WaitUntilAsync(() => AgentRunsAStep(env, "agent-1"), TimeSpan.FromSeconds(30), "running attempts");
+        // Only attempts the agent has started: a dispatch still in flight when
+        // the partition starts never reaches the agent (seen on WS 2019).
+        var log = env.Logs("agent-1.log");
+        var during = env.Query("SELECT run_id, step_key, attempt_no FROM attempts WHERE status = 'running'", r => (r.S(0), r.S(1), r.L(2)))
+            .Where(a => log.Contains($"\"evt\":\"attempt_started\",\"fields\":{{\"agent\":\"agent-1\",\"run\":\"{a.Item1}\",\"step\":\"{a.Item2}\",\"attempt\":{a.Item3},"))
+            .ToList();
+        Assert.NotEmpty(during);
 
         env.Cluster.Proxy(0)!.Block();
         await Task.Delay(3500); // steps finish and their results wait in the outbox
