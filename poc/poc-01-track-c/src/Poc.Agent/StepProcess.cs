@@ -51,6 +51,10 @@ public sealed class StepProcess
         psi.ArgumentList.Add(ScriptFor(o, d.StepType));
         _process = new Process { StartInfo = psi, EnableRaisingEvents = true };
         _process.Start();
+        // Windows children of a below-normal process inherit its priority
+        // class, so the browser started by the step runs below normal too.
+        if (o.StepPriority == "belownormal")
+            try { _process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (InvalidOperationException) { /* already exited */ }
         onStarted?.Invoke(_process);
 
         _pidFile = Path.Combine(o.WorkDir, "pids", _process.Id.ToString());

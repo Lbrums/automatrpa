@@ -28,7 +28,9 @@ param(
     [string] $PgService = 'postgresql-x64-16',
     [int] $PgPort = 5432,
     [string] $PsqlExe = 'C:\PostgreSQL\bin\psql.exe',
-    [int] $CorePort = 7443
+    [int] $CorePort = 7443,
+    # O-C1 / DEC-63: priority class of step processes (normal, belownormal).
+    [ValidateSet('normal', 'belownormal')] [string] $StepPriority = 'normal'
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Kind) { throw '-Kind ramp|burst is required' }
@@ -54,7 +56,8 @@ New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 $harnessArgs = @($Kind, '--db', $Db, '--work', $WorkDir, '--out', (Join-Path $WorkDir 'results'),
     '--agents', 1, '--slots', $MaxConcurrency, '--global-limit', $MaxConcurrency, '--flow-limit', $MaxConcurrency,
     '--core-port', $CorePort, '--python', 'python', '--support-url', $SupportUrl, '--dataset', $DatasetPath,
-    '--step-timeout-ms', 300000, '--seed', $Seed, '--counters', (Join-Path $WorkDir 'counters.csv'))
+    '--step-timeout-ms', 300000, '--seed', $Seed, '--counters', (Join-Path $WorkDir 'counters.csv'),
+    '--step-priority', $StepPriority)
 if ($Kind -eq 'ramp') {
     $harnessArgs += @('--mix', $Mix, '--levels', $Levels,
         '--warmup-minutes', $WarmupMinutes.ToString([Globalization.CultureInfo]::InvariantCulture),
@@ -69,7 +72,7 @@ if ($Db -eq 'sqlite') {
     $harnessArgs += @('--db-target', "Host=127.0.0.1;Port=$PgPort;Username=postgres;Database=$dbName")
 }
 
-"kind=$Kind db=$Db mix=$Mix levels=$Levels warmup=$WarmupMinutes level_minutes=$LevelMinutes max_concurrency=$MaxConcurrency support=$SupportUrl seed=$Seed" |
+"kind=$Kind db=$Db mix=$Mix levels=$Levels warmup=$WarmupMinutes level_minutes=$LevelMinutes max_concurrency=$MaxConcurrency support=$SupportUrl seed=$Seed step_priority=$StepPriority" |
     Set-Content -Path (Join-Path $WorkDir 'parameters.txt')
 
 $collector = Start-Process -FilePath 'powershell.exe' -PassThru -WindowStyle Hidden -ArgumentList @(

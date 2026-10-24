@@ -22,6 +22,9 @@ public sealed record AgentOptions
     public uint ProtocolVersion { get; init; } = ProtocolVersions.AgentCore;
     // Test-only: see ClusterOptions.AgentStartDelayMs.
     public int TestStartDelayMs { get; init; }
+    // O-C1 / DEC-63 (input for ADR-006): run step processes below the agent
+    // and the core, so a saturated server still serves heartbeats.
+    public string StepPriority { get; init; } = "normal";
 
     public static AgentOptions FromArgs(Args a)
     {
@@ -38,6 +41,7 @@ public sealed record AgentOptions
             Slots = a.Int("slots", 4),
             ProtocolVersion = (uint)a.Int("protocol-version", (int)ProtocolVersions.AgentCore),
             TestStartDelayMs = a.Int("test-start-delay-ms", 0),
+            StepPriority = a.Get("step-priority", "normal"),
         };
     }
 }

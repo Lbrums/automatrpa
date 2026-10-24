@@ -25,6 +25,7 @@ ClusterOptions ClusterFrom(Args x) => new()
     StepTimeoutMs = x.Int("step-timeout-ms", 30_000),
     SupportUrl = x.Get("support-url", "http://127.0.0.1:8080"),
     DatasetPath = x.Get("dataset") is { } ds ? Path.GetFullPath(ds) : "",
+    StepPriority = x.Get("step-priority", "normal"),
 };
 
 CampaignOptions CampaignFrom(Args x, ClusterOptions co) => new()
