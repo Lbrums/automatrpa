@@ -1,0 +1,10 @@
+final (quiesced, drained in 0s): inv1_completed_not_rerun=ok, inv2_no_lost_run=ok, inv3_no_duplicate_request=ok, inv4_interrupted_handled=ok, inv5_no_unowned_result=ok
+runs: 200
+runs_final: 200
+runs_succeeded: 187
+runs_failed: 13
+attempts: 309
+attempts_interrupted: 121
+results_accepted: 187
+results_rejected_stale: 6
+ledger_entries: 513

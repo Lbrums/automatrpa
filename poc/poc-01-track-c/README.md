@@ -7,8 +7,10 @@
 Track C of [`docs/poc/poc-01-plan.md`](../../docs/poc/poc-01-plan.md) measures
 the cost per run of each reference workload, checks the reference server for
 the RNF-014 target (200 flows, 20 concurrent runs, one server) and finds the
-limit on a high-performance server. Per DEC-60 this branch **prepares** the
-track: the final measurement waits for the isolation mechanism of Track A.
+limit on a high-performance server. Final round done on 2026-10-24/25
+(DEC-67): results in [`FINDINGS.md`](FINDINGS.md) and
+`results/azure-final-2026-10-24/`; conclusions in `docs/poc/poc-01-report.md`.
+The code also carries the ADR-007 rule 8 (C-5) and rule 9 fixes.
 
 - Step-by-step guide (pt-BR): [`RUNBOOK.md`](RUNBOOK.md)
 
