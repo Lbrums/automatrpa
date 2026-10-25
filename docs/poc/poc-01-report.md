@@ -81,15 +81,29 @@ Em todos os picos: **nenhuma execução perdida ou duplicada** e invariantes ver
 
 ### Teste de 24 horas
 
-{{SOAK_REPORT}}
+WS 2022, carga mista, SQLite, 3 execuções simultâneas em malha fechada (CPU média de 73% a 79%). Previsto para 24 h, o teste foi **encerrado em 20 h** pelo limite de tempo da tarefa agendada que a PoC usa para os jobs no Azure (defeito de ferramenta C-10, corrigido). Os dados das 20 h estão completos:
+
+| Medição | Hora 0–1 | Horas 2–19 | Tendência |
+| --- | --- | --- | --- |
+| Execuções por hora | 4.669 e 4.683 | 4.563 a 4.904 | Estável; 94.882 execuções no total |
+| Despacho p95 (meta 2 s) | 100 ms | 100 a 101 ms | Estável; máximo de 1,27 s |
+| Memória privada do core | 26 → 32 MB (aquecimento) | 31 a 34 MB | +0,14 MB/h depois do aquecimento |
+| Memória privada do agente | 43 a 44 MB | 43 a 45 MB | Nenhuma |
+| Memória do servidor | 18,3% | 18,6% a 19,5% | +0,2 GB em 20 h |
+| Handles e threads do core e do agente | estáveis | estáveis | Nenhuma |
+
+- **Nenhuma falha atribuível à plataforma:** das 94.882 execuções, 94.880 terminaram com sucesso; uma estava em andamento e outra falhou no instante em que o agendador encerrou os processos. Nenhuma tentativa foi interrompida.
+- **Invariantes:** verificadas no banco ao fim, sem drenagem (os processos foram encerrados): INV-1, INV-2, INV-3 e INV-5 sem violação; a única marcação de INV-4 é a tentativa em andamento no encerramento.
+- **Leitura:** o core cresceu cerca de 2 MB entre a hora 2 e a hora 20, dentro do tamanho padrão do cache de páginas do SQLite (2 MB por conexão), que enche à medida que o banco cresce. Não há crescimento contínuo relevante, mas a hipótese do cache não foi confirmada. O teste de 24 h no servidor de referência antes da 1.0 (DEC-67) confirma.
 
 ### Defeitos encontrados e corrigidos na PoC
 
 | # | Defeito | Correção | Prova |
 | --- | --- | --- | --- |
 | C-5 | Sob CPU saturada, o core interrompia como "desconhecida pelo agente" uma tentativa em execução, e duas tentativas da mesma etapa rodavam juntas | Regra 8 revisada (DEC-62): número de sequência do despacho no sinal de vida; agente registra a tentativa ao receber o despacho | Teste novo falha no código antigo e passa no novo; rampas W1 até 87–90% de CPU nas três versões sem nenhuma interrupção |
-| C-7 | A recusa de despacho (regra 9 da ADR-007) não estava implementada na PoC: uma recusa por lease vencida logo após a conexão falhava uma etapa não idempotente | Mensagem `DispatchRefused`; a etapa volta à fila sem contar a tentativa | Teste novo falha sem o tratamento no core e passa com ele; 30/30 testes no Windows |
-| C-8 | Dois testes de recuperação dependiam de tempo (uma confirmação atrasada no WS 2019) | Testes passam a esperar pelo log do próprio agente e usam lease maior | 30/30 nas três versões |
+| C-7 | A recusa de despacho (regra 9 da ADR-007) não estava implementada na PoC: uma recusa por lease vencida logo após a conexão falhava uma etapa não idempotente | Mensagem `DispatchRefused`; a etapa volta à fila sem contar a tentativa; tentativa ainda sem processo é recusada, não encerrada, quando a lease vence | Teste novo falha sem o tratamento no core e passa com ele |
+| C-8 | Testes de recuperação dependiam de tempo: cortavam a rede quando o banco marcava a tentativa em execução, antes de o despacho chegar ao agente, ou usavam a lease de teste de 2 s | Testes passam a esperar pelo log do próprio agente e usam lease maior | {{TESTS_PROOF}} |
+| C-10 | Ferramenta da PoC: a tarefa agendada dos jobs no Azure tinha limite de 20 h e encerrou o teste de 24 h | Limite de 72 h | Teste longo registrado com 20 h |
 
 ### Observações
 

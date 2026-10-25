@@ -62,7 +62,7 @@ As garantias são as mesmas nos dois bancos; nenhum dos dois é eliminado por co
 | Leitura da API p95, máximo entre patamares (meta 500 ms) | 39–81 ms | 39–80 ms |
 | Pico de 200 disparos com o limite dimensionado (4), WS 2019 / 2025 | 200 / 200 com sucesso; tudo final em 155 / 131 s | 200 / 200 com sucesso; tudo final em 156 / 132 s |
 | Falhas injetadas (regressão), WS 2019 / 2025 | 0 violação em 600 / 600 | 0 violação em 300 / 300 |
-| Teste de 24 h, WS 2022 | {{SOAK_ADR}} | não executado |
+| Teste longo, WS 2022 (20 h; previsto 24 h, interrompido pelo limite da tarefa agendada da PoC) | 94.882 execuções, despacho p95 de 100 a 101 ms em todas as horas, memória do core estável (+0,14 MB/h após o aquecimento) | não executado |
 
 Os dois bancos continuam equivalentes em vazão (diferença de até 2%) e latência; nenhum foi o gargalo. Detalhes e dados brutos em `poc/poc-01-track-c/FINDINGS.md`, na branch `poc/poc-01-track-c`, e no relatório da PoC-01 (`docs/poc/poc-01-report.md`).
 
