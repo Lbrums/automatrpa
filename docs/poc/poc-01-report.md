@@ -9,7 +9,7 @@ A PoC-01 está encerrada (DEC-71). O núcleo durável próprio manteve as garant
 | Trilha | Pergunta | Resultado |
 | --- | --- | --- |
 | A. Isolamento | Que mecanismo nativo contém uma etapa maliciosa sem custo proibitivo? | Considerada concluída pelos mantenedores; evidências e ADR-006 com a equipe, fora deste repositório (DEC-66) |
-| B. Núcleo durável | O núcleo próprio mantém o RF-009 sob quedas forçadas? | Sim: zero violação em {{CAMPAIGN_ALL}} falhas injetadas e 120 reinícios reais do servidor |
+| B. Núcleo durável | O núcleo próprio mantém o RF-009 sob quedas forçadas? | Sim: zero violação em 11.600 falhas injetadas e 120 reinícios reais do servidor |
 | C. Capacidade | Quanto custam 20 execuções simultâneas em um servidor? | Servidor de referência de 16 vCPU e 32 GB para a carga mista com ciclo de trabalho de cerca de 40%; limite global padrão de 1,25 execução por vCPU (DEC-70) |
 
 **Ressalvas que valem para todo o relatório.**
@@ -41,7 +41,7 @@ Resultados completos em `poc/poc-01-track-b/FINDINGS.md`, na branch `poc/poc-01-
 | 1.000 falhas injetadas, SQLite e PostgreSQL | Linux | 0 em 2.000 |
 | 1.000 falhas injetadas, SQLite e PostgreSQL | WS 2019, 2022 e 2025 | 0 em 6.000 |
 | 20 reinícios reais do servidor, SQLite e PostgreSQL | WS 2019, 2022 e 2025 | 0 em 120 |
-| Regressão da rodada final (300 por banco e por rodada) | WS 2019, 2022 e 2025 | 0 em {{CAMPAIGN_FINAL}} |
+| Regressão da rodada final (300 por banco, duas rodadas por versão) | WS 2019, 2022 e 2025 | 0 em 3.600 |
 
 Falhas injetadas: queda do core, queda do agente, perda de rede entre agente e core e, no PostgreSQL, reinício do banco. As cinco invariantes (etapa concluída não repetida, execução não perdida, solicitação não duplicada, interrupção tratada conforme a idempotência, resultado sem posse recusado) foram verificadas depois de cada falha e ao final, com a fila drenada.
 
@@ -72,14 +72,14 @@ Despacho e leitura da API: máximo do p95 entre todos os patamares medidos, incl
 | --- | --- | --- | --- | --- | --- |
 | 4 (dimensionado, DEC-63) | WS 2019 | SQLite / PostgreSQL | 200 / 200 | 87 s / 86 s | 155 s / 156 s |
 | 4 (dimensionado) | WS 2025 | SQLite / PostgreSQL | 200 / 200 | 65 s / 65 s | 131 s / 132 s |
-| 4 (dimensionado) | WS 2022 | SQLite / PostgreSQL | {{B22_SIZED}} |
+| 4 (dimensionado) | WS 2022 | SQLite / PostgreSQL | 200 / 200 | 50 s / 64 s | 118 s / 129 s |
 | 20 (5 vezes a capacidade) | WS 2019 | SQLite / PostgreSQL | 157, 161 e 168 / 165 | 213 a 246 s | 317 a 327 s |
 | 20 | WS 2022 | SQLite / PostgreSQL | 200 e 187 / 191 | 66 a 118 s | 152 a 191 s |
 | 20 | WS 2025 | SQLite / PostgreSQL | 200, 169 e 194 / 200 | 72 a 205 s | 155 a 292 s |
 
 Em todos os picos: **nenhuma execução perdida ou duplicada** e invariantes verificadas com a fila drenada. Com o limite dimensionado, nenhuma tentativa foi interrompida. Com 20 simultâneas em 4 vCPU, o agente ficou mais de 7 s sem confirmação do sinal de vida e encerrou suas tentativas por segurança (regra 3 da ADR-007). As proteções funcionaram, mas algumas execuções esgotaram as cinco tentativas, e o resultado variou entre rodadas. A proteção de capacidade é o limite global (DEC-63), não os tempos de lease.
 
-### Teste de 24 horas
+### Teste longo (20 h, previsto 24 h)
 
 WS 2022, carga mista, SQLite, 3 execuções simultâneas em malha fechada (CPU média de 73% a 79%). Previsto para 24 h, o teste foi **encerrado em 20 h** pelo limite de tempo da tarefa agendada que a PoC usa para os jobs no Azure (defeito de ferramenta C-10, corrigido). Os dados das 20 h estão completos:
 
@@ -102,7 +102,7 @@ WS 2022, carga mista, SQLite, 3 execuções simultâneas em malha fechada (CPU m
 | --- | --- | --- | --- |
 | C-5 | Sob CPU saturada, o core interrompia como "desconhecida pelo agente" uma tentativa em execução, e duas tentativas da mesma etapa rodavam juntas | Regra 8 revisada (DEC-62): número de sequência do despacho no sinal de vida; agente registra a tentativa ao receber o despacho | Teste novo falha no código antigo e passa no novo; rampas W1 até 87–90% de CPU nas três versões sem nenhuma interrupção |
 | C-7 | A recusa de despacho (regra 9 da ADR-007) não estava implementada na PoC: uma recusa por lease vencida logo após a conexão falhava uma etapa não idempotente | Mensagem `DispatchRefused`; a etapa volta à fila sem contar a tentativa; tentativa ainda sem processo é recusada, não encerrada, quando a lease vence | Teste novo falha sem o tratamento no core e passa com ele |
-| C-8 | Testes de recuperação dependiam de tempo: cortavam a rede quando o banco marcava a tentativa em execução, antes de o despacho chegar ao agente, ou usavam a lease de teste de 2 s | Testes passam a esperar pelo log do próprio agente e usam lease maior | {{TESTS_PROOF}} |
+| C-8 | Testes de recuperação dependiam de tempo: cortavam a rede quando o banco marcava a tentativa em execução, antes de o despacho chegar ao agente, ou usavam a lease de teste de 2 s | Testes passam a esperar pelo log do próprio agente e usam lease maior | Com o código final, 30/30 em todas as execuções: três no WS 2019, duas no WS 2022 e duas no WS 2025 |
 | C-10 | Ferramenta da PoC: a tarefa agendada dos jobs no Azure tinha limite de 20 h e encerrou o teste de 24 h | Limite de 72 h | Teste longo registrado com 20 h |
 
 ### Observações

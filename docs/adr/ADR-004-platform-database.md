@@ -57,11 +57,12 @@ As garantias são as mesmas nos dois bancos; nenhum dos dois é eliminado por co
 | Medição | SQLite | PostgreSQL |
 | --- | --- | --- |
 | Último patamar saudável, WS 2019 | 3: 62,1 execuções/min (CPU 83,0%) | 4: 60,7 execuções/min (CPU 84,8%) |
+| Último patamar saudável, WS 2022 | 6: 88,1 execuções/min (CPU 84,6%) | 6: 87,2 execuções/min (CPU 83,7%) |
 | Último patamar saudável, WS 2025 | 4: 74,0 execuções/min (CPU 84,4%) | 4: 73,0 execuções/min (CPU 82,9%) |
-| Despacho p95, máximo entre patamares (meta 2 s) | 107–129 ms | 164 ms |
+| Despacho p95, máximo entre patamares (meta 2 s) | 107–129 ms | 111–164 ms |
 | Leitura da API p95, máximo entre patamares (meta 500 ms) | 39–81 ms | 39–80 ms |
-| Pico de 200 disparos com o limite dimensionado (4), WS 2019 / 2025 | 200 / 200 com sucesso; tudo final em 155 / 131 s | 200 / 200 com sucesso; tudo final em 156 / 132 s |
-| Falhas injetadas (regressão), WS 2019 / 2025 | 0 violação em 600 / 600 | 0 violação em 300 / 300 |
+| Pico de 200 disparos com o limite dimensionado (4), WS 2019 / 2022 / 2025 | 200 em todos; tudo final em 118 a 155 s | 200 em todos; tudo final em 129 a 156 s |
+| Falhas injetadas (regressão), WS 2019 / 2022 / 2025 | 0 violação em 600 / 600 / 600 | 0 violação em 600 / 600 / 600 |
 | Teste longo, WS 2022 (20 h; previsto 24 h, interrompido pelo limite da tarefa agendada da PoC) | 94.882 execuções, despacho p95 de 100 a 101 ms em todas as horas, memória do core estável (+0,14 MB/h após o aquecimento) | não executado |
 
 Os dois bancos continuam equivalentes em vazão (diferença de até 2%) e latência; nenhum foi o gargalo. Detalhes e dados brutos em `poc/poc-01-track-c/FINDINGS.md`, na branch `poc/poc-01-track-c`, e no relatório da PoC-01 (`docs/poc/poc-01-report.md`).

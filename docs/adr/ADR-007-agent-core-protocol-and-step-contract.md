@@ -50,7 +50,7 @@
 **Consequências.**
 
 - Os esquemas das mensagens viram API pública versionada (RNF-011), publicados no repositório com a suíte de conformidade (CA-004.1).
-- A Trilha B implementou e validou a Parte 1 (8.000 falhas injetadas, 120 reinícios reais, zero violações das invariantes; resultados em `poc/poc-01-track-b/FINDINGS.md`, na branch da PoC). A Trilha C repetiu a campanha com as regras 8 e 9 revisadas e exercitou a Parte 2 com navegador, chamadas de API e processamento de dados nas três versões ({{CAMPAIGN_TOTAL}} falhas injetadas, zero violações; resultados em `poc/poc-01-track-c/FINDINGS.md`). O custo de partida do mecanismo de isolamento fica com a ADR-006 (DEC-66).
+- A Trilha B implementou e validou a Parte 1 (8.000 falhas injetadas, 120 reinícios reais, zero violações das invariantes; resultados em `poc/poc-01-track-b/FINDINGS.md`, na branch da PoC). A Trilha C repetiu a campanha com a regra 8 revisada e, a partir da segunda rodada, com a regra 9 implementada, e exercitou a Parte 2 com navegador, chamadas de API e processamento de dados nas três versões (3.600 falhas injetadas, zero violações; resultados em `poc/poc-01-track-c/FINDINGS.md`). O custo de partida do mecanismo de isolamento fica com a ADR-006 (DEC-66).
 - O SDK C# futuro reutiliza a Parte 2 sem mudanças.
 - Os testes de injeção de falhas da PoC viram testes permanentes do produto (RNF-005, R-15).
 
