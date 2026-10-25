@@ -23,7 +23,7 @@ Set-Content -Path 'C:\poc\jobs\$job.exit' -Value `$code
 "@ | Set-Content -Path $wrapper -Encoding utf8
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$wrapper`""
 $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 20) -AllowStartIfOnBatteries
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 72) -AllowStartIfOnBatteries
 Register-ScheduledTask -TaskName "poc-job-$job" -Action $action -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName "poc-job-$job"
 "started poc-job-$job"
