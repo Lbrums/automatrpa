@@ -59,8 +59,8 @@ Resultados completos e dados brutos em `poc/poc-01-track-c/FINDINGS.md` e `poc/p
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | WS 2019 | SQLite | 3 | 62,1/min | 83,0% | 107 ms | 81 ms | 0 |
 | WS 2019 | PostgreSQL | 4 | 60,7/min | 84,8% | 164 ms | 80 ms | 0 |
-| WS 2022 | SQLite | {{R22_S}} |
-| WS 2022 | PostgreSQL | {{R22_P}} |
+| WS 2022 | SQLite | 6 (todos os patamares) | 88,1/min | 84,6% | 110 ms | 52 ms | 0 |
+| WS 2022 | PostgreSQL | 6 (todos os patamares) | 87,2/min | 83,7% | 111 ms | 55 ms | 0 |
 | WS 2025 | SQLite | 4 | 74,0/min | 84,4% | 129 ms | 39 ms | 0 |
 | WS 2025 | PostgreSQL | 4 | 73,0/min | 82,9% | 164 ms | 39 ms | 0 |
 
@@ -73,9 +73,9 @@ Despacho e leitura da API: máximo do p95 entre todos os patamares medidos, incl
 | 4 (dimensionado, DEC-63) | WS 2019 | SQLite / PostgreSQL | 200 / 200 | 87 s / 86 s | 155 s / 156 s |
 | 4 (dimensionado) | WS 2025 | SQLite / PostgreSQL | 200 / 200 | 65 s / 65 s | 131 s / 132 s |
 | 4 (dimensionado) | WS 2022 | SQLite / PostgreSQL | {{B22_SIZED}} |
-| 20 (5 vezes a capacidade) | WS 2019 | SQLite / PostgreSQL | 157 e 161 / 165 | 213 a 246 s | 317 a 326 s |
-| 20 | WS 2022 | SQLite | 200 | 66 s | 152 s |
-| 20 | WS 2025 | SQLite / PostgreSQL | 200 e 169 / 200 | 72 a 205 s | 155 a 292 s |
+| 20 (5 vezes a capacidade) | WS 2019 | SQLite / PostgreSQL | 157, 161 e 168 / 165 | 213 a 246 s | 317 a 327 s |
+| 20 | WS 2022 | SQLite / PostgreSQL | 200 e 187 / 191 | 66 a 118 s | 152 a 191 s |
+| 20 | WS 2025 | SQLite / PostgreSQL | 200, 169 e 194 / 200 | 72 a 205 s | 155 a 292 s |
 
 Em todos os picos: **nenhuma execução perdida ou duplicada** e invariantes verificadas com a fila drenada. Com o limite dimensionado, nenhuma tentativa foi interrompida. Com 20 simultâneas em 4 vCPU, o agente ficou mais de 7 s sem confirmação do sinal de vida e encerrou suas tentativas por segurança (regra 3 da ADR-007). As proteções funcionaram, mas algumas execuções esgotaram as cinco tentativas, e o resultado variou entre rodadas. A proteção de capacidade é o limite global (DEC-63), não os tempos de lease.
 
@@ -119,7 +119,7 @@ WS 2022, carga mista, SQLite, 3 execuções simultâneas em malha fechada (CPU m
 | Versão | `c` (carga mista sintética, `d` = 1) | `b` |
 | --- | --- | --- |
 | WS 2019 | 1,30 núcleo | 0,08 núcleo |
-| WS 2022 | {{C22}} | {{B22}} |
+| WS 2022 | 1,12 núcleo | 0,06 núcleo |
 | WS 2025 | 1,27 núcleo | 0,15 núcleo |
 
 Para a navegação (W1), `c` fica entre 1,5 e 1,7 núcleo.
