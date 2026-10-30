@@ -37,6 +37,8 @@ def identity() -> dict:
     adv.GetUserNameW(buf, ctypes.byref(size))
     token = wintypes.HANDLE()
     k32.GetCurrentProcess.restype = wintypes.HANDLE
+    adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    adv.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
     adv.OpenProcessToken(k32.GetCurrentProcess(), 0x8, ctypes.byref(token))
     is_ac = wintypes.DWORD(0)
     ret = wintypes.DWORD(0)
@@ -49,5 +51,15 @@ def identity() -> dict:
     adv.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
     count = adv.GetSidSubAuthorityCount(ctypes.c_void_p(sid))[0]
     rid = adv.GetSidSubAuthority(ctypes.c_void_p(sid), count - 1)[0]
+    privileges = []
+    try:
+        import csv
+        import subprocess
+        out = subprocess.run(["whoami", "/priv", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=20,
+                             creationflags=0x08000000).stdout
+        privileges = [row[0] for row in csv.reader(out.splitlines()) if row]
+    except Exception as e:  # noqa: BLE001
+        privileges = [f"whoami failed: {e}"]
     levels = {0x1000: "low", 0x2000: "medium", 0x2100: "medium_plus", 0x3000: "high", 0x4000: "system"}
-    return {"user": buf.value, "integrity": levels.get(rid, hex(rid)), "appcontainer": bool(is_ac.value)}
+    return {"user": buf.value, "integrity": levels.get(rid, hex(rid)), "appcontainer": bool(is_ac.value),
+            "privileges": privileges}

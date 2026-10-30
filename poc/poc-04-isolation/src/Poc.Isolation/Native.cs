@@ -268,6 +268,9 @@ internal static class Native
     [DllImport("userenv.dll", CharSet = CharSet.Unicode)]
     public static extern int DeriveAppContainerSidFromAppContainerName(string name, out IntPtr sid);
 
+    [DllImport("userenv.dll", CharSet = CharSet.Unicode)]
+    public static extern int CreateAppContainerProfile(string name, string display, string description, IntPtr caps, uint count, out IntPtr sid);
+
     [DllImport("advapi32.dll")]
     public static extern IntPtr FreeSid(IntPtr sid);
 
@@ -289,8 +292,8 @@ internal static class Native
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool SetUserObjectSecurity(IntPtr obj, ref uint info, byte[] sd);
 
-    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    public static extern bool SetFileSecurityW(string path, uint info, byte[] sd);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern bool CreateDirectoryW(string path, ref SECURITY_ATTRIBUTES sa);
 
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string sddl, uint rev, out IntPtr sd, out int len);
@@ -300,6 +303,9 @@ internal static class Native
 
     [DllImport("advapi32.dll", SetLastError = true)]
     public static extern uint LsaAddAccountRights(IntPtr policy, byte[] sid, LSA_UNICODE_STRING[] rights, uint count);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    public static extern uint LsaRemoveAccountRights(IntPtr policy, byte[] sid, bool all, LSA_UNICODE_STRING[] rights, uint count);
 
     [DllImport("advapi32.dll")]
     public static extern uint LsaClose(IntPtr policy);
@@ -349,6 +355,9 @@ internal static class Native
         try { return Marshal.PtrToStringUni(s)!; } finally { LocalFree(s); }
     }
 
-    public static Exception Win32(string what) =>
-        new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), what + " failed");
+    public static Exception Win32(string what)
+    {
+        var code = Marshal.GetLastWin32Error();
+        return new System.ComponentModel.Win32Exception(code, $"{what} failed: error {code} ({new System.ComponentModel.Win32Exception(code).Message})");
+    }
 }

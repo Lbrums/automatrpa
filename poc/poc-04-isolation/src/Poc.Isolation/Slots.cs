@@ -13,18 +13,22 @@ public enum Mode
     SlotAccount,       // M1: Job Object + one low-privilege local account per slot
     SlotLowIntegrity,  // M2: M1 + Low integrity level token
     SlotAppContainer,  // M3: M1 + per-slot AppContainer (lowbox token)
+    AppContainerOnly,  // M4: Job Object + per-slot AppContainer on the agent account's token
 }
 
 public static class Modes
 {
-    public static readonly Mode[] All = [Mode.JobOnly, Mode.SlotAccount, Mode.SlotLowIntegrity, Mode.SlotAppContainer];
+    public static readonly Mode[] All = [Mode.JobOnly, Mode.SlotAccount, Mode.SlotLowIntegrity, Mode.SlotAppContainer, Mode.AppContainerOnly];
     public static string Id(this Mode m) => m switch
     {
         Mode.JobOnly => "m0-job",
         Mode.SlotAccount => "m1-slot",
         Mode.SlotLowIntegrity => "m2-slot-low",
-        _ => "m3-slot-appcontainer",
+        Mode.SlotAppContainer => "m3-slot-appcontainer",
+        _ => "m4-appcontainer",
     };
+    public static bool UsesSlotAccount(this Mode m) => m is Mode.SlotAccount or Mode.SlotLowIntegrity or Mode.SlotAppContainer;
+    public static bool UsesAppContainer(this Mode m) => m is Mode.SlotAppContainer or Mode.AppContainerOnly;
     public static Mode Parse(string s) => All.First(m => m.Id() == s || m.Id().StartsWith(s + "-", StringComparison.Ordinal));
 }
 
@@ -55,18 +59,29 @@ public sealed class Slot : IDisposable
     public string User => Layout.SlotUser(Index);
     public SecurityIdentifier Sid { get; }
     public SecurityIdentifier AppContainerSid { get; }
-    public IntPtr Token { get; }       // primary token, normal (Medium) integrity
+    public IntPtr Token { get; }       // primary token from a batch logon (Medium integrity)
+    public IntPtr ServiceToken { get; } // same account from a service logon, kept only to record its identity
     public IntPtr LowToken { get; }    // duplicate lowered to Low integrity
     public double LogonMs { get; }
 
-    private Slot(int index, IntPtr token, double logonMs)
+    private Slot(int index, IntPtr token, IntPtr serviceToken, double logonMs)
     {
         Index = index;
         Token = token;
+        ServiceToken = serviceToken;
         LogonMs = logonMs;
         using (var id = new WindowsIdentity(token)) Sid = id.User!;
         AppContainerSid = DeriveAppContainerSid(Layout.AppContainerName(index));
         LowToken = Lower(token);
+    }
+
+    // AppContainer processes need a profile registered in the creating user's hive. Returns the HRESULT
+    // (0x800700B7 = already exists).
+    public static int CreateAppContainerProfile(int index)
+    {
+        var hr = Native.CreateAppContainerProfile(Layout.AppContainerName(index), $"AutomatRPA PoC-04 slot {index}", "PoC-04", IntPtr.Zero, 0, out var sid);
+        if (hr == 0) Native.FreeSid(sid);
+        return hr;
     }
 
     public static SecurityIdentifier DeriveAppContainerSid(string name)
@@ -90,9 +105,12 @@ public sealed class Slot : IDisposable
                 try
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
-                    if (!Native.LogonUserW(Layout.SlotUser(index), ".", p, Native.LOGON32_LOGON_SERVICE, Native.LOGON32_PROVIDER_DEFAULT, out var token))
+                    if (!Native.LogonUserW(Layout.SlotUser(index), ".", p, Native.LOGON32_LOGON_BATCH, Native.LOGON32_PROVIDER_DEFAULT, out var token))
                         throw Native.Win32($"LogonUser {Layout.SlotUser(index)}");
-                    slots.Add(new Slot(index, token, sw.Elapsed.TotalMilliseconds));
+                    var ms = sw.Elapsed.TotalMilliseconds;
+                    if (!Native.LogonUserW(Layout.SlotUser(index), ".", p, Native.LOGON32_LOGON_SERVICE, Native.LOGON32_PROVIDER_DEFAULT, out var service))
+                        throw Native.Win32($"LogonUser(service) {Layout.SlotUser(index)}");
+                    slots.Add(new Slot(index, token, service, ms));
                 }
                 finally { Marshal.ZeroFreeGlobalAllocUnicode(p); }
             }
@@ -110,7 +128,7 @@ public sealed class Slot : IDisposable
         try
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            if (!Native.LogonUserW(Layout.SlotUser(index), ".", p, Native.LOGON32_LOGON_SERVICE, Native.LOGON32_PROVIDER_DEFAULT, out var token))
+            if (!Native.LogonUserW(Layout.SlotUser(index), ".", p, Native.LOGON32_LOGON_BATCH, Native.LOGON32_PROVIDER_DEFAULT, out var token))
                 throw Native.Win32("LogonUser");
             var ms = sw.Elapsed.TotalMilliseconds;
             Native.CloseHandle(token);
@@ -146,6 +164,7 @@ public sealed class Slot : IDisposable
     public void Dispose()
     {
         Native.CloseHandle(Token);
+        Native.CloseHandle(ServiceToken);
         Native.CloseHandle(LowToken);
     }
 }
