@@ -66,6 +66,26 @@ Do not decide a pending ADR inside an unrelated pull request.
   translation; edit them in their current language.
 - User-visible text is externalized for internationalization; v1 ships pt-BR (RNF-017).
 
+## Using AI tools
+
+AI coding agents are part of the team (constraint C-04), and contributions written with their
+help are welcome under these rules (R-03):
+
+- **You are the author.** By signing off (DCO) you certify the contribution as your own work
+  under the project license, whatever tools produced it. Review, understand and test everything
+  you submit; do not submit output you could not explain in review.
+- **Say so.** Mention in the pull request when an AI tool wrote a substantial part of the
+  change. Agent-authored commits carry a `Co-Authored-By` trailer naming the tool.
+- **Human review is mandatory** before merge. In critical areas (durable execution and recovery,
+  agent–core protocol, isolation, secrets, authentication and authorization, audit trail,
+  promotion and package signing) the reviewer checks the change line by line, and the pull
+  request includes tests, including fault-injection tests where recovery is affected (RNF-005).
+- **No unverified claims.** Never state that tests, benchmarks or Windows behavior were verified
+  unless they were run and the output is in the pull request.
+- **Never paste secrets, credentials, personal data, non-public company data or
+  material derived from proprietary products** into an AI tool when working on this project.
+- AI agents working in this repository follow [`CLAUDE.md`](CLAUDE.md).
+
 ## Secrets and data
 
 - Never commit secrets, credentials, keys, certificates or tokens, not even test ones that

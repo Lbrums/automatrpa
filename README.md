@@ -12,7 +12,12 @@ with web UI automation (headless), API/integration and data processing steps.
 
 **Design stage, no product code yet.**
 Discovery and requirements are complete; architecture is in progress.
-The first code will be a disposable proof of concept (PoC-01) that never becomes product code.
+The disposable proof of concept (PoC-01) is concluded; its code never becomes product code.
+
+## Governance
+
+See [`GOVERNANCE.md`](GOVERNANCE.md). Everyone taking part follows the
+[Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Documentation
 
