@@ -113,7 +113,7 @@ Oito princípios orientam esta versão, todos aprovados.
 | AP-07 | Dados tabulares de execução e estado persistente de fluxos ficam em arquivos SQLite, fora do banco da plataforma | O banco guarda só metadados e não cresce com dados de negócio (DEC-39, RF-028) | Aprovado |
 | AP-08 | Código específico do Windows isolado em módulos de plataforma | Permite Linux no futuro (RNF-001) | Aprovado |
 
-**Pendentes de ADR:** formato do fluxo (ADR-005), mecanismo de isolamento (ADR-006, com a equipe, DEC-66), tecnologia da interface web e do editor da IDE (ADR-008), canal de eventos em tempo real (ADR-009) e assinatura dos pacotes de promoção (ADR-010). Decididos com a PoC-01: banco da plataforma (ADR-004, SQLite) e protocolo agente–core e contrato de etapa (ADR-007).
+**Pendentes de ADR:** mecanismo de isolamento (ADR-006, com a equipe, DEC-66), tecnologia da interface web e do editor da IDE (ADR-008), canal de eventos em tempo real (ADR-009) e assinatura dos pacotes de promoção (ADR-010). Decididos com a PoC-01: banco da plataforma (ADR-004, SQLite) e protocolo agente–core e contrato de etapa (ADR-007). Decidido com o PoC-02: formato do fluxo e linguagem de expressões (ADR-005).
 
 ## Implantação em um único servidor
 
@@ -158,6 +158,7 @@ Método: STRIDE (falsificação de identidade, adulteração, repúdio, divulga�
 | T-12 | Divulgação | Roubo do backup junto com a chave mestra | Chave guardada separada do backup (RF-011, RF-018) | Baixo se o procedimento for seguido |
 | T-13 | Divulgação | Credenciais de LDAP ou SMTP interceptadas | LDAPS e TLS obrigatórios (RNF-002) | Baixo |
 | T-14 | Elevação | Quem é administrador do Windows no servidor controla tudo | Por desenho: CLI local auditada; documentação de endurecimento do servidor | Aceito |
+| T-15 | Negação de serviço | Expressão de fluxo escrita para esgotar CPU ou memória do core, que é quem a avalia | CEL não tem laços nem recursão; tamanho máximo da expressão, limite de custo por avaliação, expressões regulares sem retrocesso, sem relógio, sem acesso a segredos, rede ou disco (ADR-005) | Baixo |
 
 ## Riscos residuais e propostas de alteração
 
