@@ -33,7 +33,7 @@ A DEC-15 determina documentação técnica em inglês. Estes documentos de conce
 
 ## Pendências principais
 
-- ADR-006, 009 e 010 (ver `decisions.md`); a ADR-006 é proposta pela equipe com as evidências da Trilha A (DEC-66).
+- ADR-006, 009 e 010 (ver `decisions.md`). A ADR-006 está proposta, com o PoC-04; a aceitação espera a suíte de violações da Trilha A, com a equipe (DEC-60, DEC-66), e as respostas às questões Q-06.1 a Q-06.5.
 - Escolha do validador de JSON Schema do produto (ADR-005: o binário do JsonSchema.Net não serve, por causa do contrato de taxa de manutenção).
 - Modelo de dados, especificação da API, estratégia de testes e plano da Etapa 6.
 - R-11: nome alterado para AutomatRPA (DEC-72); falta a busca nos mercados-alvo e o pedido de registro da marca antes de tornar o repositório público.

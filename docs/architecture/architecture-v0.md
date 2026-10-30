@@ -113,7 +113,7 @@ Oito princípios orientam esta versão, todos aprovados.
 | AP-07 | Dados tabulares de execução e estado persistente de fluxos ficam em arquivos SQLite, fora do banco da plataforma | O banco guarda só metadados e não cresce com dados de negócio (DEC-39, RF-028) | Aprovado |
 | AP-08 | Código específico do Windows isolado em módulos de plataforma | Permite Linux no futuro (RNF-001) | Aprovado |
 
-**Pendentes de ADR:** mecanismo de isolamento (ADR-006, com a equipe, DEC-66), canal de eventos em tempo real (ADR-009) e assinatura dos pacotes de promoção (ADR-010). Decididos com a PoC-01: banco da plataforma (ADR-004, SQLite) e protocolo agente–core e contrato de etapa (ADR-007). Decidido com o PoC-02: formato do fluxo e linguagem de expressões (ADR-005). Decidido com o PoC-03: tecnologia da interface web e do editor da IDE, e hospedagem da interface pelo core (ADR-008).
+**Pendentes de ADR:** mecanismo de isolamento (ADR-006, proposta com o PoC-04; aceitação depende da suíte da Trilha A, com a equipe), canal de eventos em tempo real (ADR-009) e assinatura dos pacotes de promoção (ADR-010). Decididos com a PoC-01: banco da plataforma (ADR-004, SQLite) e protocolo agente–core e contrato de etapa (ADR-007). Decidido com o PoC-02: formato do fluxo e linguagem de expressões (ADR-005). Decidido com o PoC-03: tecnologia da interface web e do editor da IDE, e hospedagem da interface pelo core (ADR-008).
 
 ## Implantação em um único servidor
 
@@ -125,7 +125,7 @@ A topologia de referência (DEC-49) põe tudo em um Windows Server, com contas s
 | Core | Serviço Windows | Conta de serviço própria, sem privilégio de administrador | Banco, armazenamento de arquivos, chave mestra, AD e SMTP |
 | Banco da plataforma | Arquivo SQLite local (ADR-004) | Conta de serviço do core | Acessível só pelo core, sem porta exposta na rede |
 | Agente | Serviço Windows | Conta de serviço própria | Conexão ao core; ambientes Python; diretórios de tentativa |
-| Tentativas | Processos filhos do agente | Uma conta local de baixo privilégio por vaga (hipótese; mecanismo na ADR-006) | Só o próprio diretório e a rede |
+| Tentativas | Processos filhos do agente, num Job Object por tentativa | Uma conta local de baixo privilégio por vaga, com token de integridade baixa (ADR-006, proposta) | Só o próprio diretório e a rede permitida (RF-029) |
 | CLI local | Linha de comando | Administrador do sistema operacional | Comandos privilegiados, sempre auditados |
 
 **Rede.** Expostas na rede interna: só a interface web e a API, ambas em HTTPS. A porta usada pelos agentes é aberta apenas se houver agentes em outros servidores.
