@@ -1,7 +1,7 @@
 # ADR-008 — Tecnologia da interface web e do editor da IDE
 
-**Estado:** Proposta em 30/10/2026. Aguarda as respostas dos mantenedores às questões Q-08.1 a Q-08.6 e um protótipo descartável (seção "Validação") antes da aceitação.
-**Decisões relacionadas:** DEC-03, DEC-08, DEC-10, DEC-15, DEC-25, DEC-28, DEC-44, DEC-50, DEC-73
+**Estado:** Aceita em 30/10/2026 (DEC-74). Os mantenedores aprovaram as recomendações Q-08.1 a Q-08.6, e o protótipo PoC-03 as confirmou (branch `poc/poc-03-web-ui`, nunca integrada; DEC-50), com os ajustes da seção "Resultado do protótipo". Proposta em 30/10/2026.
+**Decisões relacionadas:** DEC-74, DEC-03, DEC-08, DEC-10, DEC-15, DEC-25, DEC-28, DEC-44, DEC-50, DEC-73
 **Requisitos afetados:** RF-016, RF-025, RF-013 (CA-013.3), RF-015, RF-017, RF-019, RNF-002, RNF-003, RNF-009, RNF-012, RNF-013, RNF-017, RNF-019
 
 ## Contexto
@@ -70,13 +70,13 @@ Restrições já aprovadas, que esta ADR não reabre:
    - Componentes acessíveis de React Aria.
    - Textos externalizados com FormatJS (ICU MessageFormat).
    - Testes com Vitest (unidade), Playwright (ponta a ponta) e axe-core (acessibilidade).
-5. **Hospedagem.** Interface e API na mesma origem (mesmo esquema, nome e porta), para o cookie de sessão restrito ao site e sem CORS (ver Q-08.3).
+5. **Hospedagem.** Interface e API na mesma origem (mesmo esquema, nome e porta), para o cookie de sessão restrito ao site e sem CORS. O próprio core serve a interface. O IIS na frente, como proxy reverso, fica como opção documentada (Q-08.3).
 
 ### Regras para a interface
 
 - Nenhum HTML vindo de dados é inserido na página. `dangerouslySetInnerHTML`, `eval`, `new Function` e estilos inline vindos de dados são proibidos por regra de análise estática no CI (T-09, RNF-019).
 - CSP de referência, entregue pelo servidor: `default-src 'self'; script-src 'self'; style-src 'self' 'nonce-…'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`.
-  Sem `unsafe-inline` nem `unsafe-eval`. O protótipo confirma se o *nonce* de estilos é necessário (ver "Validação").
+  Sem `unsafe-inline` nem `unsafe-eval`. O *nonce* de estilos é necessário (resultado do protótipo): o CodeMirror e o React Aria injetam elementos `<style>` e leem o *nonce* de `<meta name="csp-nonce">`. Por isso o `index.html` é gerado pelo core a cada resposta, com um *nonce* novo e sem cache. Os demais arquivos têm nome com hash e cache imutável.
 - Capturas de tela (CA-013.3, CA-025.5) vêm da API como imagens com tipo de conteúdo verificado e são exibidas como `<img>`. Logs e saídas são texto, com listas virtualizadas para volumes grandes.
 - Os rastros do Playwright são baixados e abertos no visualizador do próprio Playwright, fora da interface. Não são embutidos na v1 (ver Q-08.4).
 - A interface consome eventos em tempo real por uma camada própria, sem conhecer o transporte, que é decidido na ADR-009.
@@ -119,7 +119,11 @@ Bibliotecas candidatas (licenças declaradas a confirmar no PR que as introduzir
   - API: endpoint de validação de rascunho que devolve os diagnósticos da ADR-005 com linha, coluna e caminho, e endpoints para o JSON Schema e o catálogo de tipos de etapa.
   - Limite de taxa por identidade (RF-017) com folga para validação durante a digitação.
   - CI da interface: formatação, análise estática (incluindo as proibições acima), verificação de tipos, testes, axe-core nas telas principais (CA-016.5) e teste de textos fixos (CA-016.3).
-  - Implantação (Arquitetura v0): definir quem serve os arquivos estáticos e como a mesma origem é garantida (Q-08.3), e documentar os cabeçalhos de segurança.
+  - Implantação (Arquitetura v0): o core serve a interface e a API na mesma origem. O IIS na frente é opcional, como proxy reverso (URL Rewrite e ARR, instalados à parte), e o guia de instalação documenta os cabeçalhos que ele acrescenta e como removê-los.
+  - Editor: `tabindex` explícito na área de edição e editores somente leitura com `EditorState.readOnly`, sem desligar a edição, para que fiquem focáveis (resultado do protótipo).
+  - IDE: validar logo ao abrir um arquivo e aplicar a espera só às edições.
+  - API: diagnósticos com código e argumentos, com os textos no catálogo da interface (RNF-017). No protótipo, as mensagens do validador ainda vêm em inglês.
+  - CI da interface no Windows: navegadores rodando com uma conta comum, porque o Edge não inicia como SYSTEM.
   - ADR-009: escolher o canal de eventos compatível com a mesma origem e com a CSP (`connect-src 'self'`).
 
 ## Validação
@@ -150,9 +154,59 @@ O que reabriria a decisão:
 - a validação pela API não atingir a meta de tempo;
 - os mantenedores preferirem Blazor ou Angular (Q-08.1).
 
+### Resultado do protótipo (PoC-03, 30/10/2026)
+
+O protótipo rodou em dois ambientes:
+
+- **Linux:** Chromium e Firefox do Playwright 1.56.
+- **Windows Server 2025:** VM no Azure (Standard_B4s_v2, DEC-55), com Edge 156 e Firefox 142. O host foi testado direto (Kestrel) e com IIS + URL Rewrite + ARR na frente.
+
+Detalhes, números e comandos estão no `FINDINGS.md` da branch `poc/poc-03-web-ui`.
+
+| Item | Resultado |
+| --- | --- |
+| 1. Pacote no Windows Server com a CSP de referência | Confirmado, com *nonce* de estilos. Nenhuma violação de CSP, diálogo ou erro de página nos três navegadores, com o host direto e com o IIS na frente. Scripts externos e inline injetados são bloqueados. A interface não faz nenhuma requisição a outra origem (CA-024.5) |
+| 2. Editor CodeMirror | Confirmado. Os 44 exemplos do PoC-02 mostram exatamente os diagnósticos da CLI (código, mensagem, arquivo, linha, coluna e caminho) nos três navegadores (CA-025.2). O autocompletar cobre as chaves do esquema, os tipos de etapa do catálogo, as entradas `with` do manifesto e os nomes em `${{ params.… }}`. A comparação de versões funciona |
+| 3. Acessibilidade | Confirmada para o axe e o teclado. O axe (WCAG 2.0, 2.1 e 2.2, níveis A e AA) não encontrou nenhuma violação, de qualquer gravidade, em seis telas, nos três navegadores e nos dois sistemas. Para isso foram necessários dois ajustes no editor (ver "Consequências"). Não há armadilha de teclado: Esc e depois Tab sai do editor. **A verificação com NVDA não foi feita** (a VM não teve sessão interativa) |
+| 4. Textos externalizados | Confirmado. Um teste com pseudolocalidade não encontra texto fixo visível nem em `aria-label` (CA-016.3), e o ESLint barra literais em JSX |
+| 5. Medições | Metas atingidas, detalhadas abaixo |
+
+Testes:
+
+| Ambiente | Resultado |
+| --- | --- |
+| Windows, host direto | 152 de 152 |
+| Windows, IIS na frente | 152 de 152 |
+| Linux, Chromium | 76 de 76 |
+| Linux, Firefox | 72 aprovados, 3 instáveis e 1 falha. Os quatro casos vêm do driver do Firefox no Playwright, não da interface: a página estava renderizada |
+
+Medições, com o método de tempo corrigido (registro na própria página):
+
+| Medição | Meta | Resultado |
+| --- | --- | --- |
+| Pacote inicial, sem o editor | Abaixo de 300 KB comprimidos | 210 KB. O editor (170 KB) carrega só com a IDE |
+| Primeira tela | Até 2 s | p95 de 0,29 s no Edge (Windows) e de 0,96 s com rede lenta emulada (20 Mbit/s, 20 ms de RTT) |
+| Diagnóstico após a última tecla | Até 500 ms | 305 a 330 ms, dos quais 300 ms são a espera deliberada e 5 a 30 ms a ida e volta da API |
+| IDE pronta | Sem meta | Cerca de 0,6 s, dominada pela espera de 300 ms (ver "Consequências") |
+
+Ajustes incorporados a esta ADR:
+
+- *nonce* de estilos obrigatório e `index.html` gerado pelo core;
+- configuração acessível do CodeMirror;
+- hospedagem pelo core, com o IIS como proxy opcional (cabeçalhos `Server` e `X-Powered-By: ARR/3.0` acrescentados pelo IIS);
+- validação imediata ao abrir um arquivo;
+- diagnósticos com código e argumentos;
+- navegadores do CI do Windows com uma conta comum.
+
+Não verificado: leitor de tela, Windows Server 2019 e 2022, HTTPS com certificado real e rede interna real (a latência foi só emulada). O servidor só entrega arquivos e a API, e o host é o mesmo código .NET 10 nas três versões do Windows.
+
+Nenhuma das condições que reabririam a decisão ocorreu.
+
 ## Questões para os mantenedores
 
-| ID | Questão | Recomendação |
+Respondidas em 30/10/2026: todas as recomendações foram aprovadas (DEC-74).
+
+| ID | Questão | Recomendação aprovada |
 | --- | --- | --- |
 | Q-08.1 | Framework da interface: React com TypeScript, Angular, ou Blazor WebAssembly para manter uma só linguagem? | React com TypeScript; Angular como segunda opção |
 | Q-08.2 | Editor da IDE: CodeMirror 6 ou Monaco? | CodeMirror 6 |
