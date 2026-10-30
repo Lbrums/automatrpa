@@ -36,7 +36,7 @@ flowchart TB
     X["Sistemas externos"]
     ADM["Administrador local"]
     subgraph SC["Servidor do core (fronteira de confiança)"]
-        W["Interface web<br/>arquivos estáticos"]
+        W["Interface web<br/>arquivos estáticos servidos pelo core"]
         CLI["CLI<br/>domínio e admin local"]
         subgraph CORE["Core: serviço Windows em C# (.NET 10)"]
             API["API HTTP: autenticação, autorização e auditoria"]
@@ -113,7 +113,7 @@ Oito princípios orientam esta versão, todos aprovados.
 | AP-07 | Dados tabulares de execução e estado persistente de fluxos ficam em arquivos SQLite, fora do banco da plataforma | O banco guarda só metadados e não cresce com dados de negócio (DEC-39, RF-028) | Aprovado |
 | AP-08 | Código específico do Windows isolado em módulos de plataforma | Permite Linux no futuro (RNF-001) | Aprovado |
 
-**Pendentes de ADR:** mecanismo de isolamento (ADR-006, com a equipe, DEC-66), tecnologia da interface web e do editor da IDE (ADR-008), canal de eventos em tempo real (ADR-009) e assinatura dos pacotes de promoção (ADR-010). Decididos com a PoC-01: banco da plataforma (ADR-004, SQLite) e protocolo agente–core e contrato de etapa (ADR-007). Decidido com o PoC-02: formato do fluxo e linguagem de expressões (ADR-005).
+**Pendentes de ADR:** mecanismo de isolamento (ADR-006, com a equipe, DEC-66), canal de eventos em tempo real (ADR-009) e assinatura dos pacotes de promoção (ADR-010). Decididos com a PoC-01: banco da plataforma (ADR-004, SQLite) e protocolo agente–core e contrato de etapa (ADR-007). Decidido com o PoC-02: formato do fluxo e linguagem de expressões (ADR-005). Decidido com o PoC-03: tecnologia da interface web e do editor da IDE, e hospedagem da interface pelo core (ADR-008).
 
 ## Implantação em um único servidor
 
@@ -121,7 +121,7 @@ A topologia de referência (DEC-49) põe tudo em um Windows Server, com contas s
 
 | Componente | Execução | Conta | Acessa |
 | --- | --- | --- | --- |
-| Servidor web | IIS ou outro, servindo arquivos estáticos | Conta do servidor web | Só os arquivos da interface |
+| Interface web | Arquivos estáticos servidos pelo próprio core, na mesma origem da API (ADR-008); o IIS pode ficar na frente como proxy reverso opcional | Conta de serviço do core (ou do IIS, quando usado) | Só os arquivos da interface; o `index.html` é gerado a cada resposta com o *nonce* da CSP |
 | Core | Serviço Windows | Conta de serviço própria, sem privilégio de administrador | Banco, armazenamento de arquivos, chave mestra, AD e SMTP |
 | Banco da plataforma | Arquivo SQLite local (ADR-004) | Conta de serviço do core | Acessível só pelo core, sem porta exposta na rede |
 | Agente | Serviço Windows | Conta de serviço própria | Conexão ao core; ambientes Python; diretórios de tentativa |

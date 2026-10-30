@@ -14,7 +14,7 @@ Este registro é a fonte de verdade de todas as decisões do projeto: substitui 
 
 ## Registro de decisões
 
-Setenta e três decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC-60 em 21/10/2026, DEC-61 a DEC-65 em 22/10/2026, DEC-66 a DEC-71 em 25/10/2026 e DEC-72 e DEC-73 em 30/10/2026, agrupadas por tema. As DEC-66 a DEC-71 foram tomadas por delegação dos mantenedores (24/10/2026: liberdade de decisão sobre as questões e ADRs restantes da PoC-01, com conferência no pull request). A DEC-51 foi substituída pela DEC-55 e a DEC-14 pela DEC-72; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
+Setenta e quatro decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC-60 em 21/10/2026, DEC-61 a DEC-65 em 22/10/2026, DEC-66 a DEC-71 em 25/10/2026 e DEC-72 a DEC-74 em 30/10/2026, agrupadas por tema. As DEC-66 a DEC-71 foram tomadas por delegação dos mantenedores (24/10/2026: liberdade de decisão sobre as questões e ADRs restantes da PoC-01, com conferência no pull request). A DEC-51 foi substituída pela DEC-55 e a DEC-14 pela DEC-72; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
 
 | ID | Decisão | Referência |
 | --- | --- | --- |
@@ -91,6 +91,7 @@ Setenta e três decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC
 | DEC-71 | PoC-01 encerrada; o código das branches da PoC não é integrado (DEC-50); os testes de falhas injetadas e de reconciliação viram testes permanentes do produto (RNF-005, R-15); os princípios AP-02 a AP-05 passam de base da PoC (DEC-54) a aprovados | Relatório da PoC-01; delegação de 24/10/2026 |
 | DEC-72 | Nome do projeto passa a ser AutomatRPA (substitui a DEC-14): "Automatos" tem marca registrada no INPI e "AutomatRPA" não tem registro, segundo busca dos mantenedores. Os repositórios GitHub, o domínio e os nomes de pacotes seguem o novo nome; o R-11 continua aberto até a busca nos mercados-alvo e o registro da marca | R-11; mantenedores em 30/10/2026 |
 | DEC-73 | ADR-005 aceita: fluxo em YAML num subconjunto restrito, com JSON Schema publicado; estrutura em árvore de blocos; expressões em CEL com extensões da plataforma (decimal, datetime com fuso, calendários) e limite de custo; validador único em C#, chamado pelo SDK Python por meio da CLI; versões exatas de tipos de etapa e subfluxos; concorrência e sobreposição na configuração do fluxo por ambiente. Responde a Q-01 e aprova o RF-001 | ADR-005; protótipo PoC-02; mantenedores em 30/10/2026 (recomendações Q-05.1 a Q-05.6) |
+| DEC-74 | ADR-008 aceita: interface em React com TypeScript, empacotada como arquivos estáticos sem recursos externos; editor da IDE em CodeMirror 6; validação sempre pela API do core (validador único da ADR-005); interface e API na mesma origem, servidas pelo core, com o IIS na frente como proxy opcional; CSP sem `unsafe-inline` e `unsafe-eval` em scripts e com *nonce* de estilos; rastros do Playwright só para download na v1; só realce de sintaxe para Python na v1; base comum aprovada (Vite, React Aria, FormatJS, TanStack Query, cliente gerado da OpenAPI, Vitest, Playwright, axe-core) | ADR-008; protótipo PoC-03 (Windows Server 2025 com Edge e Firefox); mantenedores em 30/10/2026 (recomendações Q-08.1 a Q-08.6) |
 
 ## ADRs registrados
 
@@ -104,13 +105,12 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 | [ADR-004](adr/ADR-004-platform-database.md) | Banco da plataforma: SQLite ou PostgreSQL | Aceita em 25/10/2026 (DEC-68): SQLite |
 | [ADR-005](adr/ADR-005-flow-format-and-expressions.md) | Formato do fluxo e linguagem de expressões | Aceita em 30/10/2026 (DEC-73), confirmada pelo PoC-02 |
 | [ADR-007](adr/ADR-007-agent-core-protocol-and-step-contract.md) | Protocolo agente–core e contrato de etapa | Parte 1 aceita em 21/10/2026 (DEC-56), regra 8 revisada em 22/10/2026 (DEC-62); Parte 2 aceita em 25/10/2026 (DEC-69) |
-| [ADR-008](adr/ADR-008-web-ui-and-ide-editor.md) | Tecnologia da interface web e do editor da IDE | Proposta em 30/10/2026 (Q-08.1 a Q-08.6 com os mantenedores; protótipo PoC-03 antes da aceitação) |
+| [ADR-008](adr/ADR-008-web-ui-and-ide-editor.md) | Tecnologia da interface web e do editor da IDE | Aceita em 30/10/2026 (DEC-74), confirmada pelo PoC-03 |
 
 ## ADRs pendentes
 
 | ADR | Tema | Depende de | Momento |
 | --- | --- | --- | --- |
 | ADR-006 | Mecanismo de isolamento de execução no Windows | Evidências da Trilha A, com a equipe (DEC-66) | Proposta pela equipe; inclui o custo de partida e a prioridade dos processos de etapa (DEC-63, DEC-70) |
-| ADR-008 | Tecnologia da interface web e do editor da IDE | Nenhuma | Proposta em 30/10/2026; aceitação depende das respostas Q-08.1 a Q-08.6 e do protótipo PoC-03 |
-| ADR-009 | Canal de eventos em tempo real para a interface | ADR-008 | Antes da implementação da interface |
+| ADR-009 | Canal de eventos em tempo real para a interface | ADR-008 (aceita): mesma origem e CSP `connect-src 'self'` | Antes da implementação da interface |
 | ADR-010 | Assinatura de pacotes de promoção e gestão das chaves (P-01) | ADR-003 | Antes da implementação do RF-027 |
