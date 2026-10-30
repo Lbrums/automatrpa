@@ -1,4 +1,4 @@
-# AutomatOS — Especificação de Requisitos
+# AutomatRPA — Especificação de Requisitos
 
 > Atualizado em 2026-10-25 · Autor: Luciano Brum Silva
 

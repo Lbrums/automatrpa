@@ -1,10 +1,10 @@
-# CLAUDE.md — AutomatOS
+# CLAUDE.md — AutomatRPA
 
 Guidance for Claude Code (and any AI coding agent) working in this repository. Read this file fully before making changes.
 
 ## 1. What this project is
 
-AutomatOS is an open-source (Apache-2.0) enterprise process automation platform, built from scratch. Developers write automations as code: a declarative **flow** made of **steps**. The platform orchestrates, schedules, queues, executes steps in isolation, and monitors them through a local web UI.
+AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform, built from scratch. Developers write automations as code: a declarative **flow** made of **steps**. The platform orchestrates, schedules, queues, executes steps in isolation, and monitors them through a local web UI.
 
 - v1 automation types: web UI automation (Playwright, headless only), API/integrations, data processing. Desktop automation is v2 (DEC-06).
 - Deployment: on-premises **Windows Server 2019, 2022, 2025**, internal network, one organization per installation (DEC-09, DEC-12, DEC-45).
@@ -17,7 +17,7 @@ AutomatOS is an open-source (Apache-2.0) enterprise process automation platform,
 | --- | --- |
 | Document map and maintenance rules | `docs/README.md` |
 | Requirements (RF-001…RF-029, RNF-001…RNF-020, acceptance criteria CA-xxx.n, traceability matrix) | `docs/requirements/specification.md` |
-| All decisions (DEC-01…DEC-71) and ADR index | `docs/decisions.md` |
+| All decisions (DEC-01…DEC-72) and ADR index | `docs/decisions.md` |
 | Architecture decision records | `docs/adr/ADR-nnn-*.md` |
 | Architecture v0, principles AP-01…AP-08, threat model T-01…T-14 | `docs/architecture/architecture-v0.md` |
 | Problem, scope, use cases, risks | `docs/discovery-report.md` |
@@ -104,6 +104,6 @@ There is no build yet. When the first buildable code lands, replace this section
 
 ## 10. Open risks to keep in mind
 
-- **R-11:** the name "AutomatOS" may conflict with existing projects/companies. Keep the repository private until the name check is done and governance files (LICENSE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, GOVERNANCE) exist.
+- **R-11:** the project was renamed from AutomatOS to AutomatRPA (DEC-72) because "Automatos" is a registered trademark in Brazil (INPI). Keep the repository private until the name check in the target markets and the trademark filing are done. Governance files (LICENSE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, GOVERNANCE) exist.
 - **R-15:** concurrency and recovery defects in the in-house durable core. Fault-injection tests are permanent, not just a PoC activity (RNF-005).
 - **T-02 / T-03 / T-05:** self-approval, network egress of secrets, promotion package tampering. Mitigations are P-01…P-05 (approved, DEC-53): signed promotion packages (RF-027, ADR-010), per-slot egress control (RF-029, P1), browser/library security update notice (RF-024), self-approval warning (RF-027), disk quotas (RF-010).

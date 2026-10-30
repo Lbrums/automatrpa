@@ -2,7 +2,7 @@
 
 **Estado:** Aceita em 20/10/2026 (DEC-17, DEC-18).
 
-**Contexto.** O AutomatOS precisa ser adotado por empresas sem patrocinador nem piloto (C-04, C-05). Os mantenedores pretendem oferecer suporte e consultoria. Nenhuma licença open source permite reservar esses serviços a uma empresa.
+**Contexto.** O AutomatRPA precisa ser adotado por empresas sem patrocinador nem piloto (C-04, C-05). Os mantenedores pretendem oferecer suporte e consultoria. Nenhuma licença open source permite reservar esses serviços a uma empresa.
 
 **Alternativas:**
 
@@ -19,7 +19,7 @@
 
 **Consequências.**
 
-- Qualquer empresa pode oferecer suporte e serviços sobre o AutomatOS; a diferenciação dos mantenedores vem da marca registrada, da autoria técnica e de um eventual programa de certificação (DEC-18).
+- Qualquer empresa pode oferecer suporte e serviços sobre o AutomatRPA; a diferenciação dos mantenedores vem da marca registrada, da autoria técnica e de um eventual programa de certificação (DEC-18).
 - A marca precisa ser registrável, o que torna a verificação do nome (R-11) pré-requisito da publicação.
 - Toda dependência distribuída precisa de licença compatível; o CI verifica (RNF-012).
 - Sem CLA, relicenciar o projeto no futuro exigiria a concordância de cada contribuidor.

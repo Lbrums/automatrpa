@@ -1,6 +1,6 @@
-# AutomatOS — Registro de decisões e ADRs
+# AutomatRPA — Registro de decisões e ADRs
 
-> Atualizado em 2026-10-25 · Autor: Luciano Brum Silva
+> Atualizado em 2026-10-30 · Autor: Luciano Brum Silva
 
 ## Como usar este registro
 
@@ -14,7 +14,7 @@ Este registro é a fonte de verdade de todas as decisões do projeto: substitui 
 
 ## Registro de decisões
 
-Setenta e uma decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC-60 em 21/10/2026, DEC-61 a DEC-65 em 22/10/2026 e DEC-66 a DEC-71 em 25/10/2026, agrupadas por tema. As DEC-66 a DEC-71 foram tomadas por delegação dos mantenedores (24/10/2026: liberdade de decisão sobre as questões e ADRs restantes da PoC-01, com conferência no pull request). A DEC-51 foi substituída pela DEC-55; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
+Setenta e duas decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC-60 em 21/10/2026, DEC-61 a DEC-65 em 22/10/2026, DEC-66 a DEC-71 em 25/10/2026 e DEC-72 em 30/10/2026, agrupadas por tema. As DEC-66 a DEC-71 foram tomadas por delegação dos mantenedores (24/10/2026: liberdade de decisão sobre as questões e ADRs restantes da PoC-01, com conferência no pull request). A DEC-51 foi substituída pela DEC-55 e a DEC-14 pela DEC-72; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
 
 | ID | Decisão | Referência |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Setenta e uma decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC-6
 | DEC-11 | Escopo da v1 conforme o Relatório de Descoberta, seção 3 | Relatório de Descoberta |
 | DEC-12 | Uma organização por instalação | Relatório de Descoberta |
 | DEC-13 | SDK Python na v1; SDK C# depois | RF-005 |
-| DEC-14 | Nome AutomatOS, sujeito a verificação de conflito (R-11) | Relatório de Descoberta |
+| DEC-14 | Nome AutomatOS, sujeito a verificação de conflito (R-11) (**Substituída por DEC-72**) | Relatório de Descoberta |
 | DEC-15 | Código e documentação técnica em inglês; interface internacionalizada, v1 em pt-BR | RNF-017 |
 | DEC-16 | Desenvolvimento do zero, sem nada derivado do produto de referência | Relatório de Descoberta |
 | DEC-17 | Licença Apache-2.0 com DCO, sem CLA | ADR-001 |
@@ -64,7 +64,7 @@ Setenta e uma decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC-6
 | DEC-44 | Diagrama somente leitura do fluxo na v1 | RF-015 |
 | DEC-45 | Windows Server 2019, 2022 e 2025; cada versão sai com o fim do suporte da Microsoft | RNF-001 |
 | DEC-46 | Sem garantia de compatibilidade em 0.x; a partir da 1.0, duas versões menores e seis meses | RNF-011 |
-| DEC-47 | Construir o AutomatOS como produto próprio | ADR-002 |
+| DEC-47 | Construir o AutomatRPA como produto próprio | ADR-002 |
 | DEC-48 | Core, agente e CLI em C# sobre .NET 10 LTS; núcleo durável próprio | ADR-003 |
 | DEC-49 | Meta de 200 fluxos e 20 execuções simultâneas em um servidor | RNF-014 |
 | DEC-50 | Código da PoC-01 descartável | Plano da PoC-01 |
@@ -89,6 +89,7 @@ Setenta e uma decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC-6
 | DEC-69 | ADR-007 Parte 2 (contrato agente–etapa) aceita, validada nas Trilhas B e C nas três versões; o custo do mecanismo de isolamento no início da tentativa fica com a ADR-006. Padrões da regra 4: sinal de vida 2 s, lease 7 s, perda 10 s | ADR-007; PoC-01 Trilhas B e C; delegação de 24/10/2026 |
 | DEC-70 | RNF-014 com valores finais: metas de latência mantidas; servidor de referência de 16 vCPU e 32 GB (confirma a DEC-64); limite global padrão do instalador de 1,25 execução por vCPU, até 20 (DEC-63); prioridade abaixo do normal para as etapas não adotada, por não ter efeito medido | RNF-014; relatório da PoC-01; delegação de 24/10/2026 |
 | DEC-71 | PoC-01 encerrada; o código das branches da PoC não é integrado (DEC-50); os testes de falhas injetadas e de reconciliação viram testes permanentes do produto (RNF-005, R-15); os princípios AP-02 a AP-05 passam de base da PoC (DEC-54) a aprovados | Relatório da PoC-01; delegação de 24/10/2026 |
+| DEC-72 | Nome do projeto passa a ser AutomatRPA (substitui a DEC-14): "Automatos" tem marca registrada no INPI e "AutomatRPA" não tem registro, segundo busca dos mantenedores. Os repositórios GitHub, o domínio e os nomes de pacotes seguem o novo nome; o R-11 continua aberto até a busca nos mercados-alvo e o registro da marca | R-11; mantenedores em 30/10/2026 |
 
 ## ADRs registrados
 
@@ -97,7 +98,7 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 | ADR | Título | Estado |
 | --- | --- | --- |
 | [ADR-001](adr/ADR-001-license-apache-2-dco.md) | Licença Apache-2.0 com DCO | Aceita em 20/10/2026 |
-| [ADR-002](adr/ADR-002-build-own-product.md) | Construir o AutomatOS como produto próprio | Aceita em 20/10/2026 |
+| [ADR-002](adr/ADR-002-build-own-product.md) | Construir o AutomatRPA como produto próprio | Aceita em 20/10/2026 |
 | [ADR-003](adr/ADR-003-csharp-dotnet-10.md) | C# sobre .NET 10 no core, no agente e na CLI | Aceita em 20/10/2026 |
 | [ADR-004](adr/ADR-004-platform-database.md) | Banco da plataforma: SQLite ou PostgreSQL | Aceita em 25/10/2026 (DEC-68): SQLite |
 | [ADR-007](adr/ADR-007-agent-core-protocol-and-step-contract.md) | Protocolo agente–core e contrato de etapa | Parte 1 aceita em 21/10/2026 (DEC-56), regra 8 revisada em 22/10/2026 (DEC-62); Parte 2 aceita em 25/10/2026 (DEC-69) |

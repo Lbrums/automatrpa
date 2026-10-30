@@ -1,12 +1,12 @@
-# Contributing to AutomatOS
+# Contributing to AutomatRPA
 
-Thank you for your interest in AutomatOS. The project is in the design stage: there is no
+Thank you for your interest in AutomatRPA. The project is in the design stage: there is no
 product code yet, and most contributions today are changes to the design documents in
 [`docs/`](docs/README.md).
 
 ## Developer Certificate of Origin (DCO)
 
-AutomatOS uses the [Developer Certificate of Origin 1.1](https://developercertificate.org/)
+AutomatRPA uses the [Developer Certificate of Origin 1.1](https://developercertificate.org/)
 instead of a CLA (ADR-001). Every commit must carry a sign-off line certifying that you have
 the right to submit it under the project license:
 
@@ -76,7 +76,7 @@ Do not decide a pending ADR inside an unrelated pull request.
 
 ## No material from proprietary products
 
-AutomatOS is developed from scratch and is independent of any proprietary product (DEC-01,
+AutomatRPA is developed from scratch and is independent of any proprietary product (DEC-01,
 DEC-16). Do not contribute any text, code, names, structure or documents copied or derived
 from proprietary products, including their requirements documents.
 

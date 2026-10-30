@@ -1,6 +1,6 @@
-# AutomatOS
+# AutomatRPA
 
-AutomatOS is an open-source enterprise process automation platform, built from scratch.
+AutomatRPA is an open-source enterprise process automation platform, built from scratch.
 Developers write automations as code: a declarative **flow** made of **steps**.
 The platform orchestrates, schedules, queues and executes steps in isolated processes,
 and lets teams monitor them through a local web UI.

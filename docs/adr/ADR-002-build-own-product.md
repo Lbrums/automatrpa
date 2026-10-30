@@ -1,12 +1,12 @@
-# ADR-002 — Construir o AutomatOS como produto próprio
+# ADR-002 — Construir o AutomatRPA como produto próprio
 
 **Estado:** Aceita em 20/10/2026 (DEC-47). Análise completa em [`../evaluations/dp-06-build-vs-extend.md`](../evaluations/dp-06-build-vs-extend.md).
 
-**Contexto.** Existem orquestradores e motores de execução open source maduros. A neutralidade tecnológica exige avaliar se o AutomatOS pode reutilizá-los antes de construir.
+**Contexto.** Existem orquestradores e motores de execução open source maduros. A neutralidade tecnológica exige avaliar se o AutomatRPA pode reutilizá-los antes de construir.
 
 **Alternativas.** (A) adotar e estender uma plataforma completa, como Kestra ou Prefect; (B) usar um motor durável como componente interno, como Temporal ou DBOS Transact; (C) construir o núcleo próprio.
 
-**Decisão.** Construir o produto (C). n8n, Windmill e Airflow foram eliminados por licença ou por não rodarem nativamente no Windows; as plataformas restantes reservam RBAC, auditoria e SSO às edições pagas, exatamente os recursos que o AutomatOS exige.
+**Decisão.** Construir o produto (C). n8n, Windmill e Airflow foram eliminados por licença ou por não rodarem nativamente no Windows; as plataformas restantes reservam RBAC, auditoria e SSO às edições pagas, exatamente os recursos que o AutomatRPA exige.
 
 **Consequências.**
 
