@@ -104,12 +104,13 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 | [ADR-004](adr/ADR-004-platform-database.md) | Banco da plataforma: SQLite ou PostgreSQL | Aceita em 25/10/2026 (DEC-68): SQLite |
 | [ADR-005](adr/ADR-005-flow-format-and-expressions.md) | Formato do fluxo e linguagem de expressões | Aceita em 30/10/2026 (DEC-73), confirmada pelo PoC-02 |
 | [ADR-007](adr/ADR-007-agent-core-protocol-and-step-contract.md) | Protocolo agente–core e contrato de etapa | Parte 1 aceita em 21/10/2026 (DEC-56), regra 8 revisada em 22/10/2026 (DEC-62); Parte 2 aceita em 25/10/2026 (DEC-69) |
+| [ADR-008](adr/ADR-008-web-ui-and-ide-editor.md) | Tecnologia da interface web e do editor da IDE | Proposta em 30/10/2026 (Q-08.1 a Q-08.6 com os mantenedores; protótipo PoC-03 antes da aceitação) |
 
 ## ADRs pendentes
 
 | ADR | Tema | Depende de | Momento |
 | --- | --- | --- | --- |
 | ADR-006 | Mecanismo de isolamento de execução no Windows | Evidências da Trilha A, com a equipe (DEC-66) | Proposta pela equipe; inclui o custo de partida e a prioridade dos processos de etapa (DEC-63, DEC-70) |
-| ADR-008 | Tecnologia da interface web e do editor da IDE | Nenhuma | Antes da implementação da interface |
+| ADR-008 | Tecnologia da interface web e do editor da IDE | Nenhuma | Proposta em 30/10/2026; aceitação depende das respostas Q-08.1 a Q-08.6 e do protótipo PoC-03 |
 | ADR-009 | Canal de eventos em tempo real para a interface | ADR-008 | Antes da implementação da interface |
 | ADR-010 | Assinatura de pacotes de promoção e gestão das chaves (P-01) | ADR-003 | Antes da implementação do RF-027 |
