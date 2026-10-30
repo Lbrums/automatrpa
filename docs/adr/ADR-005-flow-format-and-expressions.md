@@ -1,12 +1,12 @@
 # ADR-005 — Formato do fluxo e linguagem de expressões
 
-**Estado:** Proposta em 30/10/2026, aguardando aprovação dos mantenedores. Antes da aceitação, o protótipo descrito em "Validação" confirma os pontos marcados como "a verificar".
-**Decisões relacionadas:** DEC-02, DEC-05, DEC-15, DEC-19, DEC-20, DEC-22, DEC-25, DEC-28, DEC-32, DEC-33, DEC-34, DEC-41, DEC-58
+**Estado:** Aceita em 30/10/2026 (DEC-73). Os mantenedores aprovaram as recomendações Q-05.1 a Q-05.6 e o protótipo PoC-02 (branch `poc/poc-02-flow-format`, nunca integrada; DEC-50) as confirmou, com os ajustes da seção "Resultado do protótipo". Proposta em 30/10/2026.
+**Decisões relacionadas:** DEC-73, DEC-02, DEC-05, DEC-15, DEC-19, DEC-20, DEC-22, DEC-25, DEC-28, DEC-32, DEC-33, DEC-34, DEC-41, DEC-58
 **Requisitos afetados:** RF-001 (Q-01), RF-002, RF-003, RF-005, RF-010, RF-011, RF-015, RF-022, RF-025, RF-027, RF-028, RNF-011
 
 ## Contexto
 
-O RF-001 exige um formato textual declarativo, validado contra um esquema publicado e versionado, que seja a fonte única de verdade do fluxo (DEC-02). O formato concreto e a sintaxe das expressões foram encaminhados a esta ADR (Q-01). Enquanto ela não é aceita, o RF-001 fica "Proposto" e bloqueia o SDK, a IDE web e o motor de execução.
+O RF-001 exige um formato textual declarativo, validado contra um esquema publicado e versionado, que seja a fonte única de verdade do fluxo (DEC-02). O formato concreto e a sintaxe das expressões foram encaminhados a esta ADR (Q-01). Enquanto ela não estava aceita, o RF-001 ficava "Proposto" e bloqueava o SDK, a IDE web e o motor de execução.
 
 Forças em jogo:
 
@@ -59,7 +59,7 @@ Forças em jogo:
 
 ## Decisão
 
-Proposta: **A + a + 1 + I.**
+**A + a + 1 + I.**
 
 1. **Formato.** Arquivos YAML em subconjunto restrito, um fluxo por arquivo (`*.flow.yaml`), validados por um JSON Schema (draft 2020-12) publicado e versionado (CA-001.6). Palavras-chave do formato em inglês (DEC-15); identificadores do usuário seguem `[a-z][a-z0-9_]*`.
 2. **Estrutura.** Árvore de blocos estruturados: a lista `steps` executa em sequência; os blocos `choose`, `parallel`, `foreach` e `try` aninham listas; `stop` encerra; `flow` chama um subfluxo. Não há saltos.
@@ -73,6 +73,8 @@ O carregador rejeita, com erro de validação e localização:
 - âncoras, aliases, chaves de mesclagem (`<<`) e tags explícitas (evita expansão exponencial e tipos arbitrários);
 - chaves duplicadas, múltiplos documentos no mesmo arquivo, codificação diferente de UTF-8;
 - arquivos acima do limite da instalação (proposto: 1 MiB) e aninhamento acima de um limite fixo.
+
+No YAML, um valor sem aspas não pode conter `": "` nem `" #"`. Uma expressão com esses trechos (por exemplo, um texto `" falhou: "`) precisa de aspas ou de bloco (`>-`); a documentação e o formatador da IDE cuidam disso, e o validador aponta o erro com a posição.
 
 Escalares são lidos como texto e convertidos pelo tipo que o esquema espera naquele ponto. Assim `no`, `0123` e `1e3` nunca mudam de tipo por acaso (o "problema da Noruega"), qualquer que seja a versão de YAML da biblioteca.
 
@@ -161,22 +163,23 @@ finally:
 | Condição | `choose`: lista de `when` + `steps`, e `otherwise` opcional | O primeiro `when` verdadeiro vence; os demais ramos ficam "ignorados" (RF-023); a decisão é gravada antes de executar o ramo |
 | Paralelo e junção | `parallel`: `branches` (cada uma com `steps`) e `on_failure: cancel` (padrão) ou `wait` | Junção implícita no fim do bloco; falha cancela os irmãos, inclusive os aguardando retentativa (DEC-58) |
 | Laço sobre coleção | `foreach`: `items`, `as`, `mode: serial\|parallel`, `max_parallel`, `max_iterations` | A lista é avaliada e gravada uma vez; sem `max_iterations` vale o limite da instalação; atingir o limite é falha (CA-002.4); `outputs` do bloco vira lista, uma entrada por iteração (RF-010) |
-| Captura | `try`: `steps`, `catch` (lista de etapas com acesso a `error`) e `outcome: failed` (padrão) ou `recovered` | `error` traz etapa, categoria e mensagem já mascarada (RF-003, RNF-003) |
+| Captura | `try`: `steps`, `outputs`, `catch` (lista de etapas, ou `steps` e `outputs`, com acesso a `error`) e `outcome: failed` (padrão) ou `recovered` | `error` traz etapa, categoria e mensagem já mascarada (RF-003, RNF-003) |
 | Parada | `stop`: `status: succeeded\|failed` e `message` | Encerra a execução; a ação final roda em parada com falha (CA-003.5) |
 | Subfluxo | `flow: id@versão` com `with` | Síncrono, profundidade máxima da instalação (DEC-20); versão publicada exata |
-| Ação final | `finally`: `on: failure\|always` e `steps` | Executa ao fim da execução |
+| Ação final | `finally`: `on: failure\|always` e `steps` | Executa ao fim da execução; vê `run` (com `run.status`), parâmetros, configurações e estado, mas não as saídas das etapas, porque qualquer uma pode não ter rodado |
 | Retentativa da execução | `run.on_failure.retry_run` | Equivale ao reagendamento em erro (RF-003) |
 
-Saídas de etapas dentro de `choose` ou `try` só podem ser usadas fora do bloco por meio das `outputs` do próprio bloco, que cada ramo precisa fornecer com os mesmos nomes e tipos (um ramo que termina em `stop` fica dispensado). Assim nenhuma referência aponta para uma etapa que pode ter sido ignorada.
+Saídas de etapas dentro de `choose` ou `try` só podem ser usadas fora do bloco por meio das `outputs` do próprio bloco, que cada ramo precisa fornecer com os mesmos nomes e tipos (um ramo que termina em `stop` fica dispensado). O `otherwise` aceita a forma curta (lista de etapas) ou `steps` e `outputs`. Uma saída de bloco pode ser texto fixo, sem `${{ }}`. Assim nenhuma referência aponta para uma etapa que pode ter sido ignorada.
 
 ### Expressões
 
 - **Marcação.** Um valor inteiro `${{ expr }}` produz o tipo da expressão. Texto com `${{ }}` no meio é interpolação e produz texto. `$${{` escreve o literal. Campos que são sempre expressões (`when`, `items`) também usam a marcação, para que a leitura seja uniforme.
-- **Contexto disponível:** `params`, `steps.<id>.outputs` e `steps.<id>.status` (só etapas anteriores na mesma sequência ou em blocos já concluídos), `config` (configurações do ambiente, RF-010), `state` (leitura, RF-028), a variável do laço e `loop.index`, `error` dentro de `catch`, e `run` (identificador, fluxo, versão, ambiente, origem do disparo e `started_at`). Nada mais.
+- **Contexto disponível:** `params`, `steps.<id>.outputs` e `steps.<id>.status` (só etapas anteriores na mesma sequência ou em blocos já concluídos), `config` (configurações do ambiente, RF-010), `state` (leitura, RF-028), a variável do laço e `iteration.index`, `error` dentro de `catch`, e `run` (identificador, fluxo, versão, ambiente, origem do disparo e `started_at`). Nada mais.
 - **Sem acesso a segredos.** Não existe variável de credenciais; credenciais só aparecem como nomes em `credentials`.
 - **Determinismo.** Não há `now()` nem número aleatório; o horário de referência é `run.started_at`. Uma expressão sempre produz o mesmo valor para as mesmas entradas (CA-002.2).
-- **Extensões da plataforma** (lista inicial, a fechar no protótipo): tipo `decimal` com aritmética e comparação exatas; `datetime` com fuso nomeado (conversão, componentes, soma de durações); `calendar.is_business_day`, `calendar.next_business_day`, `calendar.previous_business_day` (RF-022); funções de texto (formatação, preenchimento, maiúsculas e minúsculas). As macros padrão da CEL (`filter`, `map`, `all`, `exists`) cobrem listas.
+- **Extensões da plataforma** (confirmadas no protótipo): tipo `decimal` com aritmética e comparação exatas; `datetime` com fuso nomeado (conversão, componentes, soma de durações); `calendar.is_business_day`, `calendar.next_business_day`, `calendar.previous_business_day` (RF-022); funções de texto (formatação, preenchimento, maiúsculas e minúsculas). As macros padrão da CEL (`filter`, `map`, `all`, `exists`) cobrem listas.
 - **Limites** (CA-001.5): tamanho máximo da expressão; custo máximo por avaliação, estimado na validação quando possível e contado na execução; tamanho máximo do resultado; e, como última barreira, prazo de avaliação. Exceder um limite falha a etapa ou o bloco com categoria permanente e mensagem que cita o limite, sem afetar outras execuções.
+- **Nomes reservados.** As palavras reservadas da CEL (`loop`, `for`, `in`, `if` e outras) e os nomes do contexto não podem ser usados como variável de laço (`as`).
 - **Verificação de tipos.** Na validação, cada expressão é verificada contra os tipos declarados de parâmetros, configurações, estado e saídas no manifesto dos tipos de etapa; o resultado precisa ser compatível com a entrada que recebe (RF-001).
 
 ### Esquema e versões
@@ -193,15 +196,15 @@ Saídas de etapas dentro de `choose` ou `try` só podem ser usadas fora do bloco
 - **CEL** foi desenhada para avaliar expressões não confiáveis num serviço: não é Turing-completa, não tem efeitos colaterais, faz verificação de tipos antes da execução e tem modelo de custo. Isso cobre o RF-001 quase literalmente, com especificação e suíte de conformidade públicas, sem uma linguagem própria (R-02). As lacunas (decimal, calendário, fuso) são resolvidas por extensões, mecanismo previsto na própria linguagem.
 - **Validador único em C#** garante o CA-001.3 e o CA-025.6 por construção. A CLI já é um componente do produto (RF-018, ADR-003), e um binário autocontido evita exigir o runtime .NET na estação.
 
-Candidatos de biblioteca, a confirmar no protótipo (licença, manutenção e cobertura; RNF-012). Os dados vêm dos registros públicos de pacotes em 30/10/2026:
+Bibliotecas, depois do protótipo (licença declarada nos pacotes em 30/10/2026; RNF-012):
 
 | Uso | Candidato | Licença declarada | Observação |
 | --- | --- | --- | --- |
-| CEL em .NET | `Cel.NET` (rayokota/cel.net) | Apache-2.0 | Publica pacote para .NET 10; versão 2.3.1 de setembro de 2026 |
-| CEL em .NET (alternativa) | `Cel` (telus-oss/cel-net) | Apache-2.0 | Pacote para .NET 8 e .NET Standard 2.0 |
+| CEL em .NET | `Cel.NET` 2.3.1 (rayokota/cel.net) | Apache-2.0; dependências BSD-3-Clause, Apache-2.0 e MIT | **Escolhida.** Usada no protótipo, com os contornos da seção "Resultado do protótipo" |
+| CEL em .NET (alternativa) | `Cel` (telus-oss/cel-net) | Apache-2.0 | Não avaliada a fundo; tipos próprios exigem Protocol Buffers |
 | CEL em Python (opção II, só se necessária) | `common-expression-language`, `cel-python` | Apache-2.0 (a verificar) | Não usada na opção I |
-| YAML em .NET | YamlDotNet | MIT (a verificar) | Precisa expor posição de cada nó e permitir rejeitar âncoras e tags |
-| JSON Schema em .NET | JsonSchema.Net (json-everything) | MIT (a verificar) | Draft 2020-12 |
+| YAML em .NET | YamlDotNet 18.1.0 | MIT | **Escolhida.** O analisador por eventos dá posição de cada nó e permite rejeitar âncoras, aliases e tags |
+| JSON Schema em .NET | JsonSchema.Net 9.5.0 (json-everything) | Código-fonte MIT; o pacote binário traz o contrato "Open Source Maintenance Fee", com taxa para empresas usuárias com receita acima de US$ 10 mil por ano | **Não adotar o binário.** Usado só no protótipo. No produto: validador de JSON Schema com binário sob licença OSI simples, compilação do código-fonte, ou validação estrutural no código da plataforma, publicando o JSON Schema só para editores |
 
 ## Consequências
 
@@ -216,12 +219,13 @@ Candidatos de biblioteca, a confirmar no protótipo (licença, manutenção e co
   - Atualizar o RF-001 (formato, Q-01 respondida) e a matriz de rastreabilidade; registrar a decisão em `decisions.md`.
   - Publicar o JSON Schema `flow/v1` e a referência das extensões CEL, com exemplos (CA-001.6).
   - Incluir na estratégia de testes: suíte de conformidade da CEL, testes das extensões, fluxos de exemplo para cada construção (CA-002.1) e fluxos inválidos para cada regra de validação (CA-001.2).
-  - Modelo de ameaças: acrescentar o avaliador de expressões como superfície de entrada não confiável no core (T-09), com os limites desta ADR como mitigação.
+  - Modelo de ameaças: o avaliador de expressões é superfície de entrada não confiável no core (T-15, acrescentada à Arquitetura v0), com os limites desta ADR como mitigação.
+  - Escolher o validador de JSON Schema do produto (ver a tabela de bibliotecas).
   - ADR-008: o editor deve consumir o JSON Schema e os diagnósticos do validador via API (CA-025.2).
 
 ## Validação
 
-Antes da aceitação, um protótipo descartável (DEC-50), fora do `main`:
+Antes da aceitação, um protótipo descartável (DEC-50), fora do `main`, executado no PoC-02 (resultado abaixo):
 
 1. Carregador YAML restrito: rejeita cada recurso proibido com linha, coluna e caminho; conversão guiada pelo esquema.
 2. CEL em .NET com as extensões `decimal`, `datetime` com fuso e `calendar`; verificação de tipos com os tipos do RF-004; limite de custo efetivo contra expressões de custo alto (macros aninhadas sobre listas grandes, textos enormes). Medir o tempo de avaliação de expressões típicas; meta proposta: p99 abaixo de 1 ms, para não pesar no despacho (RNF-014).
@@ -230,13 +234,41 @@ Antes da aceitação, um protótipo descartável (DEC-50), fora do `main`:
 
 O que reabriria a decisão: biblioteca CEL em .NET sem suporte a tipos de extensão ou a limite de custo, e sem alternativa viável (caso em que a opção 4, linguagem própria com sintaxe CEL, seria reavaliada); ou recusa dos mantenedores à dependência da CLI no SDK local (caso em que a opção II é reavaliada com a CEL em Python).
 
+### Resultado do protótipo (PoC-02, 30/10/2026)
+
+Executado em Linux (Ubuntu 24.04, 4 CPUs lógicas, .NET 10). O código é .NET sem nada específico do Windows e não foi executado no Windows Server. Detalhes, comandos e números em `FINDINGS.md` da branch `poc/poc-02-flow-format`.
+
+| Item | Resultado |
+| --- | --- |
+| 1. YAML restrito | Confirmado. Âncoras, aliases, tags, chaves de mesclagem e duplicadas, vários documentos, UTF-8 inválido, tamanho e profundidade são recusados com linha, coluna e caminho. `no` continua texto onde o esquema espera texto e é erro onde espera inteiro |
+| 2. CEL com extensões | Confirmado com contornos. Decimal exato, fusos nomeados, calendários e verificação de nomes e tipos de campos antes da execução funcionam. O limite de custo interrompe macros aninhadas sem afetar outras expressões. Expressões simples: p99 de 2,6 a 12 µs. `filter` e `map` sobre 200 objetos: p99 de 630 a 750 µs |
+| 3. Exemplos | 8 fluxos válidos cobrem todas as construções; 36 inválidos, um por regra, informam exatamente o código esperado com arquivo, linha, coluna e caminho (CA-001.2) |
+| 4. SDK pela CLI | Diagnósticos idênticos aos do core nos 44 exemplos (CA-001.3) |
+
+Ajustes incorporados a esta ADR: variável de laço `iteration.index` (`loop` é reservada na CEL); nomes reservados; saídas de bloco literais; forma longa do `otherwise` e do `catch`; regra das aspas no YAML; `finally` sem acesso às saídas das etapas.
+
+Contornos do Cel.NET 2.3.1 que o produto mantém atrás da interface do módulo de expressões:
+
+- implementação das funções escolhida pelo nome, porque a escolha pela sobrecarga tem a condição invertida;
+- limite de custo contado na execução, porque a estimativa estática estoura em macros;
+- tipos com operadores (decimal) implementados pelas interfaces de operação da biblioteca;
+- verificação com estruturas tipadas e execução com mapas, porque o acesso a campos de tipos estruturados é de 5 a 25 vezes mais lento.
+
+Pendências da biblioteca para o CI e para relatar ao projeto: `getDayOfWeek()` devolve 7 para domingo (a especificação diz 0), e o analisador escreve erros de sintaxe na saída de erro. A suíte de conformidade da CEL entra na estratégia de testes.
+
+Custos medidos: validação do fluxo de exemplo em cerca de 40 ms com o processo aquecido (a IDE valida pela API do core); a CLI leva cerca de 0,8 s por chamada só para iniciar, então o SDK passa todos os arquivos numa chamada; vale avaliar ReadyToRun ou Native AOT na CLI.
+
+Nenhuma das condições que reabririam a decisão ocorreu.
+
 ## Questões para os mantenedores
 
-| ID | Questão | Recomendação |
+Respondidas em 30/10/2026: todas as recomendações aprovadas (DEC-73).
+
+| ID | Questão | Resposta |
 | --- | --- | --- |
 | Q-05.1 | Formato YAML em subconjunto restrito, com JSON Schema? | Sim |
 | Q-05.2 | Estrutura em árvore de blocos (`choose`, `parallel`, `foreach`, `try`)? | Sim |
-| Q-05.3 | Expressões em CEL com extensões da plataforma? | Sim, sujeita ao protótipo |
+| Q-05.3 | Expressões em CEL com extensões da plataforma? | Sim, confirmada pelo protótipo |
 | Q-05.4 | SDK Python local valida e executa fluxos pela CLI (validador único)? | Sim |
 | Q-05.5 | Tipos de etapa e subfluxos referenciados por versão exata na v1? | Sim; faixas de versão podem vir depois, sem quebrar o formato |
 | Q-05.6 | Limites de concorrência e sobreposição na configuração do fluxo por ambiente, fora do arquivo? | Sim |

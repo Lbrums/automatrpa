@@ -1,6 +1,6 @@
 # AutomatRPA — Especificação de Requisitos
 
-> Atualizado em 2026-10-25 · Autor: Luciano Brum Silva
+> Atualizado em 2026-10-30 · Autor: Luciano Brum Silva
 
 ## Convenções e glossário
 
@@ -8,8 +8,7 @@ Esta especificação refina os requisitos do núcleo de execução e de operaç�
 
 | Estado em 20/10/2026 | Requisitos |
 | --- | --- |
-| Aprovado | RF-002 a RF-005, RF-007 a RF-020, RF-022 a RF-029, RNF-001 a RNF-020 |
-| Proposto | RF-001 (até a ADR-005) |
+| Aprovado | RF-001 a RF-005, RF-007 a RF-020, RF-022 a RF-029, RNF-001 a RNF-020 (RF-001 em 30/10/2026, com a ADR-005, DEC-73) |
 | Consolidado | RF-006 (execução sob demanda), coberto por RF-010, RF-016, RF-017 e RF-018 |
 | Substituído | RF-021 (publicação de fluxos), substituído por RF-025 e RF-027 |
 
@@ -63,7 +62,7 @@ O termo em inglês é o nome canônico no código e na documentação técnica (
 | CA-001.5 | Uma expressão que excede o limite de avaliação falha de forma controlada, sem afetar outras execuções |
 | CA-001.6 | O esquema é publicado em formato legível por máquina e documentado com exemplos |
 
-**Fora deste requisito:** o formato concreto (ex.: YAML, JSON ou outro) e a sintaxe das expressões são decididos em ADR na concepção. Ver Q-01.
+**Formato e expressões.** Definidos na ADR-005 (DEC-73, responde a Q-01): YAML num subconjunto restrito, com JSON Schema publicado; estrutura em árvore de blocos; expressões em CEL com extensões da plataforma e limite de custo; um único validador para core, CLI, IDE e SDK.
 
 ## RF-002 — Controle de fluxo
 
@@ -934,7 +933,7 @@ Siglas de documentação: GD = guia de desenvolvimento; GO = guia de operação;
 
 | Req. | Casos de uso | Decisões | Critérios | Componentes | Docs |
 | --- | --- | --- | --- | --- | --- |
-| RF-001 | UC-01, UC-02 | DEC-02, DEC-19 | CA-001.1 a 6 | Core, IDE, SDK, CLI | GD |
+| RF-001 | UC-01, UC-02 | DEC-02, DEC-19, DEC-73 (ADR-005) | CA-001.1 a 6 | Core, IDE, SDK, CLI | GD |
 | RF-002 | UC-01 | DEC-19, DEC-20, DEC-58 | CA-002.1 a 6 | Core | GD |
 | RF-003 | UC-05 | DEC-22 | CA-003.1 a 6 | Core, Agente | GD, GO |
 | RF-004 | UC-01 | DEC-05, DEC-13 | CA-004.1 a 7 | Agente, SDK | GD |
@@ -988,7 +987,7 @@ Acréscimo de 20/10/2026: RF-029 — casos de uso UC-01 e UC-05; decisão DEC-53
 | RNF-019 | Todos | CI | Bloqueio de integração no CI |
 | RNF-020 | Todos | Core | Verificação de dependências entre módulos no CI |
 
-**Lacunas conhecidas.** RF-001 aguarda a ADR do formato. Os componentes dependem da confirmação da H-01. As tarefas de implementação entram na Etapa 6.
+**Lacunas conhecidas.** Os componentes dependem da confirmação da H-01. As tarefas de implementação entram na Etapa 6.
 
 ## Questões para aprovação
 
@@ -1021,4 +1020,4 @@ As seis questões da primeira rodada foram respondidas em 20/10/2026 (DEC-19 a D
 | Q-11 | Calendário de feriados e dias úteis vira P0? | Sim (DEC-30) | RF-007, RF-022 |
 | Q-12 | Cofres externos na v1? | Não; interface de provedor prevista (DEC-31) | RF-011 |
 | Q-13 | Agendas no pacote de promoção ou por ambiente? | Por ambiente (DEC-32) | RF-007, RF-027 |
-| Q-01 | Formato concreto do fluxo e sintaxe das expressões | Encaminhada a ADR na concepção | RF-001 |
+| Q-01 | Formato concreto do fluxo e sintaxe das expressões | YAML restrito com JSON Schema e expressões em CEL (ADR-005, DEC-73) | RF-001 |

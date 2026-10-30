@@ -17,11 +17,12 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | --- | --- |
 | Document map and maintenance rules | `docs/README.md` |
 | Requirements (RF-001…RF-029, RNF-001…RNF-020, acceptance criteria CA-xxx.n, traceability matrix) | `docs/requirements/specification.md` |
-| All decisions (DEC-01…DEC-72) and ADR index | `docs/decisions.md` |
+| All decisions (DEC-01…DEC-73) and ADR index | `docs/decisions.md` |
 | Architecture decision records | `docs/adr/ADR-nnn-*.md` |
-| Architecture v0, principles AP-01…AP-08, threat model T-01…T-14 | `docs/architecture/architecture-v0.md` |
+| Architecture v0, principles AP-01…AP-08, threat model T-01…T-15 | `docs/architecture/architecture-v0.md` |
 | Problem, scope, use cases, risks | `docs/discovery-report.md` |
 | PoC-01 plan (tracks A, B, C) and final report (results, sizing guide) | `docs/poc/poc-01-plan.md`, `docs/poc/poc-01-report.md` |
+| PoC-02 (ADR-005 prototype) results | ADR-005, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-02-flow-format` |
 | Build-vs-extend evaluation | `docs/evaluations/dp-06-build-vs-extend.md` |
 
 Design documents are in **Brazilian Portuguese** for now (pending translation, see DEC-15). Read them as they are; do not translate them unless asked.
@@ -29,7 +30,7 @@ Design documents are in **Brazilian Portuguese** for now (pending translation, s
 ## 3. Hard rules
 
 1. **Do not invent requirements, decisions or features.** If something is not in the docs, say so and propose it as a *proposal*, never as fact. Distinguish clearly: confirmed / proposed / pending / unknown.
-2. **Do not decide pending ADRs silently.** Pending: ADR-005 (flow format and expression language; blocks RF-001), ADR-006 (Windows isolation mechanism; proposed by the team with the Track A evidence, DEC-66), ADR-008 (web UI and IDE editor technology), ADR-009 (real-time events channel), ADR-010 (promotion package signing). Accepted: ADR-004 (SQLite, DEC-68) and ADR-007 Parts 1 and 2 (DEC-56, DEC-69). If work needs a pending one, stop and ask, or implement behind an interface and flag it.
+2. **Do not decide pending ADRs silently.** Pending: ADR-006 (Windows isolation mechanism; proposed by the team with the Track A evidence, DEC-66), ADR-008 (web UI and IDE editor technology), ADR-009 (real-time events channel), ADR-010 (promotion package signing). Accepted: ADR-004 (SQLite, DEC-68), ADR-005 (flow format and expressions, DEC-73) and ADR-007 Parts 1 and 2 (DEC-56, DEC-69). If work needs a pending one, stop and ask, or implement behind an interface and flag it.
 3. **Traceability.** Every PR, commit body and test that implements or verifies a requirement references its IDs (`RF-009`, `CA-009.4`, `RNF-005`, `ADR-007`). Tests for acceptance criteria are named after them (e.g. `CA_009_4_returning_agent_cannot_complete_reassigned_step`).
 4. **Changing a requirement or decision** requires maintainer approval. When approved, update the single source of truth and the traceability matrix in the same PR. Decisions are never deleted; they are marked "Superseded by …".
 5. **Never commit the reference product's requirements document** or anything derived from that product or any other proprietary product (DEC-01, DEC-16). Nothing in this repository may copy their text, code, names or structure, or name the reference product.
@@ -69,9 +70,15 @@ Accepted (ADR-007 Part 2, DEC-69, validated by PoC-01 Tracks B and C on Windows 
 
 Platform DB: SQLite (ADR-004 accepted, DEC-68), behind a persistence-module interface.
 
+Flow format and expressions (ADR-005 accepted, DEC-73, confirmed by the PoC-02 prototype on branch `poc/poc-02-flow-format`):
+
+- Flows are `*.flow.yaml` files in a restricted YAML subset (no anchors, aliases, tags, merge keys or duplicate keys; one UTF-8 document), typed by the published JSON Schema `automatrpa/flow/v1`; structure is a tree of blocks (`choose`, `parallel`, `foreach`, `try`, `stop`, subflow, `finally`).
+- Expressions are CEL inside `${{ }}`, with platform extensions (decimal, datetime with named time zones, business calendars), a per-evaluation cost limit, no clock and no access to secrets. Library: Cel.NET, behind the expressions-module interface, with the workarounds listed in ADR-005.
+- One validator in C# for the core, the CLI and the IDE (via the API); the Python SDK calls the CLI. Do not ship the JsonSchema.Net NuGet binaries (Open Source Maintenance Fee EULA, see ADR-005).
+
 Capacity (RNF-014, DEC-70): reference server 16 vCPU / 32 GB; installer default global limit 1.25 runs per vCPU, up to 20; protocol defaults heartbeat 2 s, lease 7 s, lost 10 s (DEC-69).
 
-Not decided: flow format, UI framework, isolation mechanism, event channel, package signing.
+Not decided: UI framework, isolation mechanism, event channel, package signing.
 
 ## 6. Security rules (non-negotiable)
 
