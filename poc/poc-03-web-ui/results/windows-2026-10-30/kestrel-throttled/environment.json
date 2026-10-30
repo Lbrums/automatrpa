@@ -1,0 +1,8 @@
+{
+    "os":  "Microsoft Windows Server 2025 Datacenter 10.0.26100",
+    "cpus":  4,
+    "memory_gb":  16,
+    "node":  "v22.22.0",
+    "edge":  "156.0.4314.50",
+    "host_up":  true
+}

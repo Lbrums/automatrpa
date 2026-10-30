@@ -16,6 +16,30 @@ const stats = (xs: number[]) => {
   return { n: s.length, min: Math.round(s[0]!), p50: Math.round(q(0.5)), p95: Math.round(q(0.95)), max: Math.round(s.at(-1)!) };
 };
 
+declare global {
+  interface Window {
+    __validated: number[];
+  }
+}
+
+/**
+ * Records, inside the page, when each validation result is shown (data-seq changes). Reading the time in the
+ * page avoids the polling interval of Playwright's expect, which added up to ~400 ms to earlier measurements.
+ */
+async function recordValidations(page: Page) {
+  await page.addInitScript(() => {
+    window.__validated = [];
+    let last: string | undefined;
+    new MutationObserver(() => {
+      const seq = document.querySelector<HTMLElement>('[data-testid=problems-status]')?.dataset.seq;
+      if (seq !== undefined && seq !== last) {
+        last = seq;
+        window.__validated.push(performance.now());
+      }
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-seq'] });
+  });
+}
+
 async function slow(page: Page) {
   if (!throttle) return;
   const cdp = await page.context().newCDPSession(page);
@@ -45,12 +69,16 @@ test('first usable screen (runs table), cold and warm cache', async ({ browser }
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
     await slow(page);
-    await page.goto('/runs');
+    // The time comes from performance.now() when the rows are shown. page.goto is not awaited: in Playwright's
+    // Firefox a navigation on a fresh context sometimes never reports "commit" although the page loaded.
+    void page.goto('/runs').catch(() => undefined);
     await page.waitForSelector('[role=row] >> nth=5');
     cold.push(await page.evaluate(() => performance.now()));
-    await page.reload();
-    await page.waitForSelector('[role=row] >> nth=5');
-    warm.push(await page.evaluate(() => performance.now()));
+    // Warm cache: a second page in the same context (a reload hangs as often as goto in Playwright's Firefox).
+    const again = await ctx.newPage();
+    void again.goto('/runs').catch(() => undefined);
+    await again.waitForSelector('[role=row] >> nth=5');
+    warm.push(await again.evaluate(() => performance.now()));
     await ctx.close();
   }
   results.first_screen_ms = { cold: stats(cold), warm: stats(warm) };
@@ -63,12 +91,13 @@ test('IDE ready (editor shown and first validation done) after navigating from r
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
     await slow(page);
-    await page.goto('/runs');
+    await recordValidations(page);
+    void page.goto('/runs').catch(() => undefined);
     await page.waitForSelector('[role=row] >> nth=5');
     const t0 = await page.evaluate(() => performance.now());
     await page.getByRole('link', { name: 'IDE' }).click();
-    await expect(page.getByTestId('problems-status')).toHaveAttribute('data-state', 'done', { timeout: 15_000 });
-    xs.push((await page.evaluate(() => performance.now())) - t0);
+    await expect.poll(() => page.evaluate(() => window.__validated.length), { timeout: 15_000 }).toBeGreaterThan(0);
+    xs.push((await page.evaluate(() => window.__validated[0]!)) - t0);
     await ctx.close();
   }
   results.ide_ready_ms = stats(xs);
@@ -76,21 +105,26 @@ test('IDE ready (editor shown and first validation done) after navigating from r
 
 test('diagnostics latency after a pause in typing (300 ms debounce included)', async ({ page }) => {
   await slow(page);
+  await recordValidations(page);
   await page.goto('/ide?sample=valid/calendar_and_time.flow.yaml');
   await expect(page.getByTestId('problems-status')).toHaveAttribute('data-state', 'done');
   const editor = page.getByRole('textbox', { name: /Editor do fluxo/ });
   await editor.click();
   await page.keyboard.press('Control+End');
+  // Every edit triggers one validation (data-seq increments), whatever its result.
+  await page.keyboard.type('\n- id: b');
+  await expect.poll(() => page.evaluate(() => window.__validated.length)).toBeGreaterThan(1);
   const total: number[] = [];
   const server: number[] = [];
   for (let i = 0; i < runs * 2; i++) {
-    // Alternate between a valid and an invalid document so every round changes the result.
-    const before = Number(await page.getByTestId('problems-status').getAttribute('data-seq'));
+    const before = await page.evaluate(() => window.__validated.length);
+    // keyboard.type, not insertText: Playwright's insertText fails on a contenteditable in Firefox.
+    if (i % 2 === 0) await page.keyboard.type('Z');
+    else await page.keyboard.press('Backspace');
+    // The keystroke time is taken in the page right after the key event, like the result time.
     const t0 = await page.evaluate(() => performance.now());
-    await page.keyboard.insertText(i % 2 === 0 ? '\n  - id: bad' : '');
-    if (i % 2 === 1) for (let k = 0; k < '\n  - id: bad'.length; k++) await page.keyboard.press('Backspace');
-    await expect(page.getByTestId('problems-status')).toHaveAttribute('data-seq', String(before + 1));
-    total.push((await page.evaluate(() => performance.now())) - t0);
+    await expect.poll(() => page.evaluate(() => window.__validated.length)).toBe(before + 1);
+    total.push((await page.evaluate((n) => window.__validated[n]!, before)) - t0);
     server.push(Number(await page.getByTestId('problems-status').getAttribute('data-elapsed')));
   }
   results.diagnostics_ms = { after_last_keystroke: stats(total), api_round_trip: stats(server), debounce_ms: 300 };

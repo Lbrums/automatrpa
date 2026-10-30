@@ -1,0 +1,9 @@
+
+Running 4 tests using 1 worker
+
+  ok 1 [msedge] › tests\e2e\perf.spec.ts:26:1 › bundle sizes (75ms)
+  ok 2 [msedge] › tests\e2e\perf.spec.ts:41:1 › first usable screen (runs table), cold and warm cache (13.8s)
+  ok 3 [msedge] › tests\e2e\perf.spec.ts:64:1 › IDE ready (editor shown and first validation done) after navigating from runs (20.2s)
+  ok 4 [msedge] › tests\e2e\perf.spec.ts:81:1 › diagnostics latency after a pause in typing (300 ms debounce included) (9.0s)
+
+  4 passed (44.4s)

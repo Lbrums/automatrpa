@@ -29,7 +29,8 @@ test('RNF_013_runs_table_rows_open_with_keyboard', async ({ page }) => {
 });
 
 test('RNF_013_editor_is_reachable_usable_and_leavable_by_keyboard', async ({ page }) => {
-  await page.goto('/ide');
+  // A sample with problems, so there is a focusable control after the editor (the problem list).
+  await page.goto('/ide?sample=invalid/duplicate_id.flow.yaml');
   await expect(page.getByTestId('problems-status')).toHaveAttribute('data-state', 'done');
   const editor = page.getByRole('textbox', { name: /Editor do fluxo/ });
   // Tab from the mode radio group lands in the editor.
@@ -54,6 +55,7 @@ test('RNF_013_editor_is_reachable_usable_and_leavable_by_keyboard', async ({ pag
   await page.keyboard.press('Escape');
   await page.keyboard.press('Tab');
   await expect(editor).not.toBeFocused();
+  await expect(page.getByRole('button', { name: /^Ir para linha/ }).first()).toBeFocused();
 });
 
 test('RNF_013_problem_list_moves_the_cursor_to_the_error', async ({ page }) => {

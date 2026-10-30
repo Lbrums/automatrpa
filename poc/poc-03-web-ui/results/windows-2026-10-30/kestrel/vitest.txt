@@ -1,0 +1,11 @@
+﻿
+ RUN  v3.2.7 C:/poc/poc-03-web-ui/web
+
+ Γ£ô tests/unit/api-usage.test.ts (2 tests) 32ms
+ Γ£ô tests/unit/context.test.ts (8 tests) 12ms
+
+ Test Files  2 passed (2)
+      Tests  10 passed (10)
+   Start at  18:59:02
+   Duration  500ms (transform 92ms, setup 0ms, collect 171ms, tests 44ms, environment 0ms, prepare 270ms)
+

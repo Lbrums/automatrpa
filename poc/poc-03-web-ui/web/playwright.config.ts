@@ -6,7 +6,9 @@ const wanted = (process.env.BROWSERS ?? 'chromium').split(',');
 const all = [
   { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   { name: 'msedge', use: { ...devices['Desktop Edge'], channel: 'msedge' } },
-  { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+  // Playwright's Firefox driver occasionally never reports a navigation that did happen (see FINDINGS);
+  // one retry, and the report lists those tests as flaky instead of hiding them.
+  { name: 'firefox', use: { ...devices['Desktop Firefox'] }, retries: 1 },
 ];
 
 export default defineConfig({
