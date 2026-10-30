@@ -1,0 +1,8 @@
+# expect: V003
+# mode: local
+schema: automatrpa/flow/v1
+id: unknown_input
+steps:
+  - id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example, verb: GET }

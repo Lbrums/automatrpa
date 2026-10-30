@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Poc.Flow/Poc.Flow.csproj" />
+    <Project Path="src/Poc.FlowCli/Poc.FlowCli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Poc.Flow.Tests/Poc.Flow.Tests.csproj" />
+  </Folder>
+</Solution>

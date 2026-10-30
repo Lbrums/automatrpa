@@ -1,0 +1,10 @@
+[
+  {
+    "code": "Y005",
+    "message": "only one YAML document per file is allowed",
+    "file": "yaml_two_documents.flow.yaml",
+    "line": 9,
+    "column": 1,
+    "path": ""
+  }
+]

@@ -1,0 +1,15 @@
+{
+  "name": "finance.reconcile", "version": "2.1.0",
+  "inputs": {
+    "orders": { "type": "object", "required": true },
+    "statement_date": { "type": "datetime", "required": true },
+    "tolerance": { "type": "decimal" }
+  },
+  "outputs": {
+    "matched": "int",
+    "divergences": {
+      "type": "list",
+      "items": { "type": "object", "fields": { "order_id": "int", "amount": "decimal", "reason": "string" } }
+    }
+  }
+}

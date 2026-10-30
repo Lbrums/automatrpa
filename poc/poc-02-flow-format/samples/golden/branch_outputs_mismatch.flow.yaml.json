@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V009",
+    "message": "every branch must provide the same outputs (code); missing: code",
+    "file": "branch_outputs_mismatch.flow.yaml",
+    "line": 16,
+    "column": 11,
+    "path": "steps[0].choose[1].otherwise"
+  }
+]

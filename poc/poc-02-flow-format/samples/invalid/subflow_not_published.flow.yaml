@@ -1,0 +1,7 @@
+# expect: V011
+# mode: local
+schema: automatrpa/flow/v1
+id: subflow_not_published
+steps:
+  - id: s
+    flow: notify_owner@9

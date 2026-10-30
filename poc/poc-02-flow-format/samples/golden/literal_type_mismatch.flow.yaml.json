@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V004",
+    "message": "'alta' is not an int",
+    "file": "literal_type_mismatch.flow.yaml",
+    "line": 9,
+    "column": 33,
+    "path": "steps[0].with.priority"
+  }
+]

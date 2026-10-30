@@ -1,0 +1,10 @@
+[
+  {
+    "code": "S002",
+    "message": "Value is \"string\" but should be \"integer\"",
+    "file": "schema_norway.flow.yaml",
+    "line": 10,
+    "column": 19,
+    "path": "steps[0].retry.max"
+  }
+]

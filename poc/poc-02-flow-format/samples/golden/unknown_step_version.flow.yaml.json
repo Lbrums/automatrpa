@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V002",
+    "message": "step type 'http.request' has no version 2.0.0; published: 1.0.0, 1.1.0",
+    "file": "unknown_step_version.flow.yaml",
+    "line": 7,
+    "column": 11,
+    "path": "steps[0].uses"
+  }
+]

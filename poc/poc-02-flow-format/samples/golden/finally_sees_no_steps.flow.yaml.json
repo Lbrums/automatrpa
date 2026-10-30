@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V008",
+    "message": "step 'a' is not visible here",
+    "file": "finally_sees_no_steps.flow.yaml",
+    "line": 15,
+    "column": 59,
+    "path": "finally.steps[0].with.subject"
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "name": "data.lookup", "version": "1.0.0",
+  "inputs": {
+    "keys": { "type": "list<string>", "required": true },
+    "as_of": { "type": "datetime" }
+  },
+  "outputs": { "found": "list<string>", "missing": "list<string>" }
+}

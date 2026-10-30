@@ -1,0 +1,16 @@
+# expect: V013
+# mode: local
+schema: automatrpa/flow/v1
+id: otherwise_not_last
+steps:
+  - id: c
+    choose:
+      - otherwise:
+          - id: a
+            uses: http.request@1.0.0
+            with: { url: https://x.example }
+      - when: ${{ true }}
+        steps:
+          - id: b
+            uses: http.request@1.0.0
+            with: { url: https://x.example }

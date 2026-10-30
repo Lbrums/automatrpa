@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V004",
+    "message": "expected decimal, but the expression is int (convert with decimal(...))",
+    "file": "expression_type_mismatch.flow.yaml",
+    "line": 12,
+    "column": 31,
+    "path": "steps[0].with.amount"
+  }
+]

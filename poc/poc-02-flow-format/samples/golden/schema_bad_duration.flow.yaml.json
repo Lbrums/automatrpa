@@ -1,0 +1,10 @@
+[
+  {
+    "code": "S002",
+    "message": "expected a duration such as 500ms, 30s, 5m, 2h or 1d",
+    "file": "schema_bad_duration.flow.yaml",
+    "line": 9,
+    "column": 14,
+    "path": "steps[0].timeout"
+  }
+]

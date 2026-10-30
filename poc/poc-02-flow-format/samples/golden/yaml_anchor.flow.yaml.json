@@ -1,0 +1,18 @@
+[
+  {
+    "code": "Y001",
+    "message": "anchor '&first' is not allowed",
+    "file": "yaml_anchor.flow.yaml",
+    "line": 6,
+    "column": 5,
+    "path": "steps[0]"
+  },
+  {
+    "code": "Y001",
+    "message": "alias '*first' is not allowed",
+    "file": "yaml_anchor.flow.yaml",
+    "line": 10,
+    "column": 5,
+    "path": "steps[1]"
+  }
+]

@@ -1,0 +1,16 @@
+# expect: V010
+# mode: local
+schema: automatrpa/flow/v1
+id: foreach_over_limit
+params:
+  ids: { type: list<string> }
+steps:
+  - id: l
+    foreach:
+      items: ${{ params.ids }}
+      as: item
+      max_iterations: 1000000
+      steps:
+        - id: a
+          uses: http.request@1.0.0
+          with: { url: https://x.example }

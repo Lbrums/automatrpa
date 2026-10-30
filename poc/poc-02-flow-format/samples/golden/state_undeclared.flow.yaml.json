@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V007",
+    "message": "undeclared reference to 'state' (in container '')",
+    "file": "state_undeclared.flow.yaml",
+    "line": 11,
+    "column": 10,
+    "path": "outputs.x"
+  }
+]

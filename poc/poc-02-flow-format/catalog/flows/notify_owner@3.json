@@ -1,0 +1,5 @@
+{
+  "id": "notify_owner", "version": 3,
+  "params": { "owner": { "type": "string", "required": true }, "message": { "type": "string", "required": true } },
+  "outputs": { "delivered": "bool" }
+}

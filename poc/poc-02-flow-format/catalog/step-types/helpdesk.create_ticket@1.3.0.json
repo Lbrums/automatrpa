@@ -1,0 +1,10 @@
+{
+  "name": "helpdesk.create_ticket", "version": "1.3.0",
+  "inputs": {
+    "title": { "type": "string", "required": true },
+    "amount": { "type": "decimal" },
+    "priority": { "type": "int" }
+  },
+  "outputs": { "ticket_id": "string" },
+  "credentials": { "auth": { "required": true } }
+}

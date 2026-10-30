@@ -1,0 +1,10 @@
+# expect: Y001
+# mode: local
+schema: automatrpa/flow/v1
+id: yaml_anchor
+steps:
+  - &first
+    id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example }
+  - *first

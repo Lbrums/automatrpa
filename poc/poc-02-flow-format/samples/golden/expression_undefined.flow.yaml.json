@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V007",
+    "message": "undefined field 'missing_field'",
+    "file": "expression_undefined.flow.yaml",
+    "line": 10,
+    "column": 25,
+    "path": "outputs.x"
+  }
+]

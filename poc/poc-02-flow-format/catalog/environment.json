@@ -1,0 +1,5 @@
+{
+  "credentials": ["erp-api", "helpdesk-api", "smtp-corp"],
+  "config": { "erp_url": "string", "finance_team_email": "string", "sla_hours": "int" },
+  "calendars": ["br-national"]
+}

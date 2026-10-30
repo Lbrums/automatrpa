@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V010",
+    "message": "max_iterations 1000000 is above the installation limit of 10000",
+    "file": "foreach_over_limit.flow.yaml",
+    "line": 12,
+    "column": 23,
+    "path": "steps[0].foreach.max_iterations"
+  }
+]

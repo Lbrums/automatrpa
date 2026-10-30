@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Licenses: Apache-2.0 (Cel.NET, xunit), MIT (YamlDotNet, JsonSchema.Net, Microsoft.*).
+         Cel.NET brings Antlr4.Runtime.Standard (BSD-3-Clause), Apache.Avro, Grpc.Core.Api, NodaTime (Apache-2.0),
+         Google.Protobuf (BSD-3-Clause) and Newtonsoft.Json (MIT). -->
+    <PackageVersion Include="Cel.NET" Version="2.3.1" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="JsonSchema.Net" Version="9.5.0" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
+  </ItemGroup>
+</Project>

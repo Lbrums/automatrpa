@@ -1,0 +1,9 @@
+# expect: Y004
+# mode: local
+schema: automatrpa/flow/v1
+id: yaml_duplicate_key
+steps:
+  - id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example }
+    with: { url: https://y.example }

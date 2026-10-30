@@ -1,0 +1,12 @@
+{
+  "name": "http.request", "version": "1.1.0",
+  "inputs": {
+    "url": { "type": "string", "required": true },
+    "method": { "type": "string" },
+    "query": { "type": "object" },
+    "body": { "type": "object" },
+    "timeout_seconds": { "type": "int" }
+  },
+  "outputs": { "status": "int", "body": "object" },
+  "credentials": { "auth": { "required": false } }
+}

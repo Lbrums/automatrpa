@@ -1,0 +1,9 @@
+{
+  "name": "files.read_csv", "version": "1.0.0",
+  "inputs": {
+    "file": { "type": "artifact", "required": true },
+    "delimiter": { "type": "string" },
+    "header": { "type": "bool" }
+  },
+  "outputs": { "rows": "table", "row_count": "int" }
+}
