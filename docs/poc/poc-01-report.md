@@ -1,4 +1,4 @@
-# AutomatOS — Relatório da prova de conceito (PoC-01)
+# AutomatRPA — Relatório da prova de conceito (PoC-01)
 
 > Atualizado em 2026-10-25 · Autor: Luciano Brum Silva
 

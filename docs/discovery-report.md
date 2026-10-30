@@ -1,4 +1,4 @@
-# Relatório de Descoberta — AutomatOS
+# Relatório de Descoberta — AutomatRPA
 
 > Atualizado em 2026-10-20 · Autor: Luciano Brum Silva
 
@@ -231,7 +231,7 @@ O maior risco do projeto não é técnico: é a capacidade de 1 a 2 mantenedores
 | R-08 | Restrição a Windows Server reduz adoção e aumenta custo em nuvem | Médio | Código portável (RNF-001); Linux como evolução planejada |
 | R-09 | Risco residual de propriedade intelectual em relação ao produto de referência | Baixo | Desenvolvimento do zero (DEC-16); o documento de referência fica fora do repositório público |
 | R-10 | Custo de manter SDKs em duas linguagens | Médio | Um SDK na v1; segundo SDK só com demanda e testes de conformidade do contrato |
-| R-11 | Nome AutomatOS muito próximo de nomes já em uso: [Automatos](https://www.trustradius.com/products/automatos) (Almaden, software para TI), [Automatos AI](https://alternativeto.net/software/automatos-ai/about/) (open source, Apache-2.0) e [Automatos](https://www.techimply.com/profile/automatos) (empresa brasileira de software) | Alto | Busca de marcas no INPI e em escritórios dos mercados-alvo; verificar domínio, GitHub e registros de pacotes; trocar o nome antes da publicação se houver conflito |
+| R-11 | Nome original AutomatOS muito próximo de nomes já em uso: [Automatos](https://www.trustradius.com/products/automatos) (Almaden, software para TI), [Automatos AI](https://alternativeto.net/software/automatos-ai/about/) (open source, Apache-2.0) e [Automatos](https://www.techimply.com/profile/automatos) (empresa brasileira de software) | Alto | Busca de marcas no INPI e em escritórios dos mercados-alvo; verificar domínio, GitHub e registros de pacotes; trocar o nome antes da publicação se houver conflito. **Atualização 30/10/2026:** "Automatos" tem marca registrada no INPI; o nome passou a ser AutomatRPA, sem registro no INPI (DEC-72). Falta a busca nos mercados-alvo, a verificação de domínio e registros de pacotes e o pedido de registro; atenção à semelhança com o produto "Automate" (Fortra), também de RPA |
 | R-12 | A IDE web (DEC-25) é o componente de interface mais trabalhoso da v1 | Alto | Capacidades mínimas definidas no RF-025; depuração avançada e editor visual fora da v1 |
 | R-13 | No modo Misto, desenvolvimento e produção compartilham core e banco; uma falha de segurança no core afeta ambos | Médio | Separação lógica rigorosa (RF-026); recomendar instalações separadas para maior exigência de segregação |
 | R-14 | Windows Server 2019 está só em suporte estendido ([ciclo de vida Microsoft](https://learn.microsoft.com/lifecycle/products/windows-server-2019), fim em 9 de janeiro de 2029), não tem TLS 1.3 nativo e pode limitar versões de Python, navegadores e drivers | Médio | Validar compatibilidade na prova de conceito; RNF-002 exige TLS 1.2 ou superior; descontinuar a 2019 na data da Microsoft (DEC-45) |
@@ -242,7 +242,7 @@ Cinquenta e quatro decisões foram aprovadas até agora (DEC-19 em diante vêm d
 
 ### 7.1 Decisões aprovadas
 
-A lista completa e vigente de decisões (DEC-01 a DEC-54) e as ADRs ficam no documento **AutomatOS — Registro de decisões e ADRs**, que é a fonte de verdade. Esta seção não repete o conteúdo, para evitar divergência.
+A lista completa e vigente de decisões (DEC-01 a DEC-54) e as ADRs ficam no documento **AutomatRPA — Registro de decisões e ADRs**, que é a fonte de verdade. Esta seção não repete o conteúdo, para evitar divergência.
 
 ### 7.2 Hipóteses a validar
 
@@ -282,4 +282,4 @@ Perguntas abertas para os mantenedores:
 - [x] Definir nome e idioma (DEC-14, DEC-15).
 - [x] Situação jurídica frente ao produto de referência (DEC-16).
 - [x] Licença e governança (DEC-17, DEC-18).
-- [ ] Verificar conflito do nome AutomatOS e viabilidade de registro da marca antes de criar repositório, domínio e pacotes (R-11).
+- [ ] Verificar conflito do nome e viabilidade de registro da marca antes de tornar o repositório público e registrar domínio e pacotes (R-11). Nome alterado para AutomatRPA (DEC-72); falta a busca nos mercados-alvo e o pedido de registro.

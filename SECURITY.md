@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-AutomatOS is in the design stage and has no released versions yet. This section will list
+AutomatRPA is in the design stage and has no released versions yet. This section will list
 supported versions once the first release is published.
 
 ## Reporting a vulnerability

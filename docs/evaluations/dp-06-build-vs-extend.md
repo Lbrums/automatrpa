@@ -1,12 +1,12 @@
-# AutomatOS — Avaliação: construir ou estender (DP-06)
+# AutomatRPA — Avaliação: construir ou estender (DP-06)
 
 > Atualizado em 2026-10-20 · Autor: Luciano Brum Silva
 
 ## Resumo e recomendação
 
-**Recomendação: construir o AutomatOS como produto próprio (estratégia C) e decidir o núcleo de execução durável por prova de conceito, comparando implementação própria com a biblioteca DBOS Transact.** Estado: Aprovado em 20/10/2026 (DEC-47), base da ADR-002. Atualização: com a preferência por C# no core, o DBOS Transact deixa de ser opção, porque não tem versão .NET; o núcleo durável passa a ser implementação própria, validada na prova de conceito.
+**Recomendação: construir o AutomatRPA como produto próprio (estratégia C) e decidir o núcleo de execução durável por prova de conceito, comparando implementação própria com a biblioteca DBOS Transact.** Estado: Aprovado em 20/10/2026 (DEC-47), base da ADR-002. Atualização: com a preferência por C# no core, o DBOS Transact deixa de ser opção, porque não tem versão .NET; o núcleo durável passa a ser implementação própria, validada na prova de conceito.
 
-Dos oito projetos avaliados, três são eliminados por licença ou por não rodar nativamente no Windows (n8n, Windmill, Airflow). Os que passam (Kestra, Prefect, Temporal, DBOS) cobririam no máximo o núcleo durável. Os recursos que diferenciam o AutomatOS (ambientes, promoção com aprovador, catálogo homologado, pastas, cofre, auditoria, IDE web) teriam de ser construídos de qualquer forma, e nas plataformas completas eles ficam justamente nas edições pagas.
+Dos oito projetos avaliados, três são eliminados por licença ou por não rodar nativamente no Windows (n8n, Windmill, Airflow). Os que passam (Kestra, Prefect, Temporal, DBOS) cobririam no máximo o núcleo durável. Os recursos que diferenciam o AutomatRPA (ambientes, promoção com aprovador, catálogo homologado, pastas, cofre, auditoria, IDE web) teriam de ser construídos de qualquer forma, e nas plataformas completas eles ficam justamente nas edições pagas.
 
 A ordem recomendada é: ADR-003 (linguagem do core), prova de conceito do núcleo e do isolamento no Windows, ADR-004 (banco).
 
@@ -16,7 +16,7 @@ Os critérios vêm dos requisitos e decisões aprovados na Etapa 2. Os eliminat�
 
 | ID | Critério | Tipo | Origem |
 | --- | --- | --- | --- |
-| K-01 | Licença open source compatível com distribuir o AutomatOS sob Apache-2.0, sem copyleft de rede nem cláusulas "fair-code" ou de código disponível | Eliminatório | DEC-17, RNF-012 |
+| K-01 | Licença open source compatível com distribuir o AutomatRPA sob Apache-2.0, sem copyleft de rede nem cláusulas "fair-code" ou de código disponível | Eliminatório | DEC-17, RNF-012 |
 | K-02 | Executa nativamente em Windows Server 2019, 2022 e 2025, sem exigir Linux, WSL ou contêineres | Eliminatório | DEC-09, DEC-45, RNF-001 |
 | K-03 | Persistência compatível com instalação local simples e com o banco a definir (DP-16) | Comparativo | RNF-010, RNF-015 |
 | K-04 | Execução isolada por processo, compatível com o contrato neutro de etapa e com o core que não executa código | Comparativo | DEC-05, RF-004, RNF-004 |
@@ -72,10 +72,10 @@ A estratégia recomendada é C (construir o produto), com uma decisão separada 
 | Estratégia | O que significa | Vantagens | Consequências e riscos |
 | --- | --- | --- | --- |
 | A. Adotar plataforma completa (Kestra ou Prefect) | Fork ou extensão de um produto existente | Interface, agenda e execução já prontas | Herda modelo, linguagem e limites do terceiro; recursos exigidos (RBAC por pasta, auditoria, ambientes, promoção) teriam de ser recriados em fork, que 1–2 pessoas precisariam sincronizar a cada versão; risco de mudança de licença ou de fronteira open core |
-| B. Usar motor durável como componente (Temporal ou DBOS) | O core do AutomatOS interpreta o fluxo declarativo como um fluxo genérico do motor | Durabilidade e retomada testadas por terceiros | Temporal: operação pesada e produção nativa em Windows não confirmada. DBOS: só com core em Python, suporte a Windows a verificar, projeto e empresa mais jovens |
+| B. Usar motor durável como componente (Temporal ou DBOS) | O core do AutomatRPA interpreta o fluxo declarativo como um fluxo genérico do motor | Durabilidade e retomada testadas por terceiros | Temporal: operação pesada e produção nativa em Windows não confirmada. DBOS: só com core em Python, suporte a Windows a verificar, projeto e empresa mais jovens |
 | C. Construir o núcleo próprio | Máquina de estados persistida, fila e agenda implementadas no core, com bibliotecas de base | Controle total da semântica aprovada (RF-009: interrompida, idempotência, isolamento de agentes); nenhuma dependência estratégica | Maior esforço inicial; defeitos de concorrência e recuperação são responsabilidade do projeto; exige testes de falha injetada rigorosos (RNF-005) |
 
-**Recomendação.** Construir o produto (C). Para o núcleo durável, executar uma prova de conceito comparando uma implementação própria mínima com DBOS Transact, se a ADR-003 escolher Python para o core. Temporal fica fora da v1 pelo peso operacional e pela incerteza em Windows Server. Mesmo com B, a semântica do RF-009 continua sendo do AutomatOS: o motor guardaria o estado, mas a regra de etapas interrompidas e o isolamento dos agentes seguem próprios.
+**Recomendação.** Construir o produto (C). Para o núcleo durável, executar uma prova de conceito comparando uma implementação própria mínima com DBOS Transact, se a ADR-003 escolher Python para o core. Temporal fica fora da v1 pelo peso operacional e pela incerteza em Windows Server. Mesmo com B, a semântica do RF-009 continua sendo do AutomatRPA: o motor guardaria o estado, mas a regra de etapas interrompidas e o isolamento dos agentes seguem próprios.
 
 **Efeito em outras decisões.** A escolha do motor está ligada à linguagem do core (DP-10) e ao banco (DP-16): DBOS implica Python e PostgreSQL ou SQLite; implementação própria deixa ambos livres. Por isso a ordem proposta é ADR-003 (linguagem), depois a prova de conceito do núcleo, depois ADR-004 (banco).
 
@@ -87,6 +87,6 @@ A estratégia recomendada é C (construir o produto), com uma decisão separada 
 | R-16 | Se usado, um motor de terceiros pode mudar licença, prioridades ou ser descontinuado | Isolar o motor atrás de uma interface interna; preferir licenças permissivas; registrar alternativa de saída na ADR |
 | P-01 | Funcionamento do DBOS Transact em Windows Server não verificado | Incluir na prova de conceito |
 | P-02 | Produção nativa do servidor Temporal em Windows não confirmada | Reavaliar só se surgir necessidade de escala que justifique |
-| P-03 | Informações de licença e suporte de terceiros mudam com o tempo | Reverificar na data da ADR-002 e a cada release do AutomatOS (RNF-012) |
+| P-03 | Informações de licença e suporte de terceiros mudam com o tempo | Reverificar na data da ADR-002 e a cada release do AutomatRPA (RNF-012) |
 
 **Fontes consultadas** (todas acessadas em 20/10/2026): páginas oficiais de [n8n](https://docs.n8n.io/n8n-community-license/sustainable-use-license), [Windmill](https://windmill.dev/platform/self-host), [Apache Airflow](https://github.com/apache/airflow/issues/26274), [Kestra](https://kestra.io/docs/installation/windows), [Prefect](https://docs.prefect.io/v3/how-to-guides/self-hosted/server-windows.md), [Temporal](https://docs.temporal.io/develop/run-a-development-server), [DBOS Transact](https://github.com/DBOS-project/dbos-transact-py) e [OpenIAP](https://discourse.openiap.io/t/do-i-need-premium-license/1928).

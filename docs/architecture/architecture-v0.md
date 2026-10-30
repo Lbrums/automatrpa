@@ -1,4 +1,4 @@
-# AutomatOS — Arquitetura v0 e modelo de ameaças
+# AutomatRPA — Arquitetura v0 e modelo de ameaças
 
 > Atualizado em 2026-10-25 · Autor: Luciano Brum Silva
 
@@ -12,9 +12,9 @@ Revisado em 25/10/2026 com o encerramento da PoC-01 (relatório em `poc/poc-01-r
 
 ## Contexto e limites do sistema
 
-O AutomatOS é uma instalação por organização (DEC-12), na infraestrutura da própria empresa. Fica dentro do sistema tudo o que o projeto entrega e mantém; fora, tudo o que a plataforma só consome ou aciona.
+O AutomatRPA é uma instalação por organização (DEC-12), na infraestrutura da própria empresa. Fica dentro do sistema tudo o que o projeto entrega e mantém; fora, tudo o que a plataforma só consome ou aciona.
 
-| Elemento | Dentro ou fora | Relação com o AutomatOS |
+| Elemento | Dentro ou fora | Relação com o AutomatRPA |
 | --- | --- | --- |
 | Usuários (desenvolvedor, operador, aprovador, administrador, leitor, auditor) | Fora | Usam a interface web pelo navegador, na rede interna (DEC-10) |
 | Sistemas externos que disparam fluxos | Fora | Chamam a API com token de conta de serviço (RF-017) |

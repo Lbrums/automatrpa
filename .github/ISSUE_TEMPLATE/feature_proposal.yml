@@ -25,7 +25,7 @@ body:
     id: justification
     attributes:
       label: Justification
-      description: Why should AutomatOS do this, and why now? What happens if it does not?
+      description: Why should AutomatRPA do this, and why now? What happens if it does not?
     validations:
       required: true
   - type: textarea
