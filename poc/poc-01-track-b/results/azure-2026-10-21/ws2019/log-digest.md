@@ -15,7 +15,7 @@ Agent `session_ended` reasons:
 
 - 100 × Unavailable: Error reading next message
 - 30 × Internal: Error reading next message
-- 17 × Cancelled: 
+- 17 × Cancelled:
 
 Non-JSON log lines: 0
 
@@ -35,7 +35,7 @@ Agent `session_ended` reasons:
 
 - 513 × Unavailable: Error reading next message
 - 160 × Internal: Error reading next message
-- 157 × Cancelled: 
+- 157 × Cancelled:
 - 1 × Unavailable: Error starting gRPC call
 
 Non-JSON log lines: 0
@@ -71,6 +71,6 @@ Agent `session_ended` reasons:
 
 - 666 × Unavailable: Error reading next message
 - 199 × Internal: Error reading next message
-- 188 × Cancelled: 
+- 188 × Cancelled:
 
 Non-JSON log lines: 0
