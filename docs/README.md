@@ -11,7 +11,7 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | Relatório de Descoberta | [`discovery-report.md`](discovery-report.md) | Problema, objetivos, público, escopo da v1, casos de uso, restrições, riscos | v1.0 |
 | Especificação de Requisitos | [`requirements/specification.md`](requirements/specification.md) | RF-001 a RF-029, RNF-001 a RNF-020, critérios de aceitação (CA-xxx.n), matriz de rastreabilidade | Aprovada |
 | Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-73 e índice de ADRs | Vigente |
-| ADRs | [`adr/`](adr/) | Decisões arquiteturais (ADR-nnn) | ADR-001 a 005 e 007 aceitas |
+| ADRs | [`adr/`](adr/) | Decisões arquiteturais (ADR-nnn) | ADR-001 a 005 e 007 aceitas; ADR-008 proposta |
 | Arquitetura v0 e modelo de ameaças | [`architecture/architecture-v0.md`](architecture/architecture-v0.md) | Componentes, princípios AP-01 a AP-08, implantação, ameaças T-01 a T-15 | Proposta; princípios AP-01 a AP-08 aprovados (DEC-71) |
 | Avaliação DP-06 | [`evaluations/dp-06-build-vs-extend.md`](evaluations/dp-06-build-vs-extend.md) | Análise construir ou estender | Concluída (ADR-002) |
 | Plano da PoC-01 | [`poc/poc-01-plan.md`](poc/poc-01-plan.md) | Trilhas A, B e C, critérios de sucesso, entregáveis | Concluído (DEC-71) |
@@ -33,7 +33,7 @@ A DEC-15 determina documentação técnica em inglês. Estes documentos de conce
 
 ## Pendências principais
 
-- ADR-006, 008, 009 e 010 (ver `decisions.md`); a ADR-006 é proposta pela equipe com as evidências da Trilha A (DEC-66).
+- ADR-006, 008, 009 e 010 (ver `decisions.md`); a ADR-006 é proposta pela equipe com as evidências da Trilha A (DEC-66); a ADR-008 está proposta e aguarda as questões Q-08.1 a Q-08.6.
 - Escolha do validador de JSON Schema do produto (ADR-005: o binário do JsonSchema.Net não serve, por causa do contrato de taxa de manutenção).
 - Modelo de dados, especificação da API, estratégia de testes e plano da Etapa 6.
 - R-11: nome alterado para AutomatRPA (DEC-72); falta a busca nos mercados-alvo e o pedido de registro da marca antes de tornar o repositório público.
