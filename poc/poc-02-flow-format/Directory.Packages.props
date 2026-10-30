@@ -3,7 +3,9 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Licenses: Apache-2.0 (Cel.NET, xunit), MIT (YamlDotNet, JsonSchema.Net, Microsoft.*).
+    <!-- Licenses: Apache-2.0 (Cel.NET, xunit), MIT (YamlDotNet, Microsoft.*).
+         JsonSchema.Net (with Json.More.Net and JsonPointer.Net): source under MIT, but the NuGet binaries carry the
+         "Open Source Maintenance Fee" EULA (fee for revenue-generating users); acceptable for this PoC only, see FINDINGS F-18.
          Cel.NET brings Antlr4.Runtime.Standard (BSD-3-Clause), Apache.Avro, Grpc.Core.Api, NodaTime (Apache-2.0),
          Google.Protobuf (BSD-3-Clause) and Newtonsoft.Json (MIT). -->
     <PackageVersion Include="Cel.NET" Version="2.3.1" />
