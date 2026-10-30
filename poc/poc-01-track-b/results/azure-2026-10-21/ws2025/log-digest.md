@@ -27,7 +27,7 @@ Agent `session_ended` reasons:
 
 - 490 × Unavailable: Error reading next message
 - 148 × Internal: Error reading next message
-- 111 × Cancelled: 
+- 111 × Cancelled:
 
 Non-JSON log lines: 0
 
@@ -41,7 +41,7 @@ Non-JSON log lines: 0
 
 Agent `session_ended` reasons:
 
-- 2 × Cancelled: 
+- 2 × Cancelled:
 
 Non-JSON log lines: 0
 
@@ -69,6 +69,6 @@ Agent `session_ended` reasons:
 
 - 650 × Unavailable: Error reading next message
 - 218 × Internal: Error reading next message
-- 192 × Cancelled: 
+- 192 × Cancelled:
 
 Non-JSON log lines: 0
