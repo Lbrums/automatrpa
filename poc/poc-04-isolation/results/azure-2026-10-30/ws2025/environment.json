@@ -1,0 +1,17 @@
+﻿{
+    "vm":  "ws2025",
+    "os":  {
+               "Caption":  "Microsoft Windows Server 2025 Datacenter",
+               "Version":  "10.0.26100",
+               "BuildNumber":  "26100"
+           },
+    "cpu":  {
+                "Name":  "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+                "NumberOfLogicalProcessors":  2
+            },
+    "memory_gb":  8,
+    "python":  "Python 3.13.7",
+    "playwright":  "Version 1.64.0",
+    "defender_realtime":  true,
+    "defender_version":  "4.18.26100.4"
+}

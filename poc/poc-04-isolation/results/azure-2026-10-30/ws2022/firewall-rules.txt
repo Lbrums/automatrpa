@@ -1,0 +1,11 @@
+
+DisplayName           Enabled Action
+-----------           ------- ------
+arpoc04-slots-user       True  Block
+arpoc04-slot1-package    True  Block
+arpoc04-slot2-package    True  Block
+arpoc04-slot3-package    True  Block
+arpoc04-slot4-package    True  Block
+
+
+

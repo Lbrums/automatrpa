@@ -72,6 +72,7 @@ public sealed class Attempt
     private Stopwatch _clock = new();
     private volatile bool _ending;
     private readonly List<Thread> _readers = [];
+    private readonly Dictionary<string, int> _jobMessages = new();
 
     public Task<AttemptReport> Completion => _done.Task;
     public Task FirstLine => _firstLine.Task;
@@ -381,7 +382,7 @@ public sealed class Attempt
                 Native.JOB_OBJECT_MSG_JOB_MEMORY_LIMIT => "job_memory_limit",
                 _ => $"msg_{msg}",
             };
-            lock (_r.JobMessages) _r.JobMessages[name] = _r.JobMessages.GetValueOrDefault(name) + 1;
+            lock (_jobMessages) _jobMessages[name] = _jobMessages.GetValueOrDefault(name) + 1;
             // A limit hit ends the attempt at once and is recorded (RNF-004: "encerrada ao exceder limites").
             if (msg is Native.JOB_OBJECT_MSG_ACTIVE_PROCESS_LIMIT) _limit.TrySetResult("process_limit");
             if (msg is Native.JOB_OBJECT_MSG_JOB_MEMORY_LIMIT or Native.JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT) _limit.TrySetResult("memory_limit");
@@ -465,7 +466,7 @@ public sealed class Attempt
             foreach (var t in _readers) t.Join(2000);
             lock (_r.Stdout) _r.Stdout = [.. _r.Stdout];
             lock (_r.Stderr) _r.Stderr = [.. _r.Stderr];
-            lock (_r.JobMessages) _r.JobMessages = new(_r.JobMessages);
+            lock (_jobMessages) _r.JobMessages = new(_jobMessages);
             if (_process != IntPtr.Zero) Native.CloseHandle(_process);
             if (_job != IntPtr.Zero) Native.CloseHandle(_job);
             _done.TrySetResult(_r);
