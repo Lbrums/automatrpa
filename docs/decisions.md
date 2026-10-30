@@ -107,7 +107,7 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 
 | ADR | Tema | Depende de | Momento |
 | --- | --- | --- | --- |
-| ADR-005 | Formato do fluxo e linguagem de expressões (destrava RF-001) | Nenhuma | Antes da implementação |
+| [ADR-005](adr/ADR-005-flow-format-and-expressions.md) | Formato do fluxo e linguagem de expressões (destrava RF-001) | Nenhuma | Proposta em 30/10/2026 (YAML restrito, blocos estruturados, CEL, validador único); aguarda aprovação dos mantenedores e o protótipo de validação |
 | ADR-006 | Mecanismo de isolamento de execução no Windows | Evidências da Trilha A, com a equipe (DEC-66) | Proposta pela equipe; inclui o custo de partida e a prioridade dos processos de etapa (DEC-63, DEC-70) |
 | ADR-008 | Tecnologia da interface web e do editor da IDE | Nenhuma | Antes da implementação da interface |
 | ADR-009 | Canal de eventos em tempo real para a interface | ADR-008 | Antes da implementação da interface |

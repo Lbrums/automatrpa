@@ -33,6 +33,6 @@ A DEC-15 determina documentação técnica em inglês. Estes documentos de conce
 
 ## Pendências principais
 
-- ADR-005, 006, 008, 009 e 010 (ver `decisions.md`); a ADR-006 é proposta pela equipe com as evidências da Trilha A (DEC-66).
+- ADR-005, 006, 008, 009 e 010 (ver `decisions.md`); a ADR-005 está proposta, aguardando aprovação; a ADR-006 é proposta pela equipe com as evidências da Trilha A (DEC-66).
 - Modelo de dados, especificação da API, estratégia de testes e plano da Etapa 6.
 - R-11: nome alterado para AutomatRPA (DEC-72); falta a busca nos mercados-alvo e o pedido de registro da marca antes de tornar o repositório público.
