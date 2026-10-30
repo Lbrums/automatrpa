@@ -1,0 +1,414 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Poc.WebHost | v0",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:5080/"
+    }
+  ],
+  "paths": {
+    "/api/v0/session": {
+      "post": {
+        "tags": [
+          "Poc.WebHost"
+        ],
+        "operationId": "startSession",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/v0/schemas/flow/v1": {
+      "get": {
+        "tags": [
+          "Poc.WebHost"
+        ],
+        "operationId": "getFlowSchema",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v0/step-types": {
+      "get": {
+        "tags": [
+          "Poc.WebHost"
+        ],
+        "operationId": "listStepTypes",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v0/flows/validate": {
+      "post": {
+        "tags": [
+          "Poc.WebHost"
+        ],
+        "operationId": "validateFlow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DiagnosticDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/samples": {
+      "get": {
+        "tags": [
+          "Poc.WebHost"
+        ],
+        "operationId": "listSamples",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SampleDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/samples/{group}/{file}": {
+      "get": {
+        "tags": [
+          "Poc.WebHost"
+        ],
+        "operationId": "getSample",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v0/flows/{id}/versions": {
+      "get": {
+        "tags": [
+          "Poc.WebHost"
+        ],
+        "operationId": "listFlowVersions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VersionDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/runs": {
+      "get": {
+        "tags": [
+          "Poc.WebHost"
+        ],
+        "operationId": "listRuns",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/runs/{id}/logs": {
+      "get": {
+        "tags": [
+          "Poc.WebHost"
+        ],
+        "operationId": "getRunLogs",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogLineDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/runs/{id}/screenshot": {
+      "get": {
+        "tags": [
+          "Poc.WebHost"
+        ],
+        "operationId": "getRunScreenshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DiagnosticDto": {
+        "required": [
+          "code",
+          "message",
+          "file",
+          "line",
+          "column",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "column": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "LogLineDto": {
+        "required": [
+          "seq",
+          "at",
+          "stream",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "at": {
+            "type": "string"
+          },
+          "stream": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "RunDto": {
+        "required": [
+          "id",
+          "flow",
+          "state",
+          "trigger",
+          "started_at",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "flow": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SampleDto": {
+        "required": [
+          "group",
+          "file"
+        ],
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          }
+        }
+      },
+      "ValidateRequest": {
+        "required": [
+          "content",
+          "file"
+        ],
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "default": "local"
+          }
+        }
+      },
+      "VersionDto": {
+        "required": [
+          "version",
+          "saved_at",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "saved_at": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Poc.WebHost"
+    }
+  ]
+}

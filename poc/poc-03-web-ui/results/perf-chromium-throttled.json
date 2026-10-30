@@ -1,0 +1,55 @@
+{
+  "throttle": true,
+  "bundle": {
+    "initial_gzip_kb": 210,
+    "initial_files": [
+      "assets/index-DbtARQc-.js",
+      "assets/react-BIR3SLMx.js",
+      "assets/common-cSHRai3D.js",
+      "assets/aria-DiAJp7fm.js",
+      "assets/index-C9gto54E.css"
+    ],
+    "ide_chunk_gzip_kb": 170,
+    "total_gzip_kb": 380
+  },
+  "first_screen_ms": {
+    "cold": {
+      "n": 10,
+      "min": 632,
+      "p50": 669,
+      "p95": 708,
+      "max": 708
+    },
+    "warm": {
+      "n": 10,
+      "min": 192,
+      "p50": 205,
+      "p95": 252,
+      "max": 252
+    }
+  },
+  "ide_ready_ms": {
+    "n": 10,
+    "min": 955,
+    "p50": 966,
+    "p95": 977,
+    "max": 977
+  },
+  "diagnostics_ms": {
+    "after_last_keystroke": {
+      "n": 20,
+      "min": 367,
+      "p50": 387,
+      "p95": 464,
+      "max": 479
+    },
+    "api_round_trip": {
+      "n": 20,
+      "min": 27,
+      "p50": 28,
+      "p95": 33,
+      "max": 34
+    },
+    "debounce_ms": 300
+  }
+}

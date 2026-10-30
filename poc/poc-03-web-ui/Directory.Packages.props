@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The host only uses the shared framework (Microsoft.AspNetCore.App, MIT) plus the PoC-02 validator
+         (Poc.Flow, which resolves its own packages from poc-02-flow-format/Directory.Packages.props). -->
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.13" />
+  </ItemGroup>
+</Project>

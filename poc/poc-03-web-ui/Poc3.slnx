@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Poc.WebHost/Poc.WebHost.csproj" />
+  <Project Path="../poc-02-flow-format/src/Poc.Flow/Poc.Flow.csproj" />
+</Solution>
