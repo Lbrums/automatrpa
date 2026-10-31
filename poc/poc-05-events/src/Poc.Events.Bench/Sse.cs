@@ -16,6 +16,8 @@ public sealed record SseEvent(string Type, string? Id, string Data, long Receive
 public sealed class Client : IDisposable
 {
     public HttpClient Http { get; }
+    /// <summary>Forces HTTP/1.1, to tell the HTTP/2 behavior of a proxy apart.</summary>
+    public static bool Http1Only;
     public string? Bearer { get; init; }
 
     public Client(Uri baseUri)
@@ -31,7 +33,7 @@ public sealed class Client : IDisposable
             // Browsers always ask for compression; so does the bench, to see whether IIS compresses (and buffers) the stream.
             AutomaticDecompression = DecompressionMethods.All,
         };
-        Http = new HttpClient(handler) { BaseAddress = baseUri, Timeout = Timeout.InfiniteTimeSpan, DefaultRequestVersion = HttpVersion.Version20, DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower };
+        Http = new HttpClient(handler) { BaseAddress = baseUri, Timeout = Timeout.InfiniteTimeSpan, DefaultRequestVersion = Http1Only ? HttpVersion.Version11 : HttpVersion.Version20, DefaultVersionPolicy = Http1Only ? HttpVersionPolicy.RequestVersionExact : HttpVersionPolicy.RequestVersionOrLower };
     }
 
     public static async Task<Client> Login(Uri baseUri, string user)
@@ -44,7 +46,7 @@ public sealed class Client : IDisposable
 
     public HttpRequestMessage Get(string path, string? lastEventId = null, bool background = false)
     {
-        var m = new HttpRequestMessage(HttpMethod.Get, path) { Version = System.Net.HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionOrLower };
+        var m = new HttpRequestMessage(HttpMethod.Get, path) { Version = Http1Only ? System.Net.HttpVersion.Version11 : System.Net.HttpVersion.Version20, VersionPolicy = Http1Only ? HttpVersionPolicy.RequestVersionExact : HttpVersionPolicy.RequestVersionOrLower };
         if (Bearer is not null) m.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Bearer);
         if (lastEventId is not null) m.Headers.Add("Last-Event-ID", lastEventId);
         if (background) m.Headers.Add("X-Arp-Background", "1");

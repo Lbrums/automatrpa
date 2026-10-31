@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Poc.Events.Bench;
+using Client = Poc.Events.Bench.Client;
 
 var a = Args.Parse(args);
 Directory.CreateDirectory(a.Out);
@@ -76,6 +77,7 @@ public sealed class Args
                 case "--hold": a.Hold = int.Parse(Next()); break;
                 case "--heartbeat": a.Heartbeat = int.Parse(Next()); break;
                 case "--idle-seconds": a.IdleSeconds = int.Parse(Next()); break;
+                case "--http1": Client.Http1Only = true; break;
                 default: throw new ArgumentException($"unknown option {args[i]}");
             }
         }

@@ -67,7 +67,8 @@ let es = null, failures = 0, pollTimer = null, retryTimer = null;
 const types = ['run.state', 'step.state', 'attempt.state', 'queue.changed', 'agent.state'];
 
 function onEvent(e) {
-  const now = performance.timeOrigin + performance.now();
+  // System clock, as the core's commit time: performance.timeOrigin drifts from it (seen in Firefox on Windows).
+  const now = Date.now();
   const d = JSON.parse(e.data);
   poc.received++; poc.byType[e.type] = (poc.byType[e.type] ?? 0) + 1; poc.lastId = e.lastEventId;
   if (poc.latencies.length < 200000) poc.latencies.push(now - d.committedUs / 1000);
