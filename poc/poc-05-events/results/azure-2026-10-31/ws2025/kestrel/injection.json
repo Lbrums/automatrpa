@@ -1,0 +1,17 @@
+{
+  "pass": true,
+  "summary": "14 hostile lines; event types seen: log,log-end; lines identical after the round trip: True; frames 2",
+  "eventTypes": [
+    "log",
+    "log-end"
+  ],
+  "frames": 2,
+  "identical": true,
+  "retryField": "1074",
+  "expectedLines": 14,
+  "receivedLines": 14,
+  "scenario": "injection",
+  "label": "ws2025-kestrel",
+  "base": "https://127.0.0.1:5443/",
+  "seconds": 1.2
+}

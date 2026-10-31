@@ -1,0 +1,23 @@
+{
+  "pass": true,
+  "summary": "resume: 4 connections, 496 of 496 lines, contiguous True; flood: 20038 lines stored, 5000 delivered at 506 lines/s, 15038 skipped, 499 truncated to 8192",
+  "resume": {
+    "attempt": 12,
+    "connections": 4,
+    "delivered": 496,
+    "stored": 496,
+    "contiguous": true
+  },
+  "flood": {
+    "stored": 20038,
+    "delivered": 5000,
+    "skipped": 15038,
+    "linesPerSecond": 506,
+    "truncated": 499,
+    "badTruncation": 0
+  },
+  "scenario": "logs",
+  "label": "linux",
+  "base": "https://127.0.0.1:5443/",
+  "seconds": 37.1
+}

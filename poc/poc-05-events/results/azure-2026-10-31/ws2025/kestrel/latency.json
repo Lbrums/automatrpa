@@ -1,0 +1,36 @@
+{
+  "pass": true,
+  "summary": "50 streams, 769900 deliveries, p50 0.9 ms, p95 231.74 ms, p99 783.31 ms, max 1030.5 ms; gaps 0, duplicates 0, resets 0",
+  "streams": 50,
+  "deliveries": 769900,
+  "p50Ms": 0.9,
+  "p95Ms": 231.74,
+  "p99Ms": 783.31,
+  "maxMs": 1030.5,
+  "over5sCount": 0,
+  "gaps": 0,
+  "duplicates": 0,
+  "resets": 0,
+  "eventsPerStreamPerSecond": 51.3,
+  "firstDeliveryAfterMs": 1769,
+  "bytesPerStreamPerSecond": 12287,
+  "httpVersions": [
+    "2.0"
+  ],
+  "statuses": [
+    200
+  ],
+  "host": {
+    "hostCpuPercentOfMachine": 3.2,
+    "workingSetMbMax": 86.2,
+    "gcCommittedMbMax": 27.9,
+    "publishedPerSecond": 51.6,
+    "transactionsPerSecond": 75.3,
+    "os": "Microsoft Windows 10.0.26100",
+    "cpus": 2
+  },
+  "scenario": "latency",
+  "label": "ws2025-kestrel",
+  "base": "https://127.0.0.1:5443/",
+  "seconds": 302.6
+}

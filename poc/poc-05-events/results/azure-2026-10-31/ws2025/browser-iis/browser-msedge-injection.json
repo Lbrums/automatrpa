@@ -1,0 +1,11 @@
+{
+  "logEvents": {
+    "log": 1,
+    "log-end": 1
+  },
+  "identical": true,
+  "injectedElements": 0,
+  "title": "PoC-05",
+  "resets": 0,
+  "sessionExpiredAt": null
+}

@@ -1,0 +1,23 @@
+{
+  "pass": true,
+  "summary": "resume: 4 connections, 595 of 595 lines, contiguous True; flood: 20054 lines stored, 5000 delivered at 510 lines/s, 15054 skipped, 495 truncated to 8192",
+  "resume": {
+    "attempt": 9,
+    "connections": 4,
+    "delivered": 595,
+    "stored": 595,
+    "contiguous": true
+  },
+  "flood": {
+    "stored": 20054,
+    "delivered": 5000,
+    "skipped": 15054,
+    "linesPerSecond": 510,
+    "truncated": 495,
+    "badTruncation": 0
+  },
+  "scenario": "logs",
+  "label": "ws2019-kestrel",
+  "base": "https://127.0.0.1:5443/",
+  "seconds": 41.4
+}

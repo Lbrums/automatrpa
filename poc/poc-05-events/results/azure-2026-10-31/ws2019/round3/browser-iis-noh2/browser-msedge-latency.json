@@ -1,0 +1,21 @@
+{
+  "seconds": 60,
+  "received": 3095,
+  "byType": {
+    "run.state": 343,
+    "attempt.state": 1334,
+    "step.state": 1272,
+    "queue.changed": 144,
+    "agent.state": 2
+  },
+  "p50": 0.4,
+  "p95": 2.5,
+  "p99": 4.3,
+  "max": 34,
+  "over5s": 0,
+  "violations": [],
+  "consoleErrors": [],
+  "mode": "live",
+  "resets": 0,
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36 Edg/156.0.0.0"
+}

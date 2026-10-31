@@ -1,0 +1,36 @@
+{
+  "pass": false,
+  "summary": "20 streams, 44640 deliveries, p50 10040.44 ms, p95 19075.79 ms, p99 20001.96 ms, max 20329.6 ms; gaps 0, duplicates 0, resets 0",
+  "streams": 20,
+  "deliveries": 44640,
+  "p50Ms": 10040.44,
+  "p95Ms": 19075.79,
+  "p99Ms": 20001.96,
+  "maxMs": 20329.6,
+  "over5sCount": 33395,
+  "gaps": 0,
+  "duplicates": 0,
+  "resets": 0,
+  "eventsPerStreamPerSecond": 37.2,
+  "firstDeliveryAfterMs": 21466,
+  "bytesPerStreamPerSecond": 8737,
+  "httpVersions": [
+    "2.0"
+  ],
+  "statuses": [
+    200
+  ],
+  "host": {
+    "hostCpuPercentOfMachine": 3.9,
+    "workingSetMbMax": 93,
+    "gcCommittedMbMax": 23.7,
+    "publishedPerSecond": 54.7,
+    "transactionsPerSecond": 77.9,
+    "os": "Microsoft Windows 10.0.26100",
+    "cpus": 2
+  },
+  "scenario": "latency",
+  "label": "ws2025-iis-final",
+  "base": "https://localhost:8443/",
+  "seconds": 61.2
+}

@@ -1,0 +1,14 @@
+{
+  "pass": true,
+  "summary": "first stream ended by the crash (HttpIOException); after restart the old id 49fb98ff-134 got \u0027reset\u0027 (epoch), then 240 live events",
+  "oldLastId": "49fb98ff-134",
+  "firstEvent": "reset",
+  "resetReason": "epoch",
+  "restartMs": 568,
+  "firstStreamError": "HttpIOException",
+  "liveAfter": 240,
+  "scenario": "restart",
+  "label": "linux",
+  "base": "https://127.0.0.1:5443/",
+  "seconds": 9.6
+}

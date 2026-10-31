@@ -1,0 +1,29 @@
+{
+  "pass": true,
+  "summary": "60 min, 50 streams, 2458 connections (0 refused); private MB 10-20 min 53.1, last 10 min 57.3, slope 4.5 MB/h; gaps 0, duplicates 0, resets 0",
+  "minutes": 60,
+  "connections": 2458,
+  "refused": 0,
+  "privateMbFirst": 53.1,
+  "privateMbLast": 57.3,
+  "workingSetMbFirst": 56,
+  "workingSetMbLast": 53,
+  "gcHeapMbLast": 18,
+  "slopeMbPerHour": 4.49,
+  "gaps": 0,
+  "duplicates": 0,
+  "resets": 0,
+  "host": {
+    "hostCpuPercentOfMachine": 0.1,
+    "workingSetMbMax": 96.9,
+    "gcCommittedMbMax": 45.7,
+    "publishedPerSecond": 51.4,
+    "transactionsPerSecond": 78.9,
+    "os": "Microsoft Windows 10.0.20348",
+    "cpus": 2
+  },
+  "scenario": "memory",
+  "label": "ws2022-memory",
+  "base": "https://127.0.0.1:5443/",
+  "seconds": 3602.2
+}

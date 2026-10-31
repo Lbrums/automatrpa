@@ -1,0 +1,14 @@
+{
+  "pass": true,
+  "summary": "first stream ended by the crash (IOException); after restart the old id 55c12cbb-152 got \u0027reset\u0027 (epoch), then 227 live events",
+  "oldLastId": "55c12cbb-152",
+  "firstEvent": "reset",
+  "resetReason": "epoch",
+  "restartMs": 312,
+  "firstStreamError": "IOException",
+  "liveAfter": 227,
+  "scenario": "restart",
+  "label": "ws2019-kestrel",
+  "base": "https://127.0.0.1:5443/",
+  "seconds": 9.7
+}

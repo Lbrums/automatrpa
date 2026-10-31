@@ -1,0 +1,23 @@
+{
+  "seconds": 60,
+  "received": 2220,
+  "byType": {
+    "run.state": 339,
+    "step.state": 862,
+    "attempt.state": 905,
+    "queue.changed": 113,
+    "agent.state": 1
+  },
+  "p50": 10068.4,
+  "p95": 19355.3,
+  "p99": 20208.1,
+  "max": 20497,
+  "over5s": 1648,
+  "violations": [],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 404 ()"
+  ],
+  "mode": "live",
+  "resets": 0,
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36 Edg/156.0.0.0"
+}

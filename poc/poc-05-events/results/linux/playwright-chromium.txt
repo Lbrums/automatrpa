@@ -1,0 +1,10 @@
+
+Running 5 tests using 1 worker
+
+  ✓  1 [chromium] › tests/events.spec.mjs:8:1 › CA_015_1 events reach the page under the reference CSP, p95 under 1 s (1.0m)
+  ✓  2 [chromium] › tests/events.spec.mjs:29:1 › reset after a core restart (new epoch) refetches and continues (5.9s)
+  ✓  3 [chromium] › tests/events.spec.mjs:46:1 › Q_09_7 degraded mode polls every 3 s when the stream fails, and returns to live (37.9s)
+  ✓  4 [chromium] › tests/events.spec.mjs:69:1 › Q_09_5 an idle page loses its session: the stream does not renew it (9.1s)
+  ✓  5 [chromium] › tests/events.spec.mjs:86:1 › T_09 hostile log lines are shown as text and forge no event (1.1s)
+
+  5 passed (1.9m)

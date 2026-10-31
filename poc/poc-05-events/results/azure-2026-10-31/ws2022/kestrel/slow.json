@@ -1,0 +1,37 @@
+{
+  "pass": true,
+  "summary": "5 clients stopped reading for 90 s: core overflows 5; clients saw reset 0, connection aborted 5; normal stream gaps 0; working set growth 35.1 MB",
+  "overflows": 5,
+  "resetsSeen": 0,
+  "aborted": 5,
+  "slowEventsBeforeEnd": [
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "slowErrors": [
+    "HttpProtocolException: The HTTP/2 server reset the stream. HTTP/2 error code \u0027INTERNAL_ERROR\u0027 (0x2). (HttpProtocolError)",
+    "HttpProtocolException: The HTTP/2 server reset the stream. HTTP/2 error code \u0027INTERNAL_ERROR\u0027 (0x2). (HttpProtocolError)",
+    "HttpProtocolException: The HTTP/2 server reset the stream. HTTP/2 error code \u0027INTERNAL_ERROR\u0027 (0x2). (HttpProtocolError)",
+    "HttpProtocolException: The HTTP/2 server reset the stream. HTTP/2 error code \u0027INTERNAL_ERROR\u0027 (0x2). (HttpProtocolError)",
+    "HttpProtocolException: The HTTP/2 server reset the stream. HTTP/2 error code \u0027INTERNAL_ERROR\u0027 (0x2). (HttpProtocolError)"
+  ],
+  "normalGaps": 0,
+  "normalEvents": 12670,
+  "workingSetGrowthMb": 35.1,
+  "host": {
+    "hostCpuPercentOfMachine": 0.9,
+    "workingSetMbMax": 92.4,
+    "gcCommittedMbMax": 19.8,
+    "publishedPerSecond": 141.2,
+    "transactionsPerSecond": 77.2,
+    "os": "Microsoft Windows 10.0.20348",
+    "cpus": 2
+  },
+  "scenario": "slow",
+  "label": "ws2022-kestrel",
+  "base": "https://127.0.0.1:5443/",
+  "seconds": 90.7
+}

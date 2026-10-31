@@ -1,0 +1,46 @@
+
+Running 10 tests using 1 worker
+
+  x   1 [msedge] › tests\events.spec.mjs:8:1 › CA_015_1 events reach the page under the reference CSP, p95 under 1 s (1.0m)
+  ok  2 [msedge] › tests\events.spec.mjs:29:1 › reset after a core restart (new epoch) refetches and continues (7.5s)
+  ok  3 [msedge] › tests\events.spec.mjs:46:1 › Q_09_7 degraded mode polls every 3 s when the stream fails, and returns to live (35.4s)
+  ok  4 [msedge] › tests\events.spec.mjs:69:1 › Q_09_5 an idle page loses its session: the stream does not renew it (9.3s)
+  ok  5 [msedge] › tests\events.spec.mjs:86:1 › T_09 hostile log lines are shown as text and forge no event (1.3s)
+  ok  6 [firefox] › tests\events.spec.mjs:8:1 › CA_015_1 events reach the page under the reference CSP, p95 under 1 s (1.0m)
+  ok  7 [firefox] › tests\events.spec.mjs:29:1 › reset after a core restart (new epoch) refetches and continues (6.7s)
+  ok  8 [firefox] › tests\events.spec.mjs:46:1 › Q_09_7 degraded mode polls every 3 s when the stream fails, and returns to live (36.6s)
+  ok  9 [firefox] › tests\events.spec.mjs:69:1 › Q_09_5 an idle page loses its session: the stream does not renew it (9.4s)
+  ok 10 [firefox] › tests\events.spec.mjs:86:1 › T_09 hostile log lines are shown as text and forge no event (1.3s)
+
+
+  1) [msedge] › tests\events.spec.mjs:8:1 › CA_015_1 events reach the page under the reference CSP, p95 under 1 s 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 1[39m
+    [31m+ Received  + 3[39m
+
+    [32m- Array [][39m
+    [31m+ Array [[39m
+    [31m+   "Failed to load resource: the server responded with a status of 404 ()",[39m
+    [31m+ ][39m
+
+      21 |   save(testInfo, 'latency', result);
+      22 |   expect(p.violations).toEqual([]);
+    > 23 |   expect(errors).toEqual([]);
+         |                  ^
+      24 |   expect(p.mode).toBe('live');
+      25 |   expect(p.received).toBeGreaterThan(100);
+      26 |   expect(result.p95).toBeLessThan(1000);
+        at C:\poc\browser-tests\tests\events.spec.mjs:23:18
+
+    Error Context: test-results\events-CA-015-1-events-rea-6be2d-reference-CSP-p95-under-1-s-msedge\error-context.md
+
+  1 failed
+    [msedge] › tests\events.spec.mjs:8:1 › CA_015_1 events reach the page under the reference CSP, p95 under 1 s 
+  9 passed (4.0m)
+npm notice
+npm notice New major version of npm available! 10.9.4 -> 12.2.1
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.1
+npm notice To update run: npm install -g npm@12.2.1
+npm notice

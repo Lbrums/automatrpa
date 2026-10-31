@@ -1,0 +1,8 @@
+PASS latency (302 s) 50 streams, 777000 deliveries, p50 1.17 ms, p95 2.26 ms, p99 3.73 ms, max 29.9 ms; gaps 0, duplicates 0, resets 0
+PASS reconnect (65 s) 10 disconnects of 3 s; 3309 events, gaps 0, duplicates 0, resets 0
+PASS restart (10 s) first stream ended by the crash (HttpIOException); after restart the old id 49fb98ff-134 got 'reset' (epoch), then 240 live events
+PASS slow (91 s) 5 clients stopped reading for 90 s: core overflows 5; clients saw reset 0, connection aborted 5; normal stream gaps 0; working set growth 46.2 MB
+PASS auth (103 s) 10 of 10 checks
+PASS injection (2 s) 14 hostile lines; event types seen: log,log-end; lines identical after the round trip: True; frames 2
+PASS logs (37 s) resume: 4 connections, 496 of 496 lines, contiguous True; flood: 20038 lines stored, 5000 delivered at 506 lines/s, 15038 skipped, 499 truncated to 8192
+PASS idle (101 s) heartbeat 15 s: status 200, stream still open after 100 s, 6 heartbeats, 2.0

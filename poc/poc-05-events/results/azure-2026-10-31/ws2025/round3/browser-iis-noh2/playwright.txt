@@ -1,0 +1,15 @@
+
+Running 10 tests using 1 worker
+
+  ok  1 [msedge] › tests\events.spec.mjs:8:1 › CA_015_1 events reach the page under the reference CSP, p95 under 1 s (1.0m)
+  ok  2 [msedge] › tests\events.spec.mjs:29:1 › reset after a core restart (new epoch) refetches and continues (5.7s)
+  ok  3 [msedge] › tests\events.spec.mjs:46:1 › Q_09_7 degraded mode polls every 3 s when the stream fails, and returns to live (37.8s)
+  ok  4 [msedge] › tests\events.spec.mjs:69:1 › Q_09_5 an idle page loses its session: the stream does not renew it (9.3s)
+  ok  5 [msedge] › tests\events.spec.mjs:86:1 › T_09 hostile log lines are shown as text and forge no event (1.2s)
+  ok  6 [firefox] › tests\events.spec.mjs:8:1 › CA_015_1 events reach the page under the reference CSP, p95 under 1 s (1.1m)
+  ok  7 [firefox] › tests\events.spec.mjs:29:1 › reset after a core restart (new epoch) refetches and continues (7.0s)
+  ok  8 [firefox] › tests\events.spec.mjs:46:1 › Q_09_7 degraded mode polls every 3 s when the stream fails, and returns to live (36.4s)
+  ok  9 [firefox] › tests\events.spec.mjs:69:1 › Q_09_5 an idle page loses its session: the stream does not renew it (9.5s)
+  ok 10 [firefox] › tests\events.spec.mjs:86:1 › T_09 hostile log lines are shown as text and forge no event (1.4s)
+
+  10 passed (4.1m)

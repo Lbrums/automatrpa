@@ -1,0 +1,29 @@
+{
+  "pass": false,
+  "summary": "60 min, 50 streams, 2459 connections (0 refused); private MB 10-20 min 277.7, last 10 min 286.9, slope 12.9 MB/h; gaps 0, duplicates 0, resets 0",
+  "minutes": 60,
+  "connections": 2459,
+  "refused": 0,
+  "privateMbFirst": 277.7,
+  "privateMbLast": 286.9,
+  "workingSetMbFirst": 140.1,
+  "workingSetMbLast": 145.7,
+  "gcHeapMbLast": 18.4,
+  "slopeMbPerHour": 12.87,
+  "gaps": 0,
+  "duplicates": 0,
+  "resets": 0,
+  "host": {
+    "hostCpuPercentOfMachine": 2.9,
+    "workingSetMbMax": 156.5,
+    "gcCommittedMbMax": 45.9,
+    "publishedPerSecond": 51.5,
+    "transactionsPerSecond": 84,
+    "os": "Ubuntu 24.04.5 LTS",
+    "cpus": 4
+  },
+  "scenario": "memory",
+  "label": "linux",
+  "base": "https://127.0.0.1:6443/",
+  "seconds": 3601
+}

@@ -1,0 +1,64 @@
+{
+  "pass": true,
+  "summary": "10 disconnects of 3 s; 3309 events, gaps 0, duplicates 0, resets 0",
+  "events": 3309,
+  "gaps": 0,
+  "duplicates": 0,
+  "resets": 0,
+  "cycles": [
+    {
+      "status": 200,
+      "events": 137,
+      "lastId": "a2b188de-152"
+    },
+    {
+      "status": 200,
+      "events": 325,
+      "lastId": "a2b188de-477"
+    },
+    {
+      "status": 200,
+      "events": 272,
+      "lastId": "a2b188de-749"
+    },
+    {
+      "status": 200,
+      "events": 397,
+      "lastId": "a2b188de-1146"
+    },
+    {
+      "status": 200,
+      "events": 301,
+      "lastId": "a2b188de-1447"
+    },
+    {
+      "status": 200,
+      "events": 342,
+      "lastId": "a2b188de-1789"
+    },
+    {
+      "status": 200,
+      "events": 405,
+      "lastId": "a2b188de-2194"
+    },
+    {
+      "status": 200,
+      "events": 457,
+      "lastId": "a2b188de-2651"
+    },
+    {
+      "status": 200,
+      "events": 283,
+      "lastId": "a2b188de-2934"
+    },
+    {
+      "status": 200,
+      "events": 390,
+      "lastId": "a2b188de-3324"
+    }
+  ],
+  "scenario": "reconnect",
+  "label": "linux",
+  "base": "https://127.0.0.1:5443/",
+  "seconds": 65.1
+}

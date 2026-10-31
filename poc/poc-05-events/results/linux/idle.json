@@ -1,0 +1,14 @@
+{
+  "pass": true,
+  "summary": "heartbeat 15 s: status 200, stream still open after 100 s, 6 heartbeats, 2.0",
+  "status": 200,
+  "heartbeatSeconds": 15,
+  "livedSeconds": 100,
+  "heartbeats": 6,
+  "error": null,
+  "ended": false,
+  "scenario": "idle",
+  "label": "linux",
+  "base": "https://127.0.0.1:5443/",
+  "seconds": 100.8
+}

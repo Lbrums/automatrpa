@@ -1,0 +1,14 @@
+{
+  "pass": false,
+  "summary": "heartbeat 300 s: status 200, stream closed or never opened after 120 s, 0 heartbeats, 1.1",
+  "status": 200,
+  "heartbeatSeconds": 300,
+  "livedSeconds": 119.8,
+  "heartbeats": 0,
+  "error": null,
+  "ended": true,
+  "scenario": "idle",
+  "label": "ws2022-iis-h1-noheartbeat",
+  "base": "https://localhost:8443/",
+  "seconds": 121.2
+}

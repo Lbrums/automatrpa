@@ -13,7 +13,7 @@ referenced by product code. Results and conclusions are in [`FINDINGS.md`](FINDI
 | `browser-tests/` | Playwright checks of the page (CSP, latency, reset, degraded mode, session, log injection) |
 | `openapi/` | OpenAPI 3.2 excerpt describing the stream, used to check `openapi-typescript` |
 | `scripts/azure/` | Provision three Windows Server VMs (2019, 2022, 2025), package, run the suite, collect, tear down |
-| `results/` | Raw results (Linux and the three Windows Server versions) |
+| `results/` | Raw results: `linux/`, `azure-2026-10-31/<vm>/` (suite, `round2/`, `round3/`), `openapi/` |
 
 All users, tokens and data are fake. The TLS certificates are generated at start (host) or on the VM (IIS)
 and never stored.

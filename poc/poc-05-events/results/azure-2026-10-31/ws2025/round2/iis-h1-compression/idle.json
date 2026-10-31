@@ -1,0 +1,14 @@
+{
+  "pass": true,
+  "summary": "heartbeat 15 s: status 200, stream still open after 40 s, 1 heartbeats, 1.1",
+  "status": 200,
+  "heartbeatSeconds": 15,
+  "livedSeconds": 40,
+  "heartbeats": 1,
+  "error": null,
+  "ended": false,
+  "scenario": "idle",
+  "label": "ws2025-iis-h1-compression",
+  "base": "https://localhost:8443/",
+  "seconds": 40.6
+}

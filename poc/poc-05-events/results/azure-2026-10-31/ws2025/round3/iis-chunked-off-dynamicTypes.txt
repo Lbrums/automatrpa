@@ -1,0 +1,1 @@
+text/*=True message/*=True application/x-javascript=True application/javascript=True */*=False

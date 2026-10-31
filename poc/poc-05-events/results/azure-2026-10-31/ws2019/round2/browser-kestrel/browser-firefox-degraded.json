@@ -1,0 +1,5 @@
+{
+  "degradedAfterMs": 6001,
+  "pollsIn9500ms": 3,
+  "liveAgainAfterMs": 19666
+}

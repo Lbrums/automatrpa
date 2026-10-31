@@ -1,0 +1,21 @@
+{
+  "seconds": 60,
+  "received": 2188,
+  "byType": {
+    "attempt.state": 959,
+    "step.state": 926,
+    "queue.changed": 89,
+    "run.state": 213,
+    "agent.state": 1
+  },
+  "p50": 10232.6,
+  "p95": 19457.9,
+  "p99": 21088.4,
+  "max": 21474,
+  "over5s": 1665,
+  "violations": [],
+  "consoleErrors": [],
+  "mode": "live",
+  "resets": 0,
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:142.0) Gecko/20100101 Firefox/142.0"
+}

@@ -1,0 +1,64 @@
+{
+  "pass": true,
+  "summary": "10 disconnects of 3 s; 3332 events, gaps 0, duplicates 0, resets 0",
+  "events": 3332,
+  "gaps": 0,
+  "duplicates": 0,
+  "resets": 0,
+  "cycles": [
+    {
+      "status": 200,
+      "events": 163,
+      "lastId": "3b0a9a61-174"
+    },
+    {
+      "status": 200,
+      "events": 320,
+      "lastId": "3b0a9a61-494"
+    },
+    {
+      "status": 200,
+      "events": 277,
+      "lastId": "3b0a9a61-771"
+    },
+    {
+      "status": 200,
+      "events": 402,
+      "lastId": "3b0a9a61-1173"
+    },
+    {
+      "status": 200,
+      "events": 307,
+      "lastId": "3b0a9a61-1480"
+    },
+    {
+      "status": 200,
+      "events": 339,
+      "lastId": "3b0a9a61-1819"
+    },
+    {
+      "status": 200,
+      "events": 416,
+      "lastId": "3b0a9a61-2235"
+    },
+    {
+      "status": 200,
+      "events": 446,
+      "lastId": "3b0a9a61-2681"
+    },
+    {
+      "status": 200,
+      "events": 275,
+      "lastId": "3b0a9a61-2956"
+    },
+    {
+      "status": 200,
+      "events": 387,
+      "lastId": "3b0a9a61-3343"
+    }
+  ],
+  "scenario": "reconnect",
+  "label": "ws2022-kestrel",
+  "base": "https://127.0.0.1:5443/",
+  "seconds": 65.3
+}
