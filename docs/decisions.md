@@ -110,9 +110,10 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 | [ADR-007](adr/ADR-007-agent-core-protocol-and-step-contract.md) | Protocolo agente–core e contrato de etapa | Parte 1 aceita em 21/10/2026 (DEC-56), regra 8 revisada em 22/10/2026 (DEC-62); Parte 2 aceita em 25/10/2026 (DEC-69) |
 | [ADR-008](adr/ADR-008-web-ui-and-ide-editor.md) | Tecnologia da interface web e do editor da IDE | Aceita em 30/10/2026 (DEC-74), confirmada pelo PoC-03 |
 | [ADR-009](adr/ADR-009-real-time-events-channel.md) | Canal de eventos em tempo real | Aceita em 31/10/2026 (DEC-76), confirmada pelo PoC-05 |
+| [ADR-010](adr/ADR-010-promotion-package-signing.md) | Assinatura dos pacotes de promoção e gestão das chaves | Proposta em 31/10/2026 (Q-10.1 a Q-10.7 com os mantenedores; protótipo PoC-06 antes da aceitação) |
 
 ## ADRs pendentes
 
 | ADR | Tema | Depende de | Momento |
 | --- | --- | --- | --- |
-| ADR-010 | Assinatura de pacotes de promoção e gestão das chaves (P-01) | ADR-003 | Antes da implementação do RF-027 |
+| ADR-010 | Assinatura de pacotes de promoção e gestão das chaves (P-01) | ADR-003 | Proposta em 31/10/2026: envelope DSSE com ECDSA P-256, chave CNG não exportável e origens cadastradas pela CLI local; aceitação depende das respostas Q-10.1 a Q-10.7 e do protótipo PoC-06 |
