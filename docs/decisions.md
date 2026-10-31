@@ -111,6 +111,6 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 
 | ADR | Tema | Depende de | Momento |
 | --- | --- | --- | --- |
-| ADR-006 | Mecanismo de isolamento de execução no Windows | Evidências da Trilha A, com a equipe (DEC-66) | Proposta pela equipe; inclui o custo de partida e a prioridade dos processos de etapa (DEC-63, DEC-70) |
+| [ADR-006](adr/ADR-006-windows-execution-isolation.md) | Mecanismo de isolamento de execução no Windows | Suíte de violações da Trilha A, com a equipe (DEC-60, DEC-66) | Proposta em 30/10/2026 com o PoC-04 (conta por vaga, integridade baixa e Job Object); aceitação depende da suíte nas três versões e das questões Q-06.1 a Q-06.5 |
 | ADR-009 | Canal de eventos em tempo real para a interface | ADR-008 (aceita): mesma origem e CSP `connect-src 'self'` | Antes da implementação da interface |
 | ADR-010 | Assinatura de pacotes de promoção e gestão das chaves (P-01) | ADR-003 | Antes da implementação do RF-027 |
