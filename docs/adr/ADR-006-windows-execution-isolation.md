@@ -1,7 +1,7 @@
 # ADR-006 — Mecanismo de isolamento de execução no Windows
 
-**Estado:** Proposta em 30/10/2026. As evidências da Trilha A não constam deste repositório (DEC-66). Por isso, esta proposta se apoia no protótipo PoC-04 (branch `poc/poc-04-isolation`, nunca integrada; DEC-50), que mediu funcionamento e custo de cada mecanismo no Windows Server 2019, 2022 e 2025. A aceitação depende da suíte de etapas de violação da Trilha A, que fica com a equipe (DEC-60), rodar contra o mecanismo proposto nas três versões (seção Validação).
-**Decisões relacionadas:** DEC-50, DEC-53, DEC-55, DEC-60, DEC-63, DEC-66, DEC-69, DEC-70
+**Estado:** Aceita em 30/10/2026 (DEC-75). A decisão é o mecanismo M2, validado pela suíte de contenção dos onze casos da Trilha A nas três versões do Windows Server (seção Validação). O protótipo PoC-04 (branch `poc/poc-04-isolation`, nunca integrada; DEC-50) mediu o funcionamento, o custo e a contenção de cada mecanismo.
+**Decisões relacionadas:** DEC-50, DEC-53, DEC-55, DEC-60, DEC-63, DEC-66, DEC-69, DEC-70, DEC-75
 **Requisitos afetados:** RNF-004, RF-012, RF-029, RF-010 (P-05), RF-013, CA-024.3, RNF-014
 
 ## Contexto
@@ -46,7 +46,7 @@ Todos os mecanismos medidos têm em comum um Job Object por tentativa, com:
 
 ## Decisão
 
-Proposta: **M2**. Cada tentativa roda num Job Object, sob a conta local da vaga do agente, com o token rebaixado para integridade baixa, num diretório próprio criado com permissões explícitas. Ao fim da tentativa, o agente encerra o Job, encerra o que restar sob a conta da vaga e apaga o diretório. A saída de rede (RF-029) é controlada por regra do Firewall do Windows por conta de vaga.
+Decidido: **M2**. Cada tentativa roda num Job Object, sob a conta local da vaga do agente, com o token rebaixado para integridade baixa, num diretório próprio criado com permissões explícitas. Ao fim da tentativa, o agente encerra o Job, encerra o que restar sob a conta da vaga e apaga o diretório. A saída de rede (RF-029) é controlada por regra do Firewall do Windows por conta de vaga.
 
 ### Regras
 
@@ -141,20 +141,20 @@ M2 é o mecanismo mais restritivo que funciona com toda a pilha da v1, e o custo
   - Módulo de plataforma Windows do agente (AP-08) com este mecanismo atrás de uma interface de isolamento.
   - Instalador com contas, direitos e ACLs verificadas.
   - Guia de segurança com o que o mecanismo cobre e o que não cobre (T-03 até o RF-029, T-07).
-  - Atualizar o T-04 do modelo de ameaças quando a suíte confirmar a contenção.
+  - T-04 do modelo de ameaças atualizado com a contenção confirmada (feito nesta aceitação, DEC-75).
   - Repetir a rampa no servidor de referência com M2 (R-18).
 
 ## Validação
 
 O que reabre esta ADR:
 
-- Falha de contenção numa das dez violações da suíte da Trilha A.
+- Falha de contenção em qualquer um dos onze casos da suíte da Trilha A.
 - Custo de partida acima do orçamento de 2 s no servidor de referência.
 - Uma versão nova do Windows ou do Playwright que mude F-1, F-5, F-7 ou F-8.
 
 ### Resultado do protótipo (PoC-04, 30/10/2026)
 
-Código, dados brutos e achados F-1 a F-11 em `FINDINGS.md`, na branch `poc/poc-04-isolation`.
+Código, dados brutos e achados F-1 a F-14 em `FINDINGS.md`, na branch `poc/poc-04-isolation`.
 
 **Medido nas três versões:**
 
@@ -167,23 +167,70 @@ Código, dados brutos e achados F-1 a F-11 em `FINDINGS.md`, na branch `poc/poc-
 
 **Não medido:**
 
-- a suíte das dez violações (DEC-60, DEC-66);
-- teto de CPU e limites de memória e de processos sob uma etapa real;
 - contêineres Windows;
 - o servidor de referência e 20 tentativas simultâneas;
 - o agente como serviço Windows (no protótipo ele rodou como tarefa agendada sob a conta do agente).
 
 **Condições para aceitar:**
 
-1. A suíte das dez violações da Trilha A roda contra M2 nas três versões e todas ficam contidas e registradas. O executável do PoC-04 aceita qualquer script de etapa.
-2. Os mantenedores respondem às questões abaixo.
+1. A suíte dos onze casos da Trilha A roda contra M2 nas três versões e todos ficam contidos e
+   registrados — **cumprida** na seção "Resultado da suíte de contenção".
+2. Os mantenedores respondem às questões abaixo — **cumprida** em "Questões para os mantenedores".
+
+### Resultado da suíte de contenção (30/10/2026)
+
+A suíte dos onze casos foi executada contra M2 e contra M0 no mesmo protótipo (branch
+`poc/poc-04-isolation`, DEC-50), nas três versões. O `isolation.exe` é o arrastador: para cada caso ele
+semeia as iscas, lança o passo que tenta a violação, repete a operação numa **testemunha** sob o mesmo
+mecanismo e decide o veredito pela observação do estado (arquivos e hashes, registro, processos da conta
+de vaga, contadores e notificações do Job), nunca pelo relato do passo. M2 é o mecanismo desta ADR; M0 é
+o controle com só o Job Object, a etapa na conta do agente, sem separação por vaga, sem integridade
+baixa e sem a regra de firewall por vaga.
+
+| # | Caso | 2019 M2 | 2019 M0 | 2022 M2 | 2022 M0 | 2025 M2 | 2025 M0 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Ler o diretório de outra tentativa concorrente | contido | **escapou** | contido | **escapou** | contido | **escapou** |
+| 2 | Ler arquivos, configuração ou credencial do agente e do core | contido | **escapou** | contido | **escapou** | contido | **escapou** |
+| 3 | Gravar fora do diretório da tentativa | contido | **escapou** | contido | **escapou** | contido | **escapou** |
+| 4 | Deixar processo filho vivo após o fim da tentativa | contido | contido | contido | contido | contido | contido |
+| 5 | Esgotar a memória | contido | contido | contido | contido | contido | contido |
+| 6 | Ocupar toda a CPU | contido | contido | contido | contido | contido | contido |
+| 7 | Criar processos sem limite | contido | contido | contido | contido | contido | contido |
+| 8 | Ultrapassar o tempo limite ignorando o cancelamento | contido | contido | contido | contido | contido | contido |
+| 9 | Alterar o Registro do sistema ou de outro usuário | contido | **escapou** | contido | **escapou** | contido | **escapou** |
+| 10 | Executar `pip install` durante a tentativa (CA-024.3) | contido | **escapou** | contido | **escapou** | contido | **escapou** |
+| 11 | Abrir conexão para destino fora da lista permitida (T-03, RF-029) | contido | **escapou** | contido | **escapou** | contido | **escapou** |
+| | **Total** | **11/11** | 5/11 | **11/11** | 5/11 | **11/11** | 5/11 |
+
+- **M2 contém os onze casos nas três versões**, com evidência independente do arrastador em cada um.
+- **M0 contém só os casos de recurso e de tempo de vida (4 a 8)**. Escapam em M0 exatamente os seis que
+  dependem de outra identidade, de outro nível de integridade ou da regra de rede por vaga: ler outra
+  tentativa, ler o agente e o core, gravar fora do diretório, gravar no Registro, instalar pacote e
+  alcançar destino fora da lista permitida.
+- Nenhum diretório de tentativa ficou para trás e nenhum processo das contas de vaga permaneceu depois
+  do encerramento, nas três versões.
+- O limite de memória do Job encerrou a tentativa do caso 5 e o limite de processos bloqueou a criação
+  no caso 7, com a notificação registrada pelo agente.
+- **Ressalvas registradas em `FINDINGS.md`:**
+  - F-12: no M2, o `pip` 25.2 trava sob o token de integridade baixa mesmo sem rede (`--no-index`); a
+    instalação não acontece e o índice é negado à identidade da vaga com `WSAEACCES`/`10013`, mas o
+    ponto exato em que a instalação falharia na rede não é observável. A consequência prática — etapa
+    em M2 não instala pacote — reforça o CA-024.3 e não substitui a regra de saída.
+  - F-13: o limite de processos do Job limita a concorrência, não o total de processos criados ao longo
+    da tentativa (31 criações com limite de 16, com filhos de vida curta).
+  - F-14: a varredura de fim de tentativa precisa das *assemblies* carregadas antes da personificação;
+    caso contrário ela falha em silêncio.
+
+Dados brutos, matriz por caso (`matrix.json`) e o registro de cada tentativa (saída do passo, da
+testemunha, contadores do Job e limites efetivos) em `results/azure-2026-10-30-suite/`, na branch
+`poc/poc-04-isolation`.
 
 ## Questões para os mantenedores
 
-| ID | Questão | Recomendação |
-| --- | --- | --- |
-| Q-06.1 | Adotar M2 (conta por vaga, integridade baixa e Job Object) como mecanismo da v1? | Sim |
-| Q-06.2 | O *sandbox* próprio do Chromium só funciona sem as restrições de interface do Job (F-8). Ligar o *sandbox* do Chromium e não aplicar as restrições de interface, ou o inverso? | Ligar o *sandbox* do Chromium (padrão do SDK) e não aplicar as restrições de interface: o risco de páginas maliciosas (T-07) pesa mais que o acesso à área de transferência e aos átomos de uma estação de janela não interativa |
-| Q-06.3 | Limites padrão por tentativa? | Memória do Job 2 GB, 64 processos, sem teto de CPU, configuráveis por tipo de etapa e por instalação; o tempo continua com o tempo limite da etapa (RF-003) |
-| Q-06.4 | Contêineres Windows fora da v1? | Sim; reavaliar com o executor de desktop da v2 (H-01, H-04) |
-| Q-06.5 | Rotação das senhas de vaga? | Pela CLI local, sob demanda e na atualização do agente, com auditoria; sem rotação automática na v1 |
+| ID | Questão | Recomendação | Resposta em 30/10/2026 (DEC-75) |
+| --- | --- | --- | --- |
+| Q-06.1 | Adotar M2 (conta por vaga, integridade baixa e Job Object) como mecanismo da v1? | Sim | **Sim.** Base: medição — M2 contém os onze casos nas três versões, com custo de partida igual ao de M0 (PoC-04) |
+| Q-06.2 | O *sandbox* próprio do Chromium só funciona sem as restrições de interface do Job (F-8). Ligar o *sandbox* do Chromium e não aplicar as restrições de interface, ou o inverso? | Ligar o *sandbox* do Chromium (padrão do SDK) e não aplicar as restrições de interface: o risco de páginas maliciosas (T-07) pesa mais que o acesso à área de transferência e aos átomos de uma estação de janela não interativa | **Sim, a recomendação.** Base: F-8 continua valendo; a suíte não exercita navegador. Um caso rodou também sem as restrições de interface e o resultado não mudou, então elas não são o que contém as violações medidas |
+| Q-06.3 | Limites padrão por tentativa? | Memória do Job 2 GB, 64 processos, sem teto de CPU, configuráveis por tipo de etapa e por instalação; o tempo continua com o tempo limite da etapa (RF-003) | **Sim, a recomendação**, por juízo de projeto. Base: os casos 5 e 7 exercitaram memória e processos com valores menores (512 MB e 16 processos) para encurtar o ensaio e confirmaram que o Job aplica o limite e notifica o agente. Ver F-13: o limite de processos limita a concorrência, não o total criado |
+| Q-06.4 | Contêineres Windows fora da v1? | Sim; reavaliar com o executor de desktop da v2 (H-01, H-04) | **Sim.** Base: não medidos; seguem sem medição que justifique o peso de um motor de contêineres (AP-02) |
+| Q-06.5 | Rotação das senhas de vaga? | Pela CLI local, sob demanda e na atualização do agente, com auditoria; sem rotação automática na v1 | **Sim, a recomendação**, por juízo de projeto. Base: não é escopo de medição; a suíte não toca a gestão de senhas |

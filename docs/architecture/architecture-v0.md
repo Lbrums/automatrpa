@@ -113,7 +113,7 @@ Oito princípios orientam esta versão, todos aprovados.
 | AP-07 | Dados tabulares de execução e estado persistente de fluxos ficam em arquivos SQLite, fora do banco da plataforma | O banco guarda só metadados e não cresce com dados de negócio (DEC-39, RF-028) | Aprovado |
 | AP-08 | Código específico do Windows isolado em módulos de plataforma | Permite Linux no futuro (RNF-001) | Aprovado |
 
-**Pendentes de ADR:** mecanismo de isolamento (ADR-006, proposta com o PoC-04; aceitação depende da suíte da Trilha A, com a equipe), canal de eventos em tempo real (ADR-009) e assinatura dos pacotes de promoção (ADR-010). Decididos com a PoC-01: banco da plataforma (ADR-004, SQLite) e protocolo agente–core e contrato de etapa (ADR-007). Decidido com o PoC-02: formato do fluxo e linguagem de expressões (ADR-005). Decidido com o PoC-03: tecnologia da interface web e do editor da IDE, e hospedagem da interface pelo core (ADR-008).
+**Pendentes de ADR:** canal de eventos em tempo real (ADR-009) e assinatura dos pacotes de promoção (ADR-010). Decidido com o PoC-04: mecanismo de isolamento de execução no Windows (ADR-006, DEC-75, validado pela suíte de contenção dos onze casos nas três versões). Decididos com a PoC-01: banco da plataforma (ADR-004, SQLite) e protocolo agente–core e contrato de etapa (ADR-007). Decidido com o PoC-02: formato do fluxo e linguagem de expressões (ADR-005). Decidido com o PoC-03: tecnologia da interface web e do editor da IDE, e hospedagem da interface pelo core (ADR-008).
 
 ## Implantação em um único servidor
 
@@ -125,7 +125,7 @@ A topologia de referência (DEC-49) põe tudo em um Windows Server, com contas s
 | Core | Serviço Windows | Conta de serviço própria, sem privilégio de administrador | Banco, armazenamento de arquivos, chave mestra, AD e SMTP |
 | Banco da plataforma | Arquivo SQLite local (ADR-004) | Conta de serviço do core | Acessível só pelo core, sem porta exposta na rede |
 | Agente | Serviço Windows | Conta de serviço própria | Conexão ao core; ambientes Python; diretórios de tentativa |
-| Tentativas | Processos filhos do agente, num Job Object por tentativa | Uma conta local de baixo privilégio por vaga, com token de integridade baixa (ADR-006, proposta) | Só o próprio diretório e a rede permitida (RF-029) |
+| Tentativas | Processos filhos do agente, num Job Object por tentativa | Uma conta local de baixo privilégio por vaga, com token de integridade baixa (ADR-006, DEC-75) | Só o próprio diretório e a rede permitida (RF-029) |
 | CLI local | Linha de comando | Administrador do sistema operacional | Comandos privilegiados, sempre auditados |
 
 **Rede.** Expostas na rede interna: só a interface web e a API, ambas em HTTPS. A porta usada pelos agentes é aberta apenas se houver agentes em outros servidores.
@@ -146,8 +146,8 @@ Método: STRIDE (falsificação de identidade, adulteração, repúdio, divulga�
 | --- | --- | --- | --- | --- |
 | T-01 | Falsificação | Processo na rede se passa por agente e recebe etapas com segredos | Credencial de máquina revogável, canal com autenticação mútua (RF-012, AP-03); cadastro do agente por código de uso único com validade | Baixo |
 | T-02 | Divulgação | Desenvolvedor escreve etapa que lê e envia segredos de produção | Ambientes separados, lista de fluxos autorizados, promoção por aprovador (RF-026, RF-027, DEC-34) | Alto com autoaprovação (DEC-27): quem é desenvolvedor e aprovador promove o próprio código sem revisão |
-| T-03 | Divulgação | Etapa autorizada envia segredo ou dados para fora pela rede | Mascaramento evita só o vazamento em logs; isolamento não bloqueia saída de rede | Alto: exige controle de saída de rede por vaga (proposta P-02) |
-| T-04 | Elevação | Etapa escapa do isolamento e alcança o agente ou outras tentativas | Processo por tentativa, conta de vaga, limites, diretório próprio; o core não executa código (AP-01) | Médio até a Trilha A concluir |
+| T-03 | Divulgação | Etapa autorizada envia segredo ou dados para fora pela rede | Mascaramento evita o vazamento em logs; a regra de saída por conta de vaga (ADR-006, DEC-75) bloqueia os destinos fora da lista permitida, validada pelo caso 11 da suíte de contenção | Médio: falta implementar o RF-029 no produto (nomes de host, auditoria e registro do bloqueio) |
+| T-04 | Elevação | Etapa escapa do isolamento e alcança o agente ou outras tentativas | Processo por tentativa, conta de vaga, limites, diretório próprio; o core não executa código (AP-01) | Contido pelo mecanismo da ADR-006 (DEC-75), confirmado pela suíte de contenção nas três versões; falta o RF-029 em produção e o guia de segurança |
 | T-05 | Adulteração | Pacote de promoção alterado entre instalações separadas | Hash de integridade (RF-027) | Médio: um hash dentro do próprio pacote pode ser recalculado por quem altera; exige assinatura (proposta P-01) |
 | T-06 | Adulteração | Biblioteca homologada contém código malicioso | Catálogo só pela CLI, hashes fixados, SBOM (RF-024, RNF-012) | Médio: a homologação precisa de critério de revisão |
 | T-07 | Elevação | Site malicioso explora falha do navegador de uma etapa | Contexto isolado por tentativa e conta de vaga (RF-013) | Médio: navegadores congelados no catálogo envelhecem; exige rotina de atualização (proposta P-03) |
