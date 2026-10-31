@@ -1,0 +1,7 @@
+{
+    "vm":  "ws2019",
+    "os":  "Microsoft Windows Server 2019 Datacenter 10.0.17763",
+    "cpus":  2,
+    "memory_gb":  7.9,
+    "tpm":  "MSFT 8224.786\u0000"
+}

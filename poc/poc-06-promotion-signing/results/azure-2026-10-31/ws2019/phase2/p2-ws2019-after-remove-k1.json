@@ -1,0 +1,16 @@
+{
+  "accepted": false,
+  "reason": "removed-key",
+  "detail": "sha256:b8914bbd31d5ba05dff6867650674fec2a49e87413142663e1c236410c715c71",
+  "versionCreated": false,
+  "packageId": null,
+  "contentHash": null,
+  "signedBy": null,
+  "origin": null,
+  "zipSha256": "8ee6c3b0059bf4932bc13c091a899cd0136f9995f840ae39f82582de0d0ac7e8",
+  "phaseMs": {
+    "zipHash": 6.2912,
+    "structure": 3.2669
+  }
+}
+

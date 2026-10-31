@@ -1,0 +1,8 @@
+[
+  {
+    "keyId": "sha256:04250ddcb5307bf1227eb94eceec971b2bc2a26bb226db5707cba2c0f366fdbe",
+    "name": "AutomatRPA-Promotion-20261031134258-e35ec6",
+    "result": "not deleted: CryptographicException: Keyset does not exist"
+  }
+]
+

@@ -1,0 +1,683 @@
+{
+  "label": "ws2022-cng",
+  "provider": "Microsoft Software Key Storage Provider",
+  "os": "Microsoft Windows 10.0.20348",
+  "dotnet": "10.0.13",
+  "cpus": 2,
+  "atUtc": "2026-10-31T13:16:17.3562349Z",
+  "passed": 63,
+  "failed": 0,
+  "cases": [
+    {
+      "id": "origin-add-wrong-fingerprint",
+      "item": "pin",
+      "expected": [
+        "fingerprint-mismatch"
+      ],
+      "got": "fingerprint-mismatch",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "id": "origin-add",
+      "item": "pin",
+      "expected": [
+        "ok"
+      ],
+      "got": "ok",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "id": "export-import",
+      "item": "1",
+      "expected": [
+        "imported"
+      ],
+      "got": "imported",
+      "pass": true,
+      "detail": "invoice-intake@3 available, waiting for approval (DEC-27)"
+    },
+    {
+      "id": "content-hash-equal",
+      "item": "1 CA-027.4",
+      "expected": [
+        "equal"
+      ],
+      "got": "equal",
+      "pass": true,
+      "detail": "sha256:f6832ac733c170705799ece603cc31a2b7e9c2fcbe9bd3b28793ce9fa3e9a9f3 / sha256:f6832ac733c170705799ece603cc31a2b7e9c2fcbe9bd3b28793ce9fa3e9a9f3"
+    },
+    {
+      "id": "reimport-same-package",
+      "item": "4",
+      "expected": [
+        "already-imported"
+      ],
+      "got": "already-imported",
+      "pass": true,
+      "detail": "invoice-intake@3"
+    },
+    {
+      "id": "reexport-same-content",
+      "item": "4",
+      "expected": [
+        "already-imported"
+      ],
+      "got": "already-imported",
+      "pass": true,
+      "detail": "invoice-intake@3 (same content, package 05435f1e-e9f3-426d-adba-53465bdcc654)"
+    },
+    {
+      "id": "no-new-version",
+      "item": "4",
+      "expected": [
+        "unchanged"
+      ],
+      "got": "unchanged",
+      "pass": true,
+      "detail": "1 versions"
+    },
+    {
+      "id": "same-version-other-content",
+      "item": "4",
+      "expected": [
+        "version-conflict"
+      ],
+      "got": "version-conflict",
+      "pass": true,
+      "detail": "invoice-intake@3 already imported with other content"
+    },
+    {
+      "id": "byte-changed-in-content",
+      "item": "3",
+      "expected": [
+        "file-hash-mismatch"
+      ],
+      "got": "file-hash-mismatch",
+      "pass": true,
+      "detail": "step-types/fetch-invoices/1.2.0/main.py"
+    },
+    {
+      "id": "manifest-edited-hash-recomputed",
+      "item": "3",
+      "expected": [
+        "manifest-mismatch"
+      ],
+      "got": "manifest-mismatch",
+      "pass": true,
+      "detail": "manifest.json differs from the signed payload"
+    },
+    {
+      "id": "manifest-and-payload-edited",
+      "item": "3",
+      "expected": [
+        "bad-signature"
+      ],
+      "got": "bad-signature",
+      "pass": true,
+      "detail": "sha256:50ff13e5c0a0a970b1f97e913fce2311bb2e7aab9acefd937004ba85ec66db65"
+    },
+    {
+      "id": "file-added",
+      "item": "3",
+      "expected": [
+        "unlisted-file"
+      ],
+      "got": "unlisted-file",
+      "pass": true,
+      "detail": "step-types/fetch-invoices/1.2.0/extra.py"
+    },
+    {
+      "id": "file-removed",
+      "item": "3",
+      "expected": [
+        "missing-file"
+      ],
+      "got": "missing-file",
+      "pass": true,
+      "detail": "step-types/fetch-invoices/1.2.0/main.py"
+    },
+    {
+      "id": "signature-of-other-package",
+      "item": "3",
+      "expected": [
+        "manifest-mismatch"
+      ],
+      "got": "manifest-mismatch",
+      "pass": true,
+      "detail": "manifest.json differs from the signed payload"
+    },
+    {
+      "id": "manifest-and-signature-of-other",
+      "item": "3",
+      "expected": [
+        "file-hash-mismatch"
+      ],
+      "got": "file-hash-mismatch",
+      "pass": true,
+      "detail": "flows/invoice-intake.flow.yaml"
+    },
+    {
+      "id": "other-payload-type-signed",
+      "item": "3",
+      "expected": [
+        "wrong-payload-type"
+      ],
+      "got": "wrong-payload-type",
+      "pass": true,
+      "detail": "application/vnd.in-toto\u002Bjson"
+    },
+    {
+      "id": "payload-type-field-edited",
+      "item": "3",
+      "expected": [
+        "wrong-payload-type"
+      ],
+      "got": "wrong-payload-type",
+      "pass": true,
+      "detail": "application/json"
+    },
+    {
+      "id": "unregistered-key",
+      "item": "3",
+      "expected": [
+        "unknown-key"
+      ],
+      "got": "unknown-key",
+      "pass": true,
+      "detail": "sha256:8a017cce0919a6e474f604cec5c46b3d7bac33b934f9b0743662da24d159c06a"
+    },
+    {
+      "id": "unregistered-key-claims-pinned-id",
+      "item": "3",
+      "expected": [
+        "bad-signature"
+      ],
+      "got": "bad-signature",
+      "pass": true,
+      "detail": "sha256:50ff13e5c0a0a970b1f97e913fce2311bb2e7aab9acefd937004ba85ec66db65"
+    },
+    {
+      "id": "origin-claims-other-installation",
+      "item": "3",
+      "expected": [
+        "origin-mismatch"
+      ],
+      "got": "origin-mismatch",
+      "pass": true,
+      "detail": "manifest says installation 645839c9-9445-4a00-9bb0-c6305b4b25ee, key belongs to origin \u0027dev\u0027"
+    },
+    {
+      "id": "manifest-duplicate-member",
+      "item": "3",
+      "expected": [
+        "bad-manifest"
+      ],
+      "got": "bad-manifest",
+      "pass": true,
+      "detail": "Duplicate property \u0027exportedBy\u0027 encountered during deserialization."
+    },
+    {
+      "id": "envelope-duplicate-member",
+      "item": "3",
+      "expected": [
+        "bad-envelope"
+      ],
+      "got": "bad-envelope",
+      "pass": true,
+      "detail": "Duplicate property \u0027payloadType\u0027 encountered during deserialization."
+    },
+    {
+      "id": "envelope-five-signatures",
+      "item": "3",
+      "expected": [
+        "bad-envelope"
+      ],
+      "got": "bad-envelope",
+      "pass": true,
+      "detail": "signatures: 1 to 4 expected"
+    },
+    {
+      "id": "unknown-plus-valid-signature",
+      "item": "3",
+      "expected": [
+        "already-imported"
+      ],
+      "got": "already-imported",
+      "pass": true,
+      "detail": "invoice-intake@3"
+    },
+    {
+      "id": "envelope-base64-with-whitespace",
+      "item": "3",
+      "expected": [
+        "bad-envelope"
+      ],
+      "got": "bad-envelope",
+      "pass": true,
+      "detail": "payload: base64"
+    },
+    {
+      "id": "ecdsa-malleated-signature",
+      "item": "3 (info)",
+      "expected": [
+        "already-imported"
+      ],
+      "got": "already-imported",
+      "pass": true,
+      "detail": "invoice-intake@3"
+    },
+    {
+      "id": "name-dot-dot",
+      "item": "3",
+      "expected": [
+        "bad-entry-name"
+      ],
+      "got": "bad-entry-name",
+      "pass": true,
+      "detail": "../evil.py: dot segment"
+    },
+    {
+      "id": "name-dot-dot-inner",
+      "item": "3",
+      "expected": [
+        "bad-entry-name"
+      ],
+      "got": "bad-entry-name",
+      "pass": true,
+      "detail": "step-types/../../evil.py: dot segment"
+    },
+    {
+      "id": "name-absolute",
+      "item": "3",
+      "expected": [
+        "bad-entry-name"
+      ],
+      "got": "bad-entry-name",
+      "pass": true,
+      "detail": "/etc/evil.py: absolute path or empty segment"
+    },
+    {
+      "id": "name-drive-letter",
+      "item": "3",
+      "expected": [
+        "bad-entry-name"
+      ],
+      "got": "bad-entry-name",
+      "pass": true,
+      "detail": "C:/Windows/evil.py: character outside [A-Za-z0-9._-/]"
+    },
+    {
+      "id": "name-backslash",
+      "item": "3",
+      "expected": [
+        "bad-entry-name"
+      ],
+      "got": "bad-entry-name",
+      "pass": true,
+      "detail": "step-types\\fetch-invoices\\evil.py: character outside [A-Za-z0-9._-/]"
+    },
+    {
+      "id": "name-alternate-stream",
+      "item": "3",
+      "expected": [
+        "bad-entry-name"
+      ],
+      "got": "bad-entry-name",
+      "pass": true,
+      "detail": "step-types/fetch-invoices/1.2.0/main.py:hidden: character outside [A-Za-z0-9._-/]"
+    },
+    {
+      "id": "name-device",
+      "item": "3",
+      "expected": [
+        "bad-entry-name"
+      ],
+      "got": "bad-entry-name",
+      "pass": true,
+      "detail": "step-types/CON.py: Windows device name"
+    },
+    {
+      "id": "name-trailing-dot",
+      "item": "3",
+      "expected": [
+        "bad-entry-name"
+      ],
+      "got": "bad-entry-name",
+      "pass": true,
+      "detail": "step-types/fetch-invoices/1.2.0/main.py.: segment ending in \u0027.\u0027"
+    },
+    {
+      "id": "name-non-ascii",
+      "item": "3",
+      "expected": [
+        "bad-entry-name"
+      ],
+      "got": "bad-entry-name",
+      "pass": true,
+      "detail": "step-types/fetch-invoices/1.2.0/m?in.py: character outside [A-Za-z0-9._-/]"
+    },
+    {
+      "id": "name-directory-entry",
+      "item": "3",
+      "expected": [
+        "bad-entry-name"
+      ],
+      "got": "bad-entry-name",
+      "pass": true,
+      "detail": "step-types/empty/: directory entry"
+    },
+    {
+      "id": "name-case-duplicate",
+      "item": "3",
+      "expected": [
+        "duplicate-entry"
+      ],
+      "got": "duplicate-entry",
+      "pass": true,
+      "detail": "step-types/FETCH-INVOICES/1.2.0/MAIN.PY (names compared without case, as on Windows)"
+    },
+    {
+      "id": "symbolic-link-entry",
+      "item": "3",
+      "expected": [
+        "link-entry"
+      ],
+      "got": "link-entry",
+      "pass": true,
+      "detail": "step-types/fetch-invoices/1.2.0/main.py: symbolic link"
+    },
+    {
+      "id": "package-over-100MB",
+      "item": "3",
+      "expected": [
+        "too-large"
+      ],
+      "got": "too-large",
+      "pass": true,
+      "detail": "104857601 bytes \u003E 104857600"
+    },
+    {
+      "id": "twenty-thousand-entries",
+      "item": "3",
+      "expected": [
+        "too-many-entries"
+      ],
+      "got": "too-many-entries",
+      "pass": true,
+      "detail": "20007 entries \u003E 10000 files \u002B 2"
+    },
+    {
+      "id": "decompression-bomb",
+      "item": "3",
+      "expected": [
+        "content-too-large"
+      ],
+      "got": "content-too-large",
+      "pass": true,
+      "detail": "uncompressed size over 209715200"
+    },
+    {
+      "id": "declared-size-lie",
+      "item": "3",
+      "expected": [
+        "malformed-zip",
+        "file-hash-mismatch"
+      ],
+      "got": "file-hash-mismatch",
+      "pass": true,
+      "detail": "step-types/fetch-invoices/1.2.0/main.py: size 10 != 102"
+    },
+    {
+      "id": "random-bytes",
+      "item": "3",
+      "expected": [
+        "malformed-zip"
+      ],
+      "got": "malformed-zip",
+      "pass": true,
+      "detail": "end of central directory not at the end (comment, trailing data or not a ZIP)"
+    },
+    {
+      "id": "empty-file",
+      "item": "3",
+      "expected": [
+        "malformed-zip"
+      ],
+      "got": "malformed-zip",
+      "pass": true,
+      "detail": "too short"
+    },
+    {
+      "id": "truncated",
+      "item": "3",
+      "expected": [
+        "malformed-zip"
+      ],
+      "got": "malformed-zip",
+      "pass": true,
+      "detail": "end of central directory not at the end (comment, trailing data or not a ZIP)"
+    },
+    {
+      "id": "data-prepended",
+      "item": "3",
+      "expected": [
+        "malformed-zip"
+      ],
+      "got": "malformed-zip",
+      "pass": true,
+      "detail": "central directory does not end at the EOCD"
+    },
+    {
+      "id": "archive-comment",
+      "item": "3",
+      "expected": [
+        "malformed-zip"
+      ],
+      "got": "malformed-zip",
+      "pass": true,
+      "detail": "end of central directory not at the end (comment, trailing data or not a ZIP)"
+    },
+    {
+      "id": "no-signature",
+      "item": "3",
+      "expected": [
+        "missing-signature"
+      ],
+      "got": "missing-signature",
+      "pass": true,
+      "detail": "signature.dsse.json"
+    },
+    {
+      "id": "library-missing-in-prod",
+      "item": "RF-027",
+      "expected": [
+        "library-not-in-catalog"
+      ],
+      "got": "library-not-in-catalog",
+      "pass": true,
+      "detail": "openpyxl==3.1.5"
+    },
+    {
+      "id": "library-other-hash-in-prod",
+      "item": "RF-027",
+      "expected": [
+        "library-hash-mismatch"
+      ],
+      "got": "library-hash-mismatch",
+      "pass": true,
+      "detail": "requests==2.32.3"
+    },
+    {
+      "id": "credential-missing-in-prod",
+      "item": "RF-027",
+      "expected": [
+        "credential-not-registered"
+      ],
+      "got": "credential-not-registered",
+      "pass": true,
+      "detail": "erp-api-fake"
+    },
+    {
+      "id": "contract-unsupported",
+      "item": "RF-027",
+      "expected": [
+        "contract-unsupported"
+      ],
+      "got": "contract-unsupported",
+      "pass": true,
+      "detail": "load-ledger: automatrpa/step/v2"
+    },
+    {
+      "id": "secret-value-in-content",
+      "item": "RF-011",
+      "expected": [
+        "secret-in-content"
+      ],
+      "got": "secret-in-content",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "id": "secret-value-utf16",
+      "item": "RF-011",
+      "expected": [
+        "secret-in-content"
+      ],
+      "got": "secret-in-content",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "id": "production-does-not-import-in-dev",
+      "item": "mode",
+      "expected": [
+        "import-refused"
+      ],
+      "got": "import-refused",
+      "pass": true,
+      "detail": "only a production installation imports packages"
+    },
+    {
+      "id": "old-key-deleted-at-origin",
+      "item": "5",
+      "expected": [
+        "deleted"
+      ],
+      "got": "deleted",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "id": "new-key-before-pinning",
+      "item": "5",
+      "expected": [
+        "unknown-key"
+      ],
+      "got": "unknown-key",
+      "pass": true,
+      "detail": "sha256:c7dcb89de7fcc405fceb67729f180ae09eece6908605cb942315a3e514cc7fa7"
+    },
+    {
+      "id": "pin-new-key-same-origin",
+      "item": "5",
+      "expected": [
+        "ok"
+      ],
+      "got": "ok",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "id": "new-key-after-pinning",
+      "item": "5",
+      "expected": [
+        "imported"
+      ],
+      "got": "imported",
+      "pass": true,
+      "detail": "invoice-intake@5 available, waiting for approval (DEC-27)"
+    },
+    {
+      "id": "old-key-still-pinned",
+      "item": "5",
+      "expected": [
+        "imported"
+      ],
+      "got": "imported",
+      "pass": true,
+      "detail": "invoice-intake@4 available, waiting for approval (DEC-27)"
+    },
+    {
+      "id": "old-key-removed",
+      "item": "5",
+      "expected": [
+        "removed-key"
+      ],
+      "got": "removed-key",
+      "pass": true,
+      "detail": "sha256:50ff13e5c0a0a970b1f97e913fce2311bb2e7aab9acefd937004ba85ec66db65"
+    },
+    {
+      "id": "old-key-removed-known-package",
+      "item": "5",
+      "expected": [
+        "removed-key"
+      ],
+      "got": "removed-key",
+      "pass": true,
+      "detail": "sha256:50ff13e5c0a0a970b1f97e913fce2311bb2e7aab9acefd937004ba85ec66db65"
+    },
+    {
+      "id": "imported-version-intact",
+      "item": "5",
+      "expected": [
+        "intact"
+      ],
+      "got": "intact",
+      "pass": true,
+      "detail": "v3 signed by sha256:50ff13e5c0a0a970b1f97e913fce2311bb2e7aab9acefd937004ba85ec66db65"
+    }
+  ],
+  "measures": {
+    "signMsEach": 0.25143,
+    "verifyMsEach": 0.558855,
+    "50MB": {
+      "runs": 5,
+      "files": 55,
+      "contentBytes": 52429468,
+      "zipBytes": 52462573,
+      "exportTotalMsMedian": 1545.1176,
+      "exportHashMsMedian": 80.9814,
+      "exportSignMsMedian": 0.5052,
+      "importTotalMsMedian": 155.8991,
+      "importPhasesMsMedian": {
+        "zipHash": 79.1125,
+        "structure": 0.1725,
+        "signature": 1.1822,
+        "files": 69.2338,
+        "checks": 1.0299
+      }
+    },
+    "10k-files": {
+      "runs": 5,
+      "files": 10000,
+      "contentBytes": 89518,
+      "zipBytes": 2696654,
+      "exportTotalMsMedian": 4427.165,
+      "exportHashMsMedian": 3575.8103,
+      "exportSignMsMedian": 9.0354,
+      "importTotalMsMedian": 179.5986,
+      "importPhasesMsMedian": {
+        "zipHash": 13.2429,
+        "structure": 9.2421,
+        "signature": 23.7012,
+        "files": 129.4149,
+        "checks": 1.163
+      }
+    }
+  },
+  "oldKeyId": "sha256:50ff13e5c0a0a970b1f97e913fce2311bb2e7aab9acefd937004ba85ec66db65",
+  "newKeyId": "sha256:c7dcb89de7fcc405fceb67729f180ae09eece6908605cb942315a3e514cc7fa7"
+}

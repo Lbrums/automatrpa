@@ -1,0 +1,18 @@
+{
+  "accepted": true,
+  "reason": "already-imported",
+  "detail": "invoice-intake@3 (same content, package b36d142f-de8f-4bfd-8b16-65962b85df62)",
+  "versionCreated": false,
+  "packageId": "296aa55d-bd8e-48c4-80cf-6850850cd8fb",
+  "contentHash": "sha256:f6832ac733c170705799ece603cc31a2b7e9c2fcbe9bd3b28793ce9fa3e9a9f3",
+  "signedBy": "sha256:8af2584f18fae192495937b71c7187a7899ee4d2a378ea326f80ccc5db27aae2",
+  "origin": "dev-ws2025",
+  "zipSha256": "c441e612a3191cc290b4a548567e313eee10865006193712e17d0c5ddc93b6c7",
+  "phaseMs": {
+    "zipHash": 9.6059,
+    "structure": 4.3,
+    "signature": 12.8231,
+    "files": 9.0608
+  }
+}
+

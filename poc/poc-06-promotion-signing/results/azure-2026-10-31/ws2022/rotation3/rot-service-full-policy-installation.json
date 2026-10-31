@@ -1,0 +1,57 @@
+{
+  "installationId": "4c135c81-a7fb-45dc-816b-430c018712cb",
+  "name": "rot-service-full-policy",
+  "mode": "development",
+  "key": {
+    "provider": "cng",
+    "name": "AutomatRPA-Promotion-20261031134310-5cec13",
+    "keyId": "sha256:2768b40e34a4f2b6b2697c5bc85eb595df19156d44d1b55099d15738b9d7d2dc",
+    "spkiBase64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9dxkfrwp7knxjHaW2OFthy\u002B33bq/kJ5zBFzCqCLG4/E4tEdB5qEGqdX\u002BifBTYQoeyD5e2403pvcAaI2C/ytbRw==",
+    "createdUtc": "2026-10-31T13:43:10.6905287Z"
+  },
+  "retiredKeys": [
+    {
+      "provider": "cng",
+      "name": "AutomatRPA-Promotion-20261031134303-60a8bc",
+      "keyId": "sha256:5d592508ae42d20d8529a88ea4bd891e72387a492658c9397fbce2adde2491ca",
+      "spkiBase64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEO6/cwzEMhkne2uFffIsReS\u002BBJFatIyjTm0bQoqvub2Tdiw/s7i4JcfEPk3pec4a9WvAsZJ00mMRB4ZabrgGm0w==",
+      "createdUtc": "2026-10-31T13:43:03.9770605Z"
+    }
+  ],
+  "catalog": [
+    {
+      "name": "requests",
+      "version": "2.32.3",
+      "sha256": "02f88e6084bc1abf8238e310d867d0ecdd3a35b5f6bea137f123b2f021bfa067"
+    },
+    {
+      "name": "openpyxl",
+      "version": "3.1.5",
+      "sha256": "c6b8d6064f8dc21a0905c41211385d464ade7635bbd7bceebaa85d6d31745f3a"
+    },
+    {
+      "name": "playwright",
+      "version": "1.56.0",
+      "sha256": "ffd52111aee84431440c82b41a4c51c0b9ddf8147059cf4faa46cf9fb9a091ab"
+    }
+  ],
+  "credentials": [
+    "erp-api-fake",
+    "mailbox-fake"
+  ],
+  "connections": [
+    "erp-db-fake"
+  ],
+  "stepContracts": [
+    "automatrpa/step/v1"
+  ],
+  "limits": {
+    "maxPackageBytes": 104857600,
+    "maxFiles": 10000,
+    "maxUncompressedBytes": 209715200,
+    "maxManifestBytes": 8388608,
+    "maxPathLength": 240
+  },
+  "origins": [],
+  "versions": []
+}

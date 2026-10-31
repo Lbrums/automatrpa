@@ -1,0 +1,17 @@
+{
+  "name": "dev-ws2025",
+  "installationId": "03f4d930-48f5-4ce8-a2c6-40aac2a0d9da",
+  "keys": [
+    {
+      "keyId": "sha256:8af2584f18fae192495937b71c7187a7899ee4d2a378ea326f80ccc5db27aae2",
+      "fingerprint": "8AF2 584F 18FA E192 4959 37B7 1C71 87A7 899E E4D2 A378 EA32 6F80 CCC5 DB27 AAE2",
+      "status": "active"
+    },
+    {
+      "keyId": "sha256:9bacc5bc5bb77ddcf7f34f6f52b6e382393b0ab0021654e56932e1d8da87eb12",
+      "fingerprint": "9BAC C5BC 5BB7 7DDC F7F3 4F6F 52B6 E382 393B 0AB0 0216 54E5 6932 E1D8 DA87 EB12",
+      "status": "active"
+    }
+  ]
+}
+

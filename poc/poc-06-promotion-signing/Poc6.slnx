@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Poc.Signing/Poc.Signing.csproj" />
+  <Project Path="src/Poc.Signing.Cli/Poc.Signing.Cli.csproj" />
+  <Project Path="src/Poc.Signing.Suite/Poc.Signing.Suite.csproj" />
+</Solution>

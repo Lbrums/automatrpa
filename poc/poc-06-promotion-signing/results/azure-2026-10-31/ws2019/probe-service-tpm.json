@@ -1,0 +1,20 @@
+{
+  "account": "NT SERVICE\\PocCore",
+  "isAdmin": false,
+  "keyName": "AutomatRPA-Promotion-20261031131324-b3b716",
+  "provider": "Microsoft Platform Crypto Provider",
+  "open": "ok",
+  "sign": "ok (verified)",
+  "dacl": "D:PAI(A;;FA;;;SY)(A;;FR;;;S-1-5-80-1670964159-592883790-1180156358-3770819730-3908883725)",
+  "exports": {
+    "CngKey.Export(ECCPRIVATEBLOB)": "refused: CryptographicException: Invalid type specified.",
+    "CngKey.Export(PKCS8_PRIVATEKEY)": "refused: CryptographicException: Invalid type specified.",
+    "CngKey.Export(OpaqueTransport)": "refused: CryptographicException: The requested operation is not supported.",
+    "ECDsaCng.ExportParameters(true)": "refused: CryptographicException: Invalid type specified.",
+    "ECDsa.ExportPkcs8PrivateKey()": "refused: CryptographicException: Invalid type specified.",
+    "ECDsa.ExportEncryptedPkcs8PrivateKey()": "refused: CryptographicException: The requested operation is not supported.",
+    "ExportPolicy property": "None"
+  },
+  "isMachineKey": true
+}
+

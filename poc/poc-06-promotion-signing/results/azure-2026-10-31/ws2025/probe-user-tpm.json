@@ -1,0 +1,8 @@
+{
+  "account": "ws2025-poc06\\pocuser",
+  "isAdmin": false,
+  "keyName": "AutomatRPA-Promotion-20261031131323-125b25",
+  "provider": "Microsoft Platform Crypto Provider",
+  "open": "refused: CryptographicException: Access denied."
+}
+

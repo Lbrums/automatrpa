@@ -1,0 +1,12 @@
+{
+  "name": "devtpm-ws2022",
+  "installationId": "b8199a2a-1332-40cb-b96c-7bc7d7a8bb31",
+  "keys": [
+    {
+      "keyId": "sha256:c0cb040a747f6ed96cb5ebd727440a00976dd6c15de7a8250a124e675ceb2baf",
+      "fingerprint": "C0CB 040A 747F 6ED9 6CB5 EBD7 2744 0A00 976D D6C1 5DE7 A825 0A12 4E67 5CEB 2BAF",
+      "status": "active"
+    }
+  ]
+}
+

@@ -1,0 +1,19 @@
+{
+  "accepted": true,
+  "reason": "imported",
+  "detail": "invoice-intake@3 available, waiting for approval (DEC-27)",
+  "versionCreated": true,
+  "packageId": "b36d142f-de8f-4bfd-8b16-65962b85df62",
+  "contentHash": "sha256:f6832ac733c170705799ece603cc31a2b7e9c2fcbe9bd3b28793ce9fa3e9a9f3",
+  "signedBy": "sha256:b8914bbd31d5ba05dff6867650674fec2a49e87413142663e1c236410c715c71",
+  "origin": "dev-ws2019",
+  "zipSha256": "8ee6c3b0059bf4932bc13c091a899cd0136f9995f840ae39f82582de0d0ac7e8",
+  "phaseMs": {
+    "zipHash": 9.6466,
+    "structure": 5.1679,
+    "signature": 17.984,
+    "files": 12.25,
+    "checks": 11.4601
+  }
+}
+

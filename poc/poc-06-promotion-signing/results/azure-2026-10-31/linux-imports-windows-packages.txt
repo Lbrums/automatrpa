@@ -1,0 +1,12 @@
+{"name":"dev-ws2019","status":"active"}
+{"pkg":"pkg-ws2019-k1","reason":"imported","signedBy":"sha256:b8914bbd31d5ba05dff6867650674fec2a49e87413142663e1c236410c715c71"}
+{"name":"devtpm-ws2019","status":"active"}
+{"pkg":"pkg-ws2019-tpm","reason":"imported","signedBy":"sha256:7f6a846b8978dcecab04aac440d27053892867bf268aa815bcc7db844b2efb1d"}
+{"name":"dev-ws2022","status":"active"}
+{"pkg":"pkg-ws2022-k1","reason":"already-imported","signedBy":"sha256:d00750b80d431a6df054e05aba092312bda43e640649d8311360573f3448e226"}
+{"name":"devtpm-ws2022","status":"active"}
+{"pkg":"pkg-ws2022-tpm","reason":"already-imported","signedBy":"sha256:c0cb040a747f6ed96cb5ebd727440a00976dd6c15de7a8250a124e675ceb2baf"}
+{"name":"dev-ws2025","status":"active"}
+{"pkg":"pkg-ws2025-k1","reason":"already-imported","signedBy":"sha256:8af2584f18fae192495937b71c7187a7899ee4d2a378ea326f80ccc5db27aae2"}
+{"name":"devtpm-ws2025","status":"active"}
+{"pkg":"pkg-ws2025-tpm","reason":"already-imported","signedBy":"sha256:5c6d7b18c045d88d3d446dc9a586e9be740e1c03b3f6267838e77a7e1fc8d7c7"}

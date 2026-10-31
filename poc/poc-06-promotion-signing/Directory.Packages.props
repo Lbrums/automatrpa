@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <!-- No package: ECDSA, CNG, SHA-256, ZIP and JSON all come from the .NET 10 base library (ADR-010, RNF-012). -->
+</Project>

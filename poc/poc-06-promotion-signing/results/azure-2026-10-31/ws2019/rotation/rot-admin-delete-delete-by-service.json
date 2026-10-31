@@ -1,0 +1,8 @@
+[
+  {
+    "keyId": "sha256:044ae8c310cf098467e31218025c243fe56287c7d8e89e3ce35185c5d64d84c9",
+    "name": "AutomatRPA-Promotion-20261031132216-9ddf5e",
+    "result": "not deleted: CryptographicException: Access is denied."
+  }
+]
+

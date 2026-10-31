@@ -1,0 +1,57 @@
+== pkg-ws2019-k1.zip with origin-ws2019-k1.pem
+OK signature ECDSA P-256/SHA-256 over PAE, key sha256:b8914bbd31d5ba05dff6867650674fec2a49e87413142663e1c236410c715c71
+OK 5 file hashes
+OK no unlisted or missing file
+OK content hash sha256:f6832ac733c170705799ece603cc31a2b7e9c2fcbe9bd3b28793ce9fa3e9a9f3
+exit 0
+== pkg-ws2019-k2.zip with origin-ws2019-k2.pem
+OK signature ECDSA P-256/SHA-256 over PAE, key sha256:629f65c06b054f235294c64f7d8e979c82ac63af0693c368594e86e2bb5b16ff
+OK 5 file hashes
+OK no unlisted or missing file
+OK content hash sha256:2866f48d2677add487345f3bfd79f7f6e5fc469439c2ade7729b1ba8150217e5
+exit 0
+== pkg-ws2019-tpm.zip with origin-ws2019-tpm.pem
+OK signature ECDSA P-256/SHA-256 over PAE, key sha256:7f6a846b8978dcecab04aac440d27053892867bf268aa815bcc7db844b2efb1d
+OK 5 file hashes
+OK no unlisted or missing file
+OK content hash sha256:9543483bb5329009980ff042ba8774c4e23b1663154d4df3037b0a18ff1fa6c9
+exit 0
+== pkg-ws2022-k1.zip with origin-ws2022-k1.pem
+OK signature ECDSA P-256/SHA-256 over PAE, key sha256:d00750b80d431a6df054e05aba092312bda43e640649d8311360573f3448e226
+OK 5 file hashes
+OK no unlisted or missing file
+OK content hash sha256:f6832ac733c170705799ece603cc31a2b7e9c2fcbe9bd3b28793ce9fa3e9a9f3
+exit 0
+== pkg-ws2022-k2.zip with origin-ws2022-k2.pem
+OK signature ECDSA P-256/SHA-256 over PAE, key sha256:b8774e481e0fbbd745333c50099f36129f3304f660655df1bd8a8e7253c99297
+OK 5 file hashes
+OK no unlisted or missing file
+OK content hash sha256:2866f48d2677add487345f3bfd79f7f6e5fc469439c2ade7729b1ba8150217e5
+exit 0
+== pkg-ws2022-tpm.zip with origin-ws2022-tpm.pem
+OK signature ECDSA P-256/SHA-256 over PAE, key sha256:c0cb040a747f6ed96cb5ebd727440a00976dd6c15de7a8250a124e675ceb2baf
+OK 5 file hashes
+OK no unlisted or missing file
+OK content hash sha256:9543483bb5329009980ff042ba8774c4e23b1663154d4df3037b0a18ff1fa6c9
+exit 0
+== pkg-ws2025-k1.zip with origin-ws2025-k1.pem
+OK signature ECDSA P-256/SHA-256 over PAE, key sha256:8af2584f18fae192495937b71c7187a7899ee4d2a378ea326f80ccc5db27aae2
+OK 5 file hashes
+OK no unlisted or missing file
+OK content hash sha256:f6832ac733c170705799ece603cc31a2b7e9c2fcbe9bd3b28793ce9fa3e9a9f3
+exit 0
+== pkg-ws2025-k2.zip with origin-ws2025-k2.pem
+OK signature ECDSA P-256/SHA-256 over PAE, key sha256:9bacc5bc5bb77ddcf7f34f6f52b6e382393b0ab0021654e56932e1d8da87eb12
+OK 5 file hashes
+OK no unlisted or missing file
+OK content hash sha256:2866f48d2677add487345f3bfd79f7f6e5fc469439c2ade7729b1ba8150217e5
+exit 0
+== pkg-ws2025-tpm.zip with origin-ws2025-tpm.pem
+OK signature ECDSA P-256/SHA-256 over PAE, key sha256:5c6d7b18c045d88d3d446dc9a586e9be740e1c03b3f6267838e77a7e1fc8d7c7
+OK 5 file hashes
+OK no unlisted or missing file
+OK content hash sha256:9543483bb5329009980ff042ba8774c4e23b1663154d4df3037b0a18ff1fa6c9
+exit 0
+== cross: pkg-ws2019-k1.zip with origin-ws2022-k1.pem (must fail)
+FAIL no signature by sha256:d00750b80d431a6df054e05aba092312bda43e640649d8311360573f3448e226
+exit 1

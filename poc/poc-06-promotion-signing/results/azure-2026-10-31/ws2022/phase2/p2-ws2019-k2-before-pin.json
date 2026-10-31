@@ -1,0 +1,16 @@
+{
+  "accepted": false,
+  "reason": "unknown-key",
+  "detail": "sha256:629f65c06b054f235294c64f7d8e979c82ac63af0693c368594e86e2bb5b16ff",
+  "versionCreated": false,
+  "packageId": null,
+  "contentHash": null,
+  "signedBy": null,
+  "origin": null,
+  "zipSha256": "1278f1005a8f22cca0a0fa1d88b66b7252313082540c4618381b61a882c927ce",
+  "phaseMs": {
+    "zipHash": 6.7265,
+    "structure": 3.3387
+  }
+}
+

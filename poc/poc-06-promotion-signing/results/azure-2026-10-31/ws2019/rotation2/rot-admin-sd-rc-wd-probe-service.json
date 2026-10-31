@@ -1,0 +1,20 @@
+{
+  "account": "NT SERVICE\\PocCore",
+  "isAdmin": false,
+  "keyName": "AutomatRPA-Promotion-20261031133934-9295dc",
+  "provider": "Microsoft Software Key Storage Provider",
+  "open": "ok",
+  "sign": "ok (verified)",
+  "dacl": "D:P(A;;0xd01f01ff;;;SY)(A;;0x80120089;;;S-1-5-80-1670964159-592883790-1180156358-3770819730-3908883725)(A;;SDRCWD;;;BA)",
+  "exports": {
+    "CngKey.Export(ECCPRIVATEBLOB)": "refused: CryptographicException: The requested operation is not supported.",
+    "CngKey.Export(PKCS8_PRIVATEKEY)": "refused: CryptographicException: The requested operation is not supported.",
+    "CngKey.Export(OpaqueTransport)": "refused: CryptographicException: The requested operation is not supported.",
+    "ECDsaCng.ExportParameters(true)": "refused: CryptographicException: The requested operation is not supported.",
+    "ECDsa.ExportPkcs8PrivateKey()": "refused: CryptographicException: The requested operation is not supported.",
+    "ECDsa.ExportEncryptedPkcs8PrivateKey()": "refused: CryptographicException: The requested operation is not supported.",
+    "ExportPolicy property": "None"
+  },
+  "isMachineKey": true
+}
+

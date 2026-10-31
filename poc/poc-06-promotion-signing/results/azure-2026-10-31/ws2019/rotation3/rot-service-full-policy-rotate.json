@@ -1,0 +1,6 @@
+{
+  "keyId": "sha256:ebed8ae86683a6ce4bf671c895dfa72cc6b875a387f1693c0608f91aac080b47",
+  "fingerprint": "EBED 8AE8 6683 A6CE 4BF6 71C8 95DF A72C C6B8 75A3 87F1 693C 0608 F91A AC08 0B47",
+  "oldKey": "not deleted: CryptographicException: Keyset does not exist"
+}
+

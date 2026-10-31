@@ -1,0 +1,8 @@
+{
+  "account": "ws2019-poc06\\pocuser",
+  "isAdmin": false,
+  "keyName": "AutomatRPA-Promotion-20261031131244-61ac96",
+  "provider": "Microsoft Software Key Storage Provider",
+  "open": "refused: CryptographicException: Keyset does not exist"
+}
+

@@ -1,0 +1,8 @@
+{
+  "account": "ws2019-poc06\\pocadm",
+  "isAdmin": true,
+  "keyName": "AutomatRPA-Promotion-20261031133916-75239b",
+  "provider": "Microsoft Software Key Storage Provider",
+  "open": "refused: CryptographicException: Keyset does not exist"
+}
+

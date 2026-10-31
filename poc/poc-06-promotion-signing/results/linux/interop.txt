@@ -1,0 +1,21 @@
+== good.zip
+OK signature ECDSA P-256/SHA-256 over PAE, key sha256:12b53ae5efc769fb6a34cb7defbf0561fe448fe2c41b8a1f4b9e2d41bb714804
+OK 5 file hashes
+OK no unlisted or missing file
+OK content hash sha256:f6832ac733c170705799ece603cc31a2b7e9c2fcbe9bd3b28793ce9fa3e9a9f3
+exit 0
+== good-new-key.zip
+OK signature ECDSA P-256/SHA-256 over PAE, key sha256:06fea82ace1c4f37871d4179f884aad7ebdcee972d4d78522cebfd781467ec08
+OK 5 file hashes
+OK no unlisted or missing file
+OK content hash sha256:9543483bb5329009980ff042ba8774c4e23b1663154d4df3037b0a18ff1fa6c9
+exit 0
+== tampered-byte.zip
+OK signature ECDSA P-256/SHA-256 over PAE, key sha256:12b53ae5efc769fb6a34cb7defbf0561fe448fe2c41b8a1f4b9e2d41bb714804
+step-types/fetch-invoices/1.2.0/main.py: FAILED
+sha256sum: WARNING: 1 computed checksum did NOT match
+FAIL file hashes
+exit 1
+== tampered-payload.zip
+FAIL signature does not verify with sha256:12b53ae5efc769fb6a34cb7defbf0561fe448fe2c41b8a1f4b9e2d41bb714804
+exit 1
