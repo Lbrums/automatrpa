@@ -1,6 +1,6 @@
 # AutomatRPA — Registro de decisões e ADRs
 
-> Atualizado em 2026-10-30 · Autor: Luciano Brum Silva
+> Atualizado em 2026-10-31 · Autor: Luciano Brum Silva
 
 ## Como usar este registro
 
@@ -108,10 +108,11 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 | [ADR-006](adr/ADR-006-windows-execution-isolation.md) | Mecanismo de isolamento de execução no Windows | Aceita em 30/10/2026 (DEC-75), validada pela suíte de contenção no PoC-04 |
 | [ADR-007](adr/ADR-007-agent-core-protocol-and-step-contract.md) | Protocolo agente–core e contrato de etapa | Parte 1 aceita em 21/10/2026 (DEC-56), regra 8 revisada em 22/10/2026 (DEC-62); Parte 2 aceita em 25/10/2026 (DEC-69) |
 | [ADR-008](adr/ADR-008-web-ui-and-ide-editor.md) | Tecnologia da interface web e do editor da IDE | Aceita em 30/10/2026 (DEC-74), confirmada pelo PoC-03 |
+| [ADR-009](adr/ADR-009-real-time-events-channel.md) | Canal de eventos em tempo real | Proposta em 31/10/2026 (Q-09.1 a Q-09.7 com os mantenedores; protótipo PoC-05 antes da aceitação) |
 
 ## ADRs pendentes
 
 | ADR | Tema | Depende de | Momento |
 | --- | --- | --- | --- |
-| ADR-009 | Canal de eventos em tempo real para a interface | ADR-008 (aceita): mesma origem e CSP `connect-src 'self'` | Antes da implementação da interface |
+| ADR-009 | Canal de eventos em tempo real para a interface | ADR-008 (aceita): mesma origem e CSP `connect-src 'self'` | Proposta em 31/10/2026: *Server-Sent Events* sobre a API pública; aceitação depende das respostas Q-09.1 a Q-09.7 e do protótipo PoC-05 |
 | ADR-010 | Assinatura de pacotes de promoção e gestão das chaves (P-01) | ADR-003 | Antes da implementação do RF-027 |
