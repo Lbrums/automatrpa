@@ -1,6 +1,6 @@
 # AutomatRPA — Registro de decisões e ADRs
 
-> Atualizado em 2026-10-30 · Autor: Luciano Brum Silva
+> Atualizado em 2026-10-31 · Autor: Luciano Brum Silva
 
 ## Como usar este registro
 
@@ -14,7 +14,7 @@ Este registro é a fonte de verdade de todas as decisões do projeto: substitui 
 
 ## Registro de decisões
 
-Setenta e cinco decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC-60 em 21/10/2026, DEC-61 a DEC-65 em 22/10/2026, DEC-66 a DEC-71 em 25/10/2026 e DEC-72 a DEC-75 em 30/10/2026, agrupadas por tema. As DEC-66 a DEC-71 foram tomadas por delegação dos mantenedores (24/10/2026: liberdade de decisão sobre as questões e ADRs restantes da PoC-01, com conferência no pull request). A DEC-51 foi substituída pela DEC-55 e a DEC-14 pela DEC-72; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
+Setenta e seis decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC-60 em 21/10/2026, DEC-61 a DEC-65 em 22/10/2026, DEC-66 a DEC-71 em 25/10/2026, DEC-72 a DEC-75 em 30/10/2026 e DEC-76 em 31/10/2026, agrupadas por tema. As DEC-66 a DEC-71 foram tomadas por delegação dos mantenedores (24/10/2026: liberdade de decisão sobre as questões e ADRs restantes da PoC-01, com conferência no pull request). A DEC-51 foi substituída pela DEC-55 e a DEC-14 pela DEC-72; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
 
 | ID | Decisão | Referência |
 | --- | --- | --- |
@@ -93,6 +93,7 @@ Setenta e cinco decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC
 | DEC-73 | ADR-005 aceita: fluxo em YAML num subconjunto restrito, com JSON Schema publicado; estrutura em árvore de blocos; expressões em CEL com extensões da plataforma (decimal, datetime com fuso, calendários) e limite de custo; validador único em C#, chamado pelo SDK Python por meio da CLI; versões exatas de tipos de etapa e subfluxos; concorrência e sobreposição na configuração do fluxo por ambiente. Responde a Q-01 e aprova o RF-001 | ADR-005; protótipo PoC-02; mantenedores em 30/10/2026 (recomendações Q-05.1 a Q-05.6) |
 | DEC-74 | ADR-008 aceita: interface em React com TypeScript, empacotada como arquivos estáticos sem recursos externos; editor da IDE em CodeMirror 6; validação sempre pela API do core (validador único da ADR-005); interface e API na mesma origem, servidas pelo core, com o IIS na frente como proxy opcional; CSP sem `unsafe-inline` e `unsafe-eval` em scripts e com *nonce* de estilos; rastros do Playwright só para download na v1; só realce de sintaxe para Python na v1; base comum aprovada (Vite, React Aria, FormatJS, TanStack Query, cliente gerado da OpenAPI, Vitest, Playwright, axe-core) | ADR-008; protótipo PoC-03 (Windows Server 2025 com Edge e Firefox); mantenedores em 30/10/2026 (recomendações Q-08.1 a Q-08.6) |
 | DEC-75 | ADR-006 aceita: cada tentativa roda num Job Object, sob uma conta local por vaga (logon de lote), com o token rebaixado a integridade baixa, num diretório próprio com rótulo baixo e permissões explícitas, e com regra do Firewall do Windows por conta de vaga para o RF-029; o fim da tentativa encerra o Job, varre a conta da vaga e remove o diretório. Validada pela suíte de contenção dos onze casos da Trilha A, contidos em M2 nas três versões, com o controle M0 contendo 5 de 11. Responde a Q-06.1 a Q-06.5: M2 adotado; *sandbox* do Chromium ligado, sem as restrições de interface do Job; padrões de 2 GB de memória do Job e 64 processos, sem teto de CPU, configuráveis; contêineres Windows fora da v1; rotação das senhas de vaga pela CLI local, sem rotação automática | ADR-006; suíte de contenção no PoC-04 (Windows Server 2019, 2022 e 2025); RNF-004, RF-029, CA-024.3; mantenedores em 30/10/2026 |
+| DEC-76 | ADR-009 aceita: o canal de eventos em tempo real é *Server-Sent Events* sobre a API pública (`GET /api/v1/events` e um fluxo de logs por tentativa), com avisos publicados depois da gravação, identificador época-sequência, *buffer* em memória com `reset`, autorização por evento, fluxo que não renova a sessão e consulta a cada 3 s como modo degradado. Validada pelo PoC-05 no Linux e no Windows Server 2019, 2022 e 2025. Responde a Q-09.1 a Q-09.7 com as recomendações. Com o IIS na frente, exige ARR com `bufferChunkedResponses="false"`, HTTP/2 desligado no http.sys e `text/event-stream` fora da compressão; o core servindo direto é a instalação recomendada para o canal | ADR-009; PoC-05; RF-015, RF-017, CA-015.1, CA-015.4, CA-017.4; mantenedores em 31/10/2026 |
 
 ## ADRs registrados
 
@@ -108,10 +109,10 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 | [ADR-006](adr/ADR-006-windows-execution-isolation.md) | Mecanismo de isolamento de execução no Windows | Aceita em 30/10/2026 (DEC-75), validada pela suíte de contenção no PoC-04 |
 | [ADR-007](adr/ADR-007-agent-core-protocol-and-step-contract.md) | Protocolo agente–core e contrato de etapa | Parte 1 aceita em 21/10/2026 (DEC-56), regra 8 revisada em 22/10/2026 (DEC-62); Parte 2 aceita em 25/10/2026 (DEC-69) |
 | [ADR-008](adr/ADR-008-web-ui-and-ide-editor.md) | Tecnologia da interface web e do editor da IDE | Aceita em 30/10/2026 (DEC-74), confirmada pelo PoC-03 |
+| [ADR-009](adr/ADR-009-real-time-events-channel.md) | Canal de eventos em tempo real | Aceita em 31/10/2026 (DEC-76), confirmada pelo PoC-05 |
 
 ## ADRs pendentes
 
 | ADR | Tema | Depende de | Momento |
 | --- | --- | --- | --- |
-| ADR-009 | Canal de eventos em tempo real para a interface | ADR-008 (aceita): mesma origem e CSP `connect-src 'self'` | Antes da implementação da interface |
 | ADR-010 | Assinatura de pacotes de promoção e gestão das chaves (P-01) | ADR-003 | Antes da implementação do RF-027 |
