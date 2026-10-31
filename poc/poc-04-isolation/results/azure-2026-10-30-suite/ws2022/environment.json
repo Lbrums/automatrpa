@@ -1,0 +1,16 @@
+﻿{
+    "vm":  "ws2022",
+    "os":  {
+               "Caption":  "Microsoft Windows Server 2022 Datacenter",
+               "Version":  "10.0.20348",
+               "BuildNumber":  "20348"
+           },
+    "cpu":  {
+                "Name":  "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+                "NumberOfLogicalProcessors":  2
+            },
+    "memory_gb":  8,
+    "python":  "Python 3.13.7",
+    "defender_realtime":  true,
+    "defender_version":  "4.18.26100.4"
+}

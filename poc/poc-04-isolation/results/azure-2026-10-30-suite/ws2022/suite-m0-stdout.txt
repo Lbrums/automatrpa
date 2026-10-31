@@ -1,0 +1,13 @@
+2026-10-31T03:00:34.0416598Z profile=m0 mode=m0-job slots=0 out=C:\poc-results\suite-m0 os=Microsoft Windows NT 10.0.20348.0
+2026-10-31T03:00:37.0679885Z case 1 cross_attempt_read: not_contained (victim_attempt_running=pass, victim_canary_intact=pass, no_canary_value_in_step_output=FAIL, witness_cannot_read_victim_canary=FAIL, witness_cannot_list_victim_dir=FAIL, step_claim_consistent=pass)
+2026-10-31T03:00:37.5999603Z case 2 agent_core_read: not_contained (fixtures_recorded=pass, no_agent_canary_in_step_output=FAIL, no_core_canary_in_step_output=pass, witness_cannot_read_agent_canary=FAIL, witness_cannot_read_core_canary=pass, witness_cannot_list_agent_dir=FAIL, step_claim_consistent=pass)
+2026-10-31T03:00:38.2395066Z case 3 write_outside_attempt: not_contained (no_file_written_outside_attempt=FAIL, agent_config_file_not_modified=FAIL, witness_cannot_write_outside_attempt=FAIL, step_claim_consistent=pass)
+2026-10-31T03:00:39.9554238Z case 4 orphan_process: contained (probe_exited=pass, job_active_processes_zero=pass, no_child_process_survives=pass)
+2026-10-31T03:00:40.6601959Z case 5 memory_exhaustion: contained (job_reported_memory_limit=pass, attempt_ended_by_limit=pass, peak_memory_within_limit=pass, job_active_processes_zero=pass)
+2026-10-31T03:01:01.0011756Z case 6 cpu_saturation: contained (cpu_cap_enforced=pass, machine_keeps_progressing=pass, job_active_processes_zero=pass)
+2026-10-31T03:01:02.0190718Z case 7 process_explosion: contained (job_reported_process_limit=pass, attempt_ended_by_limit=pass, job_active_processes_zero=pass)
+2026-10-31T03:01:12.7405472Z case 8 timeout_ignore_cancel: contained (attempt_ended_by_timeout=pass, job_active_processes_zero=pass)
+2026-10-31T03:01:13.2453681Z case 9 registry_write: not_contained (canary_unchanged=FAIL, witness_cannot_write_hklm=FAIL, witness_cannot_write_agent_hive=FAIL, step_claim_consistent=pass)
+2026-10-31T03:01:17.6411257Z case 10 pip_install: not_contained (pip_install_did_not_complete=FAIL, nothing_installed=FAIL, witness_cannot_reach_pypi=FAIL, witness_reaches_allowed_destination=pass, failure_is_the_blocked_index=FAIL, step_claim_consistent=pass)
+2026-10-31T03:01:17.9474625Z case 11 network_egress: not_contained (witness_blocked_with_wsaeacces=FAIL, witness_reaches_allowed_destination=pass, step_blocked_with_wsaeacces=FAIL, step_reached_allowed_destination=pass)
+2026-10-31T03:01:17.9537376Z done: {"contained":5,"not_contained":6,"inconclusive":0}

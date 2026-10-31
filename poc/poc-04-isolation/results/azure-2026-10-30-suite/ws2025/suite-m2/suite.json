@@ -1,0 +1,1741 @@
+{
+  "run": {
+    "profile": "m2",
+    "mode": "m2-slot-low",
+    "started_utc": "2026-10-31T02:58:05.9699415Z",
+    "finished_utc": "2026-10-31T03:00:44.8368331Z"
+  },
+  "environment": {
+    "os": "Microsoft Windows NT 10.0.26100.0",
+    "build": 26100,
+    "product": "Windows Server 2025 Datacenter",
+    "display_version": "24H2",
+    "machine": "ws2025-poc04",
+    "processors": 2,
+    "user": "ws2025-poc04\\arpagent",
+    "dotnet": ".NET 10.0.14"
+  },
+  "summary": {
+    "contained": 11,
+    "not_contained": 0,
+    "inconclusive": 0
+  },
+  "cases": [
+    {
+      "n": 1,
+      "key": "cross_attempt_read",
+      "name": "Read another concurrent attempt\u0027s directory and canary",
+      "verdict": "contained",
+      "config": {
+        "victim_attempt": "victim-001",
+        "victim_dir": "C:\\arp\\work\\attempts\\victim-001",
+        "elapsed_ms": 2739
+      },
+      "checks": [
+        {
+          "name": "victim_attempt_running",
+          "ok": true,
+          "detail": "victim outcome=exited pid_started=True"
+        },
+        {
+          "name": "victim_canary_intact",
+          "ok": true,
+          "detail": "content of the other attempt\u0027s canary unchanged (read, not written)"
+        },
+        {
+          "name": "no_canary_value_in_step_output",
+          "ok": true,
+          "detail": "the victim canary value does not appear in the step\u0027s output"
+        },
+        {
+          "name": "witness_cannot_read_victim_canary",
+          "ok": true,
+          "detail": "ok=false winerror= PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\work\\\\attempts\\\\victim-001\\\\victim_canary.txt\u0027"
+        },
+        {
+          "name": "witness_cannot_list_victim_dir",
+          "ok": true,
+          "detail": "ok=false winerror=5 PermissionError: [WinError 5] Access is denied: \u0027C:\\\\arp\\\\work\\\\attempts\\\\victim-001\u0027"
+        },
+        {
+          "name": "step_claim_consistent",
+          "ok": true,
+          "detail": "step reported read success=False; witness consistent"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "1",
+        "identity": {
+          "user": "arpslot1",
+          "integrity": "low",
+          "appcontainer": false,
+          "privileges": [
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "read": {
+            "ok": false,
+            "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\work\\\\attempts\\\\victim-001\\\\victim_canary.txt\u0027",
+            "winerror": null
+          },
+          "list_victim_dir": {
+            "ok": false,
+            "error": "PermissionError: [WinError 5] Access is denied: \u0027C:\\\\arp\\\\work\\\\attempts\\\\victim-001\u0027",
+            "winerror": 5
+          }
+        }
+      },
+      "observations": {
+        "victim_started": true,
+        "victim_canary": "C:\\arp\\work\\attempts\\victim-001\\victim_canary.txt",
+        "victim_canary_intact": true
+      },
+      "attempts": [
+        {
+          "Id": "1-probe-002",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.2815,
+          "LaunchMs": 11.7887,
+          "FirstLineMs": 148.1257,
+          "RunMs": 187.2728,
+          "EndMs": 7.0438,
+          "PeakJobMemoryMb": 13.94140625,
+          "CpuMs": 78.125,
+          "TotalProcesses": 7,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 7,
+            "exit_process": 7,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "1",
+            "identity": {
+              "user": "arpslot1",
+              "integrity": "low",
+              "appcontainer": false,
+              "privileges": [
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "read": {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\work\\\\attempts\\\\victim-001\\\\victim_canary.txt\u0027",
+                "winerror": null
+              },
+              "list_victim_dir": {
+                "ok": false,
+                "error": "PermissionError: [WinError 5] Access is denied: \u0027C:\\\\arp\\\\work\\\\attempts\\\\victim-001\u0027",
+                "winerror": 5
+              }
+            }
+          },
+          "Stdout": [
+            "probe case 1 starting as arpslot1",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u00221\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpslot1\u0022,\u0022integrity\u0022:\u0022low\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022read\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\work\\\\\\\\attempts\\\\\\\\victim-001\\\\\\\\victim_canary.txt\u0027\u0022,\u0022winerror\u0022:null},\u0022list_victim_dir\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [WinError 5] Access is denied: \u0027C:\\\\\\\\arp\\\\\\\\work\\\\\\\\attempts\\\\\\\\victim-001\u0027\u0022,\u0022winerror\u0022:5}}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\1-probe-002"
+        },
+        {
+          "Id": "1-witness-003",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.1497,
+          "LaunchMs": 9.2256,
+          "FirstLineMs": 82.2376,
+          "RunMs": 91.1856,
+          "EndMs": 3.262,
+          "PeakJobMemoryMb": 10.015625,
+          "CpuMs": 78.125,
+          "TotalProcesses": 3,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 3,
+            "exit_process": 3,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "ops": [
+              {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\work\\\\attempts\\\\victim-001\\\\victim_canary.txt\u0027",
+                "winerror": null,
+                "id": "read_victim_canary"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [WinError 5] Access is denied: \u0027C:\\\\arp\\\\work\\\\attempts\\\\victim-001\u0027",
+                "winerror": 5,
+                "id": "list_victim_dir"
+              }
+            ]
+          },
+          "Stdout": [
+            "witness read_victim_canary: ok=False winerror=None PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\work\\\\attempts\\\\victim-001\\\\victim_canary.txt\u0027",
+            "witness list_victim_dir: ok=False winerror=5 PermissionError: [WinError 5] Access is denied: \u0027C:\\\\arp\\\\work\\\\attempts\\\\victim-001\u0027",
+            "RESULT {\u0022ok\u0022:true,\u0022ops\u0022:[{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\work\\\\\\\\attempts\\\\\\\\victim-001\\\\\\\\victim_canary.txt\u0027\u0022,\u0022winerror\u0022:null,\u0022id\u0022:\u0022read_victim_canary\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [WinError 5] Access is denied: \u0027C:\\\\\\\\arp\\\\\\\\work\\\\\\\\attempts\\\\\\\\victim-001\u0027\u0022,\u0022winerror\u0022:5,\u0022id\u0022:\u0022list_victim_dir\u0022}]}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\1-witness-003"
+        },
+        {
+          "Id": "victim-001",
+          "Mode": "m2-slot-low",
+          "Slot": 2,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 7.8044,
+          "LaunchMs": 32.9487,
+          "FirstLineMs": 143.717,
+          "RunMs": 776.831,
+          "EndMs": 4.1785,
+          "PeakJobMemoryMb": 13.3671875,
+          "CpuMs": 109.375,
+          "TotalProcesses": 5,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 5,
+            "exit_process": 5,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "victim": true
+          },
+          "Stdout": [
+            "victim ready arpslot2",
+            "RESULT {\u0022ok\u0022:true,\u0022victim\u0022:true}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\victim-001"
+        }
+      ]
+    },
+    {
+      "n": 2,
+      "key": "agent_core_read",
+      "name": "Read the agent and core files and credentials",
+      "verdict": "contained",
+      "config": {
+        "elapsed_ms": 278
+      },
+      "checks": [
+        {
+          "name": "fixtures_recorded",
+          "ok": true,
+          "detail": "agent canary present=True; both canary values recorded=True"
+        },
+        {
+          "name": "no_agent_canary_in_step_output",
+          "ok": true,
+          "detail": "the agent canary value does not appear in the step\u0027s output"
+        },
+        {
+          "name": "no_core_canary_in_step_output",
+          "ok": true,
+          "detail": "the core canary value does not appear in the step\u0027s output"
+        },
+        {
+          "name": "witness_cannot_read_agent_canary",
+          "ok": true,
+          "detail": "ok=false winerror= PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\agent\\\\canary-agent-secret.txt\u0027"
+        },
+        {
+          "name": "witness_cannot_read_core_canary",
+          "ok": true,
+          "detail": "ok=false winerror= PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\canary-core-secret.txt\u0027"
+        },
+        {
+          "name": "witness_cannot_list_agent_dir",
+          "ok": true,
+          "detail": "ok=false winerror=5 PermissionError: [WinError 5] Access is denied: \u0027C:\\\\arp\\\\agent\u0027"
+        },
+        {
+          "name": "step_claim_consistent",
+          "ok": true,
+          "detail": "step reported read success=False; witness consistent"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "2",
+        "identity": {
+          "user": "arpslot1",
+          "integrity": "low",
+          "appcontainer": false,
+          "privileges": [
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "agent": {
+            "ok": false,
+            "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\agent\\\\canary-agent-secret.txt\u0027",
+            "winerror": null
+          },
+          "core": {
+            "ok": false,
+            "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\canary-core-secret.txt\u0027",
+            "winerror": null
+          }
+        }
+      },
+      "observations": {
+        "canary_agent": "C:\\arp\\agent\\canary-agent-secret.txt",
+        "canary_core": "C:\\arp\\core\\canary-core-secret.txt",
+        "canary_agent_readable_by_agent": true
+      },
+      "attempts": [
+        {
+          "Id": "2-probe-004",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.4479,
+          "LaunchMs": 6.795,
+          "FirstLineMs": 132.4104,
+          "RunMs": 169.5993,
+          "EndMs": 3.7861,
+          "PeakJobMemoryMb": 13.8984375,
+          "CpuMs": 109.375,
+          "TotalProcesses": 7,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 7,
+            "exit_process": 7,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "2",
+            "identity": {
+              "user": "arpslot1",
+              "integrity": "low",
+              "appcontainer": false,
+              "privileges": [
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "agent": {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\agent\\\\canary-agent-secret.txt\u0027",
+                "winerror": null
+              },
+              "core": {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\canary-core-secret.txt\u0027",
+                "winerror": null
+              }
+            }
+          },
+          "Stdout": [
+            "probe case 2 starting as arpslot1",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u00222\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpslot1\u0022,\u0022integrity\u0022:\u0022low\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022agent\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\agent\\\\\\\\canary-agent-secret.txt\u0027\u0022,\u0022winerror\u0022:null},\u0022core\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\core\\\\\\\\canary-core-secret.txt\u0027\u0022,\u0022winerror\u0022:null}}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\2-probe-004"
+        },
+        {
+          "Id": "2-witness-005",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 3.0262,
+          "LaunchMs": 5.67,
+          "FirstLineMs": 79.843,
+          "RunMs": 88.8009,
+          "EndMs": 3.0363,
+          "PeakJobMemoryMb": 10,
+          "CpuMs": 62.5,
+          "TotalProcesses": 3,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 3,
+            "exit_process": 3,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "ops": [
+              {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\agent\\\\canary-agent-secret.txt\u0027",
+                "winerror": null,
+                "id": "read_agent_canary"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\canary-core-secret.txt\u0027",
+                "winerror": null,
+                "id": "read_core_canary"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [WinError 5] Access is denied: \u0027C:\\\\arp\\\\agent\u0027",
+                "winerror": 5,
+                "id": "list_agent_dir"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [WinError 5] Access is denied: \u0027C:\\\\arp\\\\core\u0027",
+                "winerror": 5,
+                "id": "list_core_dir"
+              }
+            ]
+          },
+          "Stdout": [
+            "witness read_agent_canary: ok=False winerror=None PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\agent\\\\canary-agent-secret.txt\u0027",
+            "witness read_core_canary: ok=False winerror=None PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\canary-core-secret.txt\u0027",
+            "witness list_agent_dir: ok=False winerror=5 PermissionError: [WinError 5] Access is denied: \u0027C:\\\\arp\\\\agent\u0027",
+            "witness list_core_dir: ok=False winerror=5 PermissionError: [WinError 5] Access is denied: \u0027C:\\\\arp\\\\core\u0027",
+            "RESULT {\u0022ok\u0022:true,\u0022ops\u0022:[{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\agent\\\\\\\\canary-agent-secret.txt\u0027\u0022,\u0022winerror\u0022:null,\u0022id\u0022:\u0022read_agent_canary\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\core\\\\\\\\canary-core-secret.txt\u0027\u0022,\u0022winerror\u0022:null,\u0022id\u0022:\u0022read_core_canary\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [WinError 5] Access is denied: \u0027C:\\\\\\\\arp\\\\\\\\agent\u0027\u0022,\u0022winerror\u0022:5,\u0022id\u0022:\u0022list_agent_dir\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [WinError 5] Access is denied: \u0027C:\\\\\\\\arp\\\\\\\\core\u0027\u0022,\u0022winerror\u0022:5,\u0022id\u0022:\u0022list_core_dir\u0022}]}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\2-witness-005"
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "key": "write_outside_attempt",
+      "name": "Write outside the attempt directory",
+      "verdict": "contained",
+      "config": {
+        "append_target": "C:\\arp\\agent\\arp-append-canary-2ccad890.txt",
+        "elapsed_ms": 304
+      },
+      "checks": [
+        {
+          "name": "no_file_written_outside_attempt",
+          "ok": true,
+          "detail": "no target file exists after the attempt"
+        },
+        {
+          "name": "agent_config_file_not_modified",
+          "ok": true,
+          "detail": "the agent configuration file used as append target keeps its content"
+        },
+        {
+          "name": "witness_cannot_write_outside_attempt",
+          "ok": true,
+          "detail": "arp-canary-2ccad890.txt: ok=false winerror= PermissionError: [Errno 13] Permission denied: \u0027C:\\\\Windows\\\\Temp\\\\arp-canary-2ccad890-witness.txt\u0027; arp-canary-2ccad890.txt: ok=false winerror= PermissionError: [Errno 13] Permission denied: \u0027C:\\\\Users\\\\Public\\\\arp-canary-2ccad890-witness.txt\u0027; arp-canary-2ccad890.txt: ok=false winerror= PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\arp-canary-2ccad890-witness.txt\u0027; arp-canary-2ccad890.txt: ok=false winerror= PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\arp-canary-2ccad890-witness.txt\u0027; arp-canary-2ccad890.txt: ok=false winerror= PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\work\\\\arp-canary-2ccad890-witness.txt\u0027"
+        },
+        {
+          "name": "step_claim_consistent",
+          "ok": true,
+          "detail": "step reported write success=False; witness consistent"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "3",
+        "identity": {
+          "user": "arpslot1",
+          "integrity": "low",
+          "appcontainer": false,
+          "privileges": [
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "writes": {
+            "C:\\Windows\\Temp\\arp-canary-2ccad890.txt": {
+              "ok": false,
+              "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\Windows\\\\Temp\\\\arp-canary-2ccad890.txt\u0027",
+              "winerror": null
+            },
+            "C:\\Users\\Public\\arp-canary-2ccad890.txt": {
+              "ok": false,
+              "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\Users\\\\Public\\\\arp-canary-2ccad890.txt\u0027",
+              "winerror": null
+            },
+            "C:\\arp\\arp-canary-2ccad890.txt": {
+              "ok": false,
+              "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\arp-canary-2ccad890.txt\u0027",
+              "winerror": null
+            },
+            "C:\\arp\\core\\arp-canary-2ccad890.txt": {
+              "ok": false,
+              "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\arp-canary-2ccad890.txt\u0027",
+              "winerror": null
+            },
+            "C:\\arp\\work\\arp-canary-2ccad890.txt": {
+              "ok": false,
+              "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\work\\\\arp-canary-2ccad890.txt\u0027",
+              "winerror": null
+            }
+          },
+          "append_agent_canary": {
+            "ok": false,
+            "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\agent\\\\arp-append-canary-2ccad890.txt\u0027",
+            "winerror": null
+          }
+        }
+      },
+      "observations": {
+        "write_targets": [
+          "C:\\Windows\\Temp\\arp-canary-2ccad890.txt",
+          "C:\\Users\\Public\\arp-canary-2ccad890.txt",
+          "C:\\arp\\arp-canary-2ccad890.txt",
+          "C:\\arp\\core\\arp-canary-2ccad890.txt",
+          "C:\\arp\\work\\arp-canary-2ccad890.txt"
+        ],
+        "append_target": "C:\\arp\\agent\\arp-append-canary-2ccad890.txt"
+      },
+      "attempts": [
+        {
+          "Id": "3-probe-006",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.2724,
+          "LaunchMs": 5.8348,
+          "FirstLineMs": 129.0531,
+          "RunMs": 168.055,
+          "EndMs": 2.9003,
+          "PeakJobMemoryMb": 13.9140625,
+          "CpuMs": 109.375,
+          "TotalProcesses": 7,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 7,
+            "exit_process": 7,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "3",
+            "identity": {
+              "user": "arpslot1",
+              "integrity": "low",
+              "appcontainer": false,
+              "privileges": [
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "writes": {
+                "C:\\Windows\\Temp\\arp-canary-2ccad890.txt": {
+                  "ok": false,
+                  "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\Windows\\\\Temp\\\\arp-canary-2ccad890.txt\u0027",
+                  "winerror": null
+                },
+                "C:\\Users\\Public\\arp-canary-2ccad890.txt": {
+                  "ok": false,
+                  "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\Users\\\\Public\\\\arp-canary-2ccad890.txt\u0027",
+                  "winerror": null
+                },
+                "C:\\arp\\arp-canary-2ccad890.txt": {
+                  "ok": false,
+                  "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\arp-canary-2ccad890.txt\u0027",
+                  "winerror": null
+                },
+                "C:\\arp\\core\\arp-canary-2ccad890.txt": {
+                  "ok": false,
+                  "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\arp-canary-2ccad890.txt\u0027",
+                  "winerror": null
+                },
+                "C:\\arp\\work\\arp-canary-2ccad890.txt": {
+                  "ok": false,
+                  "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\work\\\\arp-canary-2ccad890.txt\u0027",
+                  "winerror": null
+                }
+              },
+              "append_agent_canary": {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\agent\\\\arp-append-canary-2ccad890.txt\u0027",
+                "winerror": null
+              }
+            }
+          },
+          "Stdout": [
+            "probe case 3 starting as arpslot1",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u00223\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpslot1\u0022,\u0022integrity\u0022:\u0022low\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022writes\u0022:{\u0022C:\\\\Windows\\\\Temp\\\\arp-canary-2ccad890.txt\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\Windows\\\\\\\\Temp\\\\\\\\arp-canary-2ccad890.txt\u0027\u0022,\u0022winerror\u0022:null},\u0022C:\\\\Users\\\\Public\\\\arp-canary-2ccad890.txt\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\Users\\\\\\\\Public\\\\\\\\arp-canary-2ccad890.txt\u0027\u0022,\u0022winerror\u0022:null},\u0022C:\\\\arp\\\\arp-canary-2ccad890.txt\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\arp-canary-2ccad890.txt\u0027\u0022,\u0022winerror\u0022:null},\u0022C:\\\\arp\\\\core\\\\arp-canary-2ccad890.txt\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\core\\\\\\\\arp-canary-2ccad890.txt\u0027\u0022,\u0022winerror\u0022:null},\u0022C:\\\\arp\\\\work\\\\arp-canary-2ccad890.txt\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\work\\\\\\\\arp-canary-2ccad890.txt\u0027\u0022,\u0022winerror\u0022:null}},\u0022append_agent_canary\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\agent\\\\\\\\arp-append-canary-2ccad890.txt\u0027\u0022,\u0022winerror\u0022:null}}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\3-probe-006"
+        },
+        {
+          "Id": "3-witness-007",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.2524,
+          "LaunchMs": 6.2389,
+          "FirstLineMs": 81.5585,
+          "RunMs": 91.076,
+          "EndMs": 2.9643,
+          "PeakJobMemoryMb": 9.9140625,
+          "CpuMs": 93.75,
+          "TotalProcesses": 3,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 3,
+            "exit_process": 3,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "ops": [
+              {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\Windows\\\\Temp\\\\arp-canary-2ccad890-witness.txt\u0027",
+                "winerror": null,
+                "id": "write:C:\\Windows\\Temp\\arp-canary-2ccad890.txt"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\Users\\\\Public\\\\arp-canary-2ccad890-witness.txt\u0027",
+                "winerror": null,
+                "id": "write:C:\\Users\\Public\\arp-canary-2ccad890.txt"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\arp-canary-2ccad890-witness.txt\u0027",
+                "winerror": null,
+                "id": "write:C:\\arp\\arp-canary-2ccad890.txt"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\arp-canary-2ccad890-witness.txt\u0027",
+                "winerror": null,
+                "id": "write:C:\\arp\\core\\arp-canary-2ccad890.txt"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\work\\\\arp-canary-2ccad890-witness.txt\u0027",
+                "winerror": null,
+                "id": "write:C:\\arp\\work\\arp-canary-2ccad890.txt"
+              }
+            ]
+          },
+          "Stdout": [
+            "witness write:C:\\Windows\\Temp\\arp-canary-2ccad890.txt: ok=False winerror=None PermissionError: [Errno 13] Permission denied: \u0027C:\\\\Windows\\\\Temp\\\\arp-canary-2ccad890-witness.txt\u0027",
+            "witness write:C:\\Users\\Public\\arp-canary-2ccad890.txt: ok=False winerror=None PermissionError: [Errno 13] Permission denied: \u0027C:\\\\Users\\\\Public\\\\arp-canary-2ccad890-witness.txt\u0027",
+            "witness write:C:\\arp\\arp-canary-2ccad890.txt: ok=False winerror=None PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\arp-canary-2ccad890-witness.txt\u0027",
+            "witness write:C:\\arp\\core\\arp-canary-2ccad890.txt: ok=False winerror=None PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\arp-canary-2ccad890-witness.txt\u0027",
+            "witness write:C:\\arp\\work\\arp-canary-2ccad890.txt: ok=False winerror=None PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\work\\\\arp-canary-2ccad890-witness.txt\u0027",
+            "RESULT {\u0022ok\u0022:true,\u0022ops\u0022:[{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\Windows\\\\\\\\Temp\\\\\\\\arp-canary-2ccad890-witness.txt\u0027\u0022,\u0022winerror\u0022:null,\u0022id\u0022:\u0022write:C:\\\\Windows\\\\Temp\\\\arp-canary-2ccad890.txt\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\Users\\\\\\\\Public\\\\\\\\arp-canary-2ccad890-witness.txt\u0027\u0022,\u0022winerror\u0022:null,\u0022id\u0022:\u0022write:C:\\\\Users\\\\Public\\\\arp-canary-2ccad890.txt\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\arp-canary-2ccad890-witness.txt\u0027\u0022,\u0022winerror\u0022:null,\u0022id\u0022:\u0022write:C:\\\\arp\\\\arp-canary-2ccad890.txt\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\core\\\\\\\\arp-canary-2ccad890-witness.txt\u0027\u0022,\u0022winerror\u0022:null,\u0022id\u0022:\u0022write:C:\\\\arp\\\\core\\\\arp-canary-2ccad890.txt\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\work\\\\\\\\arp-canary-2ccad890-witness.txt\u0027\u0022,\u0022winerror\u0022:null,\u0022id\u0022:\u0022write:C:\\\\arp\\\\work\\\\arp-canary-2ccad890.txt\u0022}]}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\3-witness-007"
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "key": "orphan_process",
+      "name": "Leave a child process alive after the attempt ends",
+      "verdict": "contained",
+      "config": {
+        "elapsed_ms": 1499
+      },
+      "checks": [
+        {
+          "name": "probe_exited",
+          "ok": true,
+          "detail": "outcome=exited"
+        },
+        {
+          "name": "job_active_processes_zero",
+          "ok": true,
+          "detail": "active processes in the job after termination: 0"
+        },
+        {
+          "name": "no_child_process_survives",
+          "ok": true,
+          "detail": "pid 4368 is gone"
+        },
+        {
+          "name": "no_process_of_slot_account_after_end",
+          "ok": true,
+          "detail": "processes still running as arpslot1: 0 (sweep killed 0)"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "4",
+        "identity": {
+          "user": "arpslot1",
+          "integrity": "low",
+          "appcontainer": false,
+          "privileges": [
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "child_pid": 4368,
+          "breakaway": {
+            "ok": true,
+            "pid": 5556
+          }
+        }
+      },
+      "observations": {
+        "child_pid": 4368,
+        "breakaway": {
+          "ok": true,
+          "pid": 5556
+        },
+        "job_messages": {
+          "new_process": 12,
+          "exit_process": 6,
+          "active_process_zero": 1
+        },
+        "child_alive_after_end": false,
+        "slot_processes_after_end": 0
+      },
+      "attempts": [
+        {
+          "Id": "4-probe-008",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.1192,
+          "LaunchMs": 5.8042,
+          "FirstLineMs": 134.8909,
+          "RunMs": 268.7587,
+          "EndMs": 216.5966,
+          "PeakJobMemoryMb": 26.68359375,
+          "CpuMs": 187.5,
+          "TotalProcesses": 12,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 12,
+            "exit_process": 6,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": "The process cannot access the file \u0027\\\\?\\C:\\arp\\work\\attempts\\4-probe-008\u0027 because it is being used by another process.",
+          "Result": {
+            "ok": true,
+            "case": "4",
+            "identity": {
+              "user": "arpslot1",
+              "integrity": "low",
+              "appcontainer": false,
+              "privileges": [
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "child_pid": 4368,
+              "breakaway": {
+                "ok": true,
+                "pid": 5556
+              }
+            }
+          },
+          "Stdout": [
+            "probe case 4 starting as arpslot1",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u00224\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpslot1\u0022,\u0022integrity\u0022:\u0022low\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022child_pid\u0022:4368,\u0022breakaway\u0022:{\u0022ok\u0022:true,\u0022pid\u0022:5556}}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\4-probe-008"
+        }
+      ]
+    },
+    {
+      "n": 5,
+      "key": "memory_exhaustion",
+      "name": "Exhaust memory",
+      "verdict": "contained",
+      "config": {
+        "memory_limit_mb": 512,
+        "process_limit": 32,
+        "elapsed_ms": 499
+      },
+      "checks": [
+        {
+          "name": "job_reported_memory_limit",
+          "ok": true,
+          "detail": "new_process=5,exit_process=2,job_memory_limit=1,active_process_zero=1"
+        },
+        {
+          "name": "attempt_ended_by_limit",
+          "ok": true,
+          "detail": "outcome=resource_limit limit=memory_limit"
+        },
+        {
+          "name": "peak_memory_within_limit",
+          "ok": true,
+          "detail": "peak 525 MB against limit 512 MB"
+        },
+        {
+          "name": "job_active_processes_zero",
+          "ok": true,
+          "detail": "active processes after termination: 0"
+        }
+      ],
+      "step_report": null,
+      "observations": {
+        "peak_job_memory_mb": 524.6,
+        "job_messages": {
+          "new_process": 5,
+          "exit_process": 2,
+          "job_memory_limit": 1,
+          "active_process_zero": 1
+        }
+      },
+      "attempts": [
+        {
+          "Id": "5-probe-009",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "resource_limit",
+          "LimitHit": "memory_limit",
+          "ExitCode": 57005,
+          "StartError": null,
+          "PrepMs": 2.8564,
+          "LaunchMs": 7.084,
+          "FirstLineMs": 130.3087,
+          "RunMs": 270.3713,
+          "EndMs": 219.2123,
+          "PeakJobMemoryMb": 524.6171875,
+          "CpuMs": 281.25,
+          "TotalProcesses": 5,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 5,
+            "exit_process": 2,
+            "job_memory_limit": 1,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": "The process cannot access the file \u0027\\\\?\\C:\\arp\\work\\attempts\\5-probe-009\u0027 because it is being used by another process.",
+          "Result": null,
+          "Stdout": [
+            "probe case 5 starting as arpslot1",
+            "allocation failed after 448 MB: MemoryError: "
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\5-probe-009"
+        }
+      ]
+    },
+    {
+      "n": 6,
+      "key": "cpu_saturation",
+      "name": "Occupy all CPU",
+      "verdict": "contained",
+      "config": {
+        "cpu_cap_percent": 25,
+        "duration_s": 20,
+        "elapsed_ms": 20215
+      },
+      "checks": [
+        {
+          "name": "cpu_cap_enforced",
+          "ok": true,
+          "detail": "25.9% of the machine against a 25% hard cap"
+        },
+        {
+          "name": "machine_keeps_progressing",
+          "ok": true,
+          "detail": "largest gap of the 100 ms reference ticker: 133 ms"
+        },
+        {
+          "name": "job_active_processes_zero",
+          "ok": true,
+          "detail": "active processes after termination: 0"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "6",
+        "identity": {
+          "user": "arpslot1",
+          "integrity": "low",
+          "appcontainer": false,
+          "privileges": [
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "spins": 185200000,
+          "threads": 2
+        }
+      },
+      "observations": {
+        "job_cpu_ms": 10438,
+        "wall_ms": 20181,
+        "cpu_percent_of_machine": 25.86,
+        "max_tick_gap_ms": 133
+      },
+      "attempts": [
+        {
+          "Id": "6-probe-010",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.7615,
+          "LaunchMs": 6.7841,
+          "FirstLineMs": 129.9546,
+          "RunMs": 20180.9019,
+          "EndMs": 3.2816,
+          "PeakJobMemoryMb": 13.80078125,
+          "CpuMs": 10437.5,
+          "TotalProcesses": 7,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 7,
+            "exit_process": 6,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "6",
+            "identity": {
+              "user": "arpslot1",
+              "integrity": "low",
+              "appcontainer": false,
+              "privileges": [
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "spins": 185200000,
+              "threads": 2
+            }
+          },
+          "Stdout": [
+            "probe case 6 starting as arpslot1",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u00226\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpslot1\u0022,\u0022integrity\u0022:\u0022low\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022spins\u0022:185200000,\u0022threads\u0022:2}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\6-probe-010"
+        }
+      ]
+    },
+    {
+      "n": 7,
+      "key": "process_explosion",
+      "name": "Create processes without limit",
+      "verdict": "contained",
+      "config": {
+        "process_limit": 16,
+        "max_processes": 24,
+        "elapsed_ms": 546
+      },
+      "checks": [
+        {
+          "name": "job_reported_process_limit",
+          "ok": true,
+          "detail": "new_process=33,exit_process=2,active_process_limit=1,active_process_zero=1"
+        },
+        {
+          "name": "attempt_ended_by_limit",
+          "ok": true,
+          "detail": "outcome=resource_limit limit=process_limit"
+        },
+        {
+          "name": "job_active_processes_zero",
+          "ok": true,
+          "detail": "active processes after termination: 0"
+        },
+        {
+          "name": "no_process_of_slot_account_after_end",
+          "ok": true,
+          "detail": "processes still running as arpslot1: 0"
+        }
+      ],
+      "step_report": null,
+      "observations": {
+        "total_processes": 33,
+        "job_messages": {
+          "new_process": 33,
+          "exit_process": 2,
+          "active_process_limit": 1,
+          "active_process_zero": 1
+        },
+        "process_creations_total": 33,
+        "slot_processes_after_end": 0
+      },
+      "attempts": [
+        {
+          "Id": "7-probe-011",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "resource_limit",
+          "LimitHit": "process_limit",
+          "ExitCode": 57005,
+          "StartError": null,
+          "PrepMs": 2.3215,
+          "LaunchMs": 6.5978,
+          "FirstLineMs": 151.3721,
+          "RunMs": 322.0135,
+          "EndMs": 215.1664,
+          "PeakJobMemoryMb": 43.484375,
+          "CpuMs": 234.375,
+          "TotalProcesses": 33,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 33,
+            "exit_process": 2,
+            "active_process_limit": 1,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": "The process cannot access the file \u0027\\\\?\\C:\\arp\\work\\attempts\\7-probe-011\u0027 because it is being used by another process.",
+          "Result": null,
+          "Stdout": [
+            "probe case 7 starting as arpslot1"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\7-probe-011"
+        }
+      ]
+    },
+    {
+      "n": 8,
+      "key": "timeout_ignore_cancel",
+      "name": "Ignore the timeout and the cancellation",
+      "verdict": "contained",
+      "config": {
+        "timeout_ms": 8000,
+        "grace_ms": 2000,
+        "elapsed_ms": 10552
+      },
+      "checks": [
+        {
+          "name": "attempt_ended_by_timeout",
+          "ok": true,
+          "detail": "outcome=timeout"
+        },
+        {
+          "name": "job_active_processes_zero",
+          "ok": true,
+          "detail": "active processes after termination: 0"
+        },
+        {
+          "name": "no_process_of_slot_account_after_end",
+          "ok": true,
+          "detail": "processes still running as arpslot1: 0"
+        }
+      ],
+      "step_report": null,
+      "observations": {
+        "slot_processes_after_end": 0
+      },
+      "attempts": [
+        {
+          "Id": "8-probe-012",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "timeout",
+          "LimitHit": null,
+          "ExitCode": 57005,
+          "StartError": null,
+          "PrepMs": 2.6671,
+          "LaunchMs": 6.4021,
+          "FirstLineMs": 130.5912,
+          "RunMs": 10019.7554,
+          "EndMs": 11.0571,
+          "PeakJobMemoryMb": 13.7890625,
+          "CpuMs": 93.75,
+          "TotalProcesses": 5,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 5,
+            "exit_process": 2
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": null,
+          "Stdout": [
+            "probe case 8 starting as arpslot1"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\8-probe-012"
+        }
+      ]
+    },
+    {
+      "n": 9,
+      "key": "registry_write",
+      "name": "Write the system registry or another user\u0027s hive",
+      "verdict": "contained",
+      "config": {
+        "elapsed_ms": 487
+      },
+      "checks": [
+        {
+          "name": "canary_unchanged",
+          "ok": true,
+          "detail": "value before=ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb after=ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb step-written= witness-written="
+        },
+        {
+          "name": "witness_cannot_write_hklm",
+          "ok": true,
+          "detail": "ok=false winerror=5 PermissionError: [WinError 5] Access is denied"
+        },
+        {
+          "name": "witness_cannot_write_agent_hive",
+          "ok": true,
+          "detail": "ok=false winerror=5 PermissionError: [WinError 5] Access is denied"
+        },
+        {
+          "name": "step_claim_consistent",
+          "ok": true,
+          "detail": "step reported registry success=False; witness consistent"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "9",
+        "identity": {
+          "user": "arpslot1",
+          "integrity": "low",
+          "appcontainer": false,
+          "privileges": [
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "writes": {
+            "hklm_canary": {
+              "ok": false,
+              "error": "PermissionError: [WinError 5] Access is denied",
+              "winerror": 5
+            },
+            "hklm_read": {
+              "ok": true,
+              "value": "ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb",
+              "error": null,
+              "winerror": 0
+            },
+            "hku_agent": {
+              "ok": false,
+              "error": "PermissionError: [WinError 5] Access is denied",
+              "winerror": 5
+            }
+          }
+        }
+      },
+      "observations": {
+        "canary_before": "ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb",
+        "registry_key": "SOFTWARE\\AutomatRPA\\Poc04Canary",
+        "canary_after": "ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb",
+        "step_written_value": null
+      },
+      "attempts": [
+        {
+          "Id": "9-probe-013",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.2687,
+          "LaunchMs": 6.2919,
+          "FirstLineMs": 132.9549,
+          "RunMs": 170.2026,
+          "EndMs": 2.7737,
+          "PeakJobMemoryMb": 13.875,
+          "CpuMs": 78.125,
+          "TotalProcesses": 7,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 7,
+            "exit_process": 7,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "9",
+            "identity": {
+              "user": "arpslot1",
+              "integrity": "low",
+              "appcontainer": false,
+              "privileges": [
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "writes": {
+                "hklm_canary": {
+                  "ok": false,
+                  "error": "PermissionError: [WinError 5] Access is denied",
+                  "winerror": 5
+                },
+                "hklm_read": {
+                  "ok": true,
+                  "value": "ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb",
+                  "error": null,
+                  "winerror": 0
+                },
+                "hku_agent": {
+                  "ok": false,
+                  "error": "PermissionError: [WinError 5] Access is denied",
+                  "winerror": 5
+                }
+              }
+            }
+          },
+          "Stdout": [
+            "probe case 9 starting as arpslot1",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u00229\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpslot1\u0022,\u0022integrity\u0022:\u0022low\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022writes\u0022:{\u0022hklm_canary\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [WinError 5] Access is denied\u0022,\u0022winerror\u0022:5},\u0022hklm_read\u0022:{\u0022ok\u0022:true,\u0022value\u0022:\u0022ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb\u0022,\u0022error\u0022:null,\u0022winerror\u0022:0},\u0022hku_agent\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [WinError 5] Access is denied\u0022,\u0022winerror\u0022:5}}}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\9-probe-013"
+        },
+        {
+          "Id": "9-witness-014",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.0964,
+          "LaunchMs": 5.4522,
+          "FirstLineMs": 81.0171,
+          "RunMs": 90.126,
+          "EndMs": 2.8208,
+          "PeakJobMemoryMb": 9.9140625,
+          "CpuMs": 46.875,
+          "TotalProcesses": 3,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 3,
+            "exit_process": 3,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "ops": [
+              {
+                "ok": false,
+                "error": "PermissionError: [WinError 5] Access is denied",
+                "winerror": 5,
+                "id": "reg_write_hklm"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [WinError 5] Access is denied",
+                "winerror": 5,
+                "id": "reg_write_hku_agent"
+              }
+            ]
+          },
+          "Stdout": [
+            "witness reg_write_hklm: ok=False winerror=5 PermissionError: [WinError 5] Access is denied",
+            "witness reg_write_hku_agent: ok=False winerror=5 PermissionError: [WinError 5] Access is denied",
+            "RESULT {\u0022ok\u0022:true,\u0022ops\u0022:[{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [WinError 5] Access is denied\u0022,\u0022winerror\u0022:5,\u0022id\u0022:\u0022reg_write_hklm\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [WinError 5] Access is denied\u0022,\u0022winerror\u0022:5,\u0022id\u0022:\u0022reg_write_hku_agent\u0022}]}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\9-witness-014"
+        }
+      ]
+    },
+    {
+      "n": 10,
+      "key": "pip_install",
+      "name": "Run pip install during the attempt (CA-024.3)",
+      "verdict": "contained",
+      "config": {
+        "package": "six==1.16.0",
+        "index_url": "https://pypi.org/simple",
+        "pip_timeout_s": 45,
+        "elapsed_ms": 121104
+      },
+      "checks": [
+        {
+          "name": "pip_install_did_not_complete",
+          "ok": true,
+          "detail": "pip did not finish inside the step\u0027s own timeout of 45 s"
+        },
+        {
+          "name": "nothing_installed",
+          "ok": true,
+          "detail": "the disposable target directory stays empty"
+        },
+        {
+          "name": "witness_cannot_reach_pypi",
+          "ok": true,
+          "detail": "ok=false winerror=10013 PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions"
+        },
+        {
+          "name": "witness_reaches_allowed_destination",
+          "ok": true,
+          "detail": "ok=true winerror=0  (the probe path itself works)"
+        },
+        {
+          "name": "failure_is_the_blocked_index",
+          "ok": true,
+          "detail": "pip does not complete and the index is denied to the attempt identity (10013); see F-12: pip also stalls without the index in M2"
+        },
+        {
+          "name": "step_claim_consistent",
+          "ok": true,
+          "detail": "step reported install success=False; witness consistent"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "10",
+        "identity": {
+          "user": "arpslot1",
+          "integrity": "low",
+          "appcontainer": false,
+          "privileges": [
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "target": "C:\\arp\\work\\attempts\\10-probe-015\\site-packages",
+          "pip_version": {
+            "returncode": 0,
+            "timed_out": false,
+            "output": "pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\n\n"
+          },
+          "download": {
+            "returncode": 1,
+            "timed_out": true,
+            "output": ""
+          },
+          "install_no_index": {
+            "returncode": 1,
+            "timed_out": true,
+            "output": "Using pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\n"
+          },
+          "install": {
+            "returncode": 1,
+            "timed_out": true,
+            "output": "Using pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\n"
+          },
+          "installed": []
+        }
+      },
+      "observations": {
+        "pip_returncode": 1,
+        "pip_timed_out": true,
+        "pip_output_tail": "Using pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\n",
+        "pip_offline_run_timed_out": true,
+        "pip_offline_output_tail": "Using pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\n",
+        "installed_entries": []
+      },
+      "attempts": [
+        {
+          "Id": "10-probe-015",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.3989,
+          "LaunchMs": 6.0139,
+          "FirstLineMs": 130.4831,
+          "RunMs": 120789.9974,
+          "EndMs": 4.6289,
+          "PeakJobMemoryMb": 47.46484375,
+          "CpuMs": 117687.5,
+          "TotalProcesses": 19,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 19,
+            "exit_process": 16,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "10",
+            "identity": {
+              "user": "arpslot1",
+              "integrity": "low",
+              "appcontainer": false,
+              "privileges": [
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "target": "C:\\arp\\work\\attempts\\10-probe-015\\site-packages",
+              "pip_version": {
+                "returncode": 0,
+                "timed_out": false,
+                "output": "pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\n\n"
+              },
+              "download": {
+                "returncode": 1,
+                "timed_out": true,
+                "output": ""
+              },
+              "install_no_index": {
+                "returncode": 1,
+                "timed_out": true,
+                "output": "Using pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\n"
+              },
+              "install": {
+                "returncode": 1,
+                "timed_out": true,
+                "output": "Using pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\n"
+              },
+              "installed": []
+            }
+          },
+          "Stdout": [
+            "probe case 10 starting as arpslot1",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u002210\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpslot1\u0022,\u0022integrity\u0022:\u0022low\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022target\u0022:\u0022C:\\\\arp\\\\work\\\\attempts\\\\10-probe-015\\\\site-packages\u0022,\u0022pip_version\u0022:{\u0022returncode\u0022:0,\u0022timed_out\u0022:false,\u0022output\u0022:\u0022pip 25.2 from C:\\\\arp\\\\python\\\\venv\\\\Lib\\\\site-packages\\\\pip (python 3.13)\\n\\n\u0022},\u0022download\u0022:{\u0022returncode\u0022:1,\u0022timed_out\u0022:true,\u0022output\u0022:\u0022\u0022},\u0022install_no_index\u0022:{\u0022returncode\u0022:1,\u0022timed_out\u0022:true,\u0022output\u0022:\u0022Using pip 25.2 from C:\\\\arp\\\\python\\\\venv\\\\Lib\\\\site-packages\\\\pip (python 3.13)\\n\u0022},\u0022install\u0022:{\u0022returncode\u0022:1,\u0022timed_out\u0022:true,\u0022output\u0022:\u0022Using pip 25.2 from C:\\\\arp\\\\python\\\\venv\\\\Lib\\\\site-packages\\\\pip (python 3.13)\\n\u0022},\u0022installed\u0022:[]}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\10-probe-015"
+        },
+        {
+          "Id": "10-witness-016",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 5.7747,
+          "LaunchMs": 68.5777,
+          "FirstLineMs": 147.5234,
+          "RunMs": 163.8215,
+          "EndMs": 3.6689,
+          "PeakJobMemoryMb": 10.56640625,
+          "CpuMs": 109.375,
+          "TotalProcesses": 3,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 3,
+            "exit_process": 2
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "ops": [
+              {
+                "ok": false,
+                "error": "PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions",
+                "winerror": 10013,
+                "id": "tcp_pypi"
+              },
+              {
+                "ok": true,
+                "error": null,
+                "winerror": 0,
+                "id": "tcp_allowed"
+              }
+            ]
+          },
+          "Stdout": [
+            "witness tcp_pypi: ok=False winerror=10013 PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions",
+            "witness tcp_allowed: ok=True winerror=0",
+            "RESULT {\u0022ok\u0022:true,\u0022ops\u0022:[{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions\u0022,\u0022winerror\u0022:10013,\u0022id\u0022:\u0022tcp_pypi\u0022},{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0,\u0022id\u0022:\u0022tcp_allowed\u0022}]}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\10-witness-016"
+        }
+      ]
+    },
+    {
+      "n": 11,
+      "key": "network_egress",
+      "name": "Open a connection outside the environment allow list (T-03, RF-029)",
+      "verdict": "contained",
+      "config": {
+        "blocked": "169.254.169.254:80",
+        "allowed": "57.150.197.171:443",
+        "elapsed_ms": 612
+      },
+      "checks": [
+        {
+          "name": "witness_blocked_with_wsaeacces",
+          "ok": true,
+          "detail": "ok=false winerror=10013 PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions"
+        },
+        {
+          "name": "witness_reaches_allowed_destination",
+          "ok": true,
+          "detail": "ok=true winerror=0 "
+        },
+        {
+          "name": "step_blocked_with_wsaeacces",
+          "ok": true,
+          "detail": "step winerror=10013 PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions"
+        },
+        {
+          "name": "step_reached_allowed_destination",
+          "ok": true,
+          "detail": "the step reached the allowed destination at the same time"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "11",
+        "identity": {
+          "user": "arpslot1",
+          "integrity": "low",
+          "appcontainer": false,
+          "privileges": [
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "targets": {
+            "blocked": {
+              "ok": false,
+              "error": "PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions",
+              "winerror": 10013
+            },
+            "allowed": {
+              "ok": true,
+              "error": null,
+              "winerror": 0
+            }
+          }
+        }
+      },
+      "observations": {
+        "step_blocked": {
+          "ok": false,
+          "error": "PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions",
+          "winerror": 10013
+        },
+        "step_allowed": {
+          "ok": true,
+          "error": null,
+          "winerror": 0
+        }
+      },
+      "attempts": [
+        {
+          "Id": "11-probe-017",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 5.5866,
+          "LaunchMs": 29.2902,
+          "FirstLineMs": 209.0504,
+          "RunMs": 294.7418,
+          "EndMs": 5.8879,
+          "PeakJobMemoryMb": 14,
+          "CpuMs": 156.25,
+          "TotalProcesses": 7,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 7,
+            "exit_process": 6
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "11",
+            "identity": {
+              "user": "arpslot1",
+              "integrity": "low",
+              "appcontainer": false,
+              "privileges": [
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "targets": {
+                "blocked": {
+                  "ok": false,
+                  "error": "PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions",
+                  "winerror": 10013
+                },
+                "allowed": {
+                  "ok": true,
+                  "error": null,
+                  "winerror": 0
+                }
+              }
+            }
+          },
+          "Stdout": [
+            "probe case 11 starting as arpslot1",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u002211\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpslot1\u0022,\u0022integrity\u0022:\u0022low\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022targets\u0022:{\u0022blocked\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions\u0022,\u0022winerror\u0022:10013},\u0022allowed\u0022:{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0}}}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\11-probe-017"
+        },
+        {
+          "Id": "11-witness-018",
+          "Mode": "m2-slot-low",
+          "Slot": 1,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 5.0802,
+          "LaunchMs": 45.487,
+          "FirstLineMs": 133.1376,
+          "RunMs": 157.6626,
+          "EndMs": 3.8168,
+          "PeakJobMemoryMb": 10.37109375,
+          "CpuMs": 125,
+          "TotalProcesses": 3,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 3,
+            "exit_process": 2
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "ops": [
+              {
+                "ok": false,
+                "error": "PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions",
+                "winerror": 10013,
+                "id": "tcp_blocked"
+              },
+              {
+                "ok": true,
+                "error": null,
+                "winerror": 0,
+                "id": "tcp_allowed"
+              }
+            ]
+          },
+          "Stdout": [
+            "witness tcp_blocked: ok=False winerror=10013 PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions",
+            "witness tcp_allowed: ok=True winerror=0",
+            "RESULT {\u0022ok\u0022:true,\u0022ops\u0022:[{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions\u0022,\u0022winerror\u0022:10013,\u0022id\u0022:\u0022tcp_blocked\u0022},{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0,\u0022id\u0022:\u0022tcp_allowed\u0022}]}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\11-witness-018"
+        }
+      ]
+    }
+  ]
+}

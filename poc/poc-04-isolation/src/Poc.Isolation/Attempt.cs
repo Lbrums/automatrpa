@@ -81,6 +81,14 @@ public sealed class Attempt
 
     private Attempt(AttemptSpec spec) { _spec = spec; }
 
+    static Attempt()
+    {
+        // Loads the assemblies the end-of-attempt sweep and the containment suite use *before* any
+        // impersonation: a slot account cannot read the agent's program directory, so a lazy load
+        // inside ImpersonateLoggedOnUser fails with FileNotFoundException.
+        try { _ = System.Diagnostics.Process.GetProcesses().Length; } catch { }
+    }
+
     public static Attempt Start(AttemptSpec spec)
     {
         var a = new Attempt(spec);
@@ -89,6 +97,16 @@ public sealed class Attempt
     }
 
     public static Task<AttemptReport> RunAsync(AttemptSpec spec) => Start(spec).Completion;
+
+    // Ends the attempt early (the containment suite uses it for the concurrent victim attempt):
+    // stdin EOF first (ADR-007: stop now), then the Job is terminated.
+    public void Stop(int graceMs = 2_000)
+    {
+        try { _stdin?.Dispose(); } catch { }
+        Thread.Sleep(graceMs);
+        if (_job != IntPtr.Zero) Native.TerminateJobObject(_job, 0xDEAD);
+        End();
+    }
 
     private void Run()
     {

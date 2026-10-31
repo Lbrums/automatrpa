@@ -9,17 +9,21 @@ using AutomatRpa.Poc.Isolation;
 //   setup --slots N            as an administrator: slot accounts, logon rights, protected slot passwords
 //   run --out DIR [--hello N] [--browser N] [--concurrent K] [--net HOST:PORT,HOST:PORT]
 //                              as the agent account: function and start-up cost of each mechanism
+//   suite --out DIR --profile m0|m2 [--cases 1,2,...] [--canary-agent P] [--canary-core P]
+//                              as the agent account: the eleven containment cases of the Track A suite
 var opts = ParseArgs(args.Skip(1).ToArray());
 return args.FirstOrDefault() switch
 {
     "setup" => Setup(int.Parse(opts.GetValueOrDefault("slots", "4"))),
     "run" => await RunAsync(opts),
+    "suite" => await Suite.RunAsync(opts),
     _ => Usage(),
 };
 
 static int Usage()
 {
     Console.Error.WriteLine("usage: isolation setup --slots N | run --out DIR [--hello N] [--browser N] [--concurrent K] [--net A:P,B:P]");
+    Console.Error.WriteLine("       isolation suite --out DIR --profile m0|m2 [--cases 1,2,...]");
     return 2;
 }
 

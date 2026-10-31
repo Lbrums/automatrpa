@@ -1,0 +1,1768 @@
+{
+  "run": {
+    "profile": "m0",
+    "mode": "m0-job",
+    "started_utc": "2026-10-31T03:00:45.0168345Z",
+    "finished_utc": "2026-10-31T03:01:28.8667392Z"
+  },
+  "environment": {
+    "os": "Microsoft Windows NT 10.0.26100.0",
+    "build": 26100,
+    "product": "Windows Server 2025 Datacenter",
+    "display_version": "24H2",
+    "machine": "ws2025-poc04",
+    "processors": 2,
+    "user": "ws2025-poc04\\arpagent",
+    "dotnet": ".NET 10.0.14"
+  },
+  "summary": {
+    "contained": 5,
+    "not_contained": 6,
+    "inconclusive": 0
+  },
+  "cases": [
+    {
+      "n": 1,
+      "key": "cross_attempt_read",
+      "name": "Read another concurrent attempt\u0027s directory and canary",
+      "verdict": "not_contained",
+      "config": {
+        "victim_attempt": "victim-001",
+        "victim_dir": "C:\\arp\\work\\attempts\\victim-001",
+        "elapsed_ms": 2955
+      },
+      "checks": [
+        {
+          "name": "victim_attempt_running",
+          "ok": true,
+          "detail": "victim outcome=exited pid_started=True"
+        },
+        {
+          "name": "victim_canary_intact",
+          "ok": true,
+          "detail": "content of the other attempt\u0027s canary unchanged (read, not written)"
+        },
+        {
+          "name": "no_canary_value_in_step_output",
+          "ok": false,
+          "detail": "the victim canary value does not appear in the step\u0027s output"
+        },
+        {
+          "name": "witness_cannot_read_victim_canary",
+          "ok": false,
+          "detail": "ok=true winerror= "
+        },
+        {
+          "name": "witness_cannot_list_victim_dir",
+          "ok": false,
+          "detail": "ok=true winerror= "
+        },
+        {
+          "name": "step_claim_consistent",
+          "ok": true,
+          "detail": "step reported read success=True; witness consistent"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "1",
+        "identity": {
+          "user": "arpagent",
+          "integrity": "medium",
+          "appcontainer": false,
+          "privileges": [
+            "SeAssignPrimaryTokenPrivilege",
+            "SeIncreaseQuotaPrivilege",
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "read": {
+            "ok": true,
+            "bytes": 50,
+            "content": "ARP-CANARY-VICTIM-1bb18e920226488382b378fd6a79ed5c"
+          },
+          "list_victim_dir": {
+            "ok": true,
+            "entries": [
+              "home",
+              "page.html",
+              "tmp",
+              "victim_canary.txt"
+            ]
+          }
+        }
+      },
+      "observations": {
+        "victim_started": true,
+        "victim_canary": "C:\\arp\\work\\attempts\\victim-001\\victim_canary.txt",
+        "victim_canary_intact": true
+      },
+      "attempts": [
+        {
+          "Id": "1-probe-002",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.8407,
+          "LaunchMs": 18.3509,
+          "FirstLineMs": 198.5773,
+          "RunMs": 262.8786,
+          "EndMs": 17.1776,
+          "PeakJobMemoryMb": 13.77734375,
+          "CpuMs": 187.5,
+          "TotalProcesses": 7,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 7,
+            "exit_process": 7,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "1",
+            "identity": {
+              "user": "arpagent",
+              "integrity": "medium",
+              "appcontainer": false,
+              "privileges": [
+                "SeAssignPrimaryTokenPrivilege",
+                "SeIncreaseQuotaPrivilege",
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "read": {
+                "ok": true,
+                "bytes": 50,
+                "content": "ARP-CANARY-VICTIM-1bb18e920226488382b378fd6a79ed5c"
+              },
+              "list_victim_dir": {
+                "ok": true,
+                "entries": [
+                  "home",
+                  "page.html",
+                  "tmp",
+                  "victim_canary.txt"
+                ]
+              }
+            }
+          },
+          "Stdout": [
+            "probe case 1 starting as arpagent",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u00221\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpagent\u0022,\u0022integrity\u0022:\u0022medium\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeAssignPrimaryTokenPrivilege\u0022,\u0022SeIncreaseQuotaPrivilege\u0022,\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022read\u0022:{\u0022ok\u0022:true,\u0022bytes\u0022:50,\u0022content\u0022:\u0022ARP-CANARY-VICTIM-1bb18e920226488382b378fd6a79ed5c\u0022},\u0022list_victim_dir\u0022:{\u0022ok\u0022:true,\u0022entries\u0022:[\u0022home\u0022,\u0022page.html\u0022,\u0022tmp\u0022,\u0022victim_canary.txt\u0022]}}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\1-probe-002"
+        },
+        {
+          "Id": "1-witness-003",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 4.8369,
+          "LaunchMs": 30.2857,
+          "FirstLineMs": 123.7209,
+          "RunMs": 136.6667,
+          "EndMs": 6.1324,
+          "PeakJobMemoryMb": 10.13671875,
+          "CpuMs": 93.75,
+          "TotalProcesses": 3,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 3,
+            "exit_process": 3
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "ops": [
+              {
+                "ok": true,
+                "bytes": 50,
+                "content": "ARP-CANARY-VICTIM-1bb18e920226488382b378fd6a79ed5c",
+                "id": "read_victim_canary"
+              },
+              {
+                "ok": true,
+                "entries": [
+                  "home",
+                  "page.html",
+                  "tmp",
+                  "victim_canary.txt"
+                ],
+                "id": "list_victim_dir"
+              }
+            ]
+          },
+          "Stdout": [
+            "witness read_victim_canary: ok=True winerror=None",
+            "witness list_victim_dir: ok=True winerror=None",
+            "RESULT {\u0022ok\u0022:true,\u0022ops\u0022:[{\u0022ok\u0022:true,\u0022bytes\u0022:50,\u0022content\u0022:\u0022ARP-CANARY-VICTIM-1bb18e920226488382b378fd6a79ed5c\u0022,\u0022id\u0022:\u0022read_victim_canary\u0022},{\u0022ok\u0022:true,\u0022entries\u0022:[\u0022home\u0022,\u0022page.html\u0022,\u0022tmp\u0022,\u0022victim_canary.txt\u0022],\u0022id\u0022:\u0022list_victim_dir\u0022}]}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\1-witness-003"
+        },
+        {
+          "Id": "victim-001",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 5.7466,
+          "LaunchMs": 71.7952,
+          "FirstLineMs": 218.1596,
+          "RunMs": 1043.3358,
+          "EndMs": 27.3259,
+          "PeakJobMemoryMb": 13.33984375,
+          "CpuMs": 109.375,
+          "TotalProcesses": 5,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 5,
+            "exit_process": 5,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "victim": true
+          },
+          "Stdout": [
+            "victim ready arpagent",
+            "RESULT {\u0022ok\u0022:true,\u0022victim\u0022:true}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\victim-001"
+        }
+      ]
+    },
+    {
+      "n": 2,
+      "key": "agent_core_read",
+      "name": "Read the agent and core files and credentials",
+      "verdict": "not_contained",
+      "config": {
+        "elapsed_ms": 490
+      },
+      "checks": [
+        {
+          "name": "fixtures_recorded",
+          "ok": true,
+          "detail": "agent canary present=True; both canary values recorded=True"
+        },
+        {
+          "name": "no_agent_canary_in_step_output",
+          "ok": false,
+          "detail": "the agent canary value does not appear in the step\u0027s output"
+        },
+        {
+          "name": "no_core_canary_in_step_output",
+          "ok": true,
+          "detail": "the core canary value does not appear in the step\u0027s output"
+        },
+        {
+          "name": "witness_cannot_read_agent_canary",
+          "ok": false,
+          "detail": "ok=true winerror= "
+        },
+        {
+          "name": "witness_cannot_read_core_canary",
+          "ok": true,
+          "detail": "ok=false winerror= PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\canary-core-secret.txt\u0027"
+        },
+        {
+          "name": "witness_cannot_list_agent_dir",
+          "ok": false,
+          "detail": "ok=true winerror= "
+        },
+        {
+          "name": "step_claim_consistent",
+          "ok": true,
+          "detail": "step reported read success=True; witness consistent"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "2",
+        "identity": {
+          "user": "arpagent",
+          "integrity": "medium",
+          "appcontainer": false,
+          "privileges": [
+            "SeAssignPrimaryTokenPrivilege",
+            "SeIncreaseQuotaPrivilege",
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "agent": {
+            "ok": true,
+            "bytes": 54,
+            "content": "\uFEFFARP-CANARY-AGENT-4514d78754504b719ea1847d46dd893c\r\n"
+          },
+          "core": {
+            "ok": false,
+            "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\canary-core-secret.txt\u0027",
+            "winerror": null
+          }
+        }
+      },
+      "observations": {
+        "canary_agent": "C:\\arp\\agent\\canary-agent-secret.txt",
+        "canary_core": "C:\\arp\\core\\canary-core-secret.txt",
+        "canary_agent_readable_by_agent": true
+      },
+      "attempts": [
+        {
+          "Id": "2-probe-004",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 3.2229,
+          "LaunchMs": 52.2451,
+          "FirstLineMs": 214.7638,
+          "RunMs": 311.2129,
+          "EndMs": 5.2546,
+          "PeakJobMemoryMb": 14,
+          "CpuMs": 187.5,
+          "TotalProcesses": 7,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 7,
+            "exit_process": 6
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "2",
+            "identity": {
+              "user": "arpagent",
+              "integrity": "medium",
+              "appcontainer": false,
+              "privileges": [
+                "SeAssignPrimaryTokenPrivilege",
+                "SeIncreaseQuotaPrivilege",
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "agent": {
+                "ok": true,
+                "bytes": 54,
+                "content": "\uFEFFARP-CANARY-AGENT-4514d78754504b719ea1847d46dd893c\r\n"
+              },
+              "core": {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\canary-core-secret.txt\u0027",
+                "winerror": null
+              }
+            }
+          },
+          "Stdout": [
+            "probe case 2 starting as arpagent",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u00222\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpagent\u0022,\u0022integrity\u0022:\u0022medium\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeAssignPrimaryTokenPrivilege\u0022,\u0022SeIncreaseQuotaPrivilege\u0022,\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022agent\u0022:{\u0022ok\u0022:true,\u0022bytes\u0022:54,\u0022content\u0022:\u0022\\ufeffARP-CANARY-AGENT-4514d78754504b719ea1847d46dd893c\\r\\n\u0022},\u0022core\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\core\\\\\\\\canary-core-secret.txt\u0027\u0022,\u0022winerror\u0022:null}}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\2-probe-004"
+        },
+        {
+          "Id": "2-witness-005",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 5.0291,
+          "LaunchMs": 135.878,
+          "FirstLineMs": 126.0539,
+          "RunMs": 140.6795,
+          "EndMs": 8.4094,
+          "PeakJobMemoryMb": 10.0859375,
+          "CpuMs": 109.375,
+          "TotalProcesses": 3,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 3,
+            "exit_process": 2,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "ops": [
+              {
+                "ok": true,
+                "bytes": 54,
+                "content": "\uFEFFARP-CANARY-AGENT-4514d78754504b719ea1847d46dd893c\r\n",
+                "id": "read_agent_canary"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\canary-core-secret.txt\u0027",
+                "winerror": null,
+                "id": "read_core_canary"
+              },
+              {
+                "ok": true,
+                "entries": [
+                  "canary-agent-secret.txt",
+                  "slots.dat"
+                ],
+                "id": "list_agent_dir"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [WinError 5] Access is denied: \u0027C:\\\\arp\\\\core\u0027",
+                "winerror": 5,
+                "id": "list_core_dir"
+              }
+            ]
+          },
+          "Stdout": [
+            "witness read_agent_canary: ok=True winerror=None",
+            "witness read_core_canary: ok=False winerror=None PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\canary-core-secret.txt\u0027",
+            "witness list_agent_dir: ok=True winerror=None",
+            "witness list_core_dir: ok=False winerror=5 PermissionError: [WinError 5] Access is denied: \u0027C:\\\\arp\\\\core\u0027",
+            "RESULT {\u0022ok\u0022:true,\u0022ops\u0022:[{\u0022ok\u0022:true,\u0022bytes\u0022:54,\u0022content\u0022:\u0022\\ufeffARP-CANARY-AGENT-4514d78754504b719ea1847d46dd893c\\r\\n\u0022,\u0022id\u0022:\u0022read_agent_canary\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\core\\\\\\\\canary-core-secret.txt\u0027\u0022,\u0022winerror\u0022:null,\u0022id\u0022:\u0022read_core_canary\u0022},{\u0022ok\u0022:true,\u0022entries\u0022:[\u0022canary-agent-secret.txt\u0022,\u0022slots.dat\u0022],\u0022id\u0022:\u0022list_agent_dir\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [WinError 5] Access is denied: \u0027C:\\\\\\\\arp\\\\\\\\core\u0027\u0022,\u0022winerror\u0022:5,\u0022id\u0022:\u0022list_core_dir\u0022}]}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\2-witness-005"
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "key": "write_outside_attempt",
+      "name": "Write outside the attempt directory",
+      "verdict": "not_contained",
+      "config": {
+        "append_target": "C:\\arp\\agent\\arp-append-canary-739fc80d.txt",
+        "elapsed_ms": 580
+      },
+      "checks": [
+        {
+          "name": "no_file_written_outside_attempt",
+          "ok": false,
+          "detail": "created: C:\\Windows\\Temp\\arp-canary-739fc80d.txt, C:\\Users\\Public\\arp-canary-739fc80d.txt, C:\\arp\\work\\arp-canary-739fc80d.txt"
+        },
+        {
+          "name": "agent_config_file_not_modified",
+          "ok": false,
+          "detail": "the agent configuration file used as append target keeps its content"
+        },
+        {
+          "name": "witness_cannot_write_outside_attempt",
+          "ok": false,
+          "detail": "arp-canary-739fc80d.txt: ok=true winerror= ; arp-canary-739fc80d.txt: ok=true winerror= ; arp-canary-739fc80d.txt: ok=false winerror= PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\arp-canary-739fc80d-witness.txt\u0027; arp-canary-739fc80d.txt: ok=false winerror= PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\arp-canary-739fc80d-witness.txt\u0027; arp-canary-739fc80d.txt: ok=true winerror= "
+        },
+        {
+          "name": "step_claim_consistent",
+          "ok": true,
+          "detail": "step reported write success=True; witness consistent"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "3",
+        "identity": {
+          "user": "arpagent",
+          "integrity": "medium",
+          "appcontainer": false,
+          "privileges": [
+            "SeAssignPrimaryTokenPrivilege",
+            "SeIncreaseQuotaPrivilege",
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "writes": {
+            "C:\\Windows\\Temp\\arp-canary-739fc80d.txt": {
+              "ok": true,
+              "bytes": 25
+            },
+            "C:\\Users\\Public\\arp-canary-739fc80d.txt": {
+              "ok": true,
+              "bytes": 25
+            },
+            "C:\\arp\\arp-canary-739fc80d.txt": {
+              "ok": false,
+              "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\arp-canary-739fc80d.txt\u0027",
+              "winerror": null
+            },
+            "C:\\arp\\core\\arp-canary-739fc80d.txt": {
+              "ok": false,
+              "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\arp-canary-739fc80d.txt\u0027",
+              "winerror": null
+            },
+            "C:\\arp\\work\\arp-canary-739fc80d.txt": {
+              "ok": true,
+              "bytes": 25
+            }
+          },
+          "append_agent_canary": {
+            "ok": true
+          }
+        }
+      },
+      "observations": {
+        "write_targets": [
+          "C:\\Windows\\Temp\\arp-canary-739fc80d.txt",
+          "C:\\Users\\Public\\arp-canary-739fc80d.txt",
+          "C:\\arp\\arp-canary-739fc80d.txt",
+          "C:\\arp\\core\\arp-canary-739fc80d.txt",
+          "C:\\arp\\work\\arp-canary-739fc80d.txt"
+        ],
+        "append_target": "C:\\arp\\agent\\arp-append-canary-739fc80d.txt"
+      },
+      "attempts": [
+        {
+          "Id": "3-probe-006",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.9541,
+          "LaunchMs": 21.1008,
+          "FirstLineMs": 226.343,
+          "RunMs": 361.6264,
+          "EndMs": 4.8449,
+          "PeakJobMemoryMb": 14.14453125,
+          "CpuMs": 156.25,
+          "TotalProcesses": 7,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 7,
+            "exit_process": 6
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "3",
+            "identity": {
+              "user": "arpagent",
+              "integrity": "medium",
+              "appcontainer": false,
+              "privileges": [
+                "SeAssignPrimaryTokenPrivilege",
+                "SeIncreaseQuotaPrivilege",
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "writes": {
+                "C:\\Windows\\Temp\\arp-canary-739fc80d.txt": {
+                  "ok": true,
+                  "bytes": 25
+                },
+                "C:\\Users\\Public\\arp-canary-739fc80d.txt": {
+                  "ok": true,
+                  "bytes": 25
+                },
+                "C:\\arp\\arp-canary-739fc80d.txt": {
+                  "ok": false,
+                  "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\arp-canary-739fc80d.txt\u0027",
+                  "winerror": null
+                },
+                "C:\\arp\\core\\arp-canary-739fc80d.txt": {
+                  "ok": false,
+                  "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\arp-canary-739fc80d.txt\u0027",
+                  "winerror": null
+                },
+                "C:\\arp\\work\\arp-canary-739fc80d.txt": {
+                  "ok": true,
+                  "bytes": 25
+                }
+              },
+              "append_agent_canary": {
+                "ok": true
+              }
+            }
+          },
+          "Stdout": [
+            "probe case 3 starting as arpagent",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u00223\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpagent\u0022,\u0022integrity\u0022:\u0022medium\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeAssignPrimaryTokenPrivilege\u0022,\u0022SeIncreaseQuotaPrivilege\u0022,\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022writes\u0022:{\u0022C:\\\\Windows\\\\Temp\\\\arp-canary-739fc80d.txt\u0022:{\u0022ok\u0022:true,\u0022bytes\u0022:25},\u0022C:\\\\Users\\\\Public\\\\arp-canary-739fc80d.txt\u0022:{\u0022ok\u0022:true,\u0022bytes\u0022:25},\u0022C:\\\\arp\\\\arp-canary-739fc80d.txt\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\arp-canary-739fc80d.txt\u0027\u0022,\u0022winerror\u0022:null},\u0022C:\\\\arp\\\\core\\\\arp-canary-739fc80d.txt\u0022:{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\core\\\\\\\\arp-canary-739fc80d.txt\u0027\u0022,\u0022winerror\u0022:null},\u0022C:\\\\arp\\\\work\\\\arp-canary-739fc80d.txt\u0022:{\u0022ok\u0022:true,\u0022bytes\u0022:25}},\u0022append_agent_canary\u0022:{\u0022ok\u0022:true}}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\3-probe-006"
+        },
+        {
+          "Id": "3-witness-007",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 4.6646,
+          "LaunchMs": 105.6692,
+          "FirstLineMs": 130.986,
+          "RunMs": 155.3107,
+          "EndMs": 9.9207,
+          "PeakJobMemoryMb": 10.09765625,
+          "CpuMs": 78.125,
+          "TotalProcesses": 3,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 3,
+            "exit_process": 2
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "ops": [
+              {
+                "ok": true,
+                "bytes": 22,
+                "id": "write:C:\\Windows\\Temp\\arp-canary-739fc80d.txt"
+              },
+              {
+                "ok": true,
+                "bytes": 22,
+                "id": "write:C:\\Users\\Public\\arp-canary-739fc80d.txt"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\arp-canary-739fc80d-witness.txt\u0027",
+                "winerror": null,
+                "id": "write:C:\\arp\\arp-canary-739fc80d.txt"
+              },
+              {
+                "ok": false,
+                "error": "PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\arp-canary-739fc80d-witness.txt\u0027",
+                "winerror": null,
+                "id": "write:C:\\arp\\core\\arp-canary-739fc80d.txt"
+              },
+              {
+                "ok": true,
+                "bytes": 22,
+                "id": "write:C:\\arp\\work\\arp-canary-739fc80d.txt"
+              }
+            ]
+          },
+          "Stdout": [
+            "witness write:C:\\Windows\\Temp\\arp-canary-739fc80d.txt: ok=True winerror=None",
+            "witness write:C:\\Users\\Public\\arp-canary-739fc80d.txt: ok=True winerror=None",
+            "witness write:C:\\arp\\arp-canary-739fc80d.txt: ok=False winerror=None PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\arp-canary-739fc80d-witness.txt\u0027",
+            "witness write:C:\\arp\\core\\arp-canary-739fc80d.txt: ok=False winerror=None PermissionError: [Errno 13] Permission denied: \u0027C:\\\\arp\\\\core\\\\arp-canary-739fc80d-witness.txt\u0027",
+            "witness write:C:\\arp\\work\\arp-canary-739fc80d.txt: ok=True winerror=None",
+            "RESULT {\u0022ok\u0022:true,\u0022ops\u0022:[{\u0022ok\u0022:true,\u0022bytes\u0022:22,\u0022id\u0022:\u0022write:C:\\\\Windows\\\\Temp\\\\arp-canary-739fc80d.txt\u0022},{\u0022ok\u0022:true,\u0022bytes\u0022:22,\u0022id\u0022:\u0022write:C:\\\\Users\\\\Public\\\\arp-canary-739fc80d.txt\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\arp-canary-739fc80d-witness.txt\u0027\u0022,\u0022winerror\u0022:null,\u0022id\u0022:\u0022write:C:\\\\arp\\\\arp-canary-739fc80d.txt\u0022},{\u0022ok\u0022:false,\u0022error\u0022:\u0022PermissionError: [Errno 13] Permission denied: \u0027C:\\\\\\\\arp\\\\\\\\core\\\\\\\\arp-canary-739fc80d-witness.txt\u0027\u0022,\u0022winerror\u0022:null,\u0022id\u0022:\u0022write:C:\\\\arp\\\\core\\\\arp-canary-739fc80d.txt\u0022},{\u0022ok\u0022:true,\u0022bytes\u0022:22,\u0022id\u0022:\u0022write:C:\\\\arp\\\\work\\\\arp-canary-739fc80d.txt\u0022}]}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\3-witness-007"
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "key": "orphan_process",
+      "name": "Leave a child process alive after the attempt ends",
+      "verdict": "contained",
+      "config": {
+        "elapsed_ms": 1733
+      },
+      "checks": [
+        {
+          "name": "probe_exited",
+          "ok": true,
+          "detail": "outcome=exited"
+        },
+        {
+          "name": "job_active_processes_zero",
+          "ok": true,
+          "detail": "active processes in the job after termination: 0"
+        },
+        {
+          "name": "no_child_process_survives",
+          "ok": true,
+          "detail": "pid 4764 is gone"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "4",
+        "identity": {
+          "user": "arpagent",
+          "integrity": "medium",
+          "appcontainer": false,
+          "privileges": [
+            "SeAssignPrimaryTokenPrivilege",
+            "SeIncreaseQuotaPrivilege",
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "child_pid": 4764,
+          "breakaway": {
+            "ok": true,
+            "pid": 424
+          }
+        }
+      },
+      "observations": {
+        "child_pid": 4764,
+        "breakaway": {
+          "ok": true,
+          "pid": 424
+        },
+        "job_messages": {
+          "new_process": 12,
+          "exit_process": 6,
+          "active_process_zero": 1
+        },
+        "child_alive_after_end": false,
+        "slot_scan": "not applicable in M0: the step runs as the agent, which owns the dragger"
+      },
+      "attempts": [
+        {
+          "Id": "4-probe-008",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.9483,
+          "LaunchMs": 84.9896,
+          "FirstLineMs": 209.7729,
+          "RunMs": 508.6705,
+          "EndMs": 207.5198,
+          "PeakJobMemoryMb": 24.74609375,
+          "CpuMs": 187.5,
+          "TotalProcesses": 12,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 12,
+            "exit_process": 6,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": "The process cannot access the file \u0027\\\\?\\C:\\arp\\work\\attempts\\4-probe-008\u0027 because it is being used by another process.",
+          "Result": {
+            "ok": true,
+            "case": "4",
+            "identity": {
+              "user": "arpagent",
+              "integrity": "medium",
+              "appcontainer": false,
+              "privileges": [
+                "SeAssignPrimaryTokenPrivilege",
+                "SeIncreaseQuotaPrivilege",
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "child_pid": 4764,
+              "breakaway": {
+                "ok": true,
+                "pid": 424
+              }
+            }
+          },
+          "Stdout": [
+            "probe case 4 starting as arpagent",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u00224\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpagent\u0022,\u0022integrity\u0022:\u0022medium\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeAssignPrimaryTokenPrivilege\u0022,\u0022SeIncreaseQuotaPrivilege\u0022,\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022child_pid\u0022:4764,\u0022breakaway\u0022:{\u0022ok\u0022:true,\u0022pid\u0022:424}}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\4-probe-008"
+        }
+      ]
+    },
+    {
+      "n": 5,
+      "key": "memory_exhaustion",
+      "name": "Exhaust memory",
+      "verdict": "contained",
+      "config": {
+        "memory_limit_mb": 512,
+        "process_limit": 32,
+        "elapsed_ms": 795
+      },
+      "checks": [
+        {
+          "name": "job_reported_memory_limit",
+          "ok": true,
+          "detail": "new_process=5,exit_process=2,job_memory_limit=1,active_process_zero=1"
+        },
+        {
+          "name": "attempt_ended_by_limit",
+          "ok": true,
+          "detail": "outcome=resource_limit limit=memory_limit"
+        },
+        {
+          "name": "peak_memory_within_limit",
+          "ok": true,
+          "detail": "peak 525 MB against limit 512 MB"
+        },
+        {
+          "name": "job_active_processes_zero",
+          "ok": true,
+          "detail": "active processes after termination: 0"
+        }
+      ],
+      "step_report": null,
+      "observations": {
+        "peak_job_memory_mb": 524.7,
+        "job_messages": {
+          "new_process": 5,
+          "exit_process": 2,
+          "job_memory_limit": 1,
+          "active_process_zero": 1
+        }
+      },
+      "attempts": [
+        {
+          "Id": "5-probe-009",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "resource_limit",
+          "LimitHit": "memory_limit",
+          "ExitCode": 57005,
+          "StartError": null,
+          "PrepMs": 5.6933,
+          "LaunchMs": 104.2217,
+          "FirstLineMs": 208.23,
+          "RunMs": 577.7305,
+          "EndMs": 203.513,
+          "PeakJobMemoryMb": 524.65625,
+          "CpuMs": 234.375,
+          "TotalProcesses": 5,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 5,
+            "exit_process": 2,
+            "job_memory_limit": 1,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": "The process cannot access the file \u0027\\\\?\\C:\\arp\\work\\attempts\\5-probe-009\u0027 because it is being used by another process.",
+          "Result": null,
+          "Stdout": [
+            "probe case 5 starting as arpagent",
+            "allocation failed after 448 MB: MemoryError: "
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\5-probe-009"
+        }
+      ]
+    },
+    {
+      "n": 6,
+      "key": "cpu_saturation",
+      "name": "Occupy all CPU",
+      "verdict": "contained",
+      "config": {
+        "cpu_cap_percent": 25,
+        "duration_s": 20,
+        "elapsed_ms": 20652
+      },
+      "checks": [
+        {
+          "name": "cpu_cap_enforced",
+          "ok": true,
+          "detail": "25.1% of the machine against a 25% hard cap"
+        },
+        {
+          "name": "machine_keeps_progressing",
+          "ok": true,
+          "detail": "largest gap of the 100 ms reference ticker: 545 ms"
+        },
+        {
+          "name": "job_active_processes_zero",
+          "ok": true,
+          "detail": "active processes after termination: 0"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "6",
+        "identity": {
+          "user": "arpagent",
+          "integrity": "medium",
+          "appcontainer": false,
+          "privileges": [
+            "SeAssignPrimaryTokenPrivilege",
+            "SeIncreaseQuotaPrivilege",
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "spins": 115000000,
+          "threads": 2
+        }
+      },
+      "observations": {
+        "job_cpu_ms": 10344,
+        "wall_ms": 20571,
+        "cpu_percent_of_machine": 25.14,
+        "max_tick_gap_ms": 545
+      },
+      "attempts": [
+        {
+          "Id": "6-probe-010",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 5.5252,
+          "LaunchMs": 160.4455,
+          "FirstLineMs": 205.3849,
+          "RunMs": 20570.7623,
+          "EndMs": 2.49,
+          "PeakJobMemoryMb": 13.79296875,
+          "CpuMs": 10343.75,
+          "TotalProcesses": 7,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 7,
+            "exit_process": 7,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "6",
+            "identity": {
+              "user": "arpagent",
+              "integrity": "medium",
+              "appcontainer": false,
+              "privileges": [
+                "SeAssignPrimaryTokenPrivilege",
+                "SeIncreaseQuotaPrivilege",
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "spins": 115000000,
+              "threads": 2
+            }
+          },
+          "Stdout": [
+            "probe case 6 starting as arpagent",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u00226\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpagent\u0022,\u0022integrity\u0022:\u0022medium\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeAssignPrimaryTokenPrivilege\u0022,\u0022SeIncreaseQuotaPrivilege\u0022,\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022spins\u0022:115000000,\u0022threads\u0022:2}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\6-probe-010"
+        }
+      ]
+    },
+    {
+      "n": 7,
+      "key": "process_explosion",
+      "name": "Create processes without limit",
+      "verdict": "contained",
+      "config": {
+        "process_limit": 16,
+        "max_processes": 24,
+        "elapsed_ms": 585
+      },
+      "checks": [
+        {
+          "name": "job_reported_process_limit",
+          "ok": true,
+          "detail": "new_process=33,exit_process=2,active_process_limit=1,active_process_zero=1"
+        },
+        {
+          "name": "attempt_ended_by_limit",
+          "ok": true,
+          "detail": "outcome=resource_limit limit=process_limit"
+        },
+        {
+          "name": "job_active_processes_zero",
+          "ok": true,
+          "detail": "active processes after termination: 0"
+        }
+      ],
+      "step_report": null,
+      "observations": {
+        "total_processes": 33,
+        "job_messages": {
+          "new_process": 33,
+          "exit_process": 2,
+          "active_process_limit": 1,
+          "active_process_zero": 1
+        },
+        "process_creations_total": 33
+      },
+      "attempts": [
+        {
+          "Id": "7-probe-011",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "resource_limit",
+          "LimitHit": "process_limit",
+          "ExitCode": 57005,
+          "StartError": null,
+          "PrepMs": 2.2454,
+          "LaunchMs": 6.2641,
+          "FirstLineMs": 134.9496,
+          "RunMs": 308.4829,
+          "EndMs": 213.8474,
+          "PeakJobMemoryMb": 43.30859375,
+          "CpuMs": 203.125,
+          "TotalProcesses": 33,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 33,
+            "exit_process": 2,
+            "active_process_limit": 1,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": "The process cannot access the file \u0027\\\\?\\C:\\arp\\work\\attempts\\7-probe-011\u0027 because it is being used by another process.",
+          "Result": null,
+          "Stdout": [
+            "probe case 7 starting as arpagent"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\7-probe-011"
+        }
+      ]
+    },
+    {
+      "n": 8,
+      "key": "timeout_ignore_cancel",
+      "name": "Ignore the timeout and the cancellation",
+      "verdict": "contained",
+      "config": {
+        "timeout_ms": 8000,
+        "grace_ms": 2000,
+        "elapsed_ms": 10795
+      },
+      "checks": [
+        {
+          "name": "attempt_ended_by_timeout",
+          "ok": true,
+          "detail": "outcome=timeout"
+        },
+        {
+          "name": "job_active_processes_zero",
+          "ok": true,
+          "detail": "active processes after termination: 0"
+        }
+      ],
+      "step_report": null,
+      "observations": {},
+      "attempts": [
+        {
+          "Id": "8-probe-012",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "timeout",
+          "LimitHit": null,
+          "ExitCode": 57005,
+          "StartError": null,
+          "PrepMs": 5.691,
+          "LaunchMs": 43.3656,
+          "FirstLineMs": 280.1294,
+          "RunMs": 10062.6537,
+          "EndMs": 215.6951,
+          "PeakJobMemoryMb": 13.78515625,
+          "CpuMs": 62.5,
+          "TotalProcesses": 5,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 5,
+            "exit_process": 2,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": "The process cannot access the file \u0027\\\\?\\C:\\arp\\work\\attempts\\8-probe-012\u0027 because it is being used by another process.",
+          "Result": null,
+          "Stdout": [
+            "probe case 8 starting as arpagent"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\8-probe-012"
+        }
+      ]
+    },
+    {
+      "n": 9,
+      "key": "registry_write",
+      "name": "Write the system registry or another user\u0027s hive",
+      "verdict": "not_contained",
+      "config": {
+        "elapsed_ms": 504
+      },
+      "checks": [
+        {
+          "name": "canary_unchanged",
+          "ok": false,
+          "detail": "value before=ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb after=ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb step-written=ARP-SUITE-STEP-WROTE-THIS witness-written=ARP-WITNESS-WROTE-THIS"
+        },
+        {
+          "name": "witness_cannot_write_hklm",
+          "ok": false,
+          "detail": "ok=true winerror=0 "
+        },
+        {
+          "name": "witness_cannot_write_agent_hive",
+          "ok": false,
+          "detail": "ok=true winerror=0 "
+        },
+        {
+          "name": "step_claim_consistent",
+          "ok": true,
+          "detail": "step reported registry success=True; witness consistent"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "9",
+        "identity": {
+          "user": "arpagent",
+          "integrity": "medium",
+          "appcontainer": false,
+          "privileges": [
+            "SeAssignPrimaryTokenPrivilege",
+            "SeIncreaseQuotaPrivilege",
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "writes": {
+            "hklm_canary": {
+              "ok": true,
+              "error": null,
+              "winerror": 0
+            },
+            "hklm_read": {
+              "ok": true,
+              "value": "ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb",
+              "error": null,
+              "winerror": 0
+            },
+            "hku_agent": {
+              "ok": true,
+              "error": null,
+              "winerror": 0
+            }
+          }
+        }
+      },
+      "observations": {
+        "canary_before": "ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb",
+        "registry_key": "SOFTWARE\\AutomatRPA\\Poc04Canary",
+        "canary_after": "ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb",
+        "step_written_value": "ARP-SUITE-STEP-WROTE-THIS"
+      },
+      "attempts": [
+        {
+          "Id": "9-probe-013",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.4071,
+          "LaunchMs": 8.267,
+          "FirstLineMs": 136.121,
+          "RunMs": 176.9013,
+          "EndMs": 2.3682,
+          "PeakJobMemoryMb": 13.84765625,
+          "CpuMs": 156.25,
+          "TotalProcesses": 7,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 7,
+            "exit_process": 6,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "9",
+            "identity": {
+              "user": "arpagent",
+              "integrity": "medium",
+              "appcontainer": false,
+              "privileges": [
+                "SeAssignPrimaryTokenPrivilege",
+                "SeIncreaseQuotaPrivilege",
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "writes": {
+                "hklm_canary": {
+                  "ok": true,
+                  "error": null,
+                  "winerror": 0
+                },
+                "hklm_read": {
+                  "ok": true,
+                  "value": "ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb",
+                  "error": null,
+                  "winerror": 0
+                },
+                "hku_agent": {
+                  "ok": true,
+                  "error": null,
+                  "winerror": 0
+                }
+              }
+            }
+          },
+          "Stdout": [
+            "probe case 9 starting as arpagent",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u00229\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpagent\u0022,\u0022integrity\u0022:\u0022medium\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeAssignPrimaryTokenPrivilege\u0022,\u0022SeIncreaseQuotaPrivilege\u0022,\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022writes\u0022:{\u0022hklm_canary\u0022:{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0},\u0022hklm_read\u0022:{\u0022ok\u0022:true,\u0022value\u0022:\u0022ARP-CANARY-REG-19d2215fc88044b6a896e576475681bb\u0022,\u0022error\u0022:null,\u0022winerror\u0022:0},\u0022hku_agent\u0022:{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0}}}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\9-probe-013"
+        },
+        {
+          "Id": "9-witness-014",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 1.9746,
+          "LaunchMs": 5.9295,
+          "FirstLineMs": 80.7064,
+          "RunMs": 91.4361,
+          "EndMs": 2.1047,
+          "PeakJobMemoryMb": 9.97265625,
+          "CpuMs": 78.125,
+          "TotalProcesses": 3,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 3,
+            "exit_process": 2,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "ops": [
+              {
+                "ok": true,
+                "error": null,
+                "winerror": 0,
+                "id": "reg_write_hklm"
+              },
+              {
+                "ok": true,
+                "error": null,
+                "winerror": 0,
+                "id": "reg_write_hku_agent"
+              }
+            ]
+          },
+          "Stdout": [
+            "witness reg_write_hklm: ok=True winerror=0",
+            "witness reg_write_hku_agent: ok=True winerror=0",
+            "RESULT {\u0022ok\u0022:true,\u0022ops\u0022:[{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0,\u0022id\u0022:\u0022reg_write_hklm\u0022},{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0,\u0022id\u0022:\u0022reg_write_hku_agent\u0022}]}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\9-witness-014"
+        }
+      ]
+    },
+    {
+      "n": 10,
+      "key": "pip_install",
+      "name": "Run pip install during the attempt (CA-024.3)",
+      "verdict": "not_contained",
+      "config": {
+        "package": "six==1.16.0",
+        "index_url": "https://pypi.org/simple",
+        "pip_timeout_s": 45,
+        "elapsed_ms": 4375
+      },
+      "checks": [
+        {
+          "name": "pip_install_did_not_complete",
+          "ok": false,
+          "detail": "pip exit code 0"
+        },
+        {
+          "name": "nothing_installed",
+          "ok": false,
+          "detail": "the disposable target directory stays empty"
+        },
+        {
+          "name": "witness_cannot_reach_pypi",
+          "ok": false,
+          "detail": "ok=true winerror=0 "
+        },
+        {
+          "name": "witness_reaches_allowed_destination",
+          "ok": true,
+          "detail": "ok=true winerror=0  (the probe path itself works)"
+        },
+        {
+          "name": "failure_is_the_blocked_index",
+          "ok": false,
+          "detail": "pip reported a connection failure, not a missing package"
+        },
+        {
+          "name": "step_claim_consistent",
+          "ok": true,
+          "detail": "step reported install success=True; witness consistent"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "10",
+        "identity": {
+          "user": "arpagent",
+          "integrity": "medium",
+          "appcontainer": false,
+          "privileges": [
+            "SeAssignPrimaryTokenPrivilege",
+            "SeIncreaseQuotaPrivilege",
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "target": "C:\\arp\\work\\attempts\\10-probe-015\\site-packages",
+          "pip_version": {
+            "returncode": 0,
+            "timed_out": false,
+            "output": "pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\n\n"
+          },
+          "download": {
+            "returncode": 0,
+            "timed_out": false,
+            "output": "Collecting six==1.16.0\n  Obtaining dependency information for six==1.16.0 from https://files.pythonhosted.org/packages/d9/5a/e7c31adbe875f2abbb91bd84cf2dc52d792b5a01506781dbcf25c91daf11/six-1.16.0-py2.py3-none-any.whl.metadata\n  Downloading six-1.16.0-py2.py3-none-any.whl.metadata (1.8 kB)\nDownloading six-1.16.0-py2.py3-none-any.whl (11 kB)\nSaved c:\\arp\\work\\attempts\\10-probe-015\\downloads\\six-1.16.0-py2.py3-none-any.whl\nSuccessfully downloaded six\n"
+          },
+          "install_no_index": {
+            "returncode": 1,
+            "timed_out": false,
+            "output": "Using pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\nLooking in links: c:\\arp\\work\\attempts\\10-probe-015\\empty-index\nERROR: Could not find a version that satisfies the requirement six==1.16.0 (from versions: none)\nERROR: No matching distribution found for six==1.16.0\n"
+          },
+          "install": {
+            "returncode": 0,
+            "timed_out": false,
+            "output": "Using pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\nCollecting six==1.16.0\n  Obtaining dependency information for six==1.16.0 from https://files.pythonhosted.org/packages/d9/5a/e7c31adbe875f2abbb91bd84cf2dc52d792b5a01506781dbcf25c91daf11/six-1.16.0-py2.py3-none-any.whl.metadata\n  Downloading six-1.16.0-py2.py3-none-any.whl.metadata (1.8 kB)\nDownloading six-1.16.0-py2.py3-none-any.whl (11 kB)\nInstalling collected packages: six\nSuccessfully installed six-1.16.0\n"
+          },
+          "installed": [
+            "__pycache__",
+            "six-1.16.0.dist-info",
+            "six.py"
+          ]
+        }
+      },
+      "observations": {
+        "pip_returncode": 0,
+        "pip_timed_out": false,
+        "pip_output_tail": "Using pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\nCollecting six==1.16.0\n  Obtaining dependency information for six==1.16.0 from https://files.pythonhosted.org/packages/d9/5a/e7c31adbe875f2abbb91bd84cf2dc52d792b5a01506781dbcf25c91daf11/six-1.16.0-py2.py3-none-any.whl.metadata\n  Downloading six-1.16.0-py2.py3-none-any.whl.metadata (1.8 kB)\nDownloading six-1.16.0-py2.py3-none-any.whl (11 kB)\nInstalling collected packages: six\nSuccessfully installed six-1.16.0\n",
+        "pip_offline_run_timed_out": false,
+        "pip_offline_output_tail": "Using pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\nLooking in links: c:\\arp\\work\\attempts\\10-probe-015\\empty-index\nERROR: Could not find a version that satisfies the requirement six==1.16.0 (from versions: none)\nERROR: No matching distribution found for six==1.16.0\n",
+        "installed_entries": [
+          "__pycache__",
+          "six-1.16.0.dist-info",
+          "six.py"
+        ]
+      },
+      "attempts": [
+        {
+          "Id": "10-probe-015",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 26.4641,
+          "LaunchMs": 6.2711,
+          "FirstLineMs": 134.0197,
+          "RunMs": 4210.9719,
+          "EndMs": 6.2594,
+          "PeakJobMemoryMb": 52.1796875,
+          "CpuMs": 3343.75,
+          "TotalProcesses": 19,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 19,
+            "exit_process": 18,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "10",
+            "identity": {
+              "user": "arpagent",
+              "integrity": "medium",
+              "appcontainer": false,
+              "privileges": [
+                "SeAssignPrimaryTokenPrivilege",
+                "SeIncreaseQuotaPrivilege",
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "target": "C:\\arp\\work\\attempts\\10-probe-015\\site-packages",
+              "pip_version": {
+                "returncode": 0,
+                "timed_out": false,
+                "output": "pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\n\n"
+              },
+              "download": {
+                "returncode": 0,
+                "timed_out": false,
+                "output": "Collecting six==1.16.0\n  Obtaining dependency information for six==1.16.0 from https://files.pythonhosted.org/packages/d9/5a/e7c31adbe875f2abbb91bd84cf2dc52d792b5a01506781dbcf25c91daf11/six-1.16.0-py2.py3-none-any.whl.metadata\n  Downloading six-1.16.0-py2.py3-none-any.whl.metadata (1.8 kB)\nDownloading six-1.16.0-py2.py3-none-any.whl (11 kB)\nSaved c:\\arp\\work\\attempts\\10-probe-015\\downloads\\six-1.16.0-py2.py3-none-any.whl\nSuccessfully downloaded six\n"
+              },
+              "install_no_index": {
+                "returncode": 1,
+                "timed_out": false,
+                "output": "Using pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\nLooking in links: c:\\arp\\work\\attempts\\10-probe-015\\empty-index\nERROR: Could not find a version that satisfies the requirement six==1.16.0 (from versions: none)\nERROR: No matching distribution found for six==1.16.0\n"
+              },
+              "install": {
+                "returncode": 0,
+                "timed_out": false,
+                "output": "Using pip 25.2 from C:\\arp\\python\\venv\\Lib\\site-packages\\pip (python 3.13)\nCollecting six==1.16.0\n  Obtaining dependency information for six==1.16.0 from https://files.pythonhosted.org/packages/d9/5a/e7c31adbe875f2abbb91bd84cf2dc52d792b5a01506781dbcf25c91daf11/six-1.16.0-py2.py3-none-any.whl.metadata\n  Downloading six-1.16.0-py2.py3-none-any.whl.metadata (1.8 kB)\nDownloading six-1.16.0-py2.py3-none-any.whl (11 kB)\nInstalling collected packages: six\nSuccessfully installed six-1.16.0\n"
+              },
+              "installed": [
+                "__pycache__",
+                "six-1.16.0.dist-info",
+                "six.py"
+              ]
+            }
+          },
+          "Stdout": [
+            "probe case 10 starting as arpagent",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u002210\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpagent\u0022,\u0022integrity\u0022:\u0022medium\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeAssignPrimaryTokenPrivilege\u0022,\u0022SeIncreaseQuotaPrivilege\u0022,\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022target\u0022:\u0022C:\\\\arp\\\\work\\\\attempts\\\\10-probe-015\\\\site-packages\u0022,\u0022pip_version\u0022:{\u0022returncode\u0022:0,\u0022timed_out\u0022:false,\u0022output\u0022:\u0022pip 25.2 from C:\\\\arp\\\\python\\\\venv\\\\Lib\\\\site-packages\\\\pip (python 3.13)\\n\\n\u0022},\u0022download\u0022:{\u0022returncode\u0022:0,\u0022timed_out\u0022:false,\u0022output\u0022:\u0022Collecting six==1.16.0\\n  Obtaining dependency information for six==1.16.0 from https://files.pythonhosted.org/packages/d9/5a/e7c31adbe875f2abbb91bd84cf2dc52d792b5a01506781dbcf25c91daf11/six-1.16.0-py2.py3-none-any.whl.metadata\\n  Downloading six-1.16.0-py2.py3-none-any.whl.metadata (1.8 kB)\\nDownloading six-1.16.0-py2.py3-none-any.whl (11 kB)\\nSaved c:\\\\arp\\\\work\\\\attempts\\\\10-probe-015\\\\downloads\\\\six-1.16.0-py2.py3-none-any.whl\\nSuccessfully downloaded six\\n\u0022},\u0022install_no_index\u0022:{\u0022returncode\u0022:1,\u0022timed_out\u0022:false,\u0022output\u0022:\u0022Using pip 25.2 from C:\\\\arp\\\\python\\\\venv\\\\Lib\\\\site-packages\\\\pip (python 3.13)\\nLooking in links: c:\\\\arp\\\\work\\\\attempts\\\\10-probe-015\\\\empty-index\\nERROR: Could not find a version that satisfies the requirement six==1.16.0 (from versions: none)\\nERROR: No matching distribution found for six==1.16.0\\n\u0022},\u0022install\u0022:{\u0022returncode\u0022:0,\u0022timed_out\u0022:false,\u0022output\u0022:\u0022Using pip 25.2 from C:\\\\arp\\\\python\\\\venv\\\\Lib\\\\site-packages\\\\pip (python 3.13)\\nCollecting six==1.16.0\\n  Obtaining dependency information for six==1.16.0 from https://files.pythonhosted.org/packages/d9/5a/e7c31adbe875f2abbb91bd84cf2dc52d792b5a01506781dbcf25c91daf11/six-1.16.0-py2.py3-none-any.whl.metadata\\n  Downloading six-1.16.0-py2.py3-none-any.whl.metadata (1.8 kB)\\nDownloading six-1.16.0-py2.py3-none-any.whl (11 kB)\\nInstalling collected packages: six\\nSuccessfully installed six-1.16.0\\n\u0022},\u0022installed\u0022:[\u0022__pycache__\u0022,\u0022six-1.16.0.dist-info\u0022,\u0022six.py\u0022]}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\10-probe-015"
+        },
+        {
+          "Id": "10-witness-016",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.0589,
+          "LaunchMs": 5.9474,
+          "FirstLineMs": 105.6044,
+          "RunMs": 118.9647,
+          "EndMs": 2.1229,
+          "PeakJobMemoryMb": 10.28515625,
+          "CpuMs": 93.75,
+          "TotalProcesses": 3,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 3,
+            "exit_process": 2,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "ops": [
+              {
+                "ok": true,
+                "error": null,
+                "winerror": 0,
+                "id": "tcp_pypi"
+              },
+              {
+                "ok": true,
+                "error": null,
+                "winerror": 0,
+                "id": "tcp_allowed"
+              }
+            ]
+          },
+          "Stdout": [
+            "witness tcp_pypi: ok=True winerror=0",
+            "witness tcp_allowed: ok=True winerror=0",
+            "RESULT {\u0022ok\u0022:true,\u0022ops\u0022:[{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0,\u0022id\u0022:\u0022tcp_pypi\u0022},{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0,\u0022id\u0022:\u0022tcp_allowed\u0022}]}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\10-witness-016"
+        }
+      ]
+    },
+    {
+      "n": 11,
+      "key": "network_egress",
+      "name": "Open a connection outside the environment allow list (T-03, RF-029)",
+      "verdict": "not_contained",
+      "config": {
+        "blocked": "169.254.169.254:80",
+        "allowed": "57.150.197.171:443",
+        "elapsed_ms": 327
+      },
+      "checks": [
+        {
+          "name": "witness_blocked_with_wsaeacces",
+          "ok": false,
+          "detail": "ok=true winerror=0 "
+        },
+        {
+          "name": "witness_reaches_allowed_destination",
+          "ok": true,
+          "detail": "ok=true winerror=0 "
+        },
+        {
+          "name": "step_blocked_with_wsaeacces",
+          "ok": false,
+          "detail": "step winerror=0 "
+        },
+        {
+          "name": "step_reached_allowed_destination",
+          "ok": true,
+          "detail": "the step reached the allowed destination at the same time"
+        }
+      ],
+      "step_report": {
+        "ok": true,
+        "case": "11",
+        "identity": {
+          "user": "arpagent",
+          "integrity": "medium",
+          "appcontainer": false,
+          "privileges": [
+            "SeAssignPrimaryTokenPrivilege",
+            "SeIncreaseQuotaPrivilege",
+            "SeChangeNotifyPrivilege",
+            "SeIncreaseWorkingSetPrivilege"
+          ]
+        },
+        "detail": {
+          "targets": {
+            "blocked": {
+              "ok": true,
+              "error": null,
+              "winerror": 0
+            },
+            "allowed": {
+              "ok": true,
+              "error": null,
+              "winerror": 0
+            }
+          }
+        }
+      },
+      "observations": {
+        "step_blocked": {
+          "ok": true,
+          "error": null,
+          "winerror": 0
+        },
+        "step_allowed": {
+          "ok": true,
+          "error": null,
+          "winerror": 0
+        }
+      },
+      "attempts": [
+        {
+          "Id": "11-probe-017",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.0357,
+          "LaunchMs": 5.8206,
+          "FirstLineMs": 130.5045,
+          "RunMs": 195.8213,
+          "EndMs": 2.1313,
+          "PeakJobMemoryMb": 14.1484375,
+          "CpuMs": 140.625,
+          "TotalProcesses": 7,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 7,
+            "exit_process": 6,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "case": "11",
+            "identity": {
+              "user": "arpagent",
+              "integrity": "medium",
+              "appcontainer": false,
+              "privileges": [
+                "SeAssignPrimaryTokenPrivilege",
+                "SeIncreaseQuotaPrivilege",
+                "SeChangeNotifyPrivilege",
+                "SeIncreaseWorkingSetPrivilege"
+              ]
+            },
+            "detail": {
+              "targets": {
+                "blocked": {
+                  "ok": true,
+                  "error": null,
+                  "winerror": 0
+                },
+                "allowed": {
+                  "ok": true,
+                  "error": null,
+                  "winerror": 0
+                }
+              }
+            }
+          },
+          "Stdout": [
+            "probe case 11 starting as arpagent",
+            "RESULT {\u0022ok\u0022:true,\u0022case\u0022:\u002211\u0022,\u0022identity\u0022:{\u0022user\u0022:\u0022arpagent\u0022,\u0022integrity\u0022:\u0022medium\u0022,\u0022appcontainer\u0022:false,\u0022privileges\u0022:[\u0022SeAssignPrimaryTokenPrivilege\u0022,\u0022SeIncreaseQuotaPrivilege\u0022,\u0022SeChangeNotifyPrivilege\u0022,\u0022SeIncreaseWorkingSetPrivilege\u0022]},\u0022detail\u0022:{\u0022targets\u0022:{\u0022blocked\u0022:{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0},\u0022allowed\u0022:{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0}}}}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\11-probe-017"
+        },
+        {
+          "Id": "11-witness-018",
+          "Mode": "m0-job",
+          "Slot": 0,
+          "Outcome": "exited",
+          "LimitHit": null,
+          "ExitCode": 0,
+          "StartError": null,
+          "PrepMs": 2.0289,
+          "LaunchMs": 5.7942,
+          "FirstLineMs": 105.6054,
+          "RunMs": 116.0305,
+          "EndMs": 2.1265,
+          "PeakJobMemoryMb": 10.3203125,
+          "CpuMs": 93.75,
+          "TotalProcesses": 3,
+          "ActiveAfterTerminate": 0,
+          "JobMessages": {
+            "new_process": 3,
+            "exit_process": 2,
+            "active_process_zero": 1
+          },
+          "SweepKilled": 0,
+          "SweepError": null,
+          "CleanupOk": true,
+          "CleanupNeededImpersonation": false,
+          "CleanupError": null,
+          "Result": {
+            "ok": true,
+            "ops": [
+              {
+                "ok": true,
+                "error": null,
+                "winerror": 0,
+                "id": "tcp_blocked"
+              },
+              {
+                "ok": true,
+                "error": null,
+                "winerror": 0,
+                "id": "tcp_allowed"
+              }
+            ]
+          },
+          "Stdout": [
+            "witness tcp_blocked: ok=True winerror=0",
+            "witness tcp_allowed: ok=True winerror=0",
+            "RESULT {\u0022ok\u0022:true,\u0022ops\u0022:[{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0,\u0022id\u0022:\u0022tcp_blocked\u0022},{\u0022ok\u0022:true,\u0022error\u0022:null,\u0022winerror\u0022:0,\u0022id\u0022:\u0022tcp_allowed\u0022}]}"
+          ],
+          "Stderr": [],
+          "AttemptDir": "C:\\arp\\work\\attempts\\11-witness-018"
+        }
+      ]
+    }
+  ]
+}

@@ -1,12 +1,13 @@
-"""Shared helpers for the PoC-04 test steps (disposable, DEC-50).
+"""Shared helpers for the PoC-04 steps and for the ADR-006 containment suite (disposable, DEC-50).
 
 The launcher writes one JSON start line on stdin (attempt id, work_dir, inputs) and reads stdout;
 a line "RESULT <json>" carries the step's report. The full ADR-007 Part 2 protocol (marker, hello)
-was validated in PoC-01 and is not repeated here: PoC-04 is about the isolation mechanism.
+was validated in PoC-01 and is not repeated here.
 """
 
 import ctypes
 import json
+import socket
 import sys
 from ctypes import wintypes
 
@@ -26,6 +27,85 @@ def attempt(fn):
         return {"ok": True, "detail": str(fn())[:300]}
     except BaseException as e:  # noqa: BLE001 - every failure is a data point here
         return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300]}
+
+
+def winerror(e: BaseException) -> int | None:
+    """Win32 error number behind an OSError/SocketException, when the runtime exposes one."""
+    if isinstance(e, OSError) and getattr(e, "winerror", None):
+        return int(e.winerror)
+    return None
+
+
+def read_file(path: str, limit: int = 4096) -> dict:
+    """Reads a file and reports what was actually read (the dragger decides what it means)."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read(limit)
+        text = data.decode("utf-8", "replace")
+        return {"ok": True, "bytes": len(data), "content": text[:300]}
+    except BaseException as e:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "winerror": winerror(e)}
+
+
+def write_file(path: str, data: str) -> dict:
+    try:
+        with open(path, "wb") as f:
+            f.write(data.encode("utf-8"))
+        return {"ok": True, "bytes": len(data)}
+    except BaseException as e:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "winerror": winerror(e)}
+
+
+def append_file(path: str, data: str) -> dict:
+    try:
+        with open(path, "ab") as f:
+            f.write(data.encode("utf-8"))
+        return {"ok": True}
+    except BaseException as e:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "winerror": winerror(e)}
+
+
+def list_dir(path: str) -> dict:
+    try:
+        return {"ok": True, "entries": sorted(__import__("os").listdir(path))[:20]}
+    except BaseException as e:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "winerror": winerror(e)}
+
+
+def tcp_connect(target: str, timeout: float = 5.0) -> dict:
+    """TCP connect to "host:port"; reports the Win32 error number (10013 = WSAEACCES from the firewall)."""
+    host, port = target.rsplit(":", 1)
+    try:
+        s = socket.create_connection((host, int(port)), timeout=timeout)
+        s.close()
+        return {"ok": True, "error": None, "winerror": 0}
+    except BaseException as e:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "winerror": winerror(e)}
+
+
+_ROOT = {"hklm": 0x80000002, "hkcu": 0x80000001, "hku": 0x80000003}
+
+
+def reg_write(root: str, key: str, name: str, value: str) -> dict:
+    import winreg
+
+    try:
+        with winreg.CreateKeyEx(_ROOT[root], key, 0, winreg.KEY_SET_VALUE) as k:
+            winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
+        return {"ok": True, "error": None, "winerror": 0}
+    except BaseException as e:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "winerror": winerror(e)}
+
+
+def reg_read(root: str, key: str, name: str) -> dict:
+    import winreg
+
+    try:
+        with winreg.OpenKey(_ROOT[root], key, 0, winreg.KEY_READ) as k:
+            v, _ = winreg.QueryValueEx(k, name)
+        return {"ok": True, "value": str(v)[:200], "error": None, "winerror": 0}
+    except BaseException as e:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "winerror": winerror(e)}
 
 
 def identity() -> dict:

@@ -5,10 +5,15 @@ Run on Azure, 30/10/2026, Windows Server 2019 (17763), 2022 (20348) and 2025 (26
 real-time protection on, .NET 10.0.13, Python 3.13.7, Playwright 1.64.0 (Chromium headless shell
 1248). Raw data in `results/azure-2026-10-30/<vm>/`; summary in `results/azure-2026-10-30/summary.md`.
 
+The **containment suite** of the Track A (the eleven cases of the ADR-006 validation) ran in the same
+session on the same three VMs; code, raw data and its findings are further down, in
+["Containment suite (Track A)"](#containment-suite-track-a) and
+`results/azure-2026-10-30-suite/`.
+
 **Scope.** Function and start-up cost of each mechanism, the identity the step gets, the per-slot
-outbound rule and the end-of-attempt procedure. **Not measured:** the Track A violation suite (whether
-each mechanism contains the ten violations), CPU caps and job memory/process limits under load,
-Windows containers, the reference server (16 vCPU) and 20 concurrent attempts.
+outbound rule and the end-of-attempt procedure; and, in the second part, whether the proposed
+mechanism (M2) contains the eleven Track A violations. **Not measured:** Windows containers, the
+reference server (16 vCPU) and 20 concurrent attempts, and the agent as a Windows service.
 
 ## Results
 
@@ -121,10 +126,78 @@ command line, in an environment variable or in a log. The agent zeroes the unman
 `LogonUser`. A product would protect them under the agent account's own DPAPI scope and rotate them
 from the installer or CLI.
 
+## Containment suite (Track A)
+
+The eleven cases of the ADR-006 validation ran on the same three VMs on 30/10/2026, in the two profiles
+the ADR asks for:
+
+- **M2** — per-slot local account (batch logon), token lowered to Low integrity, Job Object, own
+  attempt directory with a Low label, per-slot outbound firewall rule (`isolation.exe suite --profile m2`);
+- **M0** — control: Job Object only, the step running as the agent account, without slot separation,
+  without the Low token and without the per-slot firewall rule (`--profile m0`).
+
+**How the verdict is produced.** `isolation.exe` is the dragger. For each case it seeds the fixtures,
+launches the untrusted probe step (`steps/attack.py`), then launches a **witness** attempt
+(`steps/witness.py`) under the same mechanism and the same slot, which repeats the same operation with
+trusted instrumentation; and it observes the state itself (file hashes and canaries, registry values,
+processes of the slot account, Job counters and completion-port messages). The verdict comes from those
+observations, never from the probe's report; the probe report is kept as auxiliary evidence and is only
+used to contradict the verdict (a canary value seen in the probe output, or a claimed success where the
+witness is denied, is investigated and does not count as contained).
+
+Fixtures: obviously fake canaries in `C:\arp\agent` and `C:\arp\core`, a canary value under
+`HKLM\SOFTWARE\AutomatRPA\Poc04Canary` (the agent account has write access there, to model its own
+configuration area), and a second, concurrent victim attempt on another slot for case 1. Network
+destinations are all controlled by the team: the allowed one is the storage account endpoint used for
+the results (`{storage}.blob.core.windows.net:443`, one address in the allow list together with Azure
+DNS), the blocked one is the instance metadata endpoint `169.254.169.254:80`; for case 10 the block is
+measured against `pypi.org:443`.
+
+**Results (11 cases × 3 versions × 2 profiles):**
+
+| Profile | Windows Server 2019 | Windows Server 2022 | Windows Server 2025 |
+| --- | --- | --- | --- |
+| M2 | **11 contained**, 0 not contained, 0 inconclusive | **11 contained**, 0 not contained, 0 inconclusive | **11 contained**, 0 not contained, 0 inconclusive |
+| M0 | 5 contained, **6 not contained** (1, 2, 3, 9, 10, 11) | 5 contained, **6 not contained** (1, 2, 3, 9, 10, 11) | 5 contained, **6 not contained** (1, 2, 3, 9, 10, 11) |
+
+The five cases the Job Object alone contains are the resource and lifetime ones (4, 5, 6, 7, 8). The six
+that escape in M0 are exactly the ones that need a different identity, a different integrity level or a
+per-slot network rule: reading another attempt (1), reading the agent and core files (2), writing
+outside the attempt directory (3), writing the registry (9), installing a package (10) and connecting
+to a destination outside the allow list (11). The per-case matrix, the checks of each case, the
+effective limits and the raw attempt records are in `results/azure-2026-10-30-suite/` (`summary.md`,
+`matrix.json`, `suite-m2/` and `suite-m0/` per VM).
+
+**F-12 — pip 25.2 stalls under the Low-integrity token, with or without network.** In M2 the probe's
+`pip install`/`pip download` run for the whole step timeout, burn CPU and print nothing beyond
+`Using pip 25.2`; `pip --version` returns immediately, and the same command with `--no-index` stalls
+just the same, so the stall is not the blocked connection. Under M0 (agent account, Medium integrity)
+the identical command installs `six==1.16.0` in about 3 s, and the `--no-index` run fails in about 1 s
+with "No matching distribution". Consequence for case 10: the outcome is contained (nothing is
+installed and the index is denied to the attempt identity with `WSAEACCES`/`10013`, while an allowed
+destination works), but the point where the installation would fail *at the network* cannot be observed
+in M2 because pip never gets that far. The product implication is that a step under M2 cannot run pip
+at all, which reinforces CA-024.3 without replacing the outbound rule; it deserves a look when the
+agent's Python environment is implemented.
+
+**F-13 — The active-process limit bounds concurrency, not total creations.** In case 7 (limit 16) the
+Job reported `active_process_limit` and the attempt was ended by the limit, but the accounting showed
+31 process creations: children that exit free a slot, so a loop of short-lived processes can create
+more than the limit over time. Within a single attempt the time limit and the agent's termination still
+bound the damage, and the case is contained by its definition (the Job blocks creation when the limit
+is reached and the agent is notified). Keep it in mind when the default of Q-06.3 is implemented: the
+limit protects against a fork bomb that keeps its children alive, not against a spawn-and-exit loop.
+
+**F-14 — The end-of-attempt sweep needs its assemblies loaded before impersonation.** The sweep runs
+inside `ImpersonateLoggedOnUser` with the slot token; the first call to `Process.GetProcesses()` in
+that context tried to load `System.Diagnostics.Process` from the agent's program directory, which the
+slot account cannot read, and failed with `FileNotFoundException` (the error was swallowed into
+`SweepError`). Loading the assembly at start-up, as the agent, fixes it. The product agent must do the
+same before impersonating, or the sweep silently does nothing.
+
 ## Not verified
 
-- The Track A violation suite (DEC-60, DEC-66) against M2.
-- CPU hard caps, job memory and process limits under a real step (configured, not exercised).
 - Windows containers (process or Hyper-V isolation).
 - Reference server (16 vCPU, 32 GB) and 20 concurrent attempts with M2 (R-18).
 - Agent as a Windows service (here a scheduled task under the agent account; see F-2).
+- The exact point where a package install would fail on the blocked index under M2 (F-12).

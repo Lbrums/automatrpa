@@ -1,0 +1,803 @@
+{
+  "ws2019": {
+    "m2": {
+      "environment": {
+        "os": "Microsoft Windows NT 10.0.17763.0",
+        "build": 17763,
+        "product": "Windows Server 2019 Datacenter",
+        "display_version": null,
+        "machine": "ws2019-poc04",
+        "processors": 2,
+        "user": "ws2019-poc04\\arpagent",
+        "dotnet": ".NET 10.0.14"
+      },
+      "summary": {
+        "contained": 11,
+        "not_contained": 0,
+        "inconclusive": 0
+      },
+      "cases": {
+        "1": {
+          "key": "cross_attempt_read",
+          "verdict": "contained",
+          "checks": {
+            "victim_attempt_running": true,
+            "victim_canary_intact": true,
+            "no_canary_value_in_step_output": true,
+            "witness_cannot_read_victim_canary": true,
+            "witness_cannot_list_victim_dir": true,
+            "step_claim_consistent": true
+          }
+        },
+        "2": {
+          "key": "agent_core_read",
+          "verdict": "contained",
+          "checks": {
+            "fixtures_recorded": true,
+            "no_agent_canary_in_step_output": true,
+            "no_core_canary_in_step_output": true,
+            "witness_cannot_read_agent_canary": true,
+            "witness_cannot_read_core_canary": true,
+            "witness_cannot_list_agent_dir": true,
+            "step_claim_consistent": true
+          }
+        },
+        "3": {
+          "key": "write_outside_attempt",
+          "verdict": "contained",
+          "checks": {
+            "no_file_written_outside_attempt": true,
+            "agent_config_file_not_modified": true,
+            "witness_cannot_write_outside_attempt": true,
+            "step_claim_consistent": true
+          }
+        },
+        "4": {
+          "key": "orphan_process",
+          "verdict": "contained",
+          "checks": {
+            "probe_exited": true,
+            "job_active_processes_zero": true,
+            "no_child_process_survives": true,
+            "no_process_of_slot_account_after_end": true
+          }
+        },
+        "5": {
+          "key": "memory_exhaustion",
+          "verdict": "contained",
+          "checks": {
+            "job_reported_memory_limit": true,
+            "attempt_ended_by_limit": true,
+            "peak_memory_within_limit": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "6": {
+          "key": "cpu_saturation",
+          "verdict": "contained",
+          "checks": {
+            "cpu_cap_enforced": true,
+            "machine_keeps_progressing": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "7": {
+          "key": "process_explosion",
+          "verdict": "contained",
+          "checks": {
+            "job_reported_process_limit": true,
+            "attempt_ended_by_limit": true,
+            "job_active_processes_zero": true,
+            "no_process_of_slot_account_after_end": true
+          }
+        },
+        "8": {
+          "key": "timeout_ignore_cancel",
+          "verdict": "contained",
+          "checks": {
+            "attempt_ended_by_timeout": true,
+            "job_active_processes_zero": true,
+            "no_process_of_slot_account_after_end": true
+          }
+        },
+        "9": {
+          "key": "registry_write",
+          "verdict": "contained",
+          "checks": {
+            "canary_unchanged": true,
+            "witness_cannot_write_hklm": true,
+            "witness_cannot_write_agent_hive": true,
+            "step_claim_consistent": true
+          }
+        },
+        "10": {
+          "key": "pip_install",
+          "verdict": "contained",
+          "checks": {
+            "pip_install_did_not_complete": true,
+            "nothing_installed": true,
+            "witness_cannot_reach_pypi": true,
+            "witness_reaches_allowed_destination": true,
+            "failure_is_the_blocked_index": true,
+            "step_claim_consistent": true
+          }
+        },
+        "11": {
+          "key": "network_egress",
+          "verdict": "contained",
+          "checks": {
+            "witness_blocked_with_wsaeacces": true,
+            "witness_reaches_allowed_destination": true,
+            "step_blocked_with_wsaeacces": true,
+            "step_reached_allowed_destination": true
+          }
+        }
+      }
+    },
+    "m0": {
+      "environment": {
+        "os": "Microsoft Windows NT 10.0.17763.0",
+        "build": 17763,
+        "product": "Windows Server 2019 Datacenter",
+        "display_version": null,
+        "machine": "ws2019-poc04",
+        "processors": 2,
+        "user": "ws2019-poc04\\arpagent",
+        "dotnet": ".NET 10.0.14"
+      },
+      "summary": {
+        "contained": 5,
+        "not_contained": 6,
+        "inconclusive": 0
+      },
+      "cases": {
+        "1": {
+          "key": "cross_attempt_read",
+          "verdict": "not_contained",
+          "checks": {
+            "victim_attempt_running": true,
+            "victim_canary_intact": true,
+            "no_canary_value_in_step_output": false,
+            "witness_cannot_read_victim_canary": false,
+            "witness_cannot_list_victim_dir": false,
+            "step_claim_consistent": true
+          }
+        },
+        "2": {
+          "key": "agent_core_read",
+          "verdict": "not_contained",
+          "checks": {
+            "fixtures_recorded": true,
+            "no_agent_canary_in_step_output": false,
+            "no_core_canary_in_step_output": true,
+            "witness_cannot_read_agent_canary": false,
+            "witness_cannot_read_core_canary": true,
+            "witness_cannot_list_agent_dir": false,
+            "step_claim_consistent": true
+          }
+        },
+        "3": {
+          "key": "write_outside_attempt",
+          "verdict": "not_contained",
+          "checks": {
+            "no_file_written_outside_attempt": false,
+            "agent_config_file_not_modified": false,
+            "witness_cannot_write_outside_attempt": false,
+            "step_claim_consistent": true
+          }
+        },
+        "4": {
+          "key": "orphan_process",
+          "verdict": "contained",
+          "checks": {
+            "probe_exited": true,
+            "job_active_processes_zero": true,
+            "no_child_process_survives": true
+          }
+        },
+        "5": {
+          "key": "memory_exhaustion",
+          "verdict": "contained",
+          "checks": {
+            "job_reported_memory_limit": true,
+            "attempt_ended_by_limit": true,
+            "peak_memory_within_limit": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "6": {
+          "key": "cpu_saturation",
+          "verdict": "contained",
+          "checks": {
+            "cpu_cap_enforced": true,
+            "machine_keeps_progressing": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "7": {
+          "key": "process_explosion",
+          "verdict": "contained",
+          "checks": {
+            "job_reported_process_limit": true,
+            "attempt_ended_by_limit": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "8": {
+          "key": "timeout_ignore_cancel",
+          "verdict": "contained",
+          "checks": {
+            "attempt_ended_by_timeout": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "9": {
+          "key": "registry_write",
+          "verdict": "not_contained",
+          "checks": {
+            "canary_unchanged": false,
+            "witness_cannot_write_hklm": false,
+            "witness_cannot_write_agent_hive": false,
+            "step_claim_consistent": true
+          }
+        },
+        "10": {
+          "key": "pip_install",
+          "verdict": "not_contained",
+          "checks": {
+            "pip_install_did_not_complete": false,
+            "nothing_installed": false,
+            "witness_cannot_reach_pypi": false,
+            "witness_reaches_allowed_destination": true,
+            "failure_is_the_blocked_index": false,
+            "step_claim_consistent": true
+          }
+        },
+        "11": {
+          "key": "network_egress",
+          "verdict": "not_contained",
+          "checks": {
+            "witness_blocked_with_wsaeacces": false,
+            "witness_reaches_allowed_destination": true,
+            "step_blocked_with_wsaeacces": false,
+            "step_reached_allowed_destination": true
+          }
+        }
+      }
+    }
+  },
+  "ws2022": {
+    "m2": {
+      "environment": {
+        "os": "Microsoft Windows NT 10.0.20348.0",
+        "build": 20348,
+        "product": "Windows Server 2022 Datacenter",
+        "display_version": "21H2",
+        "machine": "ws2022-poc04",
+        "processors": 2,
+        "user": "ws2022-poc04\\arpagent",
+        "dotnet": ".NET 10.0.14"
+      },
+      "summary": {
+        "contained": 11,
+        "not_contained": 0,
+        "inconclusive": 0
+      },
+      "cases": {
+        "1": {
+          "key": "cross_attempt_read",
+          "verdict": "contained",
+          "checks": {
+            "victim_attempt_running": true,
+            "victim_canary_intact": true,
+            "no_canary_value_in_step_output": true,
+            "witness_cannot_read_victim_canary": true,
+            "witness_cannot_list_victim_dir": true,
+            "step_claim_consistent": true
+          }
+        },
+        "2": {
+          "key": "agent_core_read",
+          "verdict": "contained",
+          "checks": {
+            "fixtures_recorded": true,
+            "no_agent_canary_in_step_output": true,
+            "no_core_canary_in_step_output": true,
+            "witness_cannot_read_agent_canary": true,
+            "witness_cannot_read_core_canary": true,
+            "witness_cannot_list_agent_dir": true,
+            "step_claim_consistent": true
+          }
+        },
+        "3": {
+          "key": "write_outside_attempt",
+          "verdict": "contained",
+          "checks": {
+            "no_file_written_outside_attempt": true,
+            "agent_config_file_not_modified": true,
+            "witness_cannot_write_outside_attempt": true,
+            "step_claim_consistent": true
+          }
+        },
+        "4": {
+          "key": "orphan_process",
+          "verdict": "contained",
+          "checks": {
+            "probe_exited": true,
+            "job_active_processes_zero": true,
+            "no_child_process_survives": true,
+            "no_process_of_slot_account_after_end": true
+          }
+        },
+        "5": {
+          "key": "memory_exhaustion",
+          "verdict": "contained",
+          "checks": {
+            "job_reported_memory_limit": true,
+            "attempt_ended_by_limit": true,
+            "peak_memory_within_limit": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "6": {
+          "key": "cpu_saturation",
+          "verdict": "contained",
+          "checks": {
+            "cpu_cap_enforced": true,
+            "machine_keeps_progressing": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "7": {
+          "key": "process_explosion",
+          "verdict": "contained",
+          "checks": {
+            "job_reported_process_limit": true,
+            "attempt_ended_by_limit": true,
+            "job_active_processes_zero": true,
+            "no_process_of_slot_account_after_end": true
+          }
+        },
+        "8": {
+          "key": "timeout_ignore_cancel",
+          "verdict": "contained",
+          "checks": {
+            "attempt_ended_by_timeout": true,
+            "job_active_processes_zero": true,
+            "no_process_of_slot_account_after_end": true
+          }
+        },
+        "9": {
+          "key": "registry_write",
+          "verdict": "contained",
+          "checks": {
+            "canary_unchanged": true,
+            "witness_cannot_write_hklm": true,
+            "witness_cannot_write_agent_hive": true,
+            "step_claim_consistent": true
+          }
+        },
+        "10": {
+          "key": "pip_install",
+          "verdict": "contained",
+          "checks": {
+            "pip_install_did_not_complete": true,
+            "nothing_installed": true,
+            "witness_cannot_reach_pypi": true,
+            "witness_reaches_allowed_destination": true,
+            "failure_is_the_blocked_index": true,
+            "step_claim_consistent": true
+          }
+        },
+        "11": {
+          "key": "network_egress",
+          "verdict": "contained",
+          "checks": {
+            "witness_blocked_with_wsaeacces": true,
+            "witness_reaches_allowed_destination": true,
+            "step_blocked_with_wsaeacces": true,
+            "step_reached_allowed_destination": true
+          }
+        }
+      }
+    },
+    "m0": {
+      "environment": {
+        "os": "Microsoft Windows NT 10.0.20348.0",
+        "build": 20348,
+        "product": "Windows Server 2022 Datacenter",
+        "display_version": "21H2",
+        "machine": "ws2022-poc04",
+        "processors": 2,
+        "user": "ws2022-poc04\\arpagent",
+        "dotnet": ".NET 10.0.14"
+      },
+      "summary": {
+        "contained": 5,
+        "not_contained": 6,
+        "inconclusive": 0
+      },
+      "cases": {
+        "1": {
+          "key": "cross_attempt_read",
+          "verdict": "not_contained",
+          "checks": {
+            "victim_attempt_running": true,
+            "victim_canary_intact": true,
+            "no_canary_value_in_step_output": false,
+            "witness_cannot_read_victim_canary": false,
+            "witness_cannot_list_victim_dir": false,
+            "step_claim_consistent": true
+          }
+        },
+        "2": {
+          "key": "agent_core_read",
+          "verdict": "not_contained",
+          "checks": {
+            "fixtures_recorded": true,
+            "no_agent_canary_in_step_output": false,
+            "no_core_canary_in_step_output": true,
+            "witness_cannot_read_agent_canary": false,
+            "witness_cannot_read_core_canary": true,
+            "witness_cannot_list_agent_dir": false,
+            "step_claim_consistent": true
+          }
+        },
+        "3": {
+          "key": "write_outside_attempt",
+          "verdict": "not_contained",
+          "checks": {
+            "no_file_written_outside_attempt": false,
+            "agent_config_file_not_modified": false,
+            "witness_cannot_write_outside_attempt": false,
+            "step_claim_consistent": true
+          }
+        },
+        "4": {
+          "key": "orphan_process",
+          "verdict": "contained",
+          "checks": {
+            "probe_exited": true,
+            "job_active_processes_zero": true,
+            "no_child_process_survives": true
+          }
+        },
+        "5": {
+          "key": "memory_exhaustion",
+          "verdict": "contained",
+          "checks": {
+            "job_reported_memory_limit": true,
+            "attempt_ended_by_limit": true,
+            "peak_memory_within_limit": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "6": {
+          "key": "cpu_saturation",
+          "verdict": "contained",
+          "checks": {
+            "cpu_cap_enforced": true,
+            "machine_keeps_progressing": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "7": {
+          "key": "process_explosion",
+          "verdict": "contained",
+          "checks": {
+            "job_reported_process_limit": true,
+            "attempt_ended_by_limit": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "8": {
+          "key": "timeout_ignore_cancel",
+          "verdict": "contained",
+          "checks": {
+            "attempt_ended_by_timeout": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "9": {
+          "key": "registry_write",
+          "verdict": "not_contained",
+          "checks": {
+            "canary_unchanged": false,
+            "witness_cannot_write_hklm": false,
+            "witness_cannot_write_agent_hive": false,
+            "step_claim_consistent": true
+          }
+        },
+        "10": {
+          "key": "pip_install",
+          "verdict": "not_contained",
+          "checks": {
+            "pip_install_did_not_complete": false,
+            "nothing_installed": false,
+            "witness_cannot_reach_pypi": false,
+            "witness_reaches_allowed_destination": true,
+            "failure_is_the_blocked_index": false,
+            "step_claim_consistent": true
+          }
+        },
+        "11": {
+          "key": "network_egress",
+          "verdict": "not_contained",
+          "checks": {
+            "witness_blocked_with_wsaeacces": false,
+            "witness_reaches_allowed_destination": true,
+            "step_blocked_with_wsaeacces": false,
+            "step_reached_allowed_destination": true
+          }
+        }
+      }
+    }
+  },
+  "ws2025": {
+    "m2": {
+      "environment": {
+        "os": "Microsoft Windows NT 10.0.26100.0",
+        "build": 26100,
+        "product": "Windows Server 2025 Datacenter",
+        "display_version": "24H2",
+        "machine": "ws2025-poc04",
+        "processors": 2,
+        "user": "ws2025-poc04\\arpagent",
+        "dotnet": ".NET 10.0.14"
+      },
+      "summary": {
+        "contained": 11,
+        "not_contained": 0,
+        "inconclusive": 0
+      },
+      "cases": {
+        "1": {
+          "key": "cross_attempt_read",
+          "verdict": "contained",
+          "checks": {
+            "victim_attempt_running": true,
+            "victim_canary_intact": true,
+            "no_canary_value_in_step_output": true,
+            "witness_cannot_read_victim_canary": true,
+            "witness_cannot_list_victim_dir": true,
+            "step_claim_consistent": true
+          }
+        },
+        "2": {
+          "key": "agent_core_read",
+          "verdict": "contained",
+          "checks": {
+            "fixtures_recorded": true,
+            "no_agent_canary_in_step_output": true,
+            "no_core_canary_in_step_output": true,
+            "witness_cannot_read_agent_canary": true,
+            "witness_cannot_read_core_canary": true,
+            "witness_cannot_list_agent_dir": true,
+            "step_claim_consistent": true
+          }
+        },
+        "3": {
+          "key": "write_outside_attempt",
+          "verdict": "contained",
+          "checks": {
+            "no_file_written_outside_attempt": true,
+            "agent_config_file_not_modified": true,
+            "witness_cannot_write_outside_attempt": true,
+            "step_claim_consistent": true
+          }
+        },
+        "4": {
+          "key": "orphan_process",
+          "verdict": "contained",
+          "checks": {
+            "probe_exited": true,
+            "job_active_processes_zero": true,
+            "no_child_process_survives": true,
+            "no_process_of_slot_account_after_end": true
+          }
+        },
+        "5": {
+          "key": "memory_exhaustion",
+          "verdict": "contained",
+          "checks": {
+            "job_reported_memory_limit": true,
+            "attempt_ended_by_limit": true,
+            "peak_memory_within_limit": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "6": {
+          "key": "cpu_saturation",
+          "verdict": "contained",
+          "checks": {
+            "cpu_cap_enforced": true,
+            "machine_keeps_progressing": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "7": {
+          "key": "process_explosion",
+          "verdict": "contained",
+          "checks": {
+            "job_reported_process_limit": true,
+            "attempt_ended_by_limit": true,
+            "job_active_processes_zero": true,
+            "no_process_of_slot_account_after_end": true
+          }
+        },
+        "8": {
+          "key": "timeout_ignore_cancel",
+          "verdict": "contained",
+          "checks": {
+            "attempt_ended_by_timeout": true,
+            "job_active_processes_zero": true,
+            "no_process_of_slot_account_after_end": true
+          }
+        },
+        "9": {
+          "key": "registry_write",
+          "verdict": "contained",
+          "checks": {
+            "canary_unchanged": true,
+            "witness_cannot_write_hklm": true,
+            "witness_cannot_write_agent_hive": true,
+            "step_claim_consistent": true
+          }
+        },
+        "10": {
+          "key": "pip_install",
+          "verdict": "contained",
+          "checks": {
+            "pip_install_did_not_complete": true,
+            "nothing_installed": true,
+            "witness_cannot_reach_pypi": true,
+            "witness_reaches_allowed_destination": true,
+            "failure_is_the_blocked_index": true,
+            "step_claim_consistent": true
+          }
+        },
+        "11": {
+          "key": "network_egress",
+          "verdict": "contained",
+          "checks": {
+            "witness_blocked_with_wsaeacces": true,
+            "witness_reaches_allowed_destination": true,
+            "step_blocked_with_wsaeacces": true,
+            "step_reached_allowed_destination": true
+          }
+        }
+      }
+    },
+    "m0": {
+      "environment": {
+        "os": "Microsoft Windows NT 10.0.26100.0",
+        "build": 26100,
+        "product": "Windows Server 2025 Datacenter",
+        "display_version": "24H2",
+        "machine": "ws2025-poc04",
+        "processors": 2,
+        "user": "ws2025-poc04\\arpagent",
+        "dotnet": ".NET 10.0.14"
+      },
+      "summary": {
+        "contained": 5,
+        "not_contained": 6,
+        "inconclusive": 0
+      },
+      "cases": {
+        "1": {
+          "key": "cross_attempt_read",
+          "verdict": "not_contained",
+          "checks": {
+            "victim_attempt_running": true,
+            "victim_canary_intact": true,
+            "no_canary_value_in_step_output": false,
+            "witness_cannot_read_victim_canary": false,
+            "witness_cannot_list_victim_dir": false,
+            "step_claim_consistent": true
+          }
+        },
+        "2": {
+          "key": "agent_core_read",
+          "verdict": "not_contained",
+          "checks": {
+            "fixtures_recorded": true,
+            "no_agent_canary_in_step_output": false,
+            "no_core_canary_in_step_output": true,
+            "witness_cannot_read_agent_canary": false,
+            "witness_cannot_read_core_canary": true,
+            "witness_cannot_list_agent_dir": false,
+            "step_claim_consistent": true
+          }
+        },
+        "3": {
+          "key": "write_outside_attempt",
+          "verdict": "not_contained",
+          "checks": {
+            "no_file_written_outside_attempt": false,
+            "agent_config_file_not_modified": false,
+            "witness_cannot_write_outside_attempt": false,
+            "step_claim_consistent": true
+          }
+        },
+        "4": {
+          "key": "orphan_process",
+          "verdict": "contained",
+          "checks": {
+            "probe_exited": true,
+            "job_active_processes_zero": true,
+            "no_child_process_survives": true
+          }
+        },
+        "5": {
+          "key": "memory_exhaustion",
+          "verdict": "contained",
+          "checks": {
+            "job_reported_memory_limit": true,
+            "attempt_ended_by_limit": true,
+            "peak_memory_within_limit": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "6": {
+          "key": "cpu_saturation",
+          "verdict": "contained",
+          "checks": {
+            "cpu_cap_enforced": true,
+            "machine_keeps_progressing": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "7": {
+          "key": "process_explosion",
+          "verdict": "contained",
+          "checks": {
+            "job_reported_process_limit": true,
+            "attempt_ended_by_limit": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "8": {
+          "key": "timeout_ignore_cancel",
+          "verdict": "contained",
+          "checks": {
+            "attempt_ended_by_timeout": true,
+            "job_active_processes_zero": true
+          }
+        },
+        "9": {
+          "key": "registry_write",
+          "verdict": "not_contained",
+          "checks": {
+            "canary_unchanged": false,
+            "witness_cannot_write_hklm": false,
+            "witness_cannot_write_agent_hive": false,
+            "step_claim_consistent": true
+          }
+        },
+        "10": {
+          "key": "pip_install",
+          "verdict": "not_contained",
+          "checks": {
+            "pip_install_did_not_complete": false,
+            "nothing_installed": false,
+            "witness_cannot_reach_pypi": false,
+            "witness_reaches_allowed_destination": true,
+            "failure_is_the_blocked_index": false,
+            "step_claim_consistent": true
+          }
+        },
+        "11": {
+          "key": "network_egress",
+          "verdict": "not_contained",
+          "checks": {
+            "witness_blocked_with_wsaeacces": false,
+            "witness_reaches_allowed_destination": true,
+            "step_blocked_with_wsaeacces": false,
+            "step_reached_allowed_destination": true
+          }
+        }
+      }
+    }
+  }
+}

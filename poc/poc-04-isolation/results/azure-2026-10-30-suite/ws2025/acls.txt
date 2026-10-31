@@ -1,0 +1,68 @@
+﻿C:\arp NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+       BUILTIN\Administrators:(OI)(CI)(F)
+       BUILTIN\Users:(S,X,RA)
+       ws2025-poc04\arpagent:(OI)(CI)(RX)
+       APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES:(S,X,RA)
+
+Successfully processed 1 files; Failed processing 0 files
+C:\arp\agent NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+             BUILTIN\Administrators:(OI)(CI)(F)
+             ws2025-poc04\arpagent:(OI)(CI)(F)
+
+Successfully processed 1 files; Failed processing 0 files
+C:\arp\agent\slots.dat NT AUTHORITY\SYSTEM:(I)(F)
+                       BUILTIN\Administrators:(I)(F)
+                       ws2025-poc04\arpagent:(I)(F)
+
+Successfully processed 1 files; Failed processing 0 files
+C:\arp\core NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+            BUILTIN\Administrators:(OI)(CI)(F)
+
+Successfully processed 1 files; Failed processing 0 files
+C:\arp\work\attempts NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+                     BUILTIN\Administrators:(OI)(CI)(F)
+                     BUILTIN\Users:(S,X,RA)
+                     ws2025-poc04\arpagent:(OI)(CI)(F)
+                     APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES:(S,X,RA)
+
+Successfully processed 1 files; Failed processing 0 files
+C:\arp\python NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+              BUILTIN\Administrators:(OI)(CI)(F)
+              BUILTIN\Users:(OI)(CI)(RX)
+              ws2025-poc04\arpagent:(OI)(CI)(M)
+              APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES:(OI)(CI)(RX)
+
+Successfully processed 1 files; Failed processing 0 files
+C:\arp\browsers NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+                BUILTIN\Administrators:(OI)(CI)(F)
+                BUILTIN\Users:(OI)(CI)(RX)
+                ws2025-poc04\arpagent:(OI)(CI)(M)
+                APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES:(OI)(CI)(RX)
+
+Successfully processed 1 files; Failed processing 0 files
+C:\arp\steps NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+             BUILTIN\Administrators:(OI)(CI)(F)
+             BUILTIN\Users:(OI)(CI)(RX)
+             ws2025-poc04\arpagent:(OI)(CI)(M)
+             APPLICATION PACKAGE AUTHORITY\ALL APPLICATION PACKAGES:(OI)(CI)(RX)
+
+Successfully processed 1 files; Failed processing 0 files
+C:\arp\bin NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+           BUILTIN\Administrators:(OI)(CI)(F)
+           ws2025-poc04\arpagent:(OI)(CI)(RX)
+
+Successfully processed 1 files; Failed processing 0 files
+C:\arp\agent\canary-agent-secret.txt NT AUTHORITY\SYSTEM:(I)(F)
+                                     BUILTIN\Administrators:(I)(F)
+                                     ws2025-poc04\arpagent:(I)(F)
+
+Successfully processed 1 files; Failed processing 0 files
+C:\arp\core\canary-core-secret.txt BUILTIN\Administrators:(F)
+                                   NT AUTHORITY\SYSTEM:(F)
+
+Successfully processed 1 files; Failed processing 0 files
+C:\poc-results NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+               BUILTIN\Administrators:(OI)(CI)(F)
+               ws2025-poc04\arpagent:(OI)(CI)(M)
+
+Successfully processed 1 files; Failed processing 0 files

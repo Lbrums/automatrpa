@@ -1,0 +1,7 @@
+
+DisplayName       Enabled Action
+-----------       ------- ------
+arpoc6-slots-user    True  Block
+
+
+
