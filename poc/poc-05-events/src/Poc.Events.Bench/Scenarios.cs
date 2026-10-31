@@ -391,21 +391,25 @@ public static class Scenarios
         var ctl = new Control(a.Control); var sampler = new Sampler(); sampler.Start(ctl, TimeSpan.FromSeconds(10));
         var duration = TimeSpan.FromMinutes(a.Minutes);
         using var cts = new CancellationTokenSource(duration);
-        var conts = new List<Continuity>(); var opened = 0L;
+        var conts = new List<Continuity>(); var opened = 0L; var refused = 0L;
         var tasks = Enumerable.Range(0, a.Streams).Select(i => Task.Run(async () =>
         {
             var rng = new Random(i);
             using var cl = await Client.Login(a.Base, $"u{1 + i / 2:00}");
             var c = new Continuity(); lock (conts) conts.Add(c);
             string? last = null;
+            // Someone uses the tab now and then: streams do not renew the session (Q-09.5), user requests do.
+            var nextActivity = DateTime.UtcNow.AddMinutes(1);
             while (!cts.IsCancellationRequested)
             {
+                if (DateTime.UtcNow >= nextActivity) { try { await cl.Json("/api/v1/me"); } catch (HttpRequestException) { Interlocked.Increment(ref refused); } nextActivity = DateTime.UtcNow.AddMinutes(1); }
                 var s = new SseStream();
                 using var life = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
                 life.CancelAfter(TimeSpan.FromSeconds(rng.Next(30, 121)));
                 Interlocked.Increment(ref opened);
                 await s.Run(cl, "/api/v1/events", last, e => { c.See(e); return Task.CompletedTask; }, life.Token);
                 last = s.LastId ?? last;
+                if (s.Status != 200) { Interlocked.Increment(ref refused); await Task.Delay(1000, cts.Token).ContinueWith(_ => { }); }
                 // A tab also opens the detail screen now and then: one snapshot and a log stream.
                 if (!cts.IsCancellationRequested && rng.Next(4) == 0)
                 {
@@ -431,13 +435,13 @@ public static class Scenarios
         var mx = xs.Average(); var my = ys.Average();
         var slope = xs.Zip(ys).Sum(p => (p.First - mx) * (p.Second - my)) / Math.Max(1e-9, xs.Sum(x => (x - mx) * (x - mx))) * 60;
         var gaps = conts.Sum(c => c.Gaps); var dups = conts.Sum(c => c.Duplicates); var resets = conts.Sum(c => c.Resets);
-        var pass = gaps == 0 && dups == 0 && resets == 0 && slope < 10 && Mean(last10, "privateMb") <= Mean(first10, "privateMb") * 1.25;
+        var pass = refused == 0 && gaps == 0 && dups == 0 && resets == 0 && slope < 10 && Mean(last10, "privateMb") <= Mean(first10, "privateMb") * 1.25;
         File.WriteAllText(Path.Combine(a.Out, "memory-samples.json"), JsonSerializer.Serialize(samples));
         return new JsonObject
         {
             ["pass"] = pass,
-            ["summary"] = $"{a.Minutes} min, {a.Streams} streams, {opened} connections; private MB 10-20 min {Math.Round(Mean(first10, "privateMb"), 1)}, last 10 min {Math.Round(Mean(last10, "privateMb"), 1)}, slope {Math.Round(slope, 1)} MB/h; gaps {gaps}, duplicates {dups}, resets {resets}",
-            ["minutes"] = a.Minutes, ["connections"] = opened, ["privateMbFirst"] = Math.Round(Mean(first10, "privateMb"), 1), ["privateMbLast"] = Math.Round(Mean(last10, "privateMb"), 1),
+            ["summary"] = $"{a.Minutes} min, {a.Streams} streams, {opened} connections ({refused} refused); private MB 10-20 min {Math.Round(Mean(first10, "privateMb"), 1)}, last 10 min {Math.Round(Mean(last10, "privateMb"), 1)}, slope {Math.Round(slope, 1)} MB/h; gaps {gaps}, duplicates {dups}, resets {resets}",
+            ["minutes"] = a.Minutes, ["connections"] = opened, ["refused"] = refused, ["privateMbFirst"] = Math.Round(Mean(first10, "privateMb"), 1), ["privateMbLast"] = Math.Round(Mean(last10, "privateMb"), 1),
             ["workingSetMbFirst"] = Math.Round(Mean(first10, "workingSetMb"), 1), ["workingSetMbLast"] = Math.Round(Mean(last10, "workingSetMb"), 1),
             ["gcHeapMbLast"] = Math.Round(Mean(last10, "gcHeapMb"), 1), ["slopeMbPerHour"] = Math.Round(slope, 2),
             ["gaps"] = gaps, ["duplicates"] = dups, ["resets"] = resets, ["host"] = host1,
