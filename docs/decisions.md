@@ -14,7 +14,7 @@ Este registro é a fonte de verdade de todas as decisões do projeto: substitui 
 
 ## Registro de decisões
 
-Setenta e quatro decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC-60 em 21/10/2026, DEC-61 a DEC-65 em 22/10/2026, DEC-66 a DEC-71 em 25/10/2026 e DEC-72 a DEC-74 em 30/10/2026, agrupadas por tema. As DEC-66 a DEC-71 foram tomadas por delegação dos mantenedores (24/10/2026: liberdade de decisão sobre as questões e ADRs restantes da PoC-01, com conferência no pull request). A DEC-51 foi substituída pela DEC-55 e a DEC-14 pela DEC-72; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
+Setenta e cinco decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DEC-60 em 21/10/2026, DEC-61 a DEC-65 em 22/10/2026, DEC-66 a DEC-71 em 25/10/2026 e DEC-72 a DEC-75 em 30/10/2026, agrupadas por tema. As DEC-66 a DEC-71 foram tomadas por delegação dos mantenedores (24/10/2026: liberdade de decisão sobre as questões e ADRs restantes da PoC-01, com conferência no pull request). A DEC-51 foi substituída pela DEC-55 e a DEC-14 pela DEC-72; a DEC-02 e a DEC-33 foram complementadas por decisões posteriores.
 
 | ID | Decisão | Referência |
 | --- | --- | --- |
@@ -92,6 +92,7 @@ Setenta e quatro decisões aprovadas: DEC-01 a DEC-54 em 20/10/2026, DEC-55 a DE
 | DEC-72 | Nome do projeto passa a ser AutomatRPA (substitui a DEC-14): "Automatos" tem marca registrada no INPI e "AutomatRPA" não tem registro, segundo busca dos mantenedores. Os repositórios GitHub, o domínio e os nomes de pacotes seguem o novo nome; o R-11 continua aberto até a busca nos mercados-alvo e o registro da marca | R-11; mantenedores em 30/10/2026 |
 | DEC-73 | ADR-005 aceita: fluxo em YAML num subconjunto restrito, com JSON Schema publicado; estrutura em árvore de blocos; expressões em CEL com extensões da plataforma (decimal, datetime com fuso, calendários) e limite de custo; validador único em C#, chamado pelo SDK Python por meio da CLI; versões exatas de tipos de etapa e subfluxos; concorrência e sobreposição na configuração do fluxo por ambiente. Responde a Q-01 e aprova o RF-001 | ADR-005; protótipo PoC-02; mantenedores em 30/10/2026 (recomendações Q-05.1 a Q-05.6) |
 | DEC-74 | ADR-008 aceita: interface em React com TypeScript, empacotada como arquivos estáticos sem recursos externos; editor da IDE em CodeMirror 6; validação sempre pela API do core (validador único da ADR-005); interface e API na mesma origem, servidas pelo core, com o IIS na frente como proxy opcional; CSP sem `unsafe-inline` e `unsafe-eval` em scripts e com *nonce* de estilos; rastros do Playwright só para download na v1; só realce de sintaxe para Python na v1; base comum aprovada (Vite, React Aria, FormatJS, TanStack Query, cliente gerado da OpenAPI, Vitest, Playwright, axe-core) | ADR-008; protótipo PoC-03 (Windows Server 2025 com Edge e Firefox); mantenedores em 30/10/2026 (recomendações Q-08.1 a Q-08.6) |
+| DEC-75 | ADR-006 aceita: cada tentativa roda num Job Object, sob uma conta local por vaga (logon de lote), com o token rebaixado a integridade baixa, num diretório próprio com rótulo baixo e permissões explícitas, e com regra do Firewall do Windows por conta de vaga para o RF-029; o fim da tentativa encerra o Job, varre a conta da vaga e remove o diretório. Validada pela suíte de contenção dos onze casos da Trilha A, contidos em M2 nas três versões, com o controle M0 contendo 5 de 11. Responde a Q-06.1 a Q-06.5: M2 adotado; *sandbox* do Chromium ligado, sem as restrições de interface do Job; padrões de 2 GB de memória do Job e 64 processos, sem teto de CPU, configuráveis; contêineres Windows fora da v1; rotação das senhas de vaga pela CLI local, sem rotação automática | ADR-006; suíte de contenção no PoC-04 (Windows Server 2019, 2022 e 2025); RNF-004, RF-029, CA-024.3; mantenedores em 30/10/2026 |
 
 ## ADRs registrados
 
@@ -104,6 +105,7 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 | [ADR-003](adr/ADR-003-csharp-dotnet-10.md) | C# sobre .NET 10 no core, no agente e na CLI | Aceita em 20/10/2026 |
 | [ADR-004](adr/ADR-004-platform-database.md) | Banco da plataforma: SQLite ou PostgreSQL | Aceita em 25/10/2026 (DEC-68): SQLite |
 | [ADR-005](adr/ADR-005-flow-format-and-expressions.md) | Formato do fluxo e linguagem de expressões | Aceita em 30/10/2026 (DEC-73), confirmada pelo PoC-02 |
+| [ADR-006](adr/ADR-006-windows-execution-isolation.md) | Mecanismo de isolamento de execução no Windows | Aceita em 30/10/2026 (DEC-75), validada pela suíte de contenção no PoC-04 |
 | [ADR-007](adr/ADR-007-agent-core-protocol-and-step-contract.md) | Protocolo agente–core e contrato de etapa | Parte 1 aceita em 21/10/2026 (DEC-56), regra 8 revisada em 22/10/2026 (DEC-62); Parte 2 aceita em 25/10/2026 (DEC-69) |
 | [ADR-008](adr/ADR-008-web-ui-and-ide-editor.md) | Tecnologia da interface web e do editor da IDE | Aceita em 30/10/2026 (DEC-74), confirmada pelo PoC-03 |
 
@@ -111,6 +113,5 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 
 | ADR | Tema | Depende de | Momento |
 | --- | --- | --- | --- |
-| [ADR-006](adr/ADR-006-windows-execution-isolation.md) | Mecanismo de isolamento de execução no Windows | Suíte de violações da Trilha A, com a equipe (DEC-60, DEC-66) | Proposta em 30/10/2026 com o PoC-04 (conta por vaga, integridade baixa e Job Object); aceitação depende da suíte nas três versões e das questões Q-06.1 a Q-06.5 |
 | ADR-009 | Canal de eventos em tempo real para a interface | ADR-008 (aceita): mesma origem e CSP `connect-src 'self'` | Antes da implementação da interface |
 | ADR-010 | Assinatura de pacotes de promoção e gestão das chaves (P-01) | ADR-003 | Antes da implementação do RF-027 |

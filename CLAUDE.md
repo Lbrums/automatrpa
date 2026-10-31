@@ -17,14 +17,14 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | --- | --- |
 | Document map and maintenance rules | `docs/README.md` |
 | Requirements (RF-001…RF-029, RNF-001…RNF-020, acceptance criteria CA-xxx.n, traceability matrix) | `docs/requirements/specification.md` |
-| All decisions (DEC-01…DEC-74) and ADR index | `docs/decisions.md` |
+| All decisions (DEC-01…DEC-75) and ADR index | `docs/decisions.md` |
 | Architecture decision records | `docs/adr/ADR-nnn-*.md` |
 | Architecture v0, principles AP-01…AP-08, threat model T-01…T-15 | `docs/architecture/architecture-v0.md` |
 | Problem, scope, use cases, risks | `docs/discovery-report.md` |
 | PoC-01 plan (tracks A, B, C) and final report (results, sizing guide) | `docs/poc/poc-01-plan.md`, `docs/poc/poc-01-report.md` |
 | PoC-02 (ADR-005 prototype) results | ADR-005, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-02-flow-format` |
 | PoC-03 (ADR-008 prototype) results | ADR-008, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-03-web-ui` |
-| PoC-04 (ADR-006 prototype, proposal) results | ADR-006, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-04-isolation` |
+| PoC-04 (ADR-006 prototype) results | ADR-006, sections "Resultado do protótipo" and "Resultado da suíte de contenção"; details in `FINDINGS.md` on branch `poc/poc-04-isolation` |
 | Build-vs-extend evaluation | `docs/evaluations/dp-06-build-vs-extend.md` |
 
 Design documents are in **Brazilian Portuguese** for now (pending translation, see DEC-15). Read them as they are; do not translate them unless asked.
@@ -32,7 +32,7 @@ Design documents are in **Brazilian Portuguese** for now (pending translation, s
 ## 3. Hard rules
 
 1. **Do not invent requirements, decisions or features.** If something is not in the docs, say so and propose it as a *proposal*, never as fact. Distinguish clearly: confirmed / proposed / pending / unknown.
-2. **Do not decide pending ADRs silently.** Pending: ADR-006 (Windows isolation mechanism; proposed on 30/10/2026 with the PoC-04 prototype: slot account, Low integrity, Job Object; acceptance waits for the Track A violation suite run by the team, DEC-60/DEC-66), ADR-009 (real-time events channel), ADR-010 (promotion package signing). Accepted: ADR-004 (SQLite, DEC-68), ADR-005 (flow format and expressions, DEC-73), ADR-007 Parts 1 and 2 (DEC-56, DEC-69) and ADR-008 (web UI and IDE editor, DEC-74). If work needs a pending one, stop and ask, or implement behind an interface and flag it.
+2. **Do not decide pending ADRs silently.** Pending: ADR-009 (real-time events channel), ADR-010 (promotion package signing). Accepted: ADR-004 (SQLite, DEC-68), ADR-005 (flow format and expressions, DEC-73), ADR-006 (Windows execution isolation, DEC-75), ADR-007 Parts 1 and 2 (DEC-56, DEC-69) and ADR-008 (web UI and IDE editor, DEC-74). If work needs a pending one, stop and ask, or implement behind an interface and flag it.
 3. **Traceability.** Every PR, commit body and test that implements or verifies a requirement references its IDs (`RF-009`, `CA-009.4`, `RNF-005`, `ADR-007`). Tests for acceptance criteria are named after them (e.g. `CA_009_4_returning_agent_cannot_complete_reassigned_step`).
 4. **Changing a requirement or decision** requires maintainer approval. When approved, update the single source of truth and the traceability matrix in the same PR. Decisions are never deleted; they are marked "Superseded by …".
 5. **Never commit the reference product's requirements document** or anything derived from that product or any other proprietary product (DEC-01, DEC-16). Nothing in this repository may copy their text, code, names or structure, or name the reference product.
@@ -86,7 +86,9 @@ Web UI and IDE editor (ADR-008 accepted, DEC-74, confirmed by the PoC-03 prototy
 
 Capacity (RNF-014, DEC-70): reference server 16 vCPU / 32 GB; installer default global limit 1.25 runs per vCPU, up to 20; protocol defaults heartbeat 2 s, lease 7 s, lost 10 s (DEC-69).
 
-Proposed, not decided (ADR-006): each attempt in a Job Object, under a per-slot local account (batch logon) with the token lowered to Low integrity, in its own directory; per-slot Windows Firewall rule for RF-029. Not decided: event channel, package signing.
+Accepted (ADR-006, DEC-75, validated by the containment suite on Windows Server 2019/2022/2025 — eleven Track A cases contained in M2, five of eleven in the M0 control):
+
+- Each attempt runs in a Job Object, under a per-slot local account (batch logon) with the token lowered to Low integrity, in its own directory (explicit descriptor plus Low label); a per-slot Windows Firewall rule implements RF-029. Defaults: job memory 2 GB, 64 processes, no CPU cap (Q-06.3). Not decided: event channel, package signing.
 
 ## 6. Security rules (non-negotiable)
 

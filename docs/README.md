@@ -10,8 +10,8 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | --- | --- | --- | --- |
 | Relatório de Descoberta | [`discovery-report.md`](discovery-report.md) | Problema, objetivos, público, escopo da v1, casos de uso, restrições, riscos | v1.0 |
 | Especificação de Requisitos | [`requirements/specification.md`](requirements/specification.md) | RF-001 a RF-029, RNF-001 a RNF-020, critérios de aceitação (CA-xxx.n), matriz de rastreabilidade | Aprovada |
-| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-74 e índice de ADRs | Vigente |
-| ADRs | [`adr/`](adr/) | Decisões arquiteturais (ADR-nnn) | ADR-001 a 005, 007 e 008 aceitas |
+| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-75 e índice de ADRs | Vigente |
+| ADRs | [`adr/`](adr/) | Decisões arquiteturais (ADR-nnn) | ADR-001 a 008 aceitas |
 | Arquitetura v0 e modelo de ameaças | [`architecture/architecture-v0.md`](architecture/architecture-v0.md) | Componentes, princípios AP-01 a AP-08, implantação, ameaças T-01 a T-15 | Proposta; princípios AP-01 a AP-08 aprovados (DEC-71) |
 | Avaliação DP-06 | [`evaluations/dp-06-build-vs-extend.md`](evaluations/dp-06-build-vs-extend.md) | Análise construir ou estender | Concluída (ADR-002) |
 | Plano da PoC-01 | [`poc/poc-01-plan.md`](poc/poc-01-plan.md) | Trilhas A, B e C, critérios de sucesso, entregáveis | Concluído (DEC-71) |
@@ -33,7 +33,7 @@ A DEC-15 determina documentação técnica em inglês. Estes documentos de conce
 
 ## Pendências principais
 
-- ADR-006, 009 e 010 (ver `decisions.md`). A ADR-006 está proposta, com o PoC-04; a aceitação espera a suíte de violações da Trilha A, com a equipe (DEC-60, DEC-66), e as respostas às questões Q-06.1 a Q-06.5.
+- ADR-009 e ADR-010 (ver `decisions.md`).
 - Escolha do validador de JSON Schema do produto (ADR-005: o binário do JsonSchema.Net não serve, por causa do contrato de taxa de manutenção).
 - Modelo de dados, especificação da API, estratégia de testes e plano da Etapa 6.
 - R-11: nome alterado para AutomatRPA (DEC-72); falta a busca nos mercados-alvo e o pedido de registro da marca antes de tornar o repositório público.
