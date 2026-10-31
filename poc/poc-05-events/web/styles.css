@@ -1,0 +1,7 @@
+body { font-family: system-ui, sans-serif; margin: 1rem; color: #1b1b1b; background: #fff; }
+header { display: flex; gap: 1rem; align-items: baseline; }
+.mode { font-size: .9rem; padding: .1rem .5rem; border-radius: .3rem; background: #e6f0e6; }
+.banner { background: #fff3cd; padding: .5rem; }
+table { border-collapse: collapse; }
+td, th { border-bottom: 1px solid #ddd; padding: .2rem .6rem; text-align: left; }
+.logs { font-family: ui-monospace, monospace; white-space: pre-wrap; max-height: 20rem; overflow: auto; background: #f6f6f6; }

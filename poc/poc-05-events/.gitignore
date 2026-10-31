@@ -1,0 +1,9 @@
+bin/
+obj/
+browser-tests/node_modules/
+browser-tests/test-results/
+browser-tests/playwright-report/
+results/raw/
+*.db
+*.db-wal
+*.db-shm

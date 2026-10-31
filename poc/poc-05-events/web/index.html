@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csp-nonce" content="{{NONCE}}">
+<title>PoC-05</title>
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header><h1 id="title"></h1><span id="mode" class="mode"></span></header>
+<p id="banner" class="banner" hidden></p>
+<section id="login" hidden><p id="login-text"></p></section>
+<main id="main" hidden>
+  <section><h2 id="queue-title"></h2><p id="queue"></p></section>
+  <section><h2 id="runs-title"></h2>
+    <table><thead><tr><th id="h-id"></th><th id="h-flow"></th><th id="h-folder"></th><th id="h-state"></th></tr></thead><tbody id="runs"></tbody></table>
+  </section>
+  <section id="logs-section" hidden><h2 id="logs-title"></h2><div id="logs" class="logs"></div></section>
+</main>
+</body>
+</html>

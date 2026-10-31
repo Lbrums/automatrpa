@@ -1,0 +1,50 @@
+{
+  "openapi": "3.2.0",
+  "info": { "title": "AutomatRPA PoC-05 events (excerpt)", "version": "0.0.0" },
+  "paths": {
+    "/api/v1/events": {
+      "get": {
+        "operationId": "streamEvents",
+        "parameters": [
+          { "name": "folder", "in": "query", "schema": { "type": "string" } },
+          { "name": "lastEventId", "in": "query", "schema": { "type": "string" } },
+          { "name": "Last-Event-ID", "in": "header", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-Sent Events stream",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "required": ["event", "data"],
+                  "properties": {
+                    "id": { "type": "string" },
+                    "event": { "type": "string", "enum": ["run.state", "step.state", "attempt.state", "queue.changed", "agent.state", "reset", "session-expired"] },
+                    "data": { "type": "string", "contentMediaType": "application/json", "contentSchema": { "$ref": "#/components/schemas/EventNotice" } }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "No credential" },
+          "429": { "description": "Too many streams" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "EventNotice": {
+        "type": "object",
+        "required": ["type", "id", "at"],
+        "properties": {
+          "type": { "type": "string" }, "id": { "type": "string" }, "folder": { "type": "string" }, "flow": { "type": "string" },
+          "run": { "type": "integer", "format": "int64" }, "step": { "type": "integer", "format": "int64" }, "attempt": { "type": "integer", "format": "int64" },
+          "state": { "type": "string" }, "version": { "type": "integer", "format": "int64" }, "queued": { "type": "integer" },
+          "at": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}

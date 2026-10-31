@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Besides the shared framework (Microsoft.AspNetCore.App, MIT), the only package is the SQLite
+         provider (MIT; bundles SQLitePCLRaw, Apache-2.0, and SQLite, public domain), as in PoC-01. -->
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.12" />
+  </ItemGroup>
+</Project>

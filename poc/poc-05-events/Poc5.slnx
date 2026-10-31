@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Poc.Events/Poc.Events.csproj" />
+  <Project Path="src/Poc.Events.Bench/Poc.Events.Bench.csproj" />
+</Solution>
