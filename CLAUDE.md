@@ -17,7 +17,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | --- | --- |
 | Document map and maintenance rules | `docs/README.md` |
 | Requirements (RF-001…RF-029, RNF-001…RNF-020, acceptance criteria CA-xxx.n, traceability matrix) | `docs/requirements/specification.md` |
-| All decisions (DEC-01…DEC-76) and ADR index | `docs/decisions.md` |
+| All decisions (DEC-01…DEC-77) and ADR index | `docs/decisions.md` |
 | Architecture decision records | `docs/adr/ADR-nnn-*.md` |
 | Architecture v0, principles AP-01…AP-08, threat model T-01…T-15 | `docs/architecture/architecture-v0.md` |
 | Problem, scope, use cases, risks | `docs/discovery-report.md` |
@@ -26,6 +26,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | PoC-03 (ADR-008 prototype) results | ADR-008, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-03-web-ui` |
 | PoC-04 (ADR-006 prototype) results | ADR-006, sections "Resultado do protótipo" and "Resultado da suíte de contenção"; details in `FINDINGS.md` on branch `poc/poc-04-isolation` |
 | PoC-05 (ADR-009 prototype) results | ADR-009, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-05-events` |
+| PoC-06 (ADR-010 prototype) results | ADR-010, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-06-promotion-signing` |
 | Build-vs-extend evaluation | `docs/evaluations/dp-06-build-vs-extend.md` |
 
 Design documents are in **Brazilian Portuguese** for now (pending translation, see DEC-15). Read them as they are; do not translate them unless asked.
@@ -33,7 +34,7 @@ Design documents are in **Brazilian Portuguese** for now (pending translation, s
 ## 3. Hard rules
 
 1. **Do not invent requirements, decisions or features.** If something is not in the docs, say so and propose it as a *proposal*, never as fact. Distinguish clearly: confirmed / proposed / pending / unknown.
-2. **Do not decide pending ADRs silently.** Pending: ADR-010 (promotion package signing). Accepted: ADR-004 (SQLite, DEC-68), ADR-005 (flow format and expressions, DEC-73), ADR-006 (Windows execution isolation, DEC-75), ADR-007 Parts 1 and 2 (DEC-56, DEC-69), ADR-008 (web UI and IDE editor, DEC-74) and ADR-009 (real-time events channel, DEC-76). If work needs a pending one, stop and ask, or implement behind an interface and flag it.
+2. **Do not decide pending ADRs silently.** Pending: none. Accepted: ADR-004 (SQLite, DEC-68), ADR-005 (flow format and expressions, DEC-73), ADR-006 (Windows execution isolation, DEC-75), ADR-007 Parts 1 and 2 (DEC-56, DEC-69), ADR-008 (web UI and IDE editor, DEC-74), ADR-009 (real-time events channel, DEC-76) and ADR-010 (promotion package signing, DEC-77). If work needs a decision no ADR covers, stop and ask, or implement behind an interface and flag it.
 3. **Traceability.** Every PR, commit body and test that implements or verifies a requirement references its IDs (`RF-009`, `CA-009.4`, `RNF-005`, `ADR-007`). Tests for acceptance criteria are named after them (e.g. `CA_009_4_returning_agent_cannot_complete_reassigned_step`).
 4. **Changing a requirement or decision** requires maintainer approval. When approved, update the single source of truth and the traceability matrix in the same PR. Decisions are never deleted; they are marked "Superseded by …".
 5. **Never commit the reference product's requirements document** or anything derived from that product or any other proprietary product (DEC-01, DEC-16). Nothing in this repository may copy their text, code, names or structure, or name the reference product.
@@ -96,7 +97,12 @@ Accepted (ADR-009, DEC-76, confirmed by the PoC-05 prototype on Linux and Window
 - Real-time events: Server-Sent Events over the public API (`GET /api/v1/events`, plus a log stream per attempt resumed by position), no new dependency. Events are small notices published only after the commit; ids are `<epoch>-<sequence>` with an in-memory buffer and `reset`; the API stays the source of truth (snapshots return `position`, resources carry a version). Authorization per event (CA-015.4), streams and background refetches never renew the session, `data` is single-line JSON (T-09), bounded queues with a write timeout, coalesced queue notices, no compression, polling every 3 s as degraded mode.
 - With IIS in front, events need ARR `bufferChunkedResponses="false"`, HTTP/2 off in http.sys and `text/event-stream` excluded from dynamic compression; the core serving directly is the recommended setup.
 
-Not decided: package signing.
+Accepted (ADR-010, DEC-77, confirmed by the PoC-06 prototype on Linux and Windows Server 2019/2022/2025, with vTPM):
+
+- Promotion package between separate installations: a ZIP with `manifest.json` (SHA-256 of every file, content hash of CA-027.4, credentials by name only) signed in a DSSE envelope, `payloadType` `application/vnd.automatrpa.promotion.v1+json`, ECDSA P-256/SHA-256. The algorithm comes from the format version and the pinned key, never from a package field. No new dependency.
+- Key: one per exporting installation, a CNG machine key, not exportable, full control only for the core's service account and SYSTEM (the core deletes retired keys); TPM or HSM key storage provider as an option; no backup. The public key is recorded at creation and checked by the core.
+- Trust: origins pinned by public key through the local CLI with fingerprint confirmation (RF-018); every key and import event audited (RF-020).
+- Import, untrusted until verified, in order: ZIP structure, limits and entry names; signature with an active pinned key (strict JSON); manifest read from the signed payload and equal to `manifest.json`, origin matching the key, every file listed with its hash and nothing extra; RF-027 checks. Idempotent by package id and content. Signing never replaces approval (DEC-27); mixed-mode internal promotion is not signed.
 
 ## 6. Security rules (non-negotiable)
 

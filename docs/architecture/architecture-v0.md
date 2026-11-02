@@ -6,7 +6,7 @@
 
 A arquitetura v0 tem quatro componentes executáveis (interface web estática, core, agente e CLI), um único serviço central sem microsserviços e uma regra que organiza toda a segurança: o core nunca executa código de etapa; só o agente executa, em processos isolados. Estado: Proposto. Base: requisitos aprovados e DEC-01 a DEC-52; fonte de verdade dos requisitos continua sendo a Especificação de Requisitos.
 
-O modelo de ameaças encontrou três riscos residuais altos: autoaprovação permite a quem é desenvolvedor e aprovador levar código próprio à produção sem revisão (T-02); uma etapa autorizada pode enviar segredos para fora pela rede, porque o isolamento não controla a saída de rede (T-03); e o hash do pacote de promoção não impede adulteração entre instalações separadas (T-05). As propostas P-01 a P-05 tratam essas e outras lacunas.
+O modelo de ameaças encontrou três riscos residuais altos: autoaprovação permite a quem é desenvolvedor e aprovador levar código próprio à produção sem revisão (T-02); uma etapa autorizada pode enviar segredos para fora pela rede, porque o isolamento não controla a saída de rede (T-03); e o hash do pacote de promoção não impede adulteração entre instalações separadas (T-05). As propostas P-01 a P-05 tratam essas e outras lacunas; com a assinatura dos pacotes (ADR-010, DEC-77), o resíduo da T-05 caiu para Baixo.
 
 Revisado em 25/10/2026 com o encerramento da PoC-01 (relatório em `poc/poc-01-report.md`): AP-02 a AP-05 aprovados (DEC-71), banco da plataforma em SQLite (ADR-004) e protocolo e contrato de etapa aceitos (ADR-007). As decisões abertas estão listadas em Princípios e decisões.
 
@@ -113,7 +113,7 @@ Oito princípios orientam esta versão, todos aprovados.
 | AP-07 | Dados tabulares de execução e estado persistente de fluxos ficam em arquivos SQLite, fora do banco da plataforma | O banco guarda só metadados e não cresce com dados de negócio (DEC-39, RF-028) | Aprovado |
 | AP-08 | Código específico do Windows isolado em módulos de plataforma | Permite Linux no futuro (RNF-001) | Aprovado |
 
-**Pendente de ADR:** assinatura dos pacotes de promoção (ADR-010). Decidido com o PoC-05: canal de eventos em tempo real, por *Server-Sent Events* sobre a API pública (ADR-009, DEC-76). Decidido com o PoC-04: mecanismo de isolamento de execução no Windows (ADR-006, DEC-75, validado pela suíte de contenção dos onze casos nas três versões). Decididos com a PoC-01: banco da plataforma (ADR-004, SQLite) e protocolo agente–core e contrato de etapa (ADR-007). Decidido com o PoC-02: formato do fluxo e linguagem de expressões (ADR-005). Decidido com o PoC-03: tecnologia da interface web e do editor da IDE, e hospedagem da interface pelo core (ADR-008).
+**Pendente de ADR:** nenhuma. Decidido com o PoC-06: assinatura dos pacotes de promoção, por envelope DSSE com ECDSA P-256, chave CNG não exportável da conta de serviço do core e origens cadastradas pela CLI local (ADR-010, DEC-77). Decidido com o PoC-05: canal de eventos em tempo real, por *Server-Sent Events* sobre a API pública (ADR-009, DEC-76). Decidido com o PoC-04: mecanismo de isolamento de execução no Windows (ADR-006, DEC-75, validado pela suíte de contenção dos onze casos nas três versões). Decididos com a PoC-01: banco da plataforma (ADR-004, SQLite) e protocolo agente–core e contrato de etapa (ADR-007). Decidido com o PoC-02: formato do fluxo e linguagem de expressões (ADR-005). Decidido com o PoC-03: tecnologia da interface web e do editor da IDE, e hospedagem da interface pelo core (ADR-008).
 
 ## Implantação em um único servidor
 
@@ -122,7 +122,7 @@ A topologia de referência (DEC-49) põe tudo em um Windows Server, com contas s
 | Componente | Execução | Conta | Acessa |
 | --- | --- | --- | --- |
 | Interface web | Arquivos estáticos servidos pelo próprio core, na mesma origem da API (ADR-008); o IIS pode ficar na frente como proxy reverso opcional, com a configuração da ADR-009 para o canal de eventos (ARR sem acúmulo de respostas, HTTP/2 desligado no http.sys) | Conta de serviço do core (ou do IIS, quando usado) | Só os arquivos da interface; o `index.html` é gerado a cada resposta com o *nonce* da CSP |
-| Core | Serviço Windows | Conta de serviço própria, sem privilégio de administrador | Banco, armazenamento de arquivos, chave mestra, AD e SMTP |
+| Core | Serviço Windows | Conta de serviço própria, sem privilégio de administrador | Banco, armazenamento de arquivos, chave mestra, chave de promoção (ADR-010), AD e SMTP |
 | Banco da plataforma | Arquivo SQLite local (ADR-004) | Conta de serviço do core | Acessível só pelo core, sem porta exposta na rede |
 | Agente | Serviço Windows | Conta de serviço própria | Conexão ao core; ambientes Python; diretórios de tentativa |
 | Tentativas | Processos filhos do agente, num Job Object por tentativa | Uma conta local de baixo privilégio por vaga, com token de integridade baixa (ADR-006, DEC-75) | Só o próprio diretório e a rede permitida (RF-029) |
@@ -136,7 +136,7 @@ A topologia de referência (DEC-49) põe tudo em um Windows Server, com contas s
 
 Método: STRIDE (falsificação de identidade, adulteração, repúdio, divulgação de informação, negação de serviço e elevação de privilégio) aplicado a cada fronteira de confiança. A ameaça dominante não vem de fora: é código legítimo de etapa, escrito por quem tem acesso, tentando alcançar o que não deveria.
 
-**Ativos protegidos:** segredos de produção; dados de negócio em saídas, artefatos e capturas; integridade das versões em produção; trilha de auditoria; chave mestra; disponibilidade das execuções agendadas.
+**Ativos protegidos:** segredos de produção; dados de negócio em saídas, artefatos e capturas; integridade das versões em produção; trilha de auditoria; chave mestra; chave de promoção da instalação de origem (ADR-010); disponibilidade das execuções agendadas.
 
 **Adversários considerados:** atacante na rede interna sem credencial; desenvolvedor mal-intencionado ou descuidado; dependência Python comprometida; site malicioso visitado pelo navegador de uma etapa; usuário autenticado tentando exceder suas permissões; administrador com acesso ao servidor.
 
@@ -148,7 +148,7 @@ Método: STRIDE (falsificação de identidade, adulteração, repúdio, divulga�
 | T-02 | Divulgação | Desenvolvedor escreve etapa que lê e envia segredos de produção | Ambientes separados, lista de fluxos autorizados, promoção por aprovador (RF-026, RF-027, DEC-34) | Alto com autoaprovação (DEC-27): quem é desenvolvedor e aprovador promove o próprio código sem revisão |
 | T-03 | Divulgação | Etapa autorizada envia segredo ou dados para fora pela rede | Mascaramento evita o vazamento em logs; a regra de saída por conta de vaga (ADR-006, DEC-75) bloqueia os destinos fora da lista permitida, validada pelo caso 11 da suíte de contenção | Médio: falta implementar o RF-029 no produto (nomes de host, auditoria e registro do bloqueio) |
 | T-04 | Elevação | Etapa escapa do isolamento e alcança o agente ou outras tentativas | Processo por tentativa, conta de vaga, limites, diretório próprio; o core não executa código (AP-01) | Contido pelo mecanismo da ADR-006 (DEC-75), confirmado pela suíte de contenção nas três versões; falta o RF-029 em produção e o guia de segurança |
-| T-05 | Adulteração | Pacote de promoção alterado entre instalações separadas | Hash de integridade (RF-027) | Médio: um hash dentro do próprio pacote pode ser recalculado por quem altera; exige assinatura (proposta P-01) |
+| T-05 | Adulteração | Pacote de promoção alterado entre instalações separadas | Hash de integridade (RF-027); assinatura DSSE com a chave da origem, cadastrada na produção pela CLI local, e importação defensiva (P-01, ADR-010) | Baixo: quem altera o pacote não tem a chave da origem; resta o administrador do Windows na origem (T-14, aceito), contido pela aprovação em produção (DEC-27) |
 | T-06 | Adulteração | Biblioteca homologada contém código malicioso | Catálogo só pela CLI, hashes fixados, SBOM (RF-024, RNF-012) | Médio: a homologação precisa de critério de revisão |
 | T-07 | Elevação | Site malicioso explora falha do navegador de uma etapa | Contexto isolado por tentativa e conta de vaga (RF-013) | Médio: navegadores congelados no catálogo envelhecem; exige rotina de atualização (proposta P-03) |
 | T-08 | Elevação | Usuário acessa fluxos, execuções ou artefatos de pasta sem permissão, manipulando identificadores na API | Autorização por recurso em toda rota (RF-019); teste da matriz inteira (CA-019.1, CA-019.7) | Baixo |
