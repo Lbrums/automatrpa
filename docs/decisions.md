@@ -112,7 +112,10 @@ Cada ADR vive em um arquivo próprio em `docs/adr/`.
 | [ADR-008](adr/ADR-008-web-ui-and-ide-editor.md) | Tecnologia da interface web e do editor da IDE | Aceita em 30/10/2026 (DEC-74), confirmada pelo PoC-03 |
 | [ADR-009](adr/ADR-009-real-time-events-channel.md) | Canal de eventos em tempo real | Aceita em 31/10/2026 (DEC-76), confirmada pelo PoC-05 |
 | [ADR-010](adr/ADR-010-promotion-package-signing.md) | Assinatura dos pacotes de promoção e gestão das chaves | Aceita em 31/10/2026 (DEC-77), confirmada pelo PoC-06 |
+| [ADR-011](adr/ADR-011-json-schema-validator.md) | Validador de JSON Schema do produto | Proposta em 02/11/2026 (Q-11.1 a Q-11.7 com os mantenedores; protótipo PoC-07 antes da aceitação) |
 
 ## ADRs pendentes
 
-Nenhuma em 31/10/2026: as ADR-001 a ADR-010 estão aceitas.
+| ADR | Tema | Depende de | Momento |
+| --- | --- | --- | --- |
+| ADR-011 | Validador de JSON Schema do produto (pendência da ADR-005) | ADR-003, ADR-005 | Proposta em 02/11/2026: `Corvus.Text.Json.Validator` atrás de uma interface, vocabulário restrito de palavras-chave e suíte de conformidade; aceitação depende das respostas Q-11.1 a Q-11.7 e do protótipo PoC-07 |
