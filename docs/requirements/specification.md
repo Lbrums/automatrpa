@@ -940,42 +940,43 @@ Os RNF do Relatório de Descoberta foram revisados à luz das decisões DEC-19 a
 
 ## Matriz de rastreabilidade
 
-Cada requisito aprovado está ligado a casos de uso, decisões, critérios de aceitação (que viram testes), componentes e documentação. A coluna de componentes segue a topologia ainda hipotética H-01 e será confirmada nas ADRs; a coluna de tarefas de implementação será acrescentada na Etapa 6.
+Cada requisito aprovado está ligado a casos de uso, decisões, critérios de aceitação (que viram testes), componentes e documentação. A coluna de componentes segue a topologia ainda hipotética H-01 e será confirmada nas ADRs. A coluna Marco dá o marco do Plano de entregas que implementa o requisito (DEC-83); com setas, o primeiro marco entrega a parte inicial e o último fecha o requisito. A Estratégia de testes usa essa coluna para saber quais critérios de aceitação já são obrigatórios (DEC-82).
 
 Siglas de documentação: GD = guia de desenvolvimento; GO = guia de operação; GA = guia de instalação e administração; RA = referência da API; GS = guia de segurança e privacidade.
 
 ### Requisitos funcionais
 
-| Req. | Casos de uso | Decisões | Critérios | Componentes | Docs |
-| --- | --- | --- | --- | --- | --- |
-| RF-001 | UC-01, UC-02 | DEC-02, DEC-19, DEC-73 (ADR-005) | CA-001.1 a 6 | Core, IDE, SDK, CLI | GD |
-| RF-002 | UC-01 | DEC-19, DEC-20, DEC-58 | CA-002.1 a 6 | Core | GD |
-| RF-003 | UC-05 | DEC-22 | CA-003.1 a 6 | Core, Agente | GD, GO |
-| RF-004 | UC-01 | DEC-05, DEC-13 | CA-004.1 a 7 | Agente, SDK | GD |
-| RF-005 | UC-01 | DEC-25 | CA-005.1 a 4 | SDK, CLI | GD |
-| RF-007 | UC-04 | DEC-29, DEC-32 | CA-007.1 a 6 | Core, Web | GO |
-| RF-008 | UC-03 | DEC-24 | CA-008.1 a 7 | Core | GO, GA |
-| RF-009 | UC-08 | DEC-21, DEC-22 | CA-009.1 a 6 | Core, Agente | GO, GA |
-| RF-010 | UC-01, UC-05 | DEC-33, DEC-39 | CA-010.1 a 6 | Core, Agente | GD, GS |
-| RF-011 | UC-06 | DEC-31, DEC-34, DEC-81 (ADR-012) | CA-011.1 a 6 | Core, Agente, CLI | GA, GS |
-| RF-012 | UC-07 | DEC-06, DEC-26 | CA-012.1 a 6 | Agente, CLI | GA |
-| RF-013 | UC-01, UC-05 | DEC-38 | CA-013.1 a 5 | Agente | GD |
-| RF-014 | UC-01 | DEC-39, DEC-40 | CA-014.1 a 5 | Etapas oficiais | GD |
-| RF-015 | UC-05 | DEC-43, DEC-44, DEC-59 | CA-015.1 a 7 | Core, Web | GO |
-| RF-016 | UC-03 a UC-06, UC-09 | DEC-10, DEC-15 | CA-016.1 a 5 | Web | GO |
-| RF-017 | UC-02, UC-03 | DEC-08 | CA-017.1 a 5 | Core (API) | RA |
-| RF-018 | UC-02, UC-07 | DEC-08, DEC-23, DEC-35, DEC-77, DEC-81 | CA-018.1 a 5 | CLI | GA |
-| RF-019 | Todos | DEC-27, DEC-36, DEC-37, DEC-80 | CA-019.1 a 9 | Core, Web | GA, GS |
-| RF-020 | UC-09 | DEC-35, DEC-77, DEC-81 | CA-020.1 a 5 | Core, CLI | GA, GS |
-| RF-022 | UC-04 | DEC-30 | CA-022.1 a 4 | Core, Web | GO |
-| RF-023 | UC-05 | DEC-21, DEC-57 | CA-023.1 a 3 | Core | RA, GO |
-| RF-024 | UC-01, UC-07 | DEC-23 | CA-024.1 a 7 | CLI, Core, Agente | GA |
-| RF-025 | UC-01 | DEC-25, DEC-28 | CA-025.1 a 6 | IDE, Web, Core | GD |
-| RF-026 | UC-07 | DEC-26, DEC-35 | CA-026.1 a 4 | Core, CLI | GA |
-| RF-027 | UC-02 | DEC-27, DEC-28, DEC-32, DEC-53, DEC-77 | CA-027.1 a 5 | Core, IDE, CLI | GD, GO |
-| RF-028 | UC-01 | DEC-41, DEC-42 | CA-028.1 a 6 | Core, Agente | GD |
+| Req. | Casos de uso | Decisões | Critérios | Componentes | Docs | Marco |
+| --- | --- | --- | --- | --- | --- | --- |
+| RF-001 | UC-01, UC-02 | DEC-02, DEC-19, DEC-73 (ADR-005) | CA-001.1 a 6 | Core, IDE, SDK, CLI | GD | M1 → M4 |
+| RF-002 | UC-01 | DEC-19, DEC-20, DEC-58 | CA-002.1 a 6 | Core | GD | M4 |
+| RF-003 | UC-05 | DEC-22 | CA-003.1 a 6 | Core, Agente | GD, GO | M4 |
+| RF-004 | UC-01 | DEC-05, DEC-13 | CA-004.1 a 7 | Agente, SDK | GD | M1 → M6 |
+| RF-005 | UC-01 | DEC-25 | CA-005.1 a 4 | SDK, CLI | GD | M6 |
+| RF-007 | UC-04 | DEC-29, DEC-32 | CA-007.1 a 6 | Core, Web | GO | M5 |
+| RF-008 | UC-03 | DEC-24 | CA-008.1 a 7 | Core | GO, GA | M1 → M4 |
+| RF-009 | UC-08 | DEC-21, DEC-22 | CA-009.1 a 6 | Core, Agente | GO, GA | M1 → M4 |
+| RF-010 | UC-01, UC-05 | DEC-33, DEC-39 | CA-010.1 a 6 | Core, Agente | GD, GS | M4 |
+| RF-011 | UC-06 | DEC-31, DEC-34, DEC-81 (ADR-012) | CA-011.1 a 6 | Core, Agente, CLI | GA, GS | M2 |
+| RF-012 | UC-07 | DEC-06, DEC-26 | CA-012.1 a 6 | Agente, CLI | GA | M1 → M2 |
+| RF-013 | UC-01, UC-05 | DEC-38 | CA-013.1 a 5 | Agente | GD | M3 → M6 |
+| RF-014 | UC-01 | DEC-39, DEC-40 | CA-014.1 a 5 | Etapas oficiais | GD | M6 |
+| RF-015 | UC-05 | DEC-43, DEC-44, DEC-59 | CA-015.1 a 7 | Core, Web | GO | M3 → M5 |
+| RF-016 | UC-03 a UC-06, UC-09 | DEC-10, DEC-15 | CA-016.1 a 5 | Web | GO | M3 → M5 |
+| RF-017 | UC-02, UC-03 | DEC-08 | CA-017.1 a 5 | Core (API) | RA | M3 em diante |
+| RF-018 | UC-02, UC-07 | DEC-08, DEC-23, DEC-35, DEC-77, DEC-81 | CA-018.1 a 5 | CLI | GA | M2 → M3 → M8 |
+| RF-019 | Todos | DEC-27, DEC-36, DEC-37, DEC-80 | CA-019.1 a 9 | Core, Web | GA, GS | M3 → M7 |
+| RF-020 | UC-09 | DEC-35, DEC-77, DEC-81 | CA-020.1 a 5 | Core, CLI | GA, GS | M3 → M7 |
+| RF-022 | UC-04 | DEC-30 | CA-022.1 a 4 | Core, Web | GO | M5 |
+| RF-023 | UC-05 | DEC-21, DEC-57 | CA-023.1 a 3 | Core | RA, GO | M1 |
+| RF-024 | UC-01, UC-07 | DEC-23 | CA-024.1 a 7 | CLI, Core, Agente | GA | M6 |
+| RF-025 | UC-01 | DEC-25, DEC-28 | CA-025.1 a 6 | IDE, Web, Core | GD | M6 |
+| RF-026 | UC-07 | DEC-26, DEC-35 | CA-026.1 a 4 | Core, CLI | GA | M7 |
+| RF-027 | UC-02 | DEC-27, DEC-28, DEC-32, DEC-53, DEC-77 | CA-027.1 a 5 | Core, IDE, CLI | GD, GO | M7 |
+| RF-028 | UC-01 | DEC-41, DEC-42 | CA-028.1 a 6 | Core, Agente | GD | M4 |
+| RF-029 | UC-01, UC-05 | DEC-53, DEC-75 (ADR-006) | CA-029.1 a 3 | Agente, Core | GA, GS | M2 (mecanismo) → M7 |
 
-Acréscimo de 20/10/2026: RF-029 — casos de uso UC-01 e UC-05; decisão DEC-53; critérios CA-029.1 a 3; componentes Agente e Core; documentação GA e GS. As alterações de RF-010, RF-024 e RF-027 pela DEC-53 mantêm as linhas acima.
+Acréscimo de 20/10/2026: RF-029 (linha acima, com a DEC-75 acrescentada pela ADR-006). As alterações de RF-010, RF-024 e RF-027 pela DEC-53 mantêm as linhas acima.
 
 Acréscimo de 31/10/2026: a ADR-010 (DEC-77) alterou o RF-018 (comandos da chave e das origens de promoção) e o RF-020 (eventos da chave, das origens e das importações); as linhas de RF-018, RF-020 e RF-027 citam a DEC-77.
 
@@ -985,30 +986,30 @@ Acréscimo de 03/11/2026: a ADR-012 (DEC-81) decidiu o mecanismo do cofre do RF-
 
 ### Requisitos não funcionais
 
-| Req. | Requisitos que sustenta | Componentes | Verificação |
-| --- | --- | --- | --- |
-| RNF-001 | Todos | Core, Agente, CLI | Testes de instalação por versão do Windows no CI |
-| RNF-002 | RF-016, RF-017, RF-019 | Core, Web | Teste de endpoints sem credencial; varredura de TLS |
-| RNF-003 | RF-011, RF-018 | Todos | Varredura de segredos em logs, respostas e configuração |
-| RNF-004 | RF-004, RF-012, RF-025 | Agente | Etapa maliciosa de teste; prova de conceito DP-20 |
-| RNF-005 | RF-009, RF-017 | Core, Agente | Testes de falha injetada |
-| RNF-006 | RF-015 | Core, Agente | Rastreio ponta a ponta por correlação |
-| RNF-007 | RF-007, RF-022 | Core | CA-007.3 |
-| RNF-008 | RF-014 | Etapas oficiais | Testes de ida e volta por codificação |
-| RNF-009 | Todos | CI | Bloqueio de integração no CI |
-| RNF-010 | RF-012, RF-018 | Core, Agente, CLI | Teste de atualização com execuções em andamento |
-| RNF-011 | RF-004, RF-017 | Core, SDK | Testes de compatibilidade de versões |
-| RNF-012 | RF-024 | CI, releases | Licenças, vulnerabilidades, segredos e assinatura no CI |
-| RNF-013 | RF-016, RF-025 | Web, IDE | Verificação automática e revisão manual |
-| RNF-014 | RF-008, RF-012, RF-013 | Core, Agente | Teste de carga no CI noturno; servidor de referência antes da 1.0 (DEC-67, DEC-70) |
-| RNF-015 | RF-018 | Core, CLI | CA-018.4 |
-| RNF-016 | RF-010, RF-013, RF-015, RF-020 | Core, Agente | CA-010.5, CA-015.5, CA-020.1 |
-| RNF-017 | RF-016 | Web, IDE | CA-016.3 |
-| RNF-018 | Todos | Repositório | Verificação desta matriz a cada release |
-| RNF-019 | Todos | CI | Bloqueio de integração no CI |
-| RNF-020 | Todos | Core | Verificação de dependências entre módulos no CI |
+| Req. | Requisitos que sustenta | Componentes | Verificação | Marco |
+| --- | --- | --- | --- | --- |
+| RNF-001 | Todos | Core, Agente, CLI | Testes de instalação por versão do Windows no CI | M0 em diante |
+| RNF-002 | RF-016, RF-017, RF-019 | Core, Web | Teste de endpoints sem credencial; varredura de TLS | M3 em diante |
+| RNF-003 | RF-011, RF-018 | Todos | Varredura de segredos em logs, respostas e configuração | M3 em diante |
+| RNF-004 | RF-004, RF-012, RF-025 | Agente | Etapa maliciosa de teste; prova de conceito DP-20 | M2 |
+| RNF-005 | RF-009, RF-017 | Core, Agente | Testes de falha injetada | M1 em diante |
+| RNF-006 | RF-015 | Core, Agente | Rastreio ponta a ponta por correlação | M5 |
+| RNF-007 | RF-007, RF-022 | Core | CA-007.3 | M5 |
+| RNF-008 | RF-014 | Etapas oficiais | Testes de ida e volta por codificação | M6 |
+| RNF-009 | Todos | CI | Bloqueio de integração no CI | M0 em diante |
+| RNF-010 | RF-012, RF-018 | Core, Agente, CLI | Teste de atualização com execuções em andamento | M3 → M8 |
+| RNF-011 | RF-004, RF-017 | Core, SDK | Testes de compatibilidade de versões | M3 em diante |
+| RNF-012 | RF-024 | CI, releases | Licenças, vulnerabilidades, segredos e assinatura no CI | M0 → M8 |
+| RNF-013 | RF-016, RF-025 | Web, IDE | Verificação automática e revisão manual | M3 → M8 |
+| RNF-014 | RF-008, RF-012, RF-013 | Core, Agente | Teste de carga no CI noturno; servidor de referência antes da 1.0 (DEC-67, DEC-70) | M1 (medição) → M8 |
+| RNF-015 | RF-018 | Core, CLI | CA-018.4 | M3 → M8 |
+| RNF-016 | RF-010, RF-013, RF-015, RF-020 | Core, Agente | CA-010.5, CA-015.5, CA-020.1 | M4 → M8 |
+| RNF-017 | RF-016 | Web, IDE | CA-016.3 | M3 em diante |
+| RNF-018 | Todos | Repositório | Verificação desta matriz a cada release | M8 |
+| RNF-019 | Todos | CI | Bloqueio de integração no CI | M0 em diante |
+| RNF-020 | Todos | Core | Verificação de dependências entre módulos no CI | M0 em diante |
 
-**Lacunas conhecidas.** Os componentes dependem da confirmação da H-01. As tarefas de implementação entram na Etapa 6.
+**Lacunas conhecidas.** Os componentes dependem da confirmação da H-01. Os marcos de implementação estão na coluna Marco (DEC-83).
 
 ## Questões para aprovação
 

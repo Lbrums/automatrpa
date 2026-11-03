@@ -9,7 +9,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 - v1 automation types: web UI automation (Playwright, headless only), API/integrations, data processing. Desktop automation is v2 (DEC-06).
 - Deployment: on-premises **Windows Server 2019, 2022, 2025**, internal network, one organization per installation (DEC-09, DEC-12, DEC-45).
 - Capacity target: 200 published flows and 20 concurrent runs on a single server (DEC-49, RNF-014).
-- Project stage: discovery and requirements are done; architecture (Stage 3) is in progress. **There is no product code yet.** The disposable proof of concept (PoC-01) is concluded (DEC-71); its code stays on the `poc/*` branches and is never merged.
+- Project stage: discovery, requirements, architecture decisions (ADR-001 to ADR-012), data model, API, test strategy and the Stage 6 delivery plan are done. Next: the Stage 7 coherence review, then milestone M0. **There is no product code yet.** Product code goes into this single repository (DEC-83). The disposable proofs of concept (PoC-01 to PoC-08) stay on the `poc/*` branches and are never merged (DEC-50).
 
 ## 2. Sources of truth — read before acting
 
@@ -17,7 +17,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | --- | --- |
 | Document map and maintenance rules | `docs/README.md` |
 | Requirements (RF-001…RF-029, RNF-001…RNF-020, acceptance criteria CA-xxx.n, traceability matrix) | `docs/requirements/specification.md` |
-| All decisions (DEC-01…DEC-81) and ADR index | `docs/decisions.md` |
+| All decisions (DEC-01…DEC-83) and ADR index | `docs/decisions.md` |
 | Architecture decision records | `docs/adr/ADR-nnn-*.md` |
 | Architecture v0, principles AP-01…AP-08, threat model T-01…T-15 | `docs/architecture/architecture-v0.md` |
 | Problem, scope, use cases, risks | `docs/discovery-report.md` |
@@ -31,8 +31,8 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | PoC-08 (ADR-012 prototype) results | ADR-012, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-08-vault` |
 | Data model (accepted, DEC-79) | `docs/architecture/data-model.md`; SQL in `docs/architecture/schema/` |
 | Public API specification (accepted, DEC-80; changes RF-019 and RNF-002) | `docs/architecture/api-specification.md`; machine-readable part in `docs/api/openapi.yaml` |
-| Test strategy (proposal, not approved; the RNF-009 test plan) | `docs/quality/test-strategy.md` |
-| Delivery plan by milestones, Stage 6 (proposal, not approved; prototype = M3) | `docs/plan/delivery-plan.md` |
+| Test strategy (accepted, DEC-82; the RNF-009 test plan: coverage gates, CI cadence, CA traceability check) | `docs/quality/test-strategy.md` |
+| Delivery plan by milestones, Stage 6 (accepted, DEC-83; M0 to M8, prototype = M3; the Marco column of the traceability matrix) | `docs/plan/delivery-plan.md` |
 | Build-vs-extend evaluation | `docs/evaluations/dp-06-build-vs-extend.md` |
 
 Design documents are in **Brazilian Portuguese** for now (pending translation, see DEC-15). Read them as they are; do not translate them unless asked.

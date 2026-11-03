@@ -1,6 +1,6 @@
 # Plano de entregas por marcos (Etapa 6)
 
-**Estado:** Proposta em 03/11/2026, aguardando as respostas dos mantenedores às questões Q-E6.1 a Q-E6.9 (seção 9). Nada aqui altera um requisito ou uma decisão aprovada.
+**Estado:** Aceito em 03/11/2026 (DEC-83). Os mantenedores aprovaram as recomendações das questões Q-E6.1 a Q-E6.9 (seção 9) e escolheram um repositório único para o produto (Q-E6.6). A equipe disponível (Q-E6.4) ainda não foi informada: os tamanhos seguem como ordem de grandeza para duas pessoas, sem datas.
 **Fontes:**
 
 - Relatório de Descoberta: escopo da v1, critérios para publicar e as etapas 5 a 7;
@@ -47,7 +47,7 @@ O tamanho é uma ordem de grandeza para uma equipe de duas pessoas em tempo inte
   - verificador de rastreabilidade dos critérios de aceitação;
   - cobertura das linhas alteradas;
   - esqueleto do módulo de persistência com as migrações do `platform.sql` (DEC-79).
-- **Pré-requisitos:** onde fica o código (Q-E6.6); Estratégia de testes aprovada (Q-TS.1 a Q-TS.8); revisão de coerência da Etapa 7.
+- **Pré-requisitos:** revisão de coerência da Etapa 7. O código fica no repositório único `automatos-core`, ao lado da documentação (Q-E6.6), e a Estratégia de testes está aprovada (DEC-82).
 - **Saída:** um PR de exemplo é bloqueado por cada verificação do N0; o esquema sobe vazio nas três versões do Windows; o verificador de rastreabilidade roda.
 - **Tamanho:** 2 a 3 semanas.
 
@@ -198,7 +198,7 @@ flowchart LR
 
 ## 5. Requisitos por marco
 
-A Especificação de Requisitos prevê uma coluna de tarefas de implementação na matriz de rastreabilidade, a acrescentar nesta etapa. Proposta (Q-E6.8): a coluna recebe o marco abaixo quando este plano for aprovado. Quando um requisito aparece em dois marcos, a parte inicial vem primeiro, e o marco da direita fecha o requisito.
+A Especificação de Requisitos prevê uma coluna de tarefas de implementação na matriz de rastreabilidade, a acrescentar nesta etapa. A coluna Marco da matriz recebeu o marco abaixo (Q-E6.8, DEC-83). Quando um requisito aparece em dois marcos, a parte inicial vem primeiro, e o marco da direita fecha o requisito.
 
 | Requisito | Marco | Requisito | Marco |
 | --- | --- | --- | --- |
@@ -262,14 +262,16 @@ A Especificação de Requisitos prevê uma coluna de tarefas de implementação 
 
 ## 9. Questões para os mantenedores
 
-| ID | Questão | Recomendação |
+Respostas: as recomendações abaixo foram aprovadas pelos mantenedores em 03/11/2026 (DEC-83). A Q-E6.4 continua aberta.
+
+| ID | Questão | Resposta |
 | --- | --- | --- |
 | Q-E6.1 | Aprovar os marcos M0 a M8, nesta ordem, com o M3 como protótipo? | Sim. O núcleo durável e o isolamento, os dois maiores riscos, vêm antes da interface |
 | Q-E6.2 | O que falta da Etapa 5 entra como pré-requisito do marco que precisa dele (seção 6), em vez de terminar toda a documentação antes de codificar? A Etapa 7 faz uma rodada completa antes do M0 e uma curta no fim de cada marco? | Sim às duas. Documentar tudo antes adiaria o M1 sem reduzir o risco dele |
 | Q-E6.3 | Abrir agora a ADR do canal de administração local, que o M2 precisa? | Sim, em paralelo com o M0 e o M1 |
-| Q-E6.4 | Qual a equipe disponível? Os tamanhos assumem duas pessoas em tempo integral e são ordem de grandeza, a recalibrar depois do M1 | Confirmar a equipe. Sem isso, o plano não tem datas, só a ordem |
+| Q-E6.4 | Qual a equipe disponível? Os tamanhos assumem duas pessoas em tempo integral e são ordem de grandeza, a recalibrar depois do M1 | **Aberta.** Até a resposta, os tamanhos assumem duas pessoas em tempo integral, sem datas |
 | Q-E6.5 | Cada marco a partir do M3 gera uma versão pré-lançamento (0.1 no M3, 0.2 no M4 e assim por diante), sem garantia de compatibilidade (DEC-46)? | Sim |
-| Q-E6.6 | Onde fica o código do produto? Os repositórios `automatos-client` e `automatos-front` existem, vazios e com o nome antigo | Um repositório só para o core, o agente, a CLI, a interface e o SDK, com a documentação: o core serve a interface (ADR-008), o cliente da interface é gerado da OpenAPI, e um só CI rastreia os requisitos. Arquivar os dois repositórios vazios, ou renomeá-los se tiverem outro destino |
+| Q-E6.6 | Onde fica o código do produto? Os repositórios `automatos-client` e `automatos-front` existem, vazios e com o nome antigo | Repositório único (`automatos-core`) para o core, o agente, a CLI, a interface, o SDK e a documentação, escolhido pelos mantenedores. Os repositórios vazios `automatos-client` e `automatos-front` não recebem código; arquivá-los é providência dos mantenedores |
 | Q-E6.7 | Quais P1 entram na v1: RF-029 (lista de destinos de rede), tabelas persistentes do RF-028, encadeamento por hash e envio para SIEM do RF-020, limite de taxa do RF-017, quotas de disco do RF-010, testes de mutação? | RF-029 entra, porque fecha o risco T-03. Os demais ficam como candidatos do M8, decididos no fim do M7 com a velocidade medida |
 | Q-E6.8 | A coluna de tarefas da matriz de rastreabilidade recebe o marco da seção 5? | Sim, no PR que aprovar este plano |
 | Q-E6.9 | Cada marco fecha com um relatório curto em `docs/plan/`? | Sim |
