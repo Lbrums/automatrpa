@@ -16,6 +16,7 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | Modelo de dados | [`architecture/data-model.md`](architecture/data-model.md) e [`architecture/schema/`](architecture/schema/) | Armazenamentos, tabelas, restrições, máquinas de estados, consistência, retenção e capacidade | Aceito (DEC-79) |
 | Especificação da API | [`architecture/api-specification.md`](architecture/api-specification.md) e [`api/openapi.yaml`](api/openapi.yaml) | Convenções, permissões por operação, catálogo de rotas, eventos; o OpenAPI é a parte legível por máquina | Aceita (DEC-80) |
 | Estratégia de testes | [`quality/test-strategy.md`](quality/test-strategy.md) | Níveis de teste, ambientes, quando cada teste roda, cobertura mínima do RNF-009, rastreabilidade dos testes | Proposta (Q-TS.1 a Q-TS.8) |
+| Plano de entregas (Etapa 6) | [`plan/delivery-plan.md`](plan/delivery-plan.md) | Marcos M0 a M8, protótipo (M3), requisitos por marco, pré-requisitos e riscos do plano | Proposta (Q-E6.1 a Q-E6.9) |
 | Avaliação DP-06 | [`evaluations/dp-06-build-vs-extend.md`](evaluations/dp-06-build-vs-extend.md) | Análise construir ou estender | Concluída (ADR-002) |
 | Plano da PoC-01 | [`poc/poc-01-plan.md`](poc/poc-01-plan.md) | Trilhas A, B e C, critérios de sucesso, entregáveis | Concluído (DEC-71) |
 | Relatório da PoC-01 | [`poc/poc-01-report.md`](poc/poc-01-report.md) | Resultados das Trilhas B e C, guia de dimensionamento, conclusão | Final (DEC-67 a DEC-71) |
@@ -38,5 +39,5 @@ A DEC-15 determina documentação técnica em inglês. Estes documentos de conce
 
 - Modelo de dados e especificação da API aceitos (DEC-79, DEC-80). Falta a ADR do canal de administração local entre a CLI e o core (Q-DM.2), que precisa estar aceita antes dos comandos locais do RF-018; a do cofre é a ADR-012 (DEC-81).
 - Estratégia de testes: proposta, aguarda as respostas dos mantenedores (Q-TS.1 a Q-TS.8).
-- Plano da Etapa 6.
+- Plano de entregas da Etapa 6: proposta, aguarda as respostas dos mantenedores (Q-E6.1 a Q-E6.9). Define o protótipo como o marco M3.
 - R-11: nome alterado para AutomatRPA (DEC-72); falta a busca nos mercados-alvo e o pedido de registro da marca antes de tornar o repositório público.
