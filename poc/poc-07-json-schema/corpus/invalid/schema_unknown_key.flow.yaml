@@ -1,0 +1,9 @@
+# expect: S002
+# mode: local
+schema: automatrpa/flow/v1
+id: schema_unknown_key
+steps:
+  - id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example }
+    retries: 3

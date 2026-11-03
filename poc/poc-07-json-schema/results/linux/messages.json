@@ -1,0 +1,234 @@
+{
+  "ok": 17,
+  "total": 17,
+  "rows": [
+    {
+      "keyword": "type",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "type",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/type"
+        }
+      ]
+    },
+    {
+      "keyword": "required",
+      "expectedPointer": "/b",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "required",
+          "InstancePointer": "/b",
+          "SchemaPointer": "/required"
+        }
+      ]
+    },
+    {
+      "keyword": "additionalProperties",
+      "expectedPointer": "/zz",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "additionalProperties",
+          "InstancePointer": "/zz",
+          "SchemaPointer": "/additionalProperties"
+        }
+      ]
+    },
+    {
+      "keyword": "pattern",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "pattern",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/pattern"
+        }
+      ]
+    },
+    {
+      "keyword": "enum",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "enum",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/enum"
+        }
+      ]
+    },
+    {
+      "keyword": "const",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "const",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/const"
+        }
+      ]
+    },
+    {
+      "keyword": "minimum",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "minimum",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/minimum"
+        }
+      ]
+    },
+    {
+      "keyword": "maximum",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "maximum",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/maximum"
+        }
+      ]
+    },
+    {
+      "keyword": "minItems",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "minItems",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/minItems"
+        }
+      ]
+    },
+    {
+      "keyword": "maxItems",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "maxItems",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/maxItems"
+        }
+      ]
+    },
+    {
+      "keyword": "minLength",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "minLength",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/minLength"
+        }
+      ]
+    },
+    {
+      "keyword": "maxLength",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "maxLength",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/maxLength"
+        }
+      ]
+    },
+    {
+      "keyword": "uniqueItems",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "uniqueItems",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/uniqueItems"
+        }
+      ]
+    },
+    {
+      "keyword": "propertyNames",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "propertyNames",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/propertyNames"
+        }
+      ]
+    },
+    {
+      "keyword": "oneOf",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "oneOf",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/properties/a/oneOf"
+        }
+      ]
+    },
+    {
+      "keyword": "items",
+      "expectedPointer": "/a/1",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "type",
+          "InstancePointer": "/a/1",
+          "SchemaPointer": "/properties/a/items/type"
+        }
+      ]
+    },
+    {
+      "keyword": "$ref",
+      "expectedPointer": "/a",
+      "good": true,
+      "failures": [
+        {
+          "Keyword": "type",
+          "InstancePointer": "/a",
+          "SchemaPointer": "/$defs/i/type"
+        }
+      ]
+    }
+  ],
+  "catalogIds": [
+    "schema.version",
+    "schema.unknownKey",
+    "schema.required",
+    "schema.type",
+    "schema.pattern",
+    "schema.pattern.duration",
+    "schema.pattern.identifier",
+    "schema.pattern.uses",
+    "schema.pattern.flow",
+    "schema.pattern.schema",
+    "schema.pattern.typeName",
+    "schema.enum",
+    "schema.minimum",
+    "schema.maximum",
+    "schema.minItems",
+    "schema.maxItems",
+    "schema.minLength",
+    "schema.maxLength",
+    "schema.uniqueItems",
+    "schema.propertyNames",
+    "schema.oneOf",
+    "schema.invalid"
+  ]
+}

@@ -1,0 +1,11 @@
+# expect: V007
+# mode: local
+# Expressions are deterministic: there is no now(); use run.started_at.
+schema: automatrpa/flow/v1
+id: expression_no_clock
+steps:
+  - id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example }
+outputs:
+  x: ${{ now() }}

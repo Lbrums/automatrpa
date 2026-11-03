@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V001",
+    "message": "identifier 'a' is already used in this flow",
+    "file": "duplicate_id.flow.yaml",
+    "line": 9,
+    "column": 9,
+    "path": "steps[1].id"
+  }
+]

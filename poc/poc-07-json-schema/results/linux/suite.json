@@ -1,0 +1,506 @@
+{
+  "suiteCommit": "ed0ebd31d0a83fd79e99a32aa0c884b966ada057",
+  "inVocabulary": 478,
+  "inVocabularyPass": 478,
+  "all": 1241,
+  "allPass": 1222,
+  "skippedRemote": 57,
+  "compileErrors": 0,
+  "perFile": [
+    {
+      "file": "additionalProperties.json",
+      "inVocabulary": 9,
+      "inVocabularyPass": 9,
+      "all": 21,
+      "allPass": 21
+    },
+    {
+      "file": "allOf.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 30,
+      "allPass": 30
+    },
+    {
+      "file": "anchor.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 2,
+      "allPass": 2
+    },
+    {
+      "file": "anyOf.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 18,
+      "allPass": 18
+    },
+    {
+      "file": "boolean_schema.json",
+      "inVocabulary": 18,
+      "inVocabularyPass": 18,
+      "all": 18,
+      "allPass": 18
+    },
+    {
+      "file": "const.json",
+      "inVocabulary": 54,
+      "inVocabularyPass": 54,
+      "all": 54,
+      "allPass": 54
+    },
+    {
+      "file": "contains.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 21,
+      "allPass": 21
+    },
+    {
+      "file": "content.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 18,
+      "allPass": 18
+    },
+    {
+      "file": "default.json",
+      "inVocabulary": 7,
+      "inVocabularyPass": 7,
+      "all": 7,
+      "allPass": 7
+    },
+    {
+      "file": "defs.json",
+      "inVocabulary": 2,
+      "inVocabularyPass": 2,
+      "all": 2,
+      "allPass": 2
+    },
+    {
+      "file": "dependentRequired.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 20,
+      "allPass": 20
+    },
+    {
+      "file": "dependentSchemas.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 20,
+      "allPass": 20
+    },
+    {
+      "file": "dynamicRef.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 31,
+      "allPass": 31
+    },
+    {
+      "file": "enum.json",
+      "inVocabulary": 53,
+      "inVocabularyPass": 53,
+      "all": 53,
+      "allPass": 53
+    },
+    {
+      "file": "exclusiveMaximum.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 4,
+      "allPass": 4
+    },
+    {
+      "file": "exclusiveMinimum.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 4,
+      "allPass": 4
+    },
+    {
+      "file": "format.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 133,
+      "allPass": 114
+    },
+    {
+      "file": "if-then-else.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 30,
+      "allPass": 30
+    },
+    {
+      "file": "infinite-loop-detection.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 2,
+      "allPass": 2
+    },
+    {
+      "file": "items.json",
+      "inVocabulary": 12,
+      "inVocabularyPass": 12,
+      "all": 29,
+      "allPass": 29
+    },
+    {
+      "file": "maxContains.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 14,
+      "allPass": 14
+    },
+    {
+      "file": "maxItems.json",
+      "inVocabulary": 6,
+      "inVocabularyPass": 6,
+      "all": 6,
+      "allPass": 6
+    },
+    {
+      "file": "maxLength.json",
+      "inVocabulary": 7,
+      "inVocabularyPass": 7,
+      "all": 7,
+      "allPass": 7
+    },
+    {
+      "file": "maxProperties.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 10,
+      "allPass": 10
+    },
+    {
+      "file": "maximum.json",
+      "inVocabulary": 8,
+      "inVocabularyPass": 8,
+      "all": 8,
+      "allPass": 8
+    },
+    {
+      "file": "minContains.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 28,
+      "allPass": 28
+    },
+    {
+      "file": "minItems.json",
+      "inVocabulary": 6,
+      "inVocabularyPass": 6,
+      "all": 6,
+      "allPass": 6
+    },
+    {
+      "file": "minLength.json",
+      "inVocabulary": 7,
+      "inVocabularyPass": 7,
+      "all": 7,
+      "allPass": 7
+    },
+    {
+      "file": "minProperties.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 10,
+      "allPass": 10
+    },
+    {
+      "file": "minimum.json",
+      "inVocabulary": 11,
+      "inVocabularyPass": 11,
+      "all": 11,
+      "allPass": 11
+    },
+    {
+      "file": "multipleOf.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 11,
+      "allPass": 11
+    },
+    {
+      "file": "not.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 40,
+      "allPass": 40
+    },
+    {
+      "file": "oneOf.json",
+      "inVocabulary": 27,
+      "inVocabularyPass": 27,
+      "all": 27,
+      "allPass": 27
+    },
+    {
+      "file": "pattern.json",
+      "inVocabulary": 12,
+      "inVocabularyPass": 12,
+      "all": 12,
+      "allPass": 12
+    },
+    {
+      "file": "patternProperties.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 26,
+      "allPass": 26
+    },
+    {
+      "file": "prefixItems.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 11,
+      "allPass": 11
+    },
+    {
+      "file": "properties.json",
+      "inVocabulary": 20,
+      "inVocabularyPass": 20,
+      "all": 28,
+      "allPass": 28
+    },
+    {
+      "file": "propertyNames.json",
+      "inVocabulary": 22,
+      "inVocabularyPass": 22,
+      "all": 22,
+      "allPass": 22
+    },
+    {
+      "file": "ref.json",
+      "inVocabulary": 60,
+      "inVocabularyPass": 60,
+      "all": 77,
+      "allPass": 77
+    },
+    {
+      "file": "refRemote.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 0,
+      "allPass": 0
+    },
+    {
+      "file": "required.json",
+      "inVocabulary": 18,
+      "inVocabularyPass": 18,
+      "all": 18,
+      "allPass": 18
+    },
+    {
+      "file": "type.json",
+      "inVocabulary": 80,
+      "inVocabularyPass": 80,
+      "all": 80,
+      "allPass": 80
+    },
+    {
+      "file": "unevaluatedItems.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 71,
+      "allPass": 71
+    },
+    {
+      "file": "unevaluatedProperties.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 129,
+      "allPass": 129
+    },
+    {
+      "file": "uniqueItems.json",
+      "inVocabulary": 39,
+      "inVocabularyPass": 39,
+      "all": 65,
+      "allPass": 65
+    },
+    {
+      "file": "vocabulary.json",
+      "inVocabulary": 0,
+      "inVocabularyPass": 0,
+      "all": 0,
+      "allPass": 0
+    }
+  ],
+  "failures": [
+    {
+      "file": "format.json",
+      "group": "email format",
+      "test": "invalid email string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "idn-email format",
+      "test": "invalid idn-email string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "regex format",
+      "test": "invalid regex string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "ipv4 format",
+      "test": "invalid ipv4 string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "ipv6 format",
+      "test": "invalid ipv6 string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "idn-hostname format",
+      "test": "invalid idn-hostname string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "hostname format",
+      "test": "invalid hostname string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "date format",
+      "test": "invalid date string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "date-time format",
+      "test": "invalid date-time string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "time format",
+      "test": "invalid time string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "json-pointer format",
+      "test": "invalid json-pointer string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "relative-json-pointer format",
+      "test": "invalid relative-json-pointer string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "iri format",
+      "test": "invalid iri string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "iri-reference format",
+      "test": "invalid iri-reference string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "uri format",
+      "test": "invalid uri string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "uri-reference format",
+      "test": "invalid uri-reference string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "uri-template format",
+      "test": "invalid uri-template string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "uuid format",
+      "test": "invalid uuid string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    },
+    {
+      "file": "format.json",
+      "group": "duration format",
+      "test": "invalid duration string is only an annotation by default",
+      "inVocab": false,
+      "expect": true,
+      "got": false,
+      "compileError": null
+    }
+  ]
+}

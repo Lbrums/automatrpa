@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V016",
+    "message": "default of parameter 'limit': '1.000,50' is not a decimal",
+    "file": "bad_param_default.flow.yaml",
+    "line": 6,
+    "column": 36,
+    "path": "params.limit.default"
+  }
+]

@@ -1,0 +1,50 @@
+{
+  "jit": {
+    "oneFile": {
+      "medianMs": 301.9,
+      "minMs": 277.0,
+      "maxMs": 387.7
+    },
+    "files42": {
+      "medianMs": 350.8,
+      "minMs": 339.8,
+      "maxMs": 438.0
+    }
+  },
+  "r2r": {
+    "oneFile": {
+      "medianMs": 181.3,
+      "minMs": 152.2,
+      "maxMs": 226.0
+    },
+    "files42": {
+      "medianMs": 207.4,
+      "minMs": 181.3,
+      "maxMs": 227.2
+    }
+  },
+  "aot": {
+    "oneFile": {
+      "medianMs": 11.0,
+      "minMs": 9.4,
+      "maxMs": 14.3
+    },
+    "files42": {
+      "medianMs": 14.5,
+      "minMs": 13.4,
+      "maxMs": 30.4
+    }
+  },
+  "trim": {
+    "oneFile": {
+      "medianMs": 606.8,
+      "minMs": 560.9,
+      "maxMs": 760.6
+    },
+    "files42": {
+      "medianMs": 685.1,
+      "minMs": 630.1,
+      "maxMs": 828.7
+    }
+  }
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "code": "S002",
+    "message": "unknown key 'retries'",
+    "file": "schema_unknown_key.flow.yaml",
+    "line": 9,
+    "column": 14,
+    "path": "steps[0].retries"
+  }
+]

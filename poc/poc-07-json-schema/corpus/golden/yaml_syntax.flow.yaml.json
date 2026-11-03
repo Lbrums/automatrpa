@@ -1,0 +1,10 @@
+[
+  {
+    "code": "Y008",
+    "message": "YAML syntax error: While parsing a block collection, did not find expected '-' indicator.",
+    "file": "yaml_syntax.flow.yaml",
+    "line": 8,
+    "column": 4,
+    "path": ""
+  }
+]

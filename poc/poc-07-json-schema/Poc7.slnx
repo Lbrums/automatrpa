@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Poc.Schema/Poc.Schema.csproj" />
+  <Project Path="src/Poc.Schema.Cli/Poc.Schema.Cli.csproj" />
+  <Project Path="src/Poc.Schema.Bench/Poc.Schema.Bench.csproj" />
+</Solution>

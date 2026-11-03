@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V008",
+    "message": "step 'inner' is inside block 'c' and is not visible here; use the outputs of 'c'",
+    "file": "step_inside_block.flow.yaml",
+    "line": 14,
+    "column": 15,
+    "path": "outputs.x"
+  }
+]

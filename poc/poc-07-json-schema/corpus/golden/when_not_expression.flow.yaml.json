@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V007",
+    "message": "expected one expression written as ${{ ... }}",
+    "file": "when_not_expression.flow.yaml",
+    "line": 8,
+    "column": 15,
+    "path": "steps[0].choose[0].when"
+  }
+]

@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V003",
+    "message": "required input 'url' is missing",
+    "file": "missing_input.flow.yaml",
+    "line": 6,
+    "column": 5,
+    "path": "steps[0]"
+  }
+]

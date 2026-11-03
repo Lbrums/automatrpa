@@ -1,0 +1,14 @@
+# expect: V008
+# mode: local
+schema: automatrpa/flow/v1
+id: step_inside_block
+steps:
+  - id: c
+    choose:
+      - when: ${{ true }}
+        steps:
+          - id: inner
+            uses: http.request@1.0.0
+            with: { url: https://x.example }
+outputs:
+  x: ${{ steps.inner.outputs.status }}

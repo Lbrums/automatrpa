@@ -1,0 +1,10 @@
+# expect: V007
+# mode: local
+schema: automatrpa/flow/v1
+id: expression_syntax
+steps:
+  - id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example }
+outputs:
+  x: ${{ steps.a.outputs.status + }}

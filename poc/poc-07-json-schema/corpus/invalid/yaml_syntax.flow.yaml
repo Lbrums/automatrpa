@@ -1,0 +1,8 @@
+# expect: Y008
+# mode: local
+schema: automatrpa/flow/v1
+id: yaml_syntax
+steps:
+  - id: a
+    uses: http.request@1.0.0
+   with: {}

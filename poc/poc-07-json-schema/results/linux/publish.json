@@ -1,0 +1,44 @@
+{
+  "jit": {
+    "built": true,
+    "ilWarnings": 0,
+    "anyWarning": 0,
+    "sizeMB": 81.2,
+    "error": null
+  },
+  "r2r": {
+    "built": true,
+    "ilWarnings": 0,
+    "anyWarning": 0,
+    "sizeMB": 85.0,
+    "error": null
+  },
+  "aot": {
+    "built": true,
+    "ilWarnings": 0,
+    "anyWarning": 0,
+    "sizeMB": 22.5,
+    "error": null
+  },
+  "trim": {
+    "built": true,
+    "ilWarnings": 0,
+    "anyWarning": 0,
+    "sizeMB": 27.9,
+    "error": null
+  },
+  "win-r2r": {
+    "built": true,
+    "ilWarnings": 0,
+    "anyWarning": 0,
+    "sizeMB": 83.1,
+    "error": null
+  },
+  "win-aot": {
+    "built": false,
+    "ilWarnings": 0,
+    "anyWarning": 0,
+    "sizeMB": 0.0,
+    "error": "error : Cross-OS native compilation is not supported. [/home/user/automatos-core/poc/poc-07-json-schema/src/Poc.Schema.Cli/Poc.Schema.Cli.csproj]"
+  }
+}

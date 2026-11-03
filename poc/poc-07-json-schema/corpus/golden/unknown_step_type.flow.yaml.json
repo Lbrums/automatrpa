@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V002",
+    "message": "step type 'ftp.upload' is not in the catalog",
+    "file": "unknown_step_type.flow.yaml",
+    "line": 7,
+    "column": 11,
+    "path": "steps[0].uses"
+  }
+]

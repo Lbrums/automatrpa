@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V007",
+    "message": "expression is 4399 characters; the limit is 2000",
+    "file": "expression_too_long.flow.yaml",
+    "line": 10,
+    "column": 9,
+    "path": "outputs.x"
+  }
+]

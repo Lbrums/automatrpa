@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V003",
+    "message": "unknown input 'verb' (expected: url, method, query, body)",
+    "file": "unknown_input.flow.yaml",
+    "line": 8,
+    "column": 43,
+    "path": "steps[0].with.verb"
+  }
+]

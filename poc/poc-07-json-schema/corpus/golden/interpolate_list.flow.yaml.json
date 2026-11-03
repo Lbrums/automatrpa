@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V004",
+    "message": "a list<int> cannot be interpolated into text",
+    "file": "interpolate_list.flow.yaml",
+    "line": 14,
+    "column": 16,
+    "path": "steps[1].with.subject"
+  }
+]

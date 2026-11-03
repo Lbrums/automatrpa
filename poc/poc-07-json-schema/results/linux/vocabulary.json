@@ -1,0 +1,24 @@
+{
+  "schema": "flow-v1",
+  "used": [
+    "$defs",
+    "$id",
+    "$ref",
+    "$schema",
+    "additionalProperties",
+    "enum",
+    "items",
+    "maxLength",
+    "minItems",
+    "minimum",
+    "oneOf",
+    "pattern",
+    "properties",
+    "propertyNames",
+    "required",
+    "title",
+    "type"
+  ],
+  "outside": [],
+  "pass": true
+}

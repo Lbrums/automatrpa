@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Candidate under test (ADR-011): Apache-2.0; on net10.0 its only transitive package is NodaTime (Apache-2.0). -->
+    <PackageVersion Include="Corvus.Text.Json.Validator" Version="5.7.9" />
+    <!-- YAML reader, as in PoC-02 and ADR-005: MIT. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <!-- Oracle for the differential test only (bench project), never shipped: the NuGet binary carries the
+         Open Source Maintenance Fee EULA (ADR-005, PoC-02 F-18). Acceptable in a disposable PoC. -->
+    <PackageVersion Include="JsonSchema.Net" Version="9.5.0" />
+  </ItemGroup>
+</Project>

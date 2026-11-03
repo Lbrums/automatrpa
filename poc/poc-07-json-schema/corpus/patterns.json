@@ -1,0 +1,9 @@
+[
+  { "pattern": "^automatrpa/flow/v[0-9]+$", "samples": ["automatrpa/flow/v1", "automatrpa/flow/v12", "automatrpa/flow/v", "automatrpa/flow/v1\n", "automatrpa/flow/v١", "Automatrpa/flow/v1"] },
+  { "pattern": "^[a-z][a-z0-9_]*$", "samples": ["fetch_1", "a", "1a", "A", "fetch\n", "fetch-1", "ação", "ﬁ", "a\u0000"] },
+  { "pattern": "^[0-9]+(ms|s|m|h|d)$", "samples": ["500ms", "30s", "5m", "2h", "1d", "5 minutes", "5m\n", "٥m", "5M"] },
+  { "pattern": "^(string|int|decimal|bool|datetime|object|table|artifact|list<(string|int|decimal|bool|datetime|object|table|artifact)>)$", "samples": ["string", "list<int>", "list<list<int>>", "String", "int\n", "list<int> "] },
+  { "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+\\.[0-9]+$", "samples": ["http.request@1.0.0", "a.b.c@10.20.30", "http.request@1.0", "http..request@1.0.0", "http.request@1.0.0\n", "http.request@1.0.٠"] },
+  { "pattern": "^[a-z0-9][a-z0-9_.-]*$", "samples": ["smtp-corp", "a.b_c-d", "-x", "Smtp", "smtp\n", "smtp corp"] },
+  { "pattern": "^[a-z][a-z0-9_]*@[0-9]+$", "samples": ["notify_owner@3", "notify_owner@", "Notify@3", "notify@3\n", "notify@٣"] }
+]

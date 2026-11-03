@@ -1,0 +1,61 @@
+{
+  "project": "Poc.Schema (what the product would ship)",
+  "packages": [
+    {
+      "package": "Corvus.Text.Json.Validator",
+      "version": "5.7.9",
+      "type": "Direct",
+      "contentHash": "Vb0uwjJV1Vui3o98sneNGmgjkHZxs0mgfyLyqhuQ40uI9SHe563lycLJ8K5/HhMWWKEqZGyPVtL2lQt/mhEL9w==",
+      "license": "expression:Apache-2.0"
+    },
+    {
+      "package": "Microsoft.DotNet.ILCompiler",
+      "version": "10.0.13",
+      "type": "Direct",
+      "contentHash": "MnT222WlxhelguLZTQx9soBHKW7TeY6A9YUwVaprjUd+ARlhLAkfsXGFNX9w6kRq89/yxUcAQ/lzvmgndSFfOw==",
+      "license": "expression:MIT"
+    },
+    {
+      "package": "Microsoft.NET.ILLink.Tasks",
+      "version": "10.0.13",
+      "type": "Direct",
+      "contentHash": "40yrBMsLEcjixBR4G+FiUaBPvxXIPSKJ2OgSrbOZcmSDBda4Sb0k7BWrfDpIvn3IvvDzwOL/tEPa6gDQfh6aRw==",
+      "license": "expression:MIT"
+    },
+    {
+      "package": "YamlDotNet",
+      "version": "18.1.0",
+      "type": "Direct",
+      "contentHash": "5K+9KFg2TdTl7VXv88Qzi/0lqK6JFoNP3lRuImPYGRV7K/QYklDyTrj4+A+KAki1JsQi6qKY+hDyY7d6WRqjrw==",
+      "license": "expression:MIT"
+    },
+    {
+      "package": "Corvus.Text.Json",
+      "version": "5.7.9",
+      "type": "Transitive",
+      "contentHash": "ShQwHlRoLw5EoihaqsOcNcQGdBVVp48YGnz1ExqWm6nz7P63InHmBOcB7qBVRXYpwOOg9D5r7/4UsJZ2Bcg+7A==",
+      "license": "expression:Apache-2.0"
+    },
+    {
+      "package": "NodaTime",
+      "version": "3.3.1",
+      "type": "Transitive",
+      "contentHash": "7zkTEqmakybTTuDuifpnzl5s8MkmpAdyvoqIPIO2+M2ThF8ixavPcPt1afPfFyCI+A6t3ySujgpGq/5iWc4/RQ==",
+      "license": "expression:Apache-2.0"
+    },
+    {
+      "package": "Microsoft.DotNet.ILCompiler",
+      "version": "10.0.13",
+      "type": "Direct",
+      "contentHash": "MnT222WlxhelguLZTQx9soBHKW7TeY6A9YUwVaprjUd+ARlhLAkfsXGFNX9w6kRq89/yxUcAQ/lzvmgndSFfOw==",
+      "license": "expression:MIT"
+    },
+    {
+      "package": "runtime.win-x64.Microsoft.DotNet.ILCompiler",
+      "version": "10.0.13",
+      "type": "Transitive",
+      "contentHash": "L85cXCLA3BMnFyf6xtFczYVstkmMqlJk4pP8cpsvz86V6Gqn885K9rg+aJdoYGCEF7I01ptCYcwujtMmqkezsA==",
+      "license": "expression:MIT"
+    }
+  ]
+}

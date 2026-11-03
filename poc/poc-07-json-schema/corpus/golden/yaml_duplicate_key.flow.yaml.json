@@ -1,0 +1,10 @@
+[
+  {
+    "code": "Y004",
+    "message": "duplicate key 'with'",
+    "file": "yaml_duplicate_key.flow.yaml",
+    "line": 9,
+    "column": 5,
+    "path": "steps[0].with"
+  }
+]

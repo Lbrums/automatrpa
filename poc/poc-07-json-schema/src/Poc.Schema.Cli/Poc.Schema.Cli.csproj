@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>flowcheck</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Poc.Schema/Poc.Schema.csproj" />
+    <EmbeddedResource Include="../../corpus/flow-v1.schema.json" LogicalName="flow-v1.schema.json" />
+  </ItemGroup>
+</Project>

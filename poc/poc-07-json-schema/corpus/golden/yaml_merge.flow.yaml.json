@@ -1,0 +1,10 @@
+[
+  {
+    "code": "Y003",
+    "message": "merge key '<<' is not allowed",
+    "file": "yaml_merge.flow.yaml",
+    "line": 7,
+    "column": 5,
+    "path": "steps[0]"
+  }
+]

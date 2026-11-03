@@ -1,0 +1,10 @@
+# expect: V016
+# mode: local
+schema: automatrpa/flow/v1
+id: bad_param_default
+params:
+  limit: { type: decimal, default: "1.000,50" }
+steps:
+  - id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example }

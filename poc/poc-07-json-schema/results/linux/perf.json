@@ -1,0 +1,29 @@
+{
+  "file": "reconcile_orders.flow.yaml",
+  "bytes": 2517,
+  "compileMs": 139.2,
+  "firstCheckMs": 99.6,
+  "oracleFirstMs": 106,
+  "corvusStructuralMs": {
+    "p50": 0.1776,
+    "p99": 1.2142,
+    "max": 5.6503
+  },
+  "checkValidFileMs": {
+    "p50": 0.9899,
+    "p99": 2.5823,
+    "max": 5.0112
+  },
+  "checkInvalidFileMs": {
+    "p50": 0.1325,
+    "p99": 0.48,
+    "max": 9.6159
+  },
+  "oracleStructuralMs": {
+    "p50": 0.5259,
+    "p99": 2.4765,
+    "max": 4.3029
+  },
+  "cpus": 4,
+  "os": "Ubuntu 24.04.5 LTS"
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "code": "S001",
+    "message": "unsupported flow format 'automatrpa/flow/v2'; this version supports automatrpa/flow/v1",
+    "file": "schema_version.flow.yaml",
+    "line": 3,
+    "column": 9,
+    "path": "schema"
+  }
+]

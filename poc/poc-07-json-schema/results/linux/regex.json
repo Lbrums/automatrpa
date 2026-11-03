@@ -1,0 +1,488 @@
+{
+  "corvusAgreesWithEcma": 47,
+  "schemaPatterns": [
+    "^(string|int|decimal|bool|datetime|object|table|artifact|list<(string|int|decimal|bool|datetime|object|table|artifact)>)$",
+    "^[0-9]+(ms|s|m|h|d)$",
+    "^[a-z0-9][a-z0-9_.-]*$",
+    "^[a-z][a-z0-9_]*$",
+    "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+\\.[0-9]+$",
+    "^[a-z][a-z0-9_]*@[0-9]+$",
+    "^automatrpa/flow/v[0-9]+$"
+  ],
+  "uncovered": [],
+  "agree": 40,
+  "total": 47,
+  "nodeAvailable": true,
+  "rows": [
+    {
+      "pattern": "^automatrpa/flow/v[0-9]+$",
+      "value": "automatrpa/flow/v1",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^automatrpa/flow/v[0-9]+$",
+      "value": "automatrpa/flow/v12",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^automatrpa/flow/v[0-9]+$",
+      "value": "automatrpa/flow/v",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^automatrpa/flow/v[0-9]+$",
+      "value": "automatrpa/flow/v1\n",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": false,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^automatrpa/flow/v[0-9]+$",
+      "value": "automatrpa/flow/v١",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^automatrpa/flow/v[0-9]+$",
+      "value": "Automatrpa/flow/v1",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "value": "fetch_1",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "value": "a",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "value": "1a",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "value": "A",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "value": "fetch\n",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": false,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "value": "fetch-1",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "value": "ação",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "value": "ﬁ",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "value": "a\u0000",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+      "value": "500ms",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+      "value": "30s",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+      "value": "5m",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+      "value": "2h",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+      "value": "1d",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+      "value": "5 minutes",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+      "value": "5m\n",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": false,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+      "value": "٥m",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+      "value": "5M",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^(string|int|decimal|bool|datetime|object|table|artifact|list<(string|int|decimal|bool|datetime|object|table|artifact)>)$",
+      "value": "string",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^(string|int|decimal|bool|datetime|object|table|artifact|list<(string|int|decimal|bool|datetime|object|table|artifact)>)$",
+      "value": "list<int>",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^(string|int|decimal|bool|datetime|object|table|artifact|list<(string|int|decimal|bool|datetime|object|table|artifact)>)$",
+      "value": "list<list<int>>",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^(string|int|decimal|bool|datetime|object|table|artifact|list<(string|int|decimal|bool|datetime|object|table|artifact)>)$",
+      "value": "String",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^(string|int|decimal|bool|datetime|object|table|artifact|list<(string|int|decimal|bool|datetime|object|table|artifact)>)$",
+      "value": "int\n",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": false,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^(string|int|decimal|bool|datetime|object|table|artifact|list<(string|int|decimal|bool|datetime|object|table|artifact)>)$",
+      "value": "list<int> ",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "value": "http.request@1.0.0",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "value": "a.b.c@10.20.30",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "value": "http.request@1.0",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "value": "http..request@1.0.0",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "value": "http.request@1.0.0\n",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": false,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "value": "http.request@1.0.٠",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+      "value": "smtp-corp",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+      "value": "a.b_c-d",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+      "value": "-x",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+      "value": "Smtp",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+      "value": "smtp\n",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": false,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+      "value": "smtp corp",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*@[0-9]+$",
+      "value": "notify_owner@3",
+      "corvus": true,
+      "nodeEcma": true,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*@[0-9]+$",
+      "value": "notify_owner@",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*@[0-9]+$",
+      "value": "Notify@3",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*@[0-9]+$",
+      "value": "notify@3\n",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": true,
+      "dotnetEcmaScriptOption": true,
+      "same": false,
+      "corvusEqualsEcma": true
+    },
+    {
+      "pattern": "^[a-z][a-z0-9_]*@[0-9]+$",
+      "value": "notify@٣",
+      "corvus": false,
+      "nodeEcma": false,
+      "dotnet": false,
+      "dotnetEcmaScriptOption": false,
+      "same": true,
+      "corvusEqualsEcma": true
+    }
+  ]
+}

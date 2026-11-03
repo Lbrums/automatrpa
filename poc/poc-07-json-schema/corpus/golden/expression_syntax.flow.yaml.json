@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V007",
+    "message": "Syntax error: mismatched input '<EOF>' expecting {'[', '{', '(', '.', '-', '!', 'true', 'false', 'null', NUM_FLOAT, NUM_INT, NUM_UINT, STRING, BYTES, IDENTIFIER}",
+    "file": "expression_syntax.flow.yaml",
+    "line": 10,
+    "column": 35,
+    "path": "outputs.x"
+  }
+]

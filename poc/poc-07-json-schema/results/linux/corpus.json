@@ -1,0 +1,507 @@
+{
+  "pass": 45,
+  "total": 45,
+  "rows": [
+    {
+      "file": "extra_bad_identifier.flow.yaml",
+      "ok": true,
+      "expected": [
+        "S002 2:5 id",
+        "S002 4:5 steps[0]"
+      ],
+      "got": [
+        "S002 2:5 id",
+        "S002 4:5 steps[0]"
+      ],
+      "oracleValid": false,
+      "oursValid": false,
+      "messages": [
+        {
+          "ptBR": "esperado um identificador: letras minúsculas, dígitos e _, começando por letra",
+          "en": "expected an identifier: lowercase letters, digits and _, starting with a letter"
+        },
+        {
+          "ptBR": "falta id",
+          "en": "missing id"
+        }
+      ]
+    },
+    {
+      "file": "extra_catch_type.flow.yaml",
+      "ok": true,
+      "expected": [
+        "S002 14:22 steps[0].try.catch.steps[0].timeout"
+      ],
+      "got": [
+        "S002 14:22 steps[0].try.catch.steps[0].timeout"
+      ],
+      "oracleValid": false,
+      "oursValid": false,
+      "messages": [
+        {
+          "ptBR": "esperada uma duração como 500ms, 30s, 5m, 2h ou 1d; encontrado '30'",
+          "en": "expected a duration such as 500ms, 30s, 5m, 2h or 1d; found '30'"
+        }
+      ]
+    },
+    {
+      "file": "extra_empty_steps.flow.yaml",
+      "ok": true,
+      "expected": [
+        "S002 3:8 steps"
+      ],
+      "got": [
+        "S002 3:8 steps"
+      ],
+      "oracleValid": false,
+      "oursValid": false,
+      "messages": [
+        {
+          "ptBR": "a lista precisa de pelo menos 1 item(ns)",
+          "en": "the list needs at least 1 item(s)"
+        }
+      ]
+    },
+    {
+      "file": "extra_no_kind.flow.yaml",
+      "ok": true,
+      "expected": [
+        "S002 4:5 steps[0]"
+      ],
+      "got": [
+        "S002 4:5 steps[0]"
+      ],
+      "oracleValid": false,
+      "oursValid": false,
+      "messages": [
+        {
+          "ptBR": "não é possível saber o tipo deste nó; use uma destas chaves: uses, choose, parallel, foreach, try, stop, flow",
+          "en": "cannot tell what kind of node this is; use one of these keys: uses, choose, parallel, foreach, try, stop, flow"
+        }
+      ]
+    },
+    {
+      "file": "extra_otherwise_unknown_key.flow.yaml",
+      "ok": true,
+      "expected": [
+        "S002 15:22 steps[0].choose[1].otherwise[0].retires"
+      ],
+      "got": [
+        "S002 15:22 steps[0].choose[1].otherwise[0].retires"
+      ],
+      "oracleValid": false,
+      "oursValid": false,
+      "messages": [
+        {
+          "ptBR": "chave desconhecida 'retires'",
+          "en": "unknown key 'retires'"
+        }
+      ]
+    },
+    {
+      "file": "extra_retry_quoted.flow.yaml",
+      "ok": true,
+      "expected": [
+        "S002 7:19 steps[0].retry.max"
+      ],
+      "got": [
+        "S002 7:19 steps[0].retry.max"
+      ],
+      "oracleValid": false,
+      "oursValid": false,
+      "messages": [
+        {
+          "ptBR": "esperado integer, encontrado string",
+          "en": "expected integer, found string"
+        }
+      ]
+    },
+    {
+      "file": "extra_valid_coercion.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "bad_param_default.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "branch_outputs_mismatch.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "credential_missing.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "credential_not_in_environment.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "credential_undeclared.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "duplicate_id.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "expression_no_clock.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "expression_syntax.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "expression_too_long.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "expression_type_mismatch.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "expression_undefined.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "finally_sees_no_steps.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "foreach_not_a_list.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "foreach_over_limit.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "interpolate_list.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "literal_type_mismatch.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "missing_input.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "otherwise_not_last.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "reserved_loop_name.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "schema_bad_duration.flow.yaml",
+      "ok": true,
+      "expected": [
+        "S002 9:14 steps[0].timeout"
+      ],
+      "got": [
+        "S002 9:14 steps[0].timeout"
+      ],
+      "oracleValid": false,
+      "oursValid": false,
+      "messages": [
+        {
+          "ptBR": "esperada uma duração como 500ms, 30s, 5m, 2h ou 1d; encontrado '5 minutes'",
+          "en": "expected a duration such as 500ms, 30s, 5m, 2h or 1d; found '5 minutes'"
+        }
+      ]
+    },
+    {
+      "file": "schema_norway.flow.yaml",
+      "ok": true,
+      "expected": [
+        "S002 10:19 steps[0].retry.max"
+      ],
+      "got": [
+        "S002 10:19 steps[0].retry.max"
+      ],
+      "oracleValid": false,
+      "oursValid": false,
+      "messages": [
+        {
+          "ptBR": "esperado integer, encontrado string",
+          "en": "expected integer, found string"
+        }
+      ]
+    },
+    {
+      "file": "schema_unknown_key.flow.yaml",
+      "ok": true,
+      "expected": [
+        "S002 9:14 steps[0].retries"
+      ],
+      "got": [
+        "S002 9:14 steps[0].retries"
+      ],
+      "oracleValid": false,
+      "oursValid": false,
+      "messages": [
+        {
+          "ptBR": "chave desconhecida 'retries'",
+          "en": "unknown key 'retries'"
+        }
+      ]
+    },
+    {
+      "file": "schema_version.flow.yaml",
+      "ok": true,
+      "expected": [
+        "S001 3:9 schema"
+      ],
+      "got": [
+        "S001 3:9 schema"
+      ],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": [
+        {
+          "ptBR": "formato de fluxo 'automatrpa/flow/v2' não suportado; esta versão aceita automatrpa/flow/v1",
+          "en": "unsupported flow format 'automatrpa/flow/v2'; this version supports automatrpa/flow/v1"
+        }
+      ]
+    },
+    {
+      "file": "state_undeclared.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "step_inside_block.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "subflow_not_published.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "unknown_input.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "unknown_step_type.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "unknown_step_version.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "when_not_expression.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "calendar_and_time.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "choose_with_outputs.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "foreach_files.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "parallel_join.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "reconcile_orders.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "sequence_and_retry.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "subflow.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    },
+    {
+      "file": "try_recovered.flow.yaml",
+      "ok": true,
+      "expected": [],
+      "got": [],
+      "oracleValid": true,
+      "oursValid": true,
+      "messages": []
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "code": "V013",
+    "message": "'otherwise' must be the last branch",
+    "file": "otherwise_not_last.flow.yaml",
+    "line": 8,
+    "column": 9,
+    "path": "steps[0].choose[0]"
+  }
+]

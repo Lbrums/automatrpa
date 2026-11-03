@@ -1,0 +1,18 @@
+# Synchronous subflow with exact version; its outputs are typed from the published signature.
+schema: automatrpa/flow/v1
+id: subflow
+params:
+  owner: { type: string, required: true }
+steps:
+  - id: notify
+    flow: notify_owner@3
+    with:
+      owner: ${{ params.owner }}
+      message: Execução ${{ run.id }} concluída
+    timeout: 10m
+  - id: confirm
+    choose:
+      - when: ${{ !steps.notify.outputs.delivered }}
+        steps:
+          - id: not_delivered
+            stop: { status: failed, message: "Aviso não entregue a ${{ params.owner }}" }
