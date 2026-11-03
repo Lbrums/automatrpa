@@ -1,0 +1,7 @@
+{
+  "command": "probe",
+  "user": "ws2022-poc08$",
+  "ok": false,
+  "error": "CryptographicException: no active protector could unwrap the master key",
+  "inner": "CryptographicException: DPAPI unprotect failed: Win32 3"
+}

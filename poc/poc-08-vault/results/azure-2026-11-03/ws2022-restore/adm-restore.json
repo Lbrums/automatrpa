@@ -1,0 +1,14 @@
+{
+  "command": "restore",
+  "user": "pocadm",
+  "master_key": "mk-01a1a35c99087de1a76fe1716544e9f0",
+  "protector": {
+    "id": "p-64956a85",
+    "kind": "cng",
+    "name": "AutomatRPA-Vault-p-64956a85",
+    "provider": "Microsoft Software Key Storage Provider",
+    "dacl": "D:P(A;;0xd01f01ff;;;SY)(A;;0xd01f01ff;;;S-1-5-80-1670964159-592883790-1180156358-3770819730-3908883725)"
+  },
+  "ok": true
+}
+

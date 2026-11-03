@@ -1,0 +1,14 @@
+{
+  "command": "probe",
+  "user": "ws2019-poc08$",
+  "open_ms": 57.67,
+  "active_master_key": "mk-01a1a35c5f1870cd8d7d0c0af0548bd5",
+  "protectors": [
+    {
+      "Id": "p-032a7eae",
+      "Kind": "cng",
+      "State": "active"
+    }
+  ],
+  "ok": true
+}

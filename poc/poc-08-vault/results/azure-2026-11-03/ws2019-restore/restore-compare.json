@@ -1,0 +1,6 @@
+{
+    "from":  "ws2025",
+    "to":  "ws2019",
+    "same_values":  true,
+    "count":  5
+}

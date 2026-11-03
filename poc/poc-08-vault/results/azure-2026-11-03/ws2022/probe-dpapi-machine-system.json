@@ -1,0 +1,14 @@
+{
+  "command": "probe",
+  "user": "ws2022-poc08$",
+  "open_ms": 48.69,
+  "active_master_key": "mk-01a1a360d932783ca2558a870f9ca16c",
+  "protectors": [
+    {
+      "Id": "p-69dfc4e3",
+      "Kind": "dpapi-machine",
+      "State": "active"
+    }
+  ],
+  "ok": true
+}

@@ -1,0 +1,15 @@
+{
+  "command": "protector-activate",
+  "user": "PocCore",
+  "retired": [
+    "p-05cc8d7a"
+  ],
+  "deleted_keys": [
+    {
+      "Id": "p-05cc8d7a",
+      "deleted": true
+    }
+  ],
+  "ok": true
+}
+

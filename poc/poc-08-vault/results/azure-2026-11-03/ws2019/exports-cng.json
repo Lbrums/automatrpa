@@ -1,0 +1,32 @@
+{
+  "command": "exports",
+  "user": "ws2019-poc08$",
+  "dacl": "D:P(A;;0xd01f01ff;;;SY)(A;;0xd01f01ff;;;S-1-5-80-1670964159-592883790-1180156358-3770819730-3908883725)",
+  "attempts": [
+    {
+      "how": "CngKey.Export(PRIVATEBLOB)",
+      "result": "refused: CryptographicException"
+    },
+    {
+      "how": "CngKey.Export(PKCS8_PRIVATEKEY)",
+      "result": "refused: CryptographicException"
+    },
+    {
+      "how": "CngKey.Export(OpaqueTransport)",
+      "result": "refused: CryptographicException"
+    },
+    {
+      "how": "RSA.ExportParameters(true)",
+      "result": "refused: CryptographicException"
+    },
+    {
+      "how": "RSA.ExportPkcs8PrivateKey()",
+      "result": "refused: CryptographicException"
+    },
+    {
+      "how": "ExportPolicy",
+      "result": "None"
+    }
+  ],
+  "ok": true
+}

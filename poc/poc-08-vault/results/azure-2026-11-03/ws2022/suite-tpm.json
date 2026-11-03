@@ -1,0 +1,199 @@
+{
+  "protector": "tpm",
+  "os": "Microsoft Windows NT 10.0.20348.0",
+  "failed": 0,
+  "results": [
+    {
+      "id": "V1",
+      "name": "round trip of the seven secret kinds",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "id": "V2",
+      "name": "CA-011.2 vault.db, -wal and -shm contain no value (UTF-8 and UTF-16)",
+      "ok": true,
+      "detail": {
+        "hits": 0
+      }
+    },
+    {
+      "id": "V3",
+      "name": "replacing a secret leaves no copy of the old ciphertext in the files (secure_delete on)",
+      "ok": true,
+      "detail": {
+        "left": 0
+      }
+    },
+    {
+      "id": "V3c",
+      "name": "control: with secure_delete off the old ciphertext stays in the file",
+      "ok": true,
+      "detail": {
+        "left": 1
+      }
+    },
+    {
+      "id": "V4",
+      "name": "six tamperings of a stored secret are refused by the GCM tag",
+      "ok": true,
+      "detail": [
+        {
+          "name": "bit flipped in the value",
+          "refused": true,
+          "what": "AuthenticationTagMismatchException"
+        },
+        {
+          "name": "value blob of another secret",
+          "refused": true,
+          "what": "AuthenticationTagMismatchException"
+        },
+        {
+          "name": "data key of another secret",
+          "refused": true,
+          "what": "AuthenticationTagMismatchException"
+        },
+        {
+          "name": "environment changed to development",
+          "refused": true,
+          "what": "AuthenticationTagMismatchException"
+        },
+        {
+          "name": "kind changed",
+          "refused": true,
+          "what": "AuthenticationTagMismatchException"
+        },
+        {
+          "name": "version renumbered",
+          "refused": true,
+          "what": "AuthenticationTagMismatchException"
+        }
+      ]
+    },
+    {
+      "id": "V4b",
+      "name": "after the tampering tests the secret opens again",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "id": "V4c",
+      "name": "a master key unwrapped from another vault is refused by its binding",
+      "ok": true,
+      "detail": {
+        "what": "CryptographicException"
+      }
+    },
+    {
+      "id": "V5a",
+      "name": "put and get latency with 1000 secrets",
+      "ok": true,
+      "detail": {
+        "put_ms_mean": 6.559,
+        "get_us_p50": 16.6,
+        "get_us_p99": 35.8
+      }
+    },
+    {
+      "id": "V5b",
+      "name": "CA-011.5 rotation re-wraps every data key while four readers keep reading, with no failure",
+      "ok": true,
+      "detail": {
+        "rewrapped": 1000,
+        "rotate_ms": 218.6,
+        "reads": 88400,
+        "failures": 0,
+        "sample_errors": []
+      }
+    },
+    {
+      "id": "V5c",
+      "name": "after rotation every row uses the new key; the old key is retired, keeps its recovery copy, has no wrap",
+      "ok": true,
+      "detail": {
+        "onNew": 1000,
+        "oldWraps": 0,
+        "oldState": "retired"
+      }
+    },
+    {
+      "id": "V5d",
+      "name": "after a restart every secret opens with the new key",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "id": "V6",
+      "name": "a crash halfway through the rotation leaves the old key active and every secret readable",
+      "ok": true,
+      "detail": {
+        "exit": -2146232797,
+        "active_unchanged": true,
+        "integrity": "ok",
+        "master_keys": 2
+      }
+    },
+    {
+      "id": "V6b",
+      "name": "the next rotation after the crash completes",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "id": "V7a",
+      "name": "restore of a backup taken before a rotation, with the same recovery key",
+      "ok": true,
+      "detail": {
+        "opens_without_recovery": false,
+        "why": "CryptographicException",
+        "wrong_passphrase_refused": true,
+        "wrongWhy": "CryptographicException",
+        "master_key": "mk-01a1a362826a77019aecc060782a5dcd"
+      }
+    },
+    {
+      "id": "V7b",
+      "name": "restore of a backup taken after a rotation, with the same recovery key",
+      "ok": true,
+      "detail": {
+        "opens_without_recovery": false,
+        "why": "CryptographicException",
+        "wrong_passphrase_refused": true,
+        "wrongWhy": "CryptographicException",
+        "master_key": "mk-01a1a362835672849788c263a6d408a1"
+      }
+    },
+    {
+      "id": "V8",
+      "name": "a pending protector is activated by the core and the old one retired; secrets still open",
+      "ok": true,
+      "detail": {
+        "retired": [
+          "p-ed38d5e7"
+        ],
+        "active": [
+          "p-a354de9d"
+        ]
+      }
+    },
+    {
+      "id": "V9",
+      "name": "the recovery file is an encrypted PKCS#8 (PBKDF2-SHA256 600 000) and needs the passphrase; short passphrases are refused",
+      "ok": true,
+      "detail": {
+        "open_ms": 208,
+        "npWhy": "ArgumentException"
+      }
+    },
+    {
+      "id": "V10",
+      "name": "vault open (master key unwrap) time",
+      "ok": true,
+      "detail": {
+        "protector": "tpm",
+        "open_ms_median": 35.22,
+        "open_ms_max": 36.74
+      }
+    }
+  ]
+}

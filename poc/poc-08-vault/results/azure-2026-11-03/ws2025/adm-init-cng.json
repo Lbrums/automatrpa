@@ -1,0 +1,16 @@
+{
+  "command": "init",
+  "user": "pocadm",
+  "vault_id": "01a1a35f-fd2e-77bb-b4dd-aa8ee1da28b6",
+  "protector": {
+    "id": "p-90b42217",
+    "kind": "cng",
+    "name": "AutomatRPA-Vault-p-90b42217",
+    "provider": "Microsoft Software Key Storage Provider",
+    "dacl": "D:P(A;;0xd01f01ff;;;SY)(A;;0xd01f01ff;;;S-1-5-80-1670964159-592883790-1180156358-3770819730-3908883725)"
+  },
+  "recovery_key_fingerprint": "3d8b4155564d1e67ae15026f053efaa6",
+  "recovery_file": "C:\\poc\\out\\pocadm\\recovery-cng.pem",
+  "ok": true
+}
+

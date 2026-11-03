@@ -1,0 +1,7 @@
+{
+  "command": "backup",
+  "user": "PocCore",
+  "backup": "C:\\poc\\out\\svc\\backup\\vault.db",
+  "ok": true
+}
+

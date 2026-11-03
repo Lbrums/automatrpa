@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- MIT. The SQLite driver the product already uses (ADR-004, PoC-01). AES-GCM, RSA-OAEP, PBKDF2, CNG and
+         DPAPI (P/Invoke) come from the .NET 10 base library: the vault adds no dependency (RNF-012). -->
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.12" />
+  </ItemGroup>
+</Project>

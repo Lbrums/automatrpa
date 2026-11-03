@@ -1,0 +1,15 @@
+{
+  "command": "init",
+  "user": "ws2025-poc08$",
+  "vault_id": "01a1a360-9cec-7e6f-9c7d-db0d588c7286",
+  "protector": {
+    "id": "p-421d655f",
+    "kind": "dpapi-machine",
+    "name": null,
+    "provider": null,
+    "dacl": null
+  },
+  "recovery_key_fingerprint": "879fc10212cd119e962fb111a90e272d",
+  "recovery_file": "C:\\poc\\out\\svc\\recovery-dpapim.pem",
+  "ok": true
+}

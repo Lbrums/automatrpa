@@ -1,0 +1,20 @@
+{
+  "command": "probe",
+  "user": "PocCore",
+  "open_ms": 109.68,
+  "active_master_key": "mk-01a1a3608648785da64c4ac483b4da21",
+  "protectors": [
+    {
+      "Id": "p-05cc8d7a",
+      "Kind": "cng",
+      "State": "retired"
+    },
+    {
+      "Id": "p-24e6afac",
+      "Kind": "cng-tpm",
+      "State": "active"
+    }
+  ],
+  "ok": true
+}
+

@@ -1,0 +1,8 @@
+{
+  "command": "rotate",
+  "user": "pocadm",
+  "ok": false,
+  "error": "CryptographicException: no active protector could unwrap the master key",
+  "inner": "CryptographicException: Keyset does not exist"
+}
+

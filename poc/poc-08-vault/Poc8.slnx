@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Poc.Vault/Poc.Vault.csproj" />
+  <Project Path="src/Poc.Vault.Cli/Poc.Vault.Cli.csproj" />
+</Solution>

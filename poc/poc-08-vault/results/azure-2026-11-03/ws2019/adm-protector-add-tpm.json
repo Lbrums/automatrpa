@@ -1,0 +1,12 @@
+{
+  "command": "protector-add",
+  "user": "pocadm",
+  "pending": {
+    "id": "p-359abfec",
+    "name": "AutomatRPA-Vault-p-359abfec",
+    "provider": "Microsoft Platform Crypto Provider",
+    "dacl": "D:PAI(A;;FA;;;SY)(A;;FA;;;S-1-5-80-1670964159-592883790-1180156358-3770819730-3908883725)"
+  },
+  "ok": true
+}
+

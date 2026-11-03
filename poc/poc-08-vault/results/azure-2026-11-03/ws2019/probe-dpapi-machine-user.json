@@ -1,0 +1,15 @@
+{
+  "command": "probe",
+  "user": "pocuser",
+  "open_ms": 63.68,
+  "active_master_key": "mk-01a1a35ce34b769a874c1c824d597d78",
+  "protectors": [
+    {
+      "Id": "p-de2a543d",
+      "Kind": "dpapi-machine",
+      "State": "active"
+    }
+  ],
+  "ok": true
+}
+

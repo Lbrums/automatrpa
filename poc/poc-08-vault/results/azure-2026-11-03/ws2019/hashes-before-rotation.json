@@ -1,0 +1,14 @@
+{
+  "command": "hashes",
+  "user": "PocCore",
+  "active_master_key": "mk-01a1a35c5f1870cd8d7d0c0af0548bd5",
+  "hashes": {
+    "s-1": "8ba94a359c3247136558495a48b4c54573bd4c7b1ff81e077fc9dd2e62ac4c30",
+    "s-2": "4a9b74adcd81bdfa2101417785692b158db97434605d51fbc00bce23be094bfc",
+    "s-3": "bd84ff35e2390cf1e63e99fb90ea79f44278f363b010905013915551975f7297",
+    "s-4": "fb747ebc809c5672e1d93927ca4b1d8b1bf0e3e982d5abd9db5796f9d04f5925",
+    "s-5": "07ef264a5a8cce34e7cfd142dbaa9011f4e360e0bff6c56bce9c3aa128902595"
+  },
+  "ok": true
+}
+

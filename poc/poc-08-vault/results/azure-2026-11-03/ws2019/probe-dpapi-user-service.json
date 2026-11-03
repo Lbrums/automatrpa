@@ -1,0 +1,15 @@
+{
+  "command": "probe",
+  "user": "PocCore",
+  "open_ms": 47.22,
+  "active_master_key": "mk-01a1a35d0154731cbc0a9e0540388155",
+  "protectors": [
+    {
+      "Id": "p-72e5f339",
+      "Kind": "dpapi-user",
+      "State": "active"
+    }
+  ],
+  "ok": true
+}
+

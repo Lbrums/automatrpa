@@ -1,0 +1,16 @@
+{
+  "command": "init",
+  "user": "PocCore",
+  "vault_id": "01a1a35d-014c-727e-8aa9-881ebc48dc71",
+  "protector": {
+    "id": "p-72e5f339",
+    "kind": "dpapi-user",
+    "name": null,
+    "provider": null,
+    "dacl": null
+  },
+  "recovery_key_fingerprint": "9959ca0f2a954558d6e4870ea4ec15ef",
+  "recovery_file": "C:\\poc\\out\\svc\\recovery-dpapiu.pem",
+  "ok": true
+}
+

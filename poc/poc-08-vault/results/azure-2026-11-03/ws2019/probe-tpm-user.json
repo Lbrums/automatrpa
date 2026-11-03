@@ -1,0 +1,8 @@
+{
+  "command": "probe",
+  "user": "pocuser",
+  "ok": false,
+  "error": "CryptographicException: no active protector could unwrap the master key",
+  "inner": "CryptographicException: Access denied."
+}
+

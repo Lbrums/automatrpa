@@ -1,0 +1,8 @@
+{
+  "command": "restore",
+  "user": "pocadm",
+  "ok": false,
+  "error": "CryptographicException: The EncryptedPrivateKeyInfo structure was decoded but was not successfully interpreted, the password may be incorrect.",
+  "inner": "CryptographicException: Padding is invalid and cannot be removed."
+}
+
