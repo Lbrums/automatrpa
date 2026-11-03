@@ -17,7 +17,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | --- | --- |
 | Document map and maintenance rules | `docs/README.md` |
 | Requirements (RF-001…RF-029, RNF-001…RNF-020, acceptance criteria CA-xxx.n, traceability matrix) | `docs/requirements/specification.md` |
-| All decisions (DEC-01…DEC-77) and ADR index | `docs/decisions.md` |
+| All decisions (DEC-01…DEC-78) and ADR index | `docs/decisions.md` |
 | Architecture decision records | `docs/adr/ADR-nnn-*.md` |
 | Architecture v0, principles AP-01…AP-08, threat model T-01…T-15 | `docs/architecture/architecture-v0.md` |
 | Problem, scope, use cases, risks | `docs/discovery-report.md` |
@@ -27,6 +27,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | PoC-04 (ADR-006 prototype) results | ADR-006, sections "Resultado do protótipo" and "Resultado da suíte de contenção"; details in `FINDINGS.md` on branch `poc/poc-04-isolation` |
 | PoC-05 (ADR-009 prototype) results | ADR-009, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-05-events` |
 | PoC-06 (ADR-010 prototype) results | ADR-010, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-06-promotion-signing` |
+| PoC-07 (ADR-011 prototype) results | ADR-011, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-07-json-schema` |
 | Build-vs-extend evaluation | `docs/evaluations/dp-06-build-vs-extend.md` |
 
 Design documents are in **Brazilian Portuguese** for now (pending translation, see DEC-15). Read them as they are; do not translate them unless asked.
@@ -34,7 +35,7 @@ Design documents are in **Brazilian Portuguese** for now (pending translation, s
 ## 3. Hard rules
 
 1. **Do not invent requirements, decisions or features.** If something is not in the docs, say so and propose it as a *proposal*, never as fact. Distinguish clearly: confirmed / proposed / pending / unknown.
-2. **Do not decide pending ADRs silently.** Pending: ADR-011 (product JSON Schema validator). Accepted: ADR-004 (SQLite, DEC-68), ADR-005 (flow format and expressions, DEC-73), ADR-006 (Windows execution isolation, DEC-75), ADR-007 Parts 1 and 2 (DEC-56, DEC-69), ADR-008 (web UI and IDE editor, DEC-74), ADR-009 (real-time events channel, DEC-76) and ADR-010 (promotion package signing, DEC-77). If work needs a pending one or a decision no ADR covers, stop and ask, or implement behind an interface and flag it.
+2. **Do not decide pending ADRs silently.** Pending: none. Accepted: ADR-004 (SQLite, DEC-68), ADR-005 (flow format and expressions, DEC-73), ADR-006 (Windows execution isolation, DEC-75), ADR-007 Parts 1 and 2 (DEC-56, DEC-69), ADR-008 (web UI and IDE editor, DEC-74), ADR-009 (real-time events channel, DEC-76), ADR-010 (promotion package signing, DEC-77) and ADR-011 (product JSON Schema validator, DEC-78). If work needs a pending one or a decision no ADR covers, stop and ask, or implement behind an interface and flag it.
 3. **Traceability.** Every PR, commit body and test that implements or verifies a requirement references its IDs (`RF-009`, `CA-009.4`, `RNF-005`, `ADR-007`). Tests for acceptance criteria are named after them (e.g. `CA_009_4_returning_agent_cannot_complete_reassigned_step`).
 4. **Changing a requirement or decision** requires maintainer approval. When approved, update the single source of truth and the traceability matrix in the same PR. Decisions are never deleted; they are marked "Superseded by …".
 5. **Never commit the reference product's requirements document** or anything derived from that product or any other proprietary product (DEC-01, DEC-16). Nothing in this repository may copy their text, code, names or structure, or name the reference product.
@@ -78,7 +79,8 @@ Flow format and expressions (ADR-005 accepted, DEC-73, confirmed by the PoC-02 p
 
 - Flows are `*.flow.yaml` files in a restricted YAML subset (no anchors, aliases, tags, merge keys or duplicate keys; one UTF-8 document), typed by the published JSON Schema `automatrpa/flow/v1`; structure is a tree of blocks (`choose`, `parallel`, `foreach`, `try`, `stop`, subflow, `finally`).
 - Expressions are CEL inside `${{ }}`, with platform extensions (decimal, datetime with named time zones, business calendars), a per-evaluation cost limit, no clock and no access to secrets. Library: Cel.NET, behind the expressions-module interface, with the workarounds listed in ADR-005.
-- One validator in C# for the core, the CLI and the IDE (via the API); the Python SDK calls the CLI. Do not ship the JsonSchema.Net NuGet binaries (Open Source Maintenance Fee EULA, see ADR-005); the product validator is pending (ADR-011, proposed).
+- One validator in C# for the core, the CLI and the IDE (via the API); the Python SDK calls the CLI. Do not ship the JsonSchema.Net NuGet binaries (Open Source Maintenance Fee EULA, see ADR-005).
+- Structural validation (ADR-011, DEC-78, confirmed by the PoC-07 prototype on Linux): `Corvus.Text.Json.Validator` (Apache-2.0) behind a validation-module interface; published schemas in draft 2020-12 using only the restricted keyword vocabulary checked in CI (`format` excluded); `pattern` values in the ECMA-262/.NET common subset and evaluated only by the validator, never by .NET `Regex` (its `$` accepts a final newline); messages from the platform catalog using keyword and instance locations, never library text; a failed `oneOf` is revalidated against the branch chosen from the schema; the official JSON-Schema-Test-Suite for the vocabulary plus the flow corpus gate every library update; ship the Unicode-3.0 notice.
 
 Web UI and IDE editor (ADR-008 accepted, DEC-74, confirmed by the PoC-03 prototype on branch `poc/poc-03-web-ui`, including Windows Server 2025 with Edge and Firefox):
 
