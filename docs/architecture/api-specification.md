@@ -1,6 +1,6 @@
 # Especificação da API pública
 
-**Estado:** Proposta em 03/11/2026, aguardando as respostas dos mantenedores às questões Q-AP.1 a Q-AP.12 (seção 9). Nada aqui altera um requisito ou uma decisão aprovada. As permissões que a matriz do RF-019 não cobre estão marcadas como proposta, e a aprovação delas altera o RF-019 (seção 3.3).
+**Estado:** Aceita em 03/11/2026 (DEC-80). Os mantenedores aprovaram as recomendações das questões Q-AP.1 a Q-AP.12 (seção 9). As permissões da seção 3.2 entraram na matriz do RF-019, e a exceção de `GET /health/live` entrou no RNF-002.
 **Fontes:** RF-017 (API), RF-019 (papéis), RF-020 (auditoria), RF-023 (estados), RF-015 e RF-016 (interface e monitoramento), ADR-008 (cliente gerado da OpenAPI), ADR-009 (eventos), ADR-010 (promoção), ADR-011 (diagnósticos), [Modelo de dados](data-model.md) e Arquitetura v0.
 **Arquivo legível por máquina:** [`../api/openapi.yaml`](../api/openapi.yaml) (OpenAPI 3.2.0). Ele traz as convenções e 25 operações das rotas centrais. As demais rotas do catálogo (seção 4) entram no arquivo à medida que forem especificadas.
 
@@ -10,7 +10,7 @@ A API HTTP é a **única** porta de entrada para as operações de domínio (RF-
 
 **Fora da API pública:**
 
-- **Administração local.** Catálogo de bibliotecas, credenciais de agentes, chave de promoção, origens, modo da instalação, autoaprovação, backup e restauração e o primeiro administrador são comandos locais do RF-018. Não existem rotas para eles. A tentativa pela API é recusada (CA-024.1, CA-026.4, CA-019.6) e auditada. **Como a CLI chega ao core para esses comandos não está definido em nenhum documento** (Q-DM.2 do Modelo de dados).
+- **Administração local.** Catálogo de bibliotecas, credenciais de agentes, chave de promoção, origens, modo da instalação, autoaprovação, backup e restauração e o primeiro administrador são comandos locais do RF-018. Não existem rotas para eles. A tentativa pela API é recusada (CA-024.1, CA-026.4, CA-019.6) e auditada. **Como a CLI chega ao core para esses comandos depende de uma ADR ainda não aberta** (Q-DM.2 do Modelo de dados, DEC-79).
 - **Protocolo agente–core.** É gRPC com TLS mútuo (ADR-007), e a porta dos agentes não é a da API.
 
 ## 2. Convenções
@@ -29,17 +29,17 @@ A API HTTP é a **única** porta de entrada para as operações de domínio (RF-
 
 ### 2.2 Ambiente
 
-Todo recurso pertence a um ambiente. Os identificadores são únicos na instalação, então uma rota de um recurso não precisa dele. As rotas de lista e de criação recebem `environment=production|development`: **obrigatório no modo Misto, implícito nos outros** (`GET /installation` diz qual é o caso). A autorização usa o ambiente do recurso (CA-019.2). Proposta (Q-AP.1).
+Todo recurso pertence a um ambiente. Os identificadores são únicos na instalação, então uma rota de um recurso não precisa dele. As rotas de lista e de criação recebem `environment=production|development`: **obrigatório no modo Misto, implícito nos outros** (`GET /installation` diz qual é o caso). A autorização usa o ambiente do recurso (CA-019.2) (Q-AP.1).
 
 ### 2.3 Autenticação
 
 | Quem | Como | Detalhes |
 | --- | --- | --- |
 | Pessoa na interface | Cookie de sessão `__Host-arp_session`, `HttpOnly`, `Secure`, `SameSite=Strict` | Métodos que alteram dados exigem o cabeçalho `X-CSRF-Token`, com o valor de `GET /session` (Q-AP.12). Expira por inatividade (RNF-002). Os fluxos de eventos e as recargas marcadas com `X-Arp-Background` não renovam a sessão (ADR-009) |
-| CLI | `Authorization: Bearer <token>` | Token de pessoa, obtido por `POST /tokens` com usuário e senha, de validade curta (Q-AP.5) |
+| CLI | `Authorization: Bearer <token>` | Token de pessoa, obtido por `POST /tokens` com usuário e senha, válido por 12 horas, configurável (Q-AP.5) |
 | Sistema externo | `Authorization: Bearer <token>` | Token de conta de serviço, com escopo, validade e revogação imediata (RF-019, CA-019.4) |
 
-O token tem a forma `arp_<prefixo>_<segredo>`. O servidor guarda só o prefixo e o SHA-256 do segredo, e o valor aparece **uma vez**, na criação. Uma rota sem credencial responde 401 (RNF-002). A única exceção proposta é `GET /health/live` (Q-AP.8).
+O token tem a forma `arp_<prefixo>_<segredo>`. O servidor guarda só o prefixo e o SHA-256 do segredo, e o valor aparece **uma vez**, na criação. Uma rota sem credencial responde 401 (RNF-002). A única exceção é `GET /health/live`, que o RNF-002 admite (Q-AP.8).
 
 ### 2.4 Autorização
 
@@ -47,7 +47,7 @@ O token tem a forma `arp_<prefixo>_<segredo>`. O servidor guarda só o prefixo e
 2. Um recurso de fluxo (execuções, logs, saídas, artefatos, agendas) é avaliado pela **pasta atual do fluxo**. Quem não tem papel nela não o vê (CA-019.7).
 3. Um token só executa as ações e fluxos do seu escopo (CA-019.5, CA-017.4).
 4. **Recurso fora do alcance responde 404, não 403**, para não revelar que ele existe. Uma permissão que falta num recurso visível responde 403 (Q-AP.11).
-5. Todo acesso recusado é registrado na auditoria (RF-019, RF-020). Proposta: para o registro não virar um meio de encher a trilha, recusas repetidas da mesma identidade na mesma janela são agregadas num só registro, com a contagem.
+5. Todo acesso recusado é registrado na auditoria (RF-019, RF-020). Para o registro não virar um meio de encher a trilha, recusas repetidas da mesma identidade na mesma janela são agregadas num só registro, com a contagem.
 6. A interface esconde ações por conveniência, e a API as recusa (CA-016.2).
 
 ### 2.5 Erros
@@ -111,7 +111,7 @@ Logs, saídas, nomes de artefatos, mensagens de erro e capturas vêm do código 
 | `secrets.write` | Administrador | Criar e substituir segredos e conexões |
 | `ide.use` | Desenvolvedor | IDE e salvar versões de fluxos e de tipos de etapa, no ambiente de desenvolvimento |
 | `run.trigger` | Operador; Desenvolvedor só em desenvolvimento | Disparar uma execução, ou uma etapa isolada (IDE) |
-| `run.control` | Operador | Cancelar e retomar execuções (Q-AP.3) |
+| `run.control` | Operador; Desenvolvedor só nas execuções que ele disparou em desenvolvimento | Cancelar e retomar execuções (Q-AP.3) |
 | `promotion.request` | Desenvolvedor | Solicitar promoção e exportar pacote |
 | `promotion.approve` | Aprovador | Aprovar ou rejeitar uma promoção e reverter uma versão |
 | `schedule.manage` | Operador | Agendas |
@@ -121,11 +121,11 @@ Logs, saídas, nomes de artefatos, mensagens de erro e capturas vêm do código 
 
 O Leitor vê status e histórico, mas não saídas nem artefatos (RF-019). O Administrador não tem `audit.read` por padrão. Quem acumula os dois papéis precisa de uma concessão explícita, que fica auditada.
 
-### 3.2 Permissões acrescentadas pela API (proposta)
+### 3.2 Permissões acrescentadas pela API
 
-O RF-019 não diz quem executa estas ações. A proposta segue o que o RF-015, o RF-016 e os demais requisitos descrevem de cada tela.
+O RF-019 não dizia quem executa estas ações. As permissões seguem o que o RF-015, o RF-016 e os demais requisitos descrevem de cada tela, e foram aprovadas com a matriz do RF-019 (Q-AP.2, DEC-80).
 
-| Permissão | Papéis propostos | Cobre | Base |
+| Permissão | Papéis | Cobre | Base |
 | --- | --- | --- | --- |
 | `definition.read` | Desenvolvedor, Aprovador | Ler o texto das versões de fluxo e dos tipos de etapa. O Aprovador precisa dele para revisar uma promoção | RF-025, RF-027 |
 | `secrets.read` | Administrador, Desenvolvedor, Aprovador | Ver **metadados** de segredos e conexões (nome, tipo, datas, uso), nunca o valor. O desenvolvedor referencia credenciais pelo nome | RF-011 |
@@ -138,9 +138,9 @@ O RF-019 não diz quem executa estas ações. A proposta segue o que o RF-015, o
 | `promotion.import` | Aprovador | Importar um pacote de promoção (Q-AP.9) | ADR-010 |
 | `metrics.read` | Administrador, Operador; contas de serviço | Métricas em formato aberto e saúde detalhada | RF-015, RNF-006 |
 
-### 3.3 O que a aprovação implica
+### 3.3 Efeito no RF-019
 
-Aprovar a seção 3.2 e as respostas de Q-AP.2 e Q-AP.3 **altera o RF-019** (acrescenta linhas à matriz). Por isso a alteração entra num PR de aceite, com a aprovação dos mantenedores, e atualiza a matriz de rastreabilidade (CLAUDE.md, regra 4). O CA-019.1 passa a percorrer a matriz completa pela API: o teste lê o `x-permission` de cada operação do OpenAPI e a tabela de papéis.
+A aprovação da seção 3.2 e das respostas de Q-AP.2, Q-AP.3, Q-AP.4 e Q-AP.6 **alterou o RF-019** (DEC-80): a matriz ganhou as linhas destas permissões, e as regras passaram a dizer quem cria usuários, quem concede papéis e o que uma conta de serviço pode receber. O CA-019.1 passa a percorrer a matriz completa pela API: o teste lê o `x-permission` de cada operação do OpenAPI e a tabela de papéis.
 
 ## 4. Catálogo de rotas
 
@@ -270,7 +270,7 @@ O cadastro de um agente e a emissão ou revogação da credencial dele são coma
 | --- | --- | --- | --- | --- |
 | `GET /audit/events`; `GET /audit/events/export` | Consultar e exportar em formato estruturado (NDJSON) | `audit.read` | RF-020 | |
 | `GET /metrics` | Métricas em formato aberto | `metrics.read` | RF-015, CA-015.6 | |
-| `GET /health/live` | O core está vivo, sem detalhes | nenhuma (Q-AP.8) | RNF-006 | ✔ |
+| `GET /health/live` | O core está vivo, sem detalhes | nenhuma (RNF-002, Q-AP.8) | RNF-006 | ✔ |
 | `GET /health` | Saúde do core, do banco e dos agentes | `metrics.read` | RNF-006 | |
 | `GET /events` | Avisos em tempo real | `history.view` | ADR-009, CA-015.1, CA-015.4 | ✔ |
 
@@ -310,11 +310,13 @@ As máquinas de estados são publicadas aqui por referência (CA-023.3): os diag
 - Os esquemas do OpenAPI das rotas das seções 4.1 a 4.9 que não têm a marca ✔, e os esquemas das listas de tipos de etapa, catálogo, promoção, agentes e auditoria.
 - O formato das regras de recorrência das agendas (o esquema da regra do RF-007) e o do `X-CSRF-Token`.
 - O catálogo de códigos de erro, completo, e de ações de auditoria (`x-audit` no OpenAPI marca as que já existem).
-- O canal de administração local (Q-DM.2 do Modelo de dados) e o cofre (Q-DM.1).
+- O canal de administração local (Q-DM.2 do Modelo de dados): ADR ainda não aberta.
 
 ## 9. Questões para os mantenedores
 
-| ID | Questão | Recomendação |
+Respostas: as recomendações abaixo foram aprovadas pelos mantenedores em 03/11/2026 (DEC-80).
+
+| ID | Questão | Resposta |
 | --- | --- | --- |
 | Q-AP.1 | Ambiente como parâmetro de consulta (obrigatório só no modo Misto), com identificadores únicos na instalação, em vez de um prefixo de caminho (`/environments/{id}/...`)? | Parâmetro. Menos rotas, e o ambiente do recurso decide a autorização |
 | Q-AP.2 | Aprovar as permissões da seção 3.2, que acrescentam linhas à matriz do RF-019? | Sim. São as que as telas dos RF-015, RF-016 e RF-025 já pressupõem, e a aprovação altera o RF-019 num PR de aceite |
@@ -323,7 +325,7 @@ As máquinas de estados são publicadas aqui por referência (CA-023.3): os diag
 | Q-AP.5 | A CLI entra por `POST /tokens` com usuário, senha e código do segundo fator, e recebe um token de pessoa de validade curta? | Sim, com validade de 12 horas, configurável |
 | Q-AP.6 | Contas de serviço não têm papéis: o token carrega uma lista de (permissão, ambiente, fluxo ou pasta), e só as permissões `run.trigger`, `history.view`, `data.view` e `metrics.read` podem ser atribuídas? | Sim. É o que o RF-017 descreve (disparar, consultar estado e ler saídas) e mantém contas de serviço longe de ações administrativas |
 | Q-AP.7 | Paginação por cursor, sem total, com no máximo 200 itens? | Sim |
-| Q-AP.8 | `GET /health/live` sem autenticação, devolvendo só o estado? O RNF-002 manda recusar todo *endpoint* sem credencial | Sim, como única exceção, para supervisores de serviço e balanceadores. A saúde detalhada exige `metrics.read`. Pede esclarecimento do RNF-002 |
+| Q-AP.8 | `GET /health/live` sem autenticação, devolvendo só o estado? O RNF-002 manda recusar todo *endpoint* sem credencial | Sim, como única exceção, para supervisores de serviço e balanceadores. A saúde detalhada exige `metrics.read`. O RNF-002 passou a prever a exceção |
 | Q-AP.9 | Quem importa um pacote de promoção pela API: o Aprovador (`promotion.import`)? | Sim. A importação só deixa a versão disponível, e a ativação continua dependendo da aprovação (DEC-27) |
 | Q-AP.10 | Durações em milissegundos inteiros e horários em RFC 3339 com `Z`? | Sim |
 | Q-AP.11 | Recurso fora das pastas do chamador responde 404, e permissão que falta num recurso visível responde 403? | Sim |

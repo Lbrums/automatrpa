@@ -1,4 +1,4 @@
--- AutomatRPA run store, schema version 1. PROPOSAL (not approved): see docs/architecture/data-model.md.
+-- AutomatRPA run store, schema version 1. Accepted (DEC-79): see docs/architecture/data-model.md.
 --
 -- One SQLite file per run (RF-010, DEC-39, AP-07): <data>/runs/<yyyy>/<mm>/<run id>/run.db, next to the
 -- artifact files of the run. It holds every piece of data a run can carry (parameters, step inputs and

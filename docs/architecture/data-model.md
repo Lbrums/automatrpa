@@ -1,6 +1,6 @@
 # Modelo de dados da plataforma
 
-**Estado:** Proposta em 03/11/2026, aguardando as respostas dos mantenedores às questões Q-DM.1 a Q-DM.11 (última seção). Nada aqui altera um requisito ou uma decisão aprovada. Os pontos que as ADRs e a especificação não cobrem estão marcados como proposta ou como lacuna.
+**Estado:** Aceito em 03/11/2026 (DEC-79). Os mantenedores aprovaram as recomendações das questões Q-DM.1 a Q-DM.11 (seção 12). O cofre segue a ADR-012; o canal de administração local depende de uma ADR ainda não aberta (Q-DM.2).
 **Fontes:** Especificação de Requisitos (RF-001 a RF-029, RNF-005, RNF-007, RNF-010, RNF-015, RNF-016, RNF-020), ADR-004 (banco da plataforma), ADR-005 (formato do fluxo), ADR-007 (protocolo), ADR-009 (eventos), ADR-010 (promoção), DEC-39, DEC-57, DEC-59 e Arquitetura v0 (AP-04, AP-05, AP-07).
 **Arquivos:** [`schema/platform.sql`](schema/platform.sql) (banco da plataforma), [`schema/run-store.sql`](schema/run-store.sql) (armazenamento de cada execução) e [`schema/check_schema.py`](schema/check_schema.py) (verificações). O SQL é a fonte de verdade das colunas, dos tipos e das restrições; este texto explica as escolhas e não repete as colunas.
 
@@ -15,7 +15,7 @@ Define onde cada dado da plataforma mora, que relações existem entre eles, que
 
 **Fora deste modelo:**
 
-- O cofre. As tabelas de metadados de segredos estão aqui, mas os valores, a cifra e a proteção da chave mestra ficam atrás de uma interface do módulo do cofre. Nenhuma ADR decide isso hoje (Q-DM.1).
+- O cofre. As tabelas de metadados de segredos estão aqui, mas os valores, a cifra e a proteção da chave mestra ficam atrás de uma interface do módulo do cofre. A ADR-012 decide isso (Q-DM.1).
 - Os esquemas dos arquivos de fluxo (ADR-005), do manifesto do tipo de etapa, das mensagens do protocolo (ADR-007) e do pacote de promoção (ADR-010).
 - A tabela dinâmica de cada tabela persistente de fluxo (RF-028, P1): só o registro dela está no modelo.
 
@@ -38,7 +38,7 @@ Define onde cada dado da plataforma mora, que relações existem entre eles, que
 | --- | --- | --- | --- |
 | Banco da plataforma | Identidade, configuração, definições, versões, estados, fila, agendas, agentes, histórico de estados, auditoria, metadados de segredos, promoção | Core | `platform.db` (SQLite, WAL, `synchronous=FULL`) |
 | Armazenamento da execução | Parâmetros, entradas, saídas (incluindo tabelas), erros, logs e metadados de artefatos de **uma** execução, mais os arquivos dos artefatos | Core | `runs/<aaaa>/<mm>/<id da execução>/run.db` e `artifacts/` |
-| Cofre | Valores dos segredos | Módulo do cofre | `vault.db`; formato pendente (Q-DM.1) |
+| Cofre | Valores dos segredos | Módulo do cofre | `vault.db`; formato na ADR-012 |
 | Estado persistente | Uma tabela persistente por fluxo e ambiente (RF-028, P1) | Core | `state/<ambiente>/<id do fluxo>/tables.db` |
 | Arquivos de tipos de etapa | Bytes dos arquivos, endereçados pelo SHA-256 | Core | `blobs/sha256/<ab>/<hash>` |
 
@@ -50,7 +50,7 @@ O armazenamento de uma execução é criado quando a execução entra na fila e 
 
 | Assunto | Regra |
 | --- | --- |
-| Identificadores | `TEXT`, UUIDv7 em minúsculas, gerados pelo core. A ordem temporal dá boa localidade nos índices. Proposta (Q-DM.9) |
+| Identificadores | `TEXT`, UUIDv7 em minúsculas, gerados pelo core. A ordem temporal dá boa localidade nos índices (Q-DM.9, DEC-79) |
 | Tempo | `INTEGER`, milissegundos desde 1970, em UTC (RNF-007). A API os apresenta em RFC 3339 com `Z`. Agendas guardam o nome do fuso (IANA) em texto |
 | Enumerações | `TEXT` com `CHECK`. Os estados usam os nomes em inglês da DEC-57 |
 | JSON | `TEXT` com `CHECK (json_valid(...))` |
@@ -86,7 +86,7 @@ erDiagram
 
 ### Tabelas por módulo
 
-A Arquitetura v0 nomeia os módulos de orquestração, fila e agenda, cofre, catálogo e auditoria. Identidade e configuração aparecem na API, mas não têm módulo próprio ali. Este modelo os trata como módulos para que cada tabela tenha um dono (RNF-020: nenhum módulo lê o armazenamento de outro). É uma proposta (Q-DM.10).
+A Arquitetura v0 nomeia os módulos de orquestração, fila e agenda, cofre, catálogo e auditoria. Identidade e configuração aparecem na API, mas não têm módulo próprio ali. Este modelo os trata como módulos para que cada tabela tenha um dono (RNF-020: nenhum módulo lê o armazenamento de outro). Aprovado (Q-DM.10, DEC-79), e a Arquitetura v0 passou a listá-los.
 
 | Módulo | Tabelas |
 | --- | --- |
@@ -116,7 +116,7 @@ A Arquitetura v0 nomeia os módulos de orquestração, fila e agenda, cofre, cat
 - **Grupos do AD.** `directory_memberships` guarda os grupos vistos no último *login*, e os papéis passam a acompanhar o grupo no *login* seguinte (CA-019.8). Com o AD indisponível, o administrador local continua entrando (CA-019.9), porque ele é uma linha local com senha.
 - **Tokens.** `api_tokens` guarda o prefixo, que localiza a linha, e o SHA-256 da parte secreta. A parte secreta tem 256 bits aleatórios, então o *hash* simples basta. Senhas de pessoas usam o algoritmo próprio para senhas do RF-019 (`password_hash`). Todo token expira, e a revogação vale na hora (CA-019.4). O escopo de um token fica em `token_scopes`: uma lista de (permissão, ambiente, fluxo ou pasta). O token de uma conta de serviço precisa de ao menos uma linha, e só aceita as permissões de execução e leitura (Q-AP.6). Sem linhas, o token de uma pessoa vale as permissões dela (CA-017.4, CA-019.5).
 - **Sessões.** `sessions` guarda o *hash* do valor do cookie. A atividade é gravada no máximo uma vez por minuto, e os fluxos de eventos e as recargas em segundo plano não a renovam (ADR-009).
-- **Segundo fator.** O segredo do código temporário é um valor secreto: fica cifrado pelo módulo do cofre (`second_factor_secret`), com formato pendente (Q-DM.1).
+- **Segundo fator.** O segredo do código temporário é um valor secreto: fica cifrado pelo módulo do cofre (`second_factor_secret`), no formato da ADR-012.
 
 ### 6.3 Fluxos e versões (RF-001, RF-025, RF-027)
 
@@ -130,7 +130,7 @@ A Arquitetura v0 nomeia os módulos de orquestração, fila e agenda, cofre, cat
 ### 6.4 Tipos de etapa e catálogo (RF-004, RF-024)
 
 - `step_type_versions` guarda o manifesto, o contrato, a idempotência (padrão: não idempotente, Q-05), as capacidades e dois *hashes*: o do manifesto e o do conjunto de arquivos, calculado como no manifesto do pacote de promoção (ADR-010).
-- `step_type_files` lista os arquivos com SHA-256 e tamanho. Os bytes ficam no armazenamento endereçado por conteúdo, o que evita duplicar arquivos entre versões e permite que o core e o agente verifiquem o *hash* (CA-024.4). Proposta (Q-DM.8).
+- `step_type_files` lista os arquivos com SHA-256 e tamanho. Os bytes ficam no armazenamento endereçado por conteúdo, o que evita duplicar arquivos entre versões e permite que o core e o agente verifiquem o *hash* (CA-024.4) (Q-DM.8, DEC-79).
 - O catálogo é da instalação e não do ambiente, porque a produção valida contra o catálogo dela (RF-027). A tabela `catalog_dependencies` guarda o fecho resolvido de dependências (CA-024.7). Uma biblioteca de que um tipo de etapa publicado depende não pode ser removida: a chave estrangeira usa `RESTRICT`.
 - O catálogo cobre também interpretadores Python e navegadores (`kind`), porque o RF-024 os submete ao mesmo controle.
 
@@ -255,7 +255,7 @@ Depois de uma restauração, a partida reconcilia: diretórios sem linha são re
 
 ## 9. Retenção e apagamento
 
-São **três níveis**, porque o RF-010 e o RNF-016 exigem apagar os dados da execução, e o RF-010 também manda manter o histórico só com os metadados. Separar o detalhe do resumo mantém o banco pequeno (seção 10). Os prazos são proposta (Q-DM.3):
+São **três níveis**, porque o RF-010 e o RNF-016 exigem apagar os dados da execução, e o RF-010 também manda manter o histórico só com os metadados. Separar o detalhe do resumo mantém o banco pequeno (seção 10). Os prazos padrão foram aprovados (Q-DM.3, DEC-79) e são configuráveis por ambiente:
 
 | Nível | O que apaga | Quando | Efeito |
 | --- | --- | --- | --- |
@@ -296,7 +296,7 @@ Um primeiro desenho tinha um segundo índice em `state_transitions`, por entidad
 | 1 000 | 22 MB | 8 GB | 2 GB |
 | 5 000 | 108 MB | 40 GB | 10 GB |
 
-Por isso o modelo separa o histórico detalhado do resumo da execução (seção 9): manter 365 dias de resumo e 90 dias de detalhe custa uma fração. Os prazos padrão são proposta (Q-DM.3).
+Por isso o modelo separa o histórico detalhado do resumo da execução (seção 9): manter 365 dias de resumo e 90 dias de detalhe custa uma fração (Q-DM.3, DEC-79).
 
 ### Consultas quentes e seus índices
 
@@ -334,12 +334,14 @@ Por isso o modelo separa o histórico detalhado do resumo da execução (seção
 
 ## 12. Lacunas e questões para os mantenedores
 
-Duas lacunas pedem decisão **antes** da implementação dos módulos que dependem delas:
+Duas lacunas pediam decisão **antes** da implementação dos módulos que dependem delas. Os mantenedores aprovaram abrir uma ADR para cada (DEC-79): a do cofre é a ADR-012; a do canal de administração local ainda não foi aberta, e os comandos locais do RF-018 não podem ser implementados antes dela.
 
 1. **O cofre não tem ADR.** O RF-011 diz que o mecanismo de proteção da chave mestra é "decidido em ADR", e a Arquitetura v0 e o RF-018 supõem a rotação da chave mestra pela CLI. Nenhuma das ADR-001 a ADR-011 decide a cifra, o formato do envelope, a proteção da chave mestra no Windows ou a rotação. O modelo deixa os valores atrás de uma interface do módulo, e isso vale também para o segredo do segundo fator.
 2. **A administração local não tem canal definido.** O RF-018 manda que os comandos de administração local (catálogo, credenciais de agentes, chave de promoção, origens, modo, autoaprovação, backup) só rodem no servidor, por administrador do sistema operacional. A Arquitetura v0 diz que a CLI não contorna autenticação nem auditoria, e o AP-04 faz do core o único gravador. Nenhum documento diz **como** a CLI chega ao core para executar esses comandos. Eles não podem estar na API pública (CA-024.1, CA-026.4, CA-019.6) e precisam de autenticação pelo sistema operacional.
 
-| ID | Questão | Recomendação |
+Respostas: as recomendações abaixo foram aprovadas pelos mantenedores em 03/11/2026 (DEC-79).
+
+| ID | Questão | Resposta |
 | --- | --- | --- |
 | Q-DM.1 | Abrir uma ADR para o cofre e a chave mestra (cifra, envelope, proteção no Windows, rotação sem indisponibilidade, backup da chave)? | Sim, antes de implementar o cofre. Até lá, o cofre fica atrás de uma interface |
 | Q-DM.2 | Abrir uma ADR para o canal de administração local entre a CLI e o core? | Sim, antes de implementar os comandos do RF-018 e do ADR-010. A ADR compara as opções de canal local autenticado pelo sistema operacional |
@@ -355,7 +357,7 @@ Duas lacunas pedem decisão **antes** da implementação dos módulos que depend
 
 ## 13. Máquinas de estados
 
-O RF-023 publica os seis estados da execução e o diagrama dela, e os sete estados da etapa. **As transições abaixo, em especial as de etapa e de tentativa, são proposta (Q-DM.6)**; as da execução são as do RF-023. A tabela `state_machine` do SQL as contém, e os gatilhos recusam qualquer outra (CA-023.1).
+O RF-023 publica os seis estados da execução e o diagrama dela, e os sete estados da etapa. As transições abaixo foram aprovadas (Q-DM.6, DEC-79); as da execução são as do RF-023. A tabela `state_machine` do SQL as contém, e os gatilhos recusam qualquer outra (CA-023.1).
 
 ```mermaid
 stateDiagram-v2
@@ -411,7 +413,7 @@ stateDiagram-v2
 - Uma etapa que falha passa por `running`. Não há `pending → failed`: a falha sempre tem uma tentativa.
 - Na retomada manual, voltam a `pending` a etapa que falhou e as irmãs que foram canceladas por causa dela. As concluídas mantêm as saídas (CA-009.6), e as ignoradas continuam ignoradas.
 - "Tempo esgotado" e "interrompida" são categorias da falha de uma tentativa, não estados (RF-023, RF-003).
-- Os estados de uma tentativa (`dispatched`, `refused`) não estão no RF-023 e são parte da proposta.
+- Os estados de uma tentativa (`dispatched`, `refused`) não estão no RF-023; foram aprovados com as transições (DEC-79).
 
 ## 14. Rastreabilidade
 

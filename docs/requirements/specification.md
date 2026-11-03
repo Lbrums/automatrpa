@@ -8,7 +8,7 @@ Esta especificação refina os requisitos do núcleo de execução e de operaç�
 
 | Estado em 20/10/2026 | Requisitos |
 | --- | --- |
-| Aprovado | RF-001 a RF-005, RF-007 a RF-020, RF-022 a RF-029, RNF-001 a RNF-020 (RF-001 em 30/10/2026, com a ADR-005, DEC-73; RF-018 e RF-020 alterados em 31/10/2026, com a ADR-010, DEC-77) |
+| Aprovado | RF-001 a RF-005, RF-007 a RF-020, RF-022 a RF-029, RNF-001 a RNF-020 (RF-001 em 30/10/2026, com a ADR-005, DEC-73; RF-018 e RF-020 alterados em 31/10/2026, com a ADR-010, DEC-77; RF-019 e RNF-002 alterados em 03/11/2026, com a Especificação da API, DEC-80) |
 | Consolidado | RF-006 (execução sob demanda), coberto por RF-010, RF-016, RF-017 e RF-018 |
 | Substituído | RF-021 (publicação de fluxos), substituído por RF-025 e RF-027 |
 
@@ -561,10 +561,23 @@ Os nomes em inglês são usados na API, nos eventos e no código (DEC-57).
 | Solicitar promoção | — | Sim | — | — | — | — |
 | Aprovar promoção e reverter versão | — | — | Sim | — | — | — |
 | Disparar, cancelar e retomar execuções | — | — | — | Sim | — | — |
+| Cancelar e retomar as execuções que disparou em desenvolvimento | — | Sim | — | — | — | — |
 | Gerenciar agendas | — | — | — | Sim | — | — |
 | Ver status e histórico de execuções | Sim | Sim | Sim | Sim | Sim | Sim |
 | Ver logs, saídas e artefatos | — | Sim | Sim | Sim | — | — |
 | Consultar e exportar a trilha de auditoria | — | — | — | — | — | Sim |
+| Ler o texto das versões de fluxos e de tipos de etapa | — | Sim | Sim | — | — | — |
+| Ver metadados de segredos e conexões, nunca o valor | Sim | Sim | Sim | — | — | — |
+| Consultar o catálogo de bibliotecas, só leitura | Sim | Sim | Sim | — | — | — |
+| Ler as configurações do ambiente | Sim | Sim | Sim | Sim | — | — |
+| Configurar limites, prioridade padrão e notificações de um fluxo | Sim | — | — | Sim | — | — |
+| Gerenciar calendários e feriados | Sim | — | — | — | — | — |
+| Consultar, corrigir e limpar o estado persistente | Sim | — | — | — | — | — |
+| Gerenciar a lista de destinos de rede permitidos | Sim | — | — | — | — | — |
+| Importar pacote de promoção | — | — | Sim | — | — | — |
+| Ler métricas e saúde detalhada | Sim | — | — | Sim | — | — |
+
+As dez últimas linhas e a do cancelamento pelo Desenvolvedor foram acrescentadas pela DEC-80 (Especificação da API, seção 3.2), que também dá o nome técnico de cada permissão.
 
 **Regras:**
 
@@ -572,6 +585,8 @@ Os nomes em inglês são usados na API, nos eventos e no código (DEC-57).
 - O Leitor vê status e histórico, mas não saídas nem artefatos, que podem conter dados pessoais (padrão provisório).
 - O Administrador não lê a trilha de auditoria por padrão; a mesma pessoa só acumula os dois papéis se isso for concedido explicitamente, e a concessão fica auditada.
 - Toda recusa de permissão é registrada (RF-020).
+- Usuários são da instalação, e papéis são por ambiente. Quem tem o papel Administrador em algum ambiente cria usuários; conceder um papel num ambiente exige ser Administrador nesse ambiente (DEC-80).
+- Contas de serviço não recebem papéis. O token delas tem um escopo de permissões por ambiente e por fluxo ou pasta, limitado a disparar execuções, ver status e histórico, ver logs, saídas e artefatos e ler métricas (DEC-80).
 - Fluxos ficam organizados em pastas. Papéis podem ser concedidos para o ambiente inteiro ou para uma pasta; quem não tem papel numa pasta não vê seus fluxos, execuções, logs nem artefatos (DEC-37).
 
 **Critérios de aceitação:**
@@ -882,7 +897,7 @@ Os RNF do Relatório de Descoberta foram revisados à luz das decisões DEC-19 a
 | ID | Requisito | Critério verificável | Prio. |
 | --- | --- | --- | --- |
 | RNF-001 | Core e agente em Windows Server 2019, 2022 e 2025 (DEC-45); uma versão deixa de ser suportada quando a Microsoft encerra seu suporte estendido; código dependente do Windows isolado em módulos próprios | Testes de instalação e execução em cada versão suportada no CI; nenhuma chamada específica do Windows fora dos módulos de plataforma | P0 |
-| RNF-002 | Todo acesso autenticado e autorizado; TLS 1.2 ou superior em todo tráfego de rede; sessão expira por inatividade configurável | Teste percorre todos os endpoints sem credencial e espera recusa; varredura confirma ausência de TLS antigo | P0 |
+| RNF-002 | Todo acesso autenticado e autorizado; única exceção: a verificação de vida do core, que só devolve o estado (DEC-80); TLS 1.2 ou superior em todo tráfego de rede; sessão expira por inatividade configurável | Teste percorre todos os endpoints sem credencial e espera recusa, exceto a verificação de vida; varredura confirma ausência de TLS antigo | P0 |
 | RNF-003 | Nenhum segredo em texto claro em arquivo de configuração, log, resposta ou navegador; a configuração do próprio core usa armazenamento protegido do sistema operacional | Varredura de configuração, logs e respostas de teste não encontra segredos conhecidos | P0 |
 | RNF-004 | O core nunca executa código de etapa; etapas rodam só em agentes, em processo por tentativa, conta de privilégio mínimo, limites de CPU, memória e tempo, e diretório próprio | Etapa maliciosa de teste não lê arquivos de outra tentativa, do agente nem do core, e é encerrada ao exceder limites | P0 |
 | RNF-005 | Estado persistido antes de confirmar cada transição; comandos idempotentes; tempo limite em toda chamada externa; encerramento gracioso | Testes de falha injetada (core, agente, rede) dos RF-009 e RF-017 passam | P0 |
@@ -950,7 +965,7 @@ Siglas de documentação: GD = guia de desenvolvimento; GO = guia de operação;
 | RF-016 | UC-03 a UC-06, UC-09 | DEC-10, DEC-15 | CA-016.1 a 5 | Web | GO |
 | RF-017 | UC-02, UC-03 | DEC-08 | CA-017.1 a 5 | Core (API) | RA |
 | RF-018 | UC-02, UC-07 | DEC-08, DEC-23, DEC-35, DEC-77 | CA-018.1 a 5 | CLI | GA |
-| RF-019 | Todos | DEC-27, DEC-36, DEC-37 | CA-019.1 a 9 | Core, Web | GA, GS |
+| RF-019 | Todos | DEC-27, DEC-36, DEC-37, DEC-80 | CA-019.1 a 9 | Core, Web | GA, GS |
 | RF-020 | UC-09 | DEC-35, DEC-77 | CA-020.1 a 5 | Core, CLI | GA, GS |
 | RF-022 | UC-04 | DEC-30 | CA-022.1 a 4 | Core, Web | GO |
 | RF-023 | UC-05 | DEC-21, DEC-57 | CA-023.1 a 3 | Core | RA, GO |
@@ -963,6 +978,8 @@ Siglas de documentação: GD = guia de desenvolvimento; GO = guia de operação;
 Acréscimo de 20/10/2026: RF-029 — casos de uso UC-01 e UC-05; decisão DEC-53; critérios CA-029.1 a 3; componentes Agente e Core; documentação GA e GS. As alterações de RF-010, RF-024 e RF-027 pela DEC-53 mantêm as linhas acima.
 
 Acréscimo de 31/10/2026: a ADR-010 (DEC-77) alterou o RF-018 (comandos da chave e das origens de promoção) e o RF-020 (eventos da chave, das origens e das importações); as linhas de RF-018, RF-020 e RF-027 citam a DEC-77.
+
+Acréscimo de 03/11/2026: a Especificação da API (DEC-80) alterou o RF-019 (onze linhas da matriz de permissões, criação de usuários, concessão de papéis e escopo das contas de serviço) e o RNF-002 (exceção da verificação de vida); a linha do RF-019 cita a DEC-80, e o CA-019.1 percorre a matriz pela permissão declarada em cada operação do OpenAPI.
 
 ### Requisitos não funcionais
 
