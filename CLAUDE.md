@@ -31,6 +31,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | PoC-08 (ADR-012 prototype) results | ADR-012, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-08-vault` |
 | Data model (accepted, DEC-79) | `docs/architecture/data-model.md`; SQL in `docs/architecture/schema/` |
 | Public API specification (accepted, DEC-80; changes RF-019 and RNF-002) | `docs/architecture/api-specification.md`; machine-readable part in `docs/api/openapi.yaml` |
+| Test strategy (proposal, not approved; the RNF-009 test plan) | `docs/quality/test-strategy.md` |
 | Build-vs-extend evaluation | `docs/evaluations/dp-06-build-vs-extend.md` |
 
 Design documents are in **Brazilian Portuguese** for now (pending translation, see DEC-15). Read them as they are; do not translate them unless asked.
