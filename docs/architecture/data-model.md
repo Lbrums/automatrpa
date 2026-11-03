@@ -1,6 +1,6 @@
 # Modelo de dados da plataforma
 
-**Estado:** Aceito em 03/11/2026 (DEC-79). Os mantenedores aprovaram as recomendações das questões Q-DM.1 a Q-DM.11 (seção 12). O cofre segue a ADR-012; o canal de administração local depende de uma ADR ainda não aberta (Q-DM.2).
+**Estado:** Aceito em 03/11/2026 (DEC-79). Os mantenedores aprovaram as recomendações das questões Q-DM.1 a Q-DM.11 (seção 12). O cofre segue a ADR-012 (DEC-81); o canal de administração local depende de uma ADR ainda não aberta (Q-DM.2).
 **Fontes:** Especificação de Requisitos (RF-001 a RF-029, RNF-005, RNF-007, RNF-010, RNF-015, RNF-016, RNF-020), ADR-004 (banco da plataforma), ADR-005 (formato do fluxo), ADR-007 (protocolo), ADR-009 (eventos), ADR-010 (promoção), DEC-39, DEC-57, DEC-59 e Arquitetura v0 (AP-04, AP-05, AP-07).
 **Arquivos:** [`schema/platform.sql`](schema/platform.sql) (banco da plataforma), [`schema/run-store.sql`](schema/run-store.sql) (armazenamento de cada execução) e [`schema/check_schema.py`](schema/check_schema.py) (verificações). O SQL é a fonte de verdade das colunas, dos tipos e das restrições; este texto explica as escolhas e não repete as colunas.
 
