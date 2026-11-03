@@ -17,7 +17,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | --- | --- |
 | Document map and maintenance rules | `docs/README.md` |
 | Requirements (RF-001…RF-029, RNF-001…RNF-020, acceptance criteria CA-xxx.n, traceability matrix) | `docs/requirements/specification.md` |
-| All decisions (DEC-01…DEC-80) and ADR index | `docs/decisions.md` |
+| All decisions (DEC-01…DEC-81) and ADR index | `docs/decisions.md` |
 | Architecture decision records | `docs/adr/ADR-nnn-*.md` |
 | Architecture v0, principles AP-01…AP-08, threat model T-01…T-15 | `docs/architecture/architecture-v0.md` |
 | Problem, scope, use cases, risks | `docs/discovery-report.md` |
@@ -28,6 +28,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | PoC-05 (ADR-009 prototype) results | ADR-009, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-05-events` |
 | PoC-06 (ADR-010 prototype) results | ADR-010, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-06-promotion-signing` |
 | PoC-07 (ADR-011 prototype) results | ADR-011, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-07-json-schema` |
+| PoC-08 (ADR-012 prototype) results | ADR-012, section "Resultado do protótipo"; details in `FINDINGS.md` on branch `poc/poc-08-vault` |
 | Data model (accepted, DEC-79) | `docs/architecture/data-model.md`; SQL in `docs/architecture/schema/` |
 | Public API specification (accepted, DEC-80; changes RF-019 and RNF-002) | `docs/architecture/api-specification.md`; machine-readable part in `docs/api/openapi.yaml` |
 | Build-vs-extend evaluation | `docs/evaluations/dp-06-build-vs-extend.md` |
@@ -37,7 +38,7 @@ Design documents are in **Brazilian Portuguese** for now (pending translation, s
 ## 3. Hard rules
 
 1. **Do not invent requirements, decisions or features.** If something is not in the docs, say so and propose it as a *proposal*, never as fact. Distinguish clearly: confirmed / proposed / pending / unknown.
-2. **Do not decide pending ADRs silently.** Pending: one gap has no ADR yet and must not be implemented silently: the channel by which the local-admin CLI reaches the core (RF-018, AP-04; Q-DM.2 in `docs/architecture/data-model.md`, approved to become an ADR by DEC-79). The vault cipher and master-key protection (RF-011) are being decided in ADR-012 (in preparation). Accepted: ADR-004 (SQLite, DEC-68), ADR-005 (flow format and expressions, DEC-73), ADR-006 (Windows execution isolation, DEC-75), ADR-007 Parts 1 and 2 (DEC-56, DEC-69), ADR-008 (web UI and IDE editor, DEC-74), ADR-009 (real-time events channel, DEC-76), ADR-010 (promotion package signing, DEC-77) and ADR-011 (product JSON Schema validator, DEC-78). If work needs a pending one or a decision no ADR covers, stop and ask, or implement behind an interface and flag it.
+2. **Do not decide pending ADRs silently.** Pending: one gap has no ADR yet and must not be implemented silently: the channel by which the local-admin CLI reaches the core (RF-018, AP-04; Q-DM.2 in `docs/architecture/data-model.md`, approved to become an ADR by DEC-79). Accepted: ADR-004 (SQLite, DEC-68), ADR-005 (flow format and expressions, DEC-73), ADR-006 (Windows execution isolation, DEC-75), ADR-007 Parts 1 and 2 (DEC-56, DEC-69), ADR-008 (web UI and IDE editor, DEC-74), ADR-009 (real-time events channel, DEC-76), ADR-010 (promotion package signing, DEC-77), ADR-011 (product JSON Schema validator, DEC-78) and ADR-012 (vault cipher and master key, DEC-81). If work needs a pending one or a decision no ADR covers, stop and ask, or implement behind an interface and flag it.
 3. **Traceability.** Every PR, commit body and test that implements or verifies a requirement references its IDs (`RF-009`, `CA-009.4`, `RNF-005`, `ADR-007`). Tests for acceptance criteria are named after them (e.g. `CA_009_4_returning_agent_cannot_complete_reassigned_step`).
 4. **Changing a requirement or decision** requires maintainer approval. When approved, update the single source of truth and the traceability matrix in the same PR. Decisions are never deleted; they are marked "Superseded by …".
 5. **Never commit the reference product's requirements document** or anything derived from that product or any other proprietary product (DEC-01, DEC-16). Nothing in this repository may copy their text, code, names or structure, or name the reference product.
@@ -107,6 +108,13 @@ Accepted (ADR-010, DEC-77, confirmed by the PoC-06 prototype on Linux and Window
 - Key: one per exporting installation, a CNG machine key, not exportable, full control only for the core's service account and SYSTEM (the core deletes retired keys); TPM or HSM key storage provider as an option; no backup. The public key is recorded at creation and checked by the core.
 - Trust: origins pinned by public key through the local CLI with fingerprint confirmation (RF-018); every key and import event audited (RF-020).
 - Import, untrusted until verified, in order: ZIP structure, limits and entry names; signature with an active pinned key (strict JSON); manifest read from the signed payload and equal to `manifest.json`, origin matching the key, every file listed with its hash and nothing extra; RF-027 checks. Idempotent by package id and content. Signing never replaces approval (DEC-27); mixed-mode internal promotion is not signed.
+
+Accepted (ADR-012, DEC-81, confirmed by the PoC-08 prototype on Linux and Windows Server 2019/2022/2025, with vTPM):
+
+- Vault: two-level envelope with AES-256-GCM (a data key per secret version, wrapped by the AES-256 master key); associated data binds each blob to vault, secret, version, environment, kind and master key; values in `vault.db` (SQLite, `secure_delete` on); replacing a secret deletes the old versions in the same transaction. No new dependency.
+- Master key protector: a non-exportable CNG RSA machine key (RSA-3072 software KSP by default, RSA-2048 TPM or HSM optional), DACL full control only for the core's service account and SYSTEM, as in ADR-010. DPAPI is not used (machine scope opens for every local account, slot accounts included).
+- Recovery: an RSA-3072 recovery key pair created at setup; each master key keeps a copy wrapped with the recovery public key; the private key leaves the server once as encrypted PKCS#8 (PBKDF2-HMAC-SHA256, 600 000 iterations, passphrase of at least 16 characters via hidden input or stdin) and is kept offline.
+- Rotation and protector change run inside the core in one transaction, with no downtime; restore on a clean server goes through the local CLI with the recovery key. These local commands wait for the local-admin channel ADR (Q-DM.2).
 
 ## 6. Security rules (non-negotiable)
 

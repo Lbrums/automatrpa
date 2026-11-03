@@ -8,7 +8,7 @@ Esta especificação refina os requisitos do núcleo de execução e de operaç�
 
 | Estado em 20/10/2026 | Requisitos |
 | --- | --- |
-| Aprovado | RF-001 a RF-005, RF-007 a RF-020, RF-022 a RF-029, RNF-001 a RNF-020 (RF-001 em 30/10/2026, com a ADR-005, DEC-73; RF-018 e RF-020 alterados em 31/10/2026, com a ADR-010, DEC-77; RF-019 e RNF-002 alterados em 03/11/2026, com a Especificação da API, DEC-80) |
+| Aprovado | RF-001 a RF-005, RF-007 a RF-020, RF-022 a RF-029, RNF-001 a RNF-020 (RF-001 em 30/10/2026, com a ADR-005, DEC-73; RF-018 e RF-020 alterados em 31/10/2026, com a ADR-010, DEC-77; RF-019 e RNF-002 alterados em 03/11/2026, com a Especificação da API, DEC-80; RF-018 e RF-020 alterados em 03/11/2026, com a ADR-012, DEC-81) |
 | Consolidado | RF-006 (execução sob demanda), coberto por RF-010, RF-016, RF-017 e RF-018 |
 | Substituído | RF-021 (publicação de fluxos), substituído por RF-025 e RF-027 |
 
@@ -609,7 +609,7 @@ As dez últimas linhas e a do cancelamento pelo Desenvolvedor foram acrescentada
 
 **Justificativa.** Responsabilização, investigação de incidentes e conformidade das empresas usuárias. Prioridade elevada de P1 para P0, porque vários requisitos aprovados dependem dela (RF-011, RF-024, RF-026, RF-027).
 
-**Eventos registrados:** autenticação (sucesso e falha); mudanças em usuários, papéis e contas de serviço; configurações e retenção; criação, substituição, exclusão e uso de segredos; alterações no catálogo de bibliotecas; mudança de modo; criação, rotação e exclusão da chave de promoção; cadastro e remoção de origens de promoção; importação de pacotes de promoção, aceita ou recusada, com o motivo (ADR-010); salvamento, promoção, aprovação e reversão de versões; agendas; disparo, cancelamento e retomada de execuções; download de artefatos; e toda permissão recusada.
+**Eventos registrados:** autenticação (sucesso e falha); mudanças em usuários, papéis e contas de serviço; configurações e retenção; criação, substituição, exclusão e uso de segredos; rotação da chave mestra, troca do protetor, substituição da chave de recuperação e restauração do cofre (ADR-012); alterações no catálogo de bibliotecas; mudança de modo; criação, rotação e exclusão da chave de promoção; cadastro e remoção de origens de promoção; importação de pacotes de promoção, aceita ou recusada, com o motivo (ADR-010); salvamento, promoção, aprovação e reversão de versões; agendas; disparo, cancelamento e retomada de execuções; download de artefatos; e toda permissão recusada.
 
 **Campos de cada registro:** momento (UTC), identidade (pessoa, conta de serviço ou usuário do sistema operacional na CLI local), ação, alvo, ambiente, origem (interface, API, CLI e endereço de rede), resultado (permitido, recusado, falhou) e identificador de correlação.
 
@@ -869,7 +869,7 @@ As dez últimas linhas e a do cancelamento pelo Desenvolvedor foram acrescentada
 | Grupo | Comandos da v1 |
 | --- | --- |
 | Domínio (via API) | Entrar e sair; listar e validar fluxos; publicar no desenvolvimento a partir do SDK local; disparar, cancelar e retomar execuções; consultar estado e logs; exportar versões |
-| Administração local | Configuração inicial (modo, primeiro administrador, certificado TLS); catálogo de bibliotecas e navegadores; emissão e revogação de credenciais de agentes; rotação da chave mestra; chave de promoção (criação, rotação e exportação da chave pública, ADR-010); origens de promoção (cadastro com conferência da impressão digital, listagem e remoção, ADR-010); mudança de modo; ativar ou desativar autoaprovação; backup e restauração; diagnóstico |
+| Administração local | Configuração inicial (modo, primeiro administrador, certificado TLS); catálogo de bibliotecas e navegadores; emissão e revogação de credenciais de agentes; rotação da chave mestra, chave de recuperação do cofre (criação na configuração inicial e substituição), troca do protetor da chave mestra e restauração do cofre (ADR-012); chave de promoção (criação, rotação e exportação da chave pública, ADR-010); origens de promoção (cadastro com conferência da impressão digital, listagem e remoção, ADR-010); mudança de modo; ativar ou desativar autoaprovação; backup e restauração; diagnóstico |
 
 **Regras:**
 
@@ -957,16 +957,16 @@ Siglas de documentação: GD = guia de desenvolvimento; GO = guia de operação;
 | RF-008 | UC-03 | DEC-24 | CA-008.1 a 7 | Core | GO, GA |
 | RF-009 | UC-08 | DEC-21, DEC-22 | CA-009.1 a 6 | Core, Agente | GO, GA |
 | RF-010 | UC-01, UC-05 | DEC-33, DEC-39 | CA-010.1 a 6 | Core, Agente | GD, GS |
-| RF-011 | UC-06 | DEC-31, DEC-34 | CA-011.1 a 6 | Core, Agente, CLI | GA, GS |
+| RF-011 | UC-06 | DEC-31, DEC-34, DEC-81 (ADR-012) | CA-011.1 a 6 | Core, Agente, CLI | GA, GS |
 | RF-012 | UC-07 | DEC-06, DEC-26 | CA-012.1 a 6 | Agente, CLI | GA |
 | RF-013 | UC-01, UC-05 | DEC-38 | CA-013.1 a 5 | Agente | GD |
 | RF-014 | UC-01 | DEC-39, DEC-40 | CA-014.1 a 5 | Etapas oficiais | GD |
 | RF-015 | UC-05 | DEC-43, DEC-44, DEC-59 | CA-015.1 a 7 | Core, Web | GO |
 | RF-016 | UC-03 a UC-06, UC-09 | DEC-10, DEC-15 | CA-016.1 a 5 | Web | GO |
 | RF-017 | UC-02, UC-03 | DEC-08 | CA-017.1 a 5 | Core (API) | RA |
-| RF-018 | UC-02, UC-07 | DEC-08, DEC-23, DEC-35, DEC-77 | CA-018.1 a 5 | CLI | GA |
+| RF-018 | UC-02, UC-07 | DEC-08, DEC-23, DEC-35, DEC-77, DEC-81 | CA-018.1 a 5 | CLI | GA |
 | RF-019 | Todos | DEC-27, DEC-36, DEC-37, DEC-80 | CA-019.1 a 9 | Core, Web | GA, GS |
-| RF-020 | UC-09 | DEC-35, DEC-77 | CA-020.1 a 5 | Core, CLI | GA, GS |
+| RF-020 | UC-09 | DEC-35, DEC-77, DEC-81 | CA-020.1 a 5 | Core, CLI | GA, GS |
 | RF-022 | UC-04 | DEC-30 | CA-022.1 a 4 | Core, Web | GO |
 | RF-023 | UC-05 | DEC-21, DEC-57 | CA-023.1 a 3 | Core | RA, GO |
 | RF-024 | UC-01, UC-07 | DEC-23 | CA-024.1 a 7 | CLI, Core, Agente | GA |
@@ -980,6 +980,8 @@ Acréscimo de 20/10/2026: RF-029 — casos de uso UC-01 e UC-05; decisão DEC-53
 Acréscimo de 31/10/2026: a ADR-010 (DEC-77) alterou o RF-018 (comandos da chave e das origens de promoção) e o RF-020 (eventos da chave, das origens e das importações); as linhas de RF-018, RF-020 e RF-027 citam a DEC-77.
 
 Acréscimo de 03/11/2026: a Especificação da API (DEC-80) alterou o RF-019 (onze linhas da matriz de permissões, criação de usuários, concessão de papéis e escopo das contas de serviço) e o RNF-002 (exceção da verificação de vida); a linha do RF-019 cita a DEC-80, e o CA-019.1 percorre a matriz pela permissão declarada em cada operação do OpenAPI.
+
+Acréscimo de 03/11/2026: a ADR-012 (DEC-81) decidiu o mecanismo do cofre do RF-011 e alterou o RF-018 (comandos da chave de recuperação, do protetor e da restauração do cofre) e o RF-020 (eventos correspondentes); as linhas de RF-011, RF-018 e RF-020 citam a DEC-81.
 
 ### Requisitos não funcionais
 
