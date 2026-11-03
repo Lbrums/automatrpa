@@ -204,7 +204,7 @@ Bibliotecas, depois do protótipo (licença declarada nos pacotes em 30/10/2026;
 | CEL em .NET (alternativa) | `Cel` (telus-oss/cel-net) | Apache-2.0 | Não avaliada a fundo; tipos próprios exigem Protocol Buffers |
 | CEL em Python (opção II, só se necessária) | `common-expression-language`, `cel-python` | Apache-2.0 (a verificar) | Não usada na opção I |
 | YAML em .NET | YamlDotNet 18.1.0 | MIT | **Escolhida.** O analisador por eventos dá posição de cada nó e permite rejeitar âncoras, aliases e tags |
-| JSON Schema em .NET | JsonSchema.Net 9.5.0 (json-everything) | Código-fonte MIT; o pacote binário traz o contrato "Open Source Maintenance Fee", com taxa para empresas usuárias com receita acima de US$ 10 mil por ano | **Não adotar o binário.** Usado só no protótipo. No produto: validador de JSON Schema com binário sob licença OSI simples, compilação do código-fonte, ou validação estrutural no código da plataforma, publicando o JSON Schema só para editores |
+| JSON Schema em .NET | JsonSchema.Net 9.5.0 (json-everything) | Código-fonte MIT; o pacote binário traz o contrato "Open Source Maintenance Fee", com taxa para empresas usuárias com receita acima de US$ 10 mil por ano | **Não adotar o binário.** Usado só no protótipo. No produto: `Corvus.Text.Json.Validator` (Apache-2.0), escolhido pela ADR-011 (DEC-78) |
 
 ## Consequências
 

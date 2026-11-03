@@ -1,7 +1,7 @@
 # ADR-011 — Validador de JSON Schema do produto
 
-**Estado:** Proposta em 02/11/2026. A aceitação depende das respostas às questões Q-11.1 a Q-11.7 e do protótipo PoC-07 (seção "Validação").
-**Decisões relacionadas:** DEC-73, DEC-74, DEC-77, DEC-50, DEC-46
+**Estado:** Aceita em 03/11/2026 (DEC-78). Os mantenedores aprovaram as recomendações Q-11.1 a Q-11.7, e o protótipo PoC-07 as confirmou (branch `poc/poc-07-json-schema`, nunca integrada; DEC-50), com os ajustes da seção "Resultado do protótipo". Proposta em 02/11/2026.
+**Decisões relacionadas:** DEC-78, DEC-73, DEC-74, DEC-77, DEC-50, DEC-46
 **Requisitos afetados:** RF-001 (CA-001.2, CA-001.3, CA-001.4, CA-001.6), RF-025 (CA-025.2), RF-027, RNF-011, RNF-012, RNF-017
 
 ## Contexto
@@ -46,10 +46,15 @@ Licenças e dependências conferidas nos metadados dos pacotes no NuGet em 02/11
 
 1. **Biblioteca.** `Corvus.Text.Json.Validator`, versão fixada com hash no arquivo de travamento, publicada há pelo menos duas semanas. A primeira versão candidata é a 5.7.9, de 17/10/2026. Atualizações vêm por PR, com a suíte do item 4 verde.
 2. **Draft e vocabulário.** Os esquemas publicados usam o draft 2020-12, e só um vocabulário restrito: as palavras-chave da lista do "Contexto", mais `const`, `maximum`, `maxItems`, `minLength` e `uniqueItems`, se forem necessárias. Um teste do CI recusa esquema com palavra-chave fora da lista. Isso mantém os esquemas legíveis por qualquer editor e deixa a opção D viável a qualquer momento.
-3. **Expressões regulares.** Os `pattern` dos esquemas ficam no subconjunto comum ao ECMA-262 e ao .NET: classes simples, âncoras e quantificadores, sem retrovisores nem *lookaround*. Um teste do CI confere cada `pattern` nos dois dialetos com os mesmos exemplos.
+3. **Expressões regulares.** Os `pattern` dos esquemas ficam no subconjunto comum ao ECMA-262 e ao .NET: classes simples, âncoras e quantificadores, sem retrovisores nem *lookaround*. Um teste do CI confere cada `pattern` nos dois dialetos com os mesmos exemplos, inclusive um texto terminado em quebra de linha. Os `pattern` dos esquemas só são avaliados pelo validador, nunca pelo `Regex` do .NET: o `$` do .NET aceita uma quebra de linha no fim do texto, e o do ECMA-262 não (PoC-07). Código em .NET que precise da mesma regra usa `\z` ou confere a quebra de linha à parte.
 4. **Conformidade.** O CI roda a suíte oficial do JSON Schema (JSON-Schema-Test-Suite, draft 2020-12) para as palavras-chave do vocabulário, e o corpus de fluxos válidos e inválidos do produto, que nasce dos 44 exemplos do PoC-02. Qualquer falha bloqueia a atualização da biblioteca.
-5. **Mensagens.** O validador devolve só códigos e locais: a palavra-chave que falhou e o ponteiro da instância. A plataforma converte isso nas mensagens dela, com linha e coluna do YAML, pelo mesmo catálogo de mensagens (RNF-017). Texto da biblioteca nunca aparece ao usuário nem na API.
-6. **Ramos de `oneOf`.** A conversão guiada continua escolhendo o ramo. O validador avalia o nó contra o subesquema desse ramo, referenciado por ponteiro no mesmo documento, como no PoC-02.
+5. **Mensagens.** O validador devolve só códigos e locais: a palavra-chave que falhou e o ponteiro da instância. A plataforma converte isso nas mensagens dela, com linha e coluna do YAML, pelo mesmo catálogo de mensagens (RNF-017). Texto da biblioteca nunca aparece ao usuário nem na API. O `required` aponta o membro que falta, e a posição mostrada é a do objeto; o `additionalProperties` aponta a propriedade recusada.
+6. **Ramos de `oneOf`.** Um `oneOf` que falha só diz que nenhum ramo serviu. O ramo pretendido é escolhido pelo próprio esquema, sem tabela mantida à mão:
+   1. o único ramo cujo `type` aceita o nó; senão,
+   2. o único ramo cujos membros `required` distintivos (os que nem todos os ramos exigem) estão presentes; senão,
+   3. a própria falha do `oneOf` é informada, com a lista dos tipos de nó.
+
+   O validador avalia o nó contra esse ramo sozinho, compilado como documento próprio com os `$defs` da raiz, porque a biblioteca não resolve um fragmento de um documento já carregado (PoC-07).
 7. **Escopo.** O mesmo validador serve:
    - o fluxo;
    - o manifesto do tipo de etapa;
@@ -77,8 +82,10 @@ Licenças e dependências conferidas nos metadados dos pacotes no NuGet em 02/11
   - Uma dependência a mais, de um projeto mantido por empresa, com versões frequentes, que pedem acompanhamento.
   - O mapeamento de códigos e locais para mensagens é código da casa.
   - O vocabulário restrito limita a expressividade dos esquemas. Regras mais ricas ficam no validador semântico, como a ADR-005 já previa.
+  - O pacote muda a compilação de quem o usa: traz um analisador (regra CTJ001, de estilo) e um perfil de otimização para o Native AOT. A compilação do produto, que trata avisos como erros, precisa decidir sobre a CTJ001.
+  - A biblioteca valida `format` por padrão, ao contrário do draft 2020-12. `format` fica fora do vocabulário.
 - **O que precisa ser feito em decorrência.**
-  - Registrar a biblioteca, a licença e as dependências transitivas na lista de dependências do produto (RNF-012).
+  - Registrar a biblioteca, a licença e as dependências transitivas na lista de dependências do produto (RNF-012), e incluir nos avisos de terceiros o aviso da licença Unicode-3.0 das tabelas Unicode que a biblioteca embute.
   - Estratégia de testes: suíte oficial do JSON Schema para o vocabulário, corpus de fluxos, teste do vocabulário e teste dos `pattern` nos dois dialetos.
   - ADR-005: trocar a linha do JSON Schema na tabela de bibliotecas pela biblioteca escolhida, com referência a esta ADR.
 
@@ -104,11 +111,38 @@ O que reabriria a decisão:
 - a biblioteca impedir a publicação da CLI com ReadyToRun;
 - mudança de licença ou de contrato da biblioteca.
 
-Nesses casos, a opção D (validação estrutural própria, sobre o mesmo vocabulário restrito) é a primeira alternativa.
+Nesses casos, a opção D (validação estrutural própria, sobre o mesmo vocabulário restrito) é a primeira alternativa. Nada disso aconteceu.
+
+### Resultado do protótipo (PoC-07, 03/11/2026)
+
+Executado no Linux (4 vCPU, .NET 10.0.13). O código é .NET sem nada específico do Windows. A CLI foi compilada com ReadyToRun para Windows (win-x64), mas **não foi executada no Windows Server**. Detalhes em `FINDINGS.md`, na branch `poc/poc-07-json-schema`.
+
+| Item | Resultado |
+| --- | --- |
+| 1. Corpus | Passou: 45 de 45 casos com o mesmo resultado do gabarito do PoC-02 e do JsonSchema.Net, usado só como oráculo no protótipo. São os 8 fluxos válidos, os 30 inválidos que passam pelo esquema (3 estruturais, 1 de versão e 26 semânticos, sem erro estrutural) e 7 casos novos com `oneOf` aninhado. Os 6 casos do carregador YAML são recusados antes do esquema |
+| 2. Ramo de `oneOf` | Passou, com a regra de escolha da decisão (item 6): `choose`/`otherwise`, `try`/`catch` e nó sem tipo reconhecível |
+| 3. Suíte oficial | Passou: 478 de 478 testes do draft 2020-12 restritos ao vocabulário. No diretório inteiro, 1 222 de 1 241; as 19 falhas são todas de `format`, fora do vocabulário. Versão da suíte: `ed0ebd31` |
+| 4. Expressões regulares | A biblioteca coincidiu com o ECMA-262 (Node como referência) nos 47 exemplos. O .NET divergiu em 7, todos terminados em quebra de linha, também com `RegexOptions.ECMAScript` |
+| 5. Mensagens | Passou: as 17 palavras-chave testadas trazem a palavra-chave e o ponteiro da instância |
+| 6. Desempenho | Validação estrutural aquecida: mediana de 0,18 ms e p99 de 1,2 ms (meta: 5 ms). O oráculo levou 0,53 ms. Início a frio da CLI com um arquivo: 11 ms com Native AOT, 181 ms com ReadyToRun e 302 ms com JIT |
+| 7. Publicação | Passou: JIT, ReadyToRun, Native AOT e *trimming* para Linux, e ReadyToRun para Windows, sem nenhum aviso de *trimming* ou AOT. O Native AOT para Windows não pode ser compilado a partir do Linux (limite do SDK) |
+| 8. Dependências | Passou: no .NET 10, só o NodaTime (Apache-2.0), com hashes no arquivo de travamento e sem contrato adicional. As tabelas Unicode embutidas trazem a licença Unicode-3.0, que é permissiva e exige o aviso |
+
+Os números de início a frio cobrem só a parte estrutural. O Cel.NET não entrou no protótipo, e a compatibilidade dele com o Native AOT continua desconhecida (ADR-005). Por isso a forma de publicar a CLI (Native AOT ou ReadyToRun) fica para quando ela for construída.
+
+**Ajustes incorporados a esta ADR:**
+
+- **Expressões regulares (item 3):** os `pattern` só são avaliados pelo validador, e o teste inclui um texto terminado em quebra de linha.
+- **Mensagens (item 5):** o comportamento dos locais de `required` e `additionalProperties`.
+- **Ramos de `oneOf` (item 6):** a regra de escolha pelo esquema e a compilação do ramo como documento próprio.
+- **Consequências:**
+  - o aviso da licença Unicode-3.0;
+  - o analisador e o perfil de AOT do pacote;
+  - a validação de `format` por padrão.
 
 ## Questões para os mantenedores
 
-| ID | Questão | Recomendação |
+| ID | Questão | Recomendação aprovada |
 | --- | --- | --- |
 | Q-11.1 | Qual validador de JSON Schema usar no produto? | `Corvus.Text.Json.Validator` (opção A), atrás de uma interface do módulo de validação; validação própria (opção D) como alternativa se o PoC-07 a reprovar |
 | Q-11.2 | Manter o draft 2020-12 nos esquemas publicados? | Sim, como na ADR-005 |
