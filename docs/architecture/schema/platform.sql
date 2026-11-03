@@ -1,4 +1,4 @@
--- AutomatRPA platform database, schema version 1. PROPOSAL (not approved): see docs/architecture/data-model.md.
+-- AutomatRPA platform database, schema version 1. Accepted (DEC-79): see docs/architecture/data-model.md.
 --
 -- Store: platform.db (SQLite, WAL, synchronous=FULL; ADR-004). The core is the only writer (AP-04).
 -- Rule of the model: this database holds identity, configuration, definitions, states, the queue, the audit
@@ -202,7 +202,7 @@ CREATE INDEX flows_folder ON flows (folder_id);
 
 -- Scope of a token (CA-017.4, CA-019.5). A token of a service account must have at least one row; a person's
 -- token without rows has the permissions of the person. Which permissions may be granted to a service account
--- is a proposal (Q-AP.6); the CHECK follows it.
+-- was approved (Q-AP.6, DEC-80); the CHECK follows it.
 CREATE TABLE token_scopes (
   token_id       TEXT    NOT NULL REFERENCES api_tokens (id) ON DELETE CASCADE,
   permission     TEXT    NOT NULL CHECK (permission IN ('run.trigger', 'history.view', 'data.view', 'metrics.read')),
@@ -529,6 +529,7 @@ CREATE TABLE runs (
   queue_seq            INTEGER NOT NULL UNIQUE,              -- arrival order inside a priority
   trigger_kind         TEXT    NOT NULL CHECK (trigger_kind IN ('manual', 'schedule', 'api', 'subflow', 'retry_run', 'ide')),
   triggered_by         TEXT    NOT NULL,                     -- principal label snapshot
+  triggered_by_user_id TEXT REFERENCES users (id),           -- person who triggered it; a developer may control own dev runs (Q-AP.3)
   schedule_id          TEXT REFERENCES schedules (id) ON DELETE SET NULL,
   parent_step_run_id   TEXT,                                 -- subflow call; the parent run is reached through it
   retry_of_run_id      TEXT REFERENCES runs (id),            -- retry of the whole run (RF-003)
@@ -851,4 +852,4 @@ CREATE TABLE audit_anchors (
 ) STRICT;
 
 INSERT INTO sequences (name, value) VALUES ('run_queue', 0), ('dispatch', 0);
-INSERT INTO schema_migrations (version, description, applied_at) VALUES (1, 'initial schema (proposal)', 0);
+INSERT INTO schema_migrations (version, description, applied_at) VALUES (1, 'initial schema', 0);

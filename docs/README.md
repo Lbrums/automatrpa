@@ -10,11 +10,11 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | --- | --- | --- | --- |
 | Relatório de Descoberta | [`discovery-report.md`](discovery-report.md) | Problema, objetivos, público, escopo da v1, casos de uso, restrições, riscos | v1.0 |
 | Especificação de Requisitos | [`requirements/specification.md`](requirements/specification.md) | RF-001 a RF-029, RNF-001 a RNF-020, critérios de aceitação (CA-xxx.n), matriz de rastreabilidade | Aprovada |
-| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-78 e índice de ADRs | Vigente |
+| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-80 e índice de ADRs | Vigente |
 | ADRs | [`adr/`](adr/) | Decisões arquiteturais (ADR-nnn) | ADR-001 a 011 aceitas |
 | Arquitetura v0 e modelo de ameaças | [`architecture/architecture-v0.md`](architecture/architecture-v0.md) | Componentes, princípios AP-01 a AP-08, implantação, ameaças T-01 a T-15 | Proposta; princípios AP-01 a AP-08 aprovados (DEC-71) |
-| Modelo de dados | [`architecture/data-model.md`](architecture/data-model.md) e [`architecture/schema/`](architecture/schema/) | Armazenamentos, tabelas, restrições, máquinas de estados, consistência, retenção e capacidade | Proposta (Q-DM.1 a Q-DM.11) |
-| Especificação da API | [`architecture/api-specification.md`](architecture/api-specification.md) e [`api/openapi.yaml`](api/openapi.yaml) | Convenções, permissões por operação, catálogo de rotas, eventos; o OpenAPI é a parte legível por máquina | Proposta (Q-AP.1 a Q-AP.12) |
+| Modelo de dados | [`architecture/data-model.md`](architecture/data-model.md) e [`architecture/schema/`](architecture/schema/) | Armazenamentos, tabelas, restrições, máquinas de estados, consistência, retenção e capacidade | Aceito (DEC-79) |
+| Especificação da API | [`architecture/api-specification.md`](architecture/api-specification.md) e [`api/openapi.yaml`](api/openapi.yaml) | Convenções, permissões por operação, catálogo de rotas, eventos; o OpenAPI é a parte legível por máquina | Aceita (DEC-80) |
 | Avaliação DP-06 | [`evaluations/dp-06-build-vs-extend.md`](evaluations/dp-06-build-vs-extend.md) | Análise construir ou estender | Concluída (ADR-002) |
 | Plano da PoC-01 | [`poc/poc-01-plan.md`](poc/poc-01-plan.md) | Trilhas A, B e C, critérios de sucesso, entregáveis | Concluído (DEC-71) |
 | Relatório da PoC-01 | [`poc/poc-01-report.md`](poc/poc-01-report.md) | Resultados das Trilhas B e C, guia de dimensionamento, conclusão | Final (DEC-67 a DEC-71) |
@@ -35,6 +35,6 @@ A DEC-15 determina documentação técnica em inglês. Estes documentos de conce
 
 ## Pendências principais
 
-- Modelo de dados e especificação da API: propostas, aguardam as respostas dos mantenedores (Q-DM.1 a Q-DM.11, Q-AP.1 a Q-AP.12). Duas lacunas sem ADR foram encontradas e pedem decisão antes da implementação: o cofre e a chave mestra (Q-DM.1) e o canal de administração local entre a CLI e o core (Q-DM.2).
+- Modelo de dados e especificação da API aceitos (DEC-79, DEC-80). Falta a ADR do canal de administração local entre a CLI e o core (Q-DM.2), que precisa estar aceita antes dos comandos locais do RF-018; a do cofre é a ADR-012.
 - Estratégia de testes e plano da Etapa 6.
 - R-11: nome alterado para AutomatRPA (DEC-72); falta a busca nos mercados-alvo e o pedido de registro da marca antes de tornar o repositório público.

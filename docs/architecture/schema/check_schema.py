@@ -3,7 +3,7 @@
 
 Usage: python3 check_schema.py        (exit code 1 if any check fails)
 
-Proposal tooling for docs/architecture/data-model.md: it shows that the schema is loadable and that the
+Design tooling for docs/architecture/data-model.md: it shows that the schema is loadable and that the
 database itself refuses what the requirements forbid. It is not product code and not a replacement for the
 tests of the product (RNF-009).
 """

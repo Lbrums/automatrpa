@@ -74,6 +74,8 @@ Usuários, sistemas externos e a CLI só alcançam o core pela API; o código da
 | Orquestração | Interpreta versões de fluxo, máquina de estados, políticas de erro, retomada, versões e promoção | Executar etapas | RF-001 a RF-003, RF-009, RF-023, RF-027 |
 | Fila e agenda | Prioridade, limites, despacho com ficha de posse, agendas e calendários | Escolher o que executar além da política | RF-007, RF-008, RF-022 |
 | Cofre | Guarda cifrada e entrega de segredos só a tentativas autorizadas | Devolver valores por qualquer interface | RF-011 |
+| Identidade e acesso | Usuários, grupos do AD, contas de serviço, tokens, sessões, concessões de papéis e pastas | Decidir sobre recursos de outros módulos além da permissão | RF-019 |
+| Configuração | Modo da instalação, ambientes, configurações, destinos de rede e calendários | Guardar valores secretos | RF-010, RF-022, RF-026, RF-029 |
 | Catálogo | Bibliotecas e navegadores homologados, distribuição aos agentes | Instalar pacotes por pedido de etapa | RF-024, RF-013 |
 | Auditoria | Trilha somente de acréscimo | Permitir alteração de registros | RF-020 |
 | Banco da plataforma | Metadados, estados, fila, auditoria | Guardar dados de negócio das execuções | ADR-004 |

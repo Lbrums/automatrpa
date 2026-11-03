@@ -1,10 +1,10 @@
 openapi: 3.2.0
 info:
   title: AutomatRPA public API
-  version: 0.1.0-proposal
+  version: 0.1.0
   summary: Public HTTP API of the AutomatRPA core (RF-017). First part of the machine-readable specification.
   description: |
-    PROPOSAL, not approved: see docs/architecture/api-specification.md, which explains the conventions, lists
+    Accepted (DEC-80): see docs/architecture/api-specification.md, which explains the conventions, lists
     every planned route and holds the permission matrix. This file holds the conventions and the routes of the
     central resources (session, flows and versions, runs, logs, artifacts, schedules preview, secrets, events,
     health). The other routes of the catalog are described in the document and move here as they are specified.
@@ -377,7 +377,8 @@ paths:
       summary: Request the cancellation of a queued or running run
       description: |
         A queued run becomes `cancelled` at once. A running run stays `running` with `cancelRequestedAt` set until
-        its attempts end. Cancelling a run in a final state is a conflict.
+        its attempts end. Cancelling a run in a final state is a conflict. A developer holds `run.control` only for
+        the runs they triggered in development (Q-AP.3).
       x-permission: run.control
       x-audit: run.cancel
       parameters:
@@ -675,8 +676,8 @@ paths:
       operationId: getLiveness
       summary: The core is running
       description: |
-        The only route without authentication, and it answers nothing but status. A clarification of RNF-002 is
-        needed to allow it (see Q-AP.8).
+        The only route without authentication, and it answers nothing but status. RNF-002 allows this single
+        exception (Q-AP.8, DEC-80).
       security: []
       x-permission: none
       responses:
