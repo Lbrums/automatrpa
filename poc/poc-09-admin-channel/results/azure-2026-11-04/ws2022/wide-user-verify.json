@@ -1,0 +1,14 @@
+{
+  "command": "whoami",
+  "status": "ServerNotVerified",
+  "error": "InvalidOperationException: the pipe is not served by the PocAdminCore service (service not running); nothing was sent",
+  "server": {
+    "PipeServerPid": 5112,
+    "ServicePid": 0,
+    "ServerUserSid": "error:OpenProcess:5",
+    "Verdict": "service not running"
+  },
+  "elapsed_ms": 129,
+  "result": null
+}
+

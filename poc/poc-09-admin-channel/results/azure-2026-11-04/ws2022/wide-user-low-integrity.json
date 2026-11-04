@@ -1,0 +1,9 @@
+{
+  "command": "whoami",
+  "status": "OsRefused",
+  "error": "UnauthorizedAccessException: Access to the path is denied.",
+  "server": null,
+  "elapsed_ms": 119,
+  "result": null
+}
+

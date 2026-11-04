@@ -1,0 +1,13 @@
+{
+  "command": "rotate",
+  "status": "FailedPrecondition",
+  "error": "another exclusive command is running",
+  "server": {
+    "PipeServerPid": 1984,
+    "ServicePid": 1984,
+    "ServerUserSid": "S-1-5-80-2556367001-182445795-336106949-1481452570-1361911244 (= NT SERVICE\\PocAdminCore)",
+    "Verdict": "core"
+  },
+  "elapsed_ms": 201,
+  "result": null
+}

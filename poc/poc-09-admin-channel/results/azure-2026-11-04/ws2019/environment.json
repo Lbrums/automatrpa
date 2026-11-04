@@ -1,0 +1,6 @@
+{
+    "vm":  "ws2019",
+    "os":  "Microsoft Windows Server 2019 Datacenter 10.0.17763",
+    "cpus":  2,
+    "ip":  "10.49.0.5"
+}

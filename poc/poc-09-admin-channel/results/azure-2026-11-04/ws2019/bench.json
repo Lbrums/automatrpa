@@ -1,0 +1,28 @@
+{
+  "command": "bench",
+  "status": "OK",
+  "error": null,
+  "server": {
+    "PipeServerPid": 4868,
+    "ServicePid": 4868,
+    "ServerUserSid": "S-1-5-80-2556367001-182445795-336106949-1481452570-1361911244 (= NT SERVICE\\PocAdminCore)",
+    "Verdict": "core"
+  },
+  "elapsed_ms": 888,
+  "result": {
+    "connect_and_call_ms": {
+      "n": 100,
+      "p50": 1.614,
+      "p95": 5.117,
+      "p99": 157.689,
+      "max": 157.689
+    },
+    "call_on_open_connection_ms": {
+      "n": 500,
+      "p50": 0.988,
+      "p95": 1.1,
+      "p99": 1.612,
+      "max": 2.684
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "command": "whoami",
+  "status": "OK",
+  "error": null,
+  "server": {
+    "PipeServerPid": 4472,
+    "ServicePid": 4472,
+    "ServerUserSid": "S-1-5-80-2556367001-182445795-336106949-1481452570-1361911244 (= NT SERVICE\\PocAdminCore)",
+    "Verdict": "core"
+  },
+  "elapsed_ms": 162,
+  "result": {
+    "User": "ws2019-poc09\\pocadm",
+    "Sid": "S-1-5-21-271542807-2405683523-361669064-1000",
+    "AdministratorsEnabled": true,
+    "IsSystem": false,
+    "Elevation": "default",
+    "Integrity": "high",
+    "Logon": [
+      "batch"
+    ],
+    "ClientPid": 3856,
+    "ClientSession": 0,
+    "ClientImage": "(open failed: 5)",
+    "Allowed": true,
+    "ImpersonationLevel": "Identification",
+    "ServerBuild": "10.0.13",
+    "PipeSddl": "O:S-1-5-80-2556367001-182445795-336106949-1481452570-1361911244D:(A;;0x1f019f;;;SY)(A;;0x12019b;;;BA)(A;;0x1f019f;;;S-1-5-80-2556367001-182445795-336106949-1481452570-1361911244)"
+  }
+}
+

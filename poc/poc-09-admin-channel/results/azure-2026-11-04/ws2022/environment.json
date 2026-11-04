@@ -1,0 +1,6 @@
+{
+    "vm":  "ws2022",
+    "os":  "Microsoft Windows Server 2022 Datacenter 10.0.20348",
+    "cpus":  2,
+    "ip":  "10.49.0.4"
+}

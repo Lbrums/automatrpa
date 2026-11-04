@@ -1,0 +1,6 @@
+{
+    "vm":  "ws2025",
+    "os":  "Microsoft Windows Server 2025 Datacenter 10.0.26100",
+    "cpus":  2,
+    "ip":  "10.49.0.6"
+}

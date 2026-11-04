@@ -1,0 +1,31 @@
+{
+  "command": "whoami",
+  "status": "OK",
+  "error": null,
+  "server": {
+    "PipeServerPid": 5112,
+    "ServicePid": 0,
+    "ServerUserSid": "error:OpenProcess:5",
+    "Verdict": "service not running"
+  },
+  "elapsed_ms": 161,
+  "result": {
+    "User": "ws2022-poc09\\pocadm",
+    "Sid": "S-1-5-21-836257214-2537525259-611364070-1000",
+    "AdministratorsEnabled": false,
+    "IsSystem": false,
+    "Elevation": "default",
+    "Integrity": "high",
+    "Logon": [
+      "batch"
+    ],
+    "ClientPid": 2068,
+    "ClientSession": 0,
+    "ClientImage": "(open failed: 5)",
+    "Allowed": false,
+    "ImpersonationLevel": "Identification",
+    "ServerBuild": "10.0.13",
+    "PipeSddl": "O:S-1-5-80-2556367001-182445795-336106949-1481452570-1361911244D:(A;;0x12019b;;;AU)(A;;0x1f019f;;;SY)(A;;0x12019b;;;BA)(A;;0x1f019f;;;S-1-5-80-2556367001-182445795-336106949-1481452570-1361911244)"
+  }
+}
+

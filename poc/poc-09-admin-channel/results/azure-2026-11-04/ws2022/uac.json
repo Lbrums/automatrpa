@@ -1,0 +1,6 @@
+{
+    "EnableLUA":  1,
+    "ConsentPromptBehaviorAdmin":  5,
+    "FilterAdministratorToken":  null,
+    "LocalAccountTokenFilterPolicy":  1
+}

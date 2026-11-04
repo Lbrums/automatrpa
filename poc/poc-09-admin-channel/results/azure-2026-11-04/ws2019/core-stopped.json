@@ -1,0 +1,8 @@
+{
+  "command": "whoami",
+  "status": "CoreUnreachable",
+  "error": "TimeoutException: The operation has timed out.",
+  "server": null,
+  "elapsed_ms": 2115,
+  "result": null
+}

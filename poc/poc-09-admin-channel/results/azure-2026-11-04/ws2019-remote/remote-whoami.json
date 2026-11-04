@@ -1,0 +1,8 @@
+{
+  "command": "whoami",
+  "status": "Internal",
+  "error": "Error starting gRPC call. HttpRequestException: Incorrect function. (localhost:80) Win32Exception: Incorrect function. | Win32Exception: Incorrect function.",
+  "server": null,
+  "elapsed_ms": 112,
+  "result": null
+}
