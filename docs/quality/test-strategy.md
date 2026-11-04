@@ -1,6 +1,6 @@
 # Estratégia de testes
 
-**Estado:** Proposta em 03/11/2026, aguardando as respostas dos mantenedores às questões Q-TS.1 a Q-TS.8 (seção 10). Este documento é o "plano de testes" que o RNF-009 cita para a cobertura mínima. Nada aqui altera um requisito aprovado.
+**Estado:** Aceita em 03/11/2026 (DEC-82). Os mantenedores aprovaram as recomendações das questões Q-TS.1 a Q-TS.8 (seção 10). Este documento é o "plano de testes" que o RNF-009 cita para a cobertura mínima. Nada aqui altera um requisito aprovado.
 **Fontes:**
 
 - requisitos: RNF-001, RNF-002, RNF-003, RNF-005, RNF-009 a RNF-014, RNF-016, RNF-017, RNF-019 e RNF-020, e os critérios de aceitação de todos os RF;
@@ -81,7 +81,7 @@ As áreas abaixo têm testes específicos que vêm dos PoC e das ameaças. A col
 
 ## 6. Cobertura mínima (RNF-009)
 
-O RNF-009 pede uma cobertura mínima definida neste plano e verificada no CI. A proposta (Q-TS.1) combina três regras:
+O RNF-009 pede uma cobertura mínima definida neste plano e verificada no CI. A regra aprovada (Q-TS.1, DEC-82) combina três regras:
 
 - **Linhas alteradas:** cada PR cobre ao menos 80% das linhas de código de produto que acrescenta ou muda.
 - **Piso por módulo:**
@@ -115,7 +115,7 @@ A medição usa as compilações de teste no Linux e no Windows, somadas. Códig
 
 ## 9. Ferramentas e dependências de teste
 
-Dependências só de teste também seguem o RNF-012: licença compatível, versão fixada com hash e justificativa no PR. Proposta (Q-TS.3):
+Dependências só de teste também seguem o RNF-012: licença compatível, versão fixada com hash e justificativa no PR. Base aprovada (Q-TS.3, DEC-82):
 
 | Uso | Ferramenta | Licença | Observação |
 | --- | --- | --- | --- |
@@ -132,7 +132,9 @@ As versões são fixadas no PR que introduzir cada ferramenta.
 
 ## 10. Questões para os mantenedores
 
-| ID | Questão | Recomendação |
+Respostas: as recomendações abaixo foram aprovadas pelos mantenedores em 03/11/2026 (DEC-82).
+
+| ID | Questão | Resposta |
 | --- | --- | --- |
 | Q-TS.1 | Cobertura mínima: 80% das linhas alteradas por PR, pisos por módulo (85% de linhas e 75% de ramos nos módulos críticos, 70% nos demais, 60% nos de plataforma) e cobertura de requisitos (seção 6)? | Sim. A cobertura de linhas alteradas evita que o piso global esconda código novo sem teste |
 | Q-TS.2 | Windows Server 2019 testado em VM sob demanda no Azure, na noturna e antes de cada versão, e não em cada PR? | Sim. O executor hospedado do GitHub não existe mais, e manter um servidor próprio custa mais que uma VM por noite |
