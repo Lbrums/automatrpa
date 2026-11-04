@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The gRPC stack already accepted for the agent-core protocol (ADR-007, PoC-01 Track B), same versions.
+         Licenses: Apache-2.0 (Grpc.*), BSD-3-Clause (Google.Protobuf). Kestrel's named pipe transport and the
+         Windows identity APIs come from the .NET 10 shared framework: the channel adds no new dependency. -->
+    <PackageVersion Include="Grpc.AspNetCore" Version="2.84.0" />
+    <PackageVersion Include="Grpc.Net.Client" Version="2.84.0" />
+    <PackageVersion Include="Grpc.Tools" Version="2.84.0" />
+    <PackageVersion Include="Google.Protobuf" Version="3.36.2" />
+  </ItemGroup>
+</Project>

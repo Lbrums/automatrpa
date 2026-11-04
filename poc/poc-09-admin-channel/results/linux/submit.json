@@ -1,0 +1,16 @@
+{
+  "command": "submit",
+  "status": "OK",
+  "error": null,
+  "server": {
+    "PipeServerPid": 0,
+    "ServicePid": 0,
+    "ServerUserSid": "",
+    "Verdict": "not checked (Linux)"
+  },
+  "elapsed_ms": 214,
+  "result": {
+    "Sha256": "17ac59f9c395911d29f7d22ac0b6a29552acee790c672c5a8cf8dc1032dc48d7",
+    "Length": 23
+  }
+}

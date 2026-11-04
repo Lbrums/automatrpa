@@ -1,0 +1,19 @@
+{
+  "command": "rotate",
+  "status": "OK",
+  "error": null,
+  "server": {
+    "PipeServerPid": 0,
+    "ServicePid": 0,
+    "ServerUserSid": "",
+    "Verdict": "not checked (Linux)"
+  },
+  "elapsed_ms": 2235,
+  "result": [
+    "1/5 at 641 ms",
+    "2/5 at 1027 ms",
+    "3/5 at 1425 ms",
+    "4/5 at 1826 ms",
+    "5/5 at 2226 ms"
+  ]
+}

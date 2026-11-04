@@ -1,0 +1,28 @@
+{
+  "command": "bench",
+  "status": "OK",
+  "error": null,
+  "server": {
+    "PipeServerPid": 0,
+    "ServicePid": 0,
+    "ServerUserSid": "",
+    "Verdict": "not checked (Linux)"
+  },
+  "elapsed_ms": 694,
+  "result": {
+    "connect_and_call_ms": {
+      "n": 100,
+      "p50": 1.098,
+      "p95": 6.237,
+      "p99": 149.174,
+      "max": 149.174
+    },
+    "call_on_open_connection_ms": {
+      "n": 500,
+      "p50": 0.585,
+      "p95": 0.942,
+      "p99": 1.201,
+      "max": 3.962
+    }
+  }
+}

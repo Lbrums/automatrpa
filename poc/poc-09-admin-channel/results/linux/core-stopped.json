@@ -1,0 +1,8 @@
+{
+  "command": "whoami",
+  "status": "CoreUnreachable",
+  "error": "SocketException: Cannot assign requested address",
+  "server": null,
+  "elapsed_ms": 168,
+  "result": null
+}

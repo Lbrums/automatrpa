@@ -1,0 +1,13 @@
+{
+  "command": "rotate",
+  "status": "FailedPrecondition",
+  "error": "another exclusive command is running",
+  "server": {
+    "PipeServerPid": 0,
+    "ServicePid": 0,
+    "ServerUserSid": "",
+    "Verdict": "not checked (Linux)"
+  },
+  "elapsed_ms": 188,
+  "result": null
+}

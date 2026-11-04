@@ -1,0 +1,27 @@
+{
+  "command": "whoami",
+  "status": "OK",
+  "error": null,
+  "server": {
+    "PipeServerPid": 0,
+    "ServicePid": 0,
+    "ServerUserSid": "",
+    "Verdict": "not checked (Linux)"
+  },
+  "elapsed_ms": 301,
+  "result": {
+    "User": "root",
+    "Sid": "uid:0",
+    "AdministratorsEnabled": true,
+    "IsSystem": false,
+    "Elevation": "n/a",
+    "Integrity": "n/a",
+    "Logon": [],
+    "ClientPid": 1299,
+    "ClientSession": 0,
+    "ClientImage": "/opt/poc09/arp-admin-poc",
+    "Allowed": true,
+    "ImpersonationLevel": "n/a",
+    "ServerBuild": "10.0.13"
+  }
+}

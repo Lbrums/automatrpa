@@ -1,0 +1,40 @@
+syntax = "proto3";
+option csharp_namespace = "Poc.Admin.Protocol";
+package automatrpa.poc.admin.v1;
+
+// Local administration channel (ADR-013 prototype). Every call is authorized by the core from the
+// operating-system identity of the pipe client; nothing in a message is trusted to say who the caller is.
+service LocalAdmin {
+  // Who the core sees on this connection and whether it would be allowed.
+  rpc WhoAmI (Empty) returns (CallerIdentity);
+  // Stand-in for an exclusive, long command (master-key rotation, ADR-012): streams progress; a second
+  // concurrent call is refused with FAILED_PRECONDITION.
+  rpc Rotate (RotateRequest) returns (stream Progress);
+  // Carries a payload marked secret (first administrator password, recovered master key during a restore).
+  // The core returns only its SHA-256 and never logs it.
+  rpc Submit (SubmitRequest) returns (SubmitReply);
+}
+
+message Empty {}
+
+message CallerIdentity {
+  string user = 1;
+  string sid = 2;
+  bool administrators_enabled = 3;
+  bool is_system = 4;
+  string elevation = 5;          // full | limited | default | n/a
+  string integrity = 6;          // low | medium | high | system | unknown
+  repeated string logon = 7;     // interactive, remote_interactive, network, batch, service
+  uint32 client_pid = 8;
+  uint32 client_session = 9;
+  string client_image = 10;
+  bool allowed = 11;
+  string impersonation_level = 12;
+  string server_build = 13;
+  string pipe_sddl = 14;         // the security descriptor the OS applied to the core's pipe
+}
+
+message RotateRequest { int32 steps = 1; int32 step_ms = 2; }
+message Progress { int32 done = 1; int32 total = 2; string note = 3; }
+message SubmitRequest { bytes secret = 1; }
+message SubmitReply { string sha256 = 1; int32 length = 2; }
