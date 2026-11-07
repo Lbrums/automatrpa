@@ -65,13 +65,14 @@ public sealed class SlotAccount : IDisposable
         var sid = new byte[Sid.BinaryLength];
         Sid.GetBinaryForm(sid, 0);
         var ended = 0;
-        var left = 0;
+        var left = new List<string>();
         WindowsIdentity.RunImpersonated(token, () =>
         {
-            ended = SlotProcesses.Sweep(sid, terminate: true);
-            left = SlotProcesses.Sweep(sid, terminate: false);
+            ended = SlotProcesses.Sweep(sid, terminate: true, left);
+            _ = SlotProcesses.Sweep(sid, terminate: false, left);
         });
-        return left == 0 ? ended : throw new InvalidOperationException($"{left} process(es) of slot {Name} still run after the sweep");
+        return left.Count == 0 ? ended
+            : throw new InvalidOperationException($"processes of slot {Name} still run after the sweep: {string.Join(", ", left)}");
     }
 
     /// <summary>A new primary token of the slot, lowered to Low integrity (ADR-006, rule 2): the step writes only to
@@ -142,7 +143,7 @@ internal static class SlotProcesses
 
     /// <summary>Counts the processes whose user is <paramref name="sid"/> and, when <paramref name="terminate"/>,
     /// ends each one and waits for it.</summary>
-    internal static int Sweep(byte[] sid, bool terminate)
+    internal static int Sweep(byte[] sid, bool terminate, List<string>? running = null)
     {
         var pids = new uint[4096];
         if (!K32EnumProcesses(pids, (uint)(pids.Length * sizeof(uint)), out var bytes))
@@ -171,9 +172,20 @@ internal static class SlotProcesses
                 }
 
                 found++;
-                if (terminate && TerminateProcess(process, 1))
+                if (terminate)
                 {
-                    _ = WaitForSingleObject(process, 5000);
+                    if (TerminateProcess(process, 1))
+                    {
+                        _ = WaitForSingleObject(process, 5000);
+                    }
+                    else
+                    {
+                        running?.Add($"{pids[i]} (terminate refused, error {Marshal.GetLastPInvokeError()})");
+                    }
+                }
+                else
+                {
+                    running?.Add($"{pids[i]} {ImageName(process)}");
                 }
             }
             finally
@@ -183,6 +195,13 @@ internal static class SlotProcesses
         }
 
         return found;
+    }
+
+    private static string ImageName(IntPtr process)
+    {
+        var name = new char[1024];
+        var length = name.Length;
+        return QueryFullProcessImageNameW(process, 0, name, ref length) ? Path.GetFileName(new string(name, 0, length)) : "?";
     }
 
     private static bool RunsAs(IntPtr process, byte[] sid, byte[] buffer)
@@ -250,6 +269,11 @@ internal static class SlotProcesses
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool TerminateProcess(IntPtr process, uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, [Out] char[] name, ref int size);
 
     [DllImport("kernel32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
