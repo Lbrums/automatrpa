@@ -295,6 +295,36 @@ public sealed class AgentCredentials(SqliteConnection connection, IAuditTrail au
         return true;
     }
 
+    /// <summary>Puts the agent in drain, or takes it out (RF-012, CA-012.5): a draining agent gets no new step,
+    /// finishes the ones it runs and keeps its session, so it can then be updated or stopped without losing runs.
+    /// The change and its audit record commit together (RF-020).</summary>
+    /// <returns>False when the agent does not exist.</returns>
+    public bool SetDraining(string agentId, bool draining, AuditActor actor)
+    {
+        lock (gate)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
+            ArgumentNullException.ThrowIfNull(actor);
+            using var tx = PlatformDatabase.BeginShared(connection);
+            if (Scalar(tx, "SELECT name FROM agents WHERE id = @id;", ("@id", agentId)) is not string name)
+            {
+                return false;
+            }
+
+            var environmentId = (string?)Scalar(tx, "SELECT environment_id FROM agents WHERE id = @id;", ("@id", agentId));
+            using (var command = Command(tx, """
+                UPDATE agents SET resource_version = resource_version + 1, draining = @draining WHERE id = @id AND draining <> @draining;
+                """, ("@draining", draining ? 1L : 0L), ("@id", agentId)))
+            {
+                var changed = command.ExecuteNonQuery() == 1;
+                Audit(actor, draining ? "agent.drain" : "agent.undrain", "agent", agentId, name, environmentId, "allowed", new JsonObject { ["changed"] = changed });
+            }
+
+            tx.Commit();
+            return true;
+        }
+    }
+
     /// <summary>When an agent connects with a renewed credential, the credentials issued before it are revoked
     /// (DEC-94, rule 5). Runs in the caller's shared transaction.</summary>
     /// <returns>How many credentials were revoked.</returns>

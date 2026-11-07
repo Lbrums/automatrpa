@@ -1,5 +1,8 @@
+using AutomatRpa.Abstractions.Audit;
 using AutomatRpa.Abstractions.Runs;
 using AutomatRpa.Abstractions.Secrets;
+using AutomatRpa.Core.Audit;
+using AutomatRpa.Core.Scheduling.Agents;
 using AutomatRpa.Core.Scheduling.Dispatch;
 using AutomatRpa.Protocol.Agent.V1;
 using DispatchMessage = AutomatRpa.Protocol.Agent.V1.Dispatch;
@@ -181,6 +184,34 @@ public sealed class StepDispatcherTests
 
         // a runs 1 of 2, b 0 of 2: b, then a and b by name, then a or b full: 3 sent, 2 wait.
         Assert.Equal(["agent-b", "agent-a", "agent-b"], sent.Messages.Select(m => m.Agent));
+    }
+
+    [Fact]
+    public async Task CA_012_5_a_draining_agent_gets_no_new_step_and_finishes_the_ones_it_runs()
+    {
+        using var db = new SessionDatabase();
+        var a = db.Connect();
+        var running = db.Running(a);
+        db.Connect("fp-agent-b");
+        var admin = new AuditActor("os_user", "S-1-5-21-0-0-0-500", "FAKE\\admin", "cli");
+        var agents = new AgentCredentials(db.Connection, new AuditTrail(db.Connection, db.Clock), db.Clock);
+        var sent = new Sent();
+
+        Assert.True(agents.SetDraining("agent-a", draining: true, admin));
+        await new StepDispatcher(new FakeEngine(Step(db), Step(db), Step(db)), db.Hub, new FakeStepTypes(), sent.Send).DispatchReadyAsync();
+
+        // Only b gets the new steps, up to its two slots; a keeps its session and its attempt, and its result counts.
+        Assert.Equal(["agent-b", "agent-b"], sent.Messages.Select(m => m.Agent));
+        Assert.True(a.IsOpen);
+        Assert.Equal(AckStatus.Accepted, Assert.Single(db.Hub.Receive(a, SessionDatabase.Result("result-drain", running))).ResultAck.Status);
+        Assert.Equal(1L, db.Scalar("SELECT draining FROM agents WHERE id = 'agent-a';"));
+
+        Assert.True(agents.SetDraining("agent-a", draining: false, admin));
+        var again = new Sent();
+        await new StepDispatcher(new FakeEngine(Step(db)), db.Hub, new FakeStepTypes(), again.Send).DispatchReadyAsync();
+        Assert.Equal(["agent-a"], again.Messages.Select(m => m.Agent));
+        Assert.False(agents.SetDraining("no-such-agent", draining: true, admin));
+        Assert.Equal(2L, db.Scalar("SELECT count(*) FROM audit_events WHERE target_id = 'agent-a' AND action IN ('agent.drain', 'agent.undrain') AND actor_label = 'FAKE\\admin';"));
     }
 
     [Fact]
