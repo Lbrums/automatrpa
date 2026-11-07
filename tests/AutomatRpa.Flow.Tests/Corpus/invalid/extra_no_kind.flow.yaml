@@ -1,0 +1,5 @@
+schema: automatrpa/flow/v1
+id: extra_no_kind
+steps:
+  - id: a
+    with: { url: https://x.example }

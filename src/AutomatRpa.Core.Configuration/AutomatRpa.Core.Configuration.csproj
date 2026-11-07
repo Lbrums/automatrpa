@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AutomatRpa.Core.Configuration</RootNamespace>
+    <Description>Configuration module: installation mode, environments, settings, configuration values, network allowlist and calendars (RF-010, RF-022, RF-026, RF-029).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Persistence\AutomatRpa.Core.Persistence.csproj" />
+  </ItemGroup>
+</Project>

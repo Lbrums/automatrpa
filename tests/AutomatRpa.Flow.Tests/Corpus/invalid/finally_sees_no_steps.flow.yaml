@@ -1,0 +1,15 @@
+# Expected diagnostics: Corpus/expected.json.
+#
+schema: automatrpa/flow/v1
+id: finally_sees_no_steps
+steps:
+  - id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example }
+finally:
+  on: always
+  steps:
+    - id: m
+      uses: email.send@1.0.0
+      credentials: { smtp: smtp-corp }
+      with: { to: a@example.com, subject: "${{ string(steps.a.outputs.status) }}" }

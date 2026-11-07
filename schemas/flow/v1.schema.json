@@ -1,0 +1,576 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:automatrpa:schema:flow:v1",
+  "title": "AutomatRPA flow, format v1",
+  "description": "Structure of a *.flow.yaml file (ADR-005, DEC-73). The schema covers the structure only; expression types, references and step-type manifests are checked by the platform's semantic validator, the same library in the core, the CLI and the IDE (CA-001.3). Restricted vocabulary of ADR-011.",
+  "type": "object",
+  "required": [
+    "schema",
+    "id",
+    "steps"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "description": "Major version of the format. Only automatrpa/flow/v1 is supported by this release (CA-001.4).",
+      "type": "string",
+      "pattern": "^automatrpa/flow/v[0-9]+$"
+    },
+    "id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "params": {
+      "description": "Run parameters, typed with the RF-004 types.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/param"
+      }
+    },
+    "state": {
+      "description": "Persistent flow state (RF-028); absent for a flow without state.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "variables": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/stateVariable"
+          }
+        }
+      }
+    },
+    "run": {
+      "description": "Settings of the whole run.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeout": {
+          "$ref": "#/$defs/duration"
+        },
+        "on_failure": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "retry_run": {
+              "description": "Retry of the whole run (RF-003).",
+              "type": "object",
+              "required": [
+                "max",
+                "delay"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "delay": {
+                  "$ref": "#/$defs/duration"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "steps": {
+      "$ref": "#/$defs/sequence"
+    },
+    "outputs": {
+      "$ref": "#/$defs/outputs"
+    },
+    "finally": {
+      "description": "Final action (RF-003). It sees the run, parameters, configuration and state, not step outputs.",
+      "type": "object",
+      "required": [
+        "on",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "enum": [
+            "failure",
+            "always"
+          ]
+        },
+        "steps": {
+          "$ref": "#/$defs/sequence"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "description": "A user identifier (ADR-005).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "maxLength": 64
+    },
+    "duration": {
+      "description": "A whole number and a unit: ms, s, m, h or d.",
+      "type": "string",
+      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+      "maxLength": 32
+    },
+    "typeName": {
+      "description": "The RF-004 types, with the names of the flow format (same rule as urn:automatrpa:schema:values:v1).",
+      "type": "string",
+      "pattern": "^(string|int|decimal|bool|datetime|object|table|artifact|list<(string|int|decimal|bool|datetime|object|table|artifact)>)$"
+    },
+    "param": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/typeName"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "default": {},
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "stateVariable": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/typeName"
+        },
+        "default": {}
+      }
+    },
+    "outputs": {
+      "description": "Named values: an expression in ${{ }} or a fixed text.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "sequence": {
+      "description": "Nodes run one after the other.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "retry": {
+      "description": "Retry of a step (RF-003).",
+      "type": "object",
+      "required": [
+        "max"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "backoff": {
+          "enum": [
+            "fixed",
+            "exponential"
+          ]
+        },
+        "initial": {
+          "$ref": "#/$defs/duration"
+        },
+        "max_interval": {
+          "$ref": "#/$defs/duration"
+        },
+        "on": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "transient",
+              "timeout",
+              "permanent",
+              "interrupted",
+              "internal"
+            ]
+          }
+        }
+      }
+    },
+    "branchBody": {
+      "type": "object",
+      "required": [
+        "steps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "$ref": "#/$defs/sequence"
+        },
+        "outputs": {
+          "$ref": "#/$defs/outputs"
+        }
+      }
+    },
+    "step": {
+      "description": "A step: one attempt or more of a step type.",
+      "type": "object",
+      "required": [
+        "id",
+        "uses"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "uses": {
+          "description": "Step type with its exact version (ADR-005): name@major.minor.patch.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+@(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "maxLength": 160
+        },
+        "with": {
+          "description": "Inputs, checked against the step-type manifest (RF-004).",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "credentials": {
+          "description": "Each credential the manifest declares, bound to a vault name; never an expression (RF-011).",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+            "maxLength": 128
+          }
+        },
+        "timeout": {
+          "$ref": "#/$defs/duration"
+        },
+        "retry": {
+          "$ref": "#/$defs/retry"
+        }
+      }
+    },
+    "choose": {
+      "description": "Condition: the first true when wins (RF-002).",
+      "type": "object",
+      "required": [
+        "id",
+        "choose"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "choose": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "when",
+                  "steps"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "when": {
+                    "type": "string"
+                  },
+                  "steps": {
+                    "$ref": "#/$defs/sequence"
+                  },
+                  "outputs": {
+                    "$ref": "#/$defs/outputs"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "otherwise"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "otherwise": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/$defs/sequence"
+                      },
+                      {
+                        "$ref": "#/$defs/branchBody"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "parallel": {
+      "description": "Parallel branches with a join at the end of the block (RF-002, DEC-58).",
+      "type": "object",
+      "required": [
+        "id",
+        "parallel"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "parallel": {
+          "type": "object",
+          "required": [
+            "branches"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "on_failure": {
+              "enum": [
+                "cancel",
+                "wait"
+              ]
+            },
+            "branches": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "object",
+                "required": [
+                  "steps"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "steps": {
+                    "$ref": "#/$defs/sequence"
+                  }
+                }
+              }
+            },
+            "outputs": {
+              "$ref": "#/$defs/outputs"
+            }
+          }
+        }
+      }
+    },
+    "foreach": {
+      "description": "Loop over a list, evaluated and recorded once (RF-002).",
+      "type": "object",
+      "required": [
+        "id",
+        "foreach"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "foreach": {
+          "type": "object",
+          "required": [
+            "items",
+            "as",
+            "steps"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "type": "string"
+            },
+            "as": {
+              "$ref": "#/$defs/identifier"
+            },
+            "mode": {
+              "enum": [
+                "serial",
+                "parallel"
+              ]
+            },
+            "max_parallel": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_iterations": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "steps": {
+              "$ref": "#/$defs/sequence"
+            },
+            "outputs": {
+              "$ref": "#/$defs/outputs"
+            }
+          }
+        }
+      }
+    },
+    "try": {
+      "description": "Capture of a failure (RF-003).",
+      "type": "object",
+      "required": [
+        "id",
+        "try"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "try": {
+          "type": "object",
+          "required": [
+            "steps",
+            "catch"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "steps": {
+              "$ref": "#/$defs/sequence"
+            },
+            "outputs": {
+              "$ref": "#/$defs/outputs"
+            },
+            "catch": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/sequence"
+                },
+                {
+                  "$ref": "#/$defs/branchBody"
+                }
+              ]
+            },
+            "outcome": {
+              "enum": [
+                "failed",
+                "recovered"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "stop": {
+      "description": "Ends the run.",
+      "type": "object",
+      "required": [
+        "id",
+        "stop"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "stop": {
+          "type": "object",
+          "required": [
+            "status",
+            "message"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "succeeded",
+                "failed"
+              ]
+            },
+            "message": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          }
+        }
+      }
+    },
+    "subflow": {
+      "description": "Synchronous call of another flow (DEC-20).",
+      "type": "object",
+      "required": [
+        "id",
+        "flow"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "flow": {
+          "description": "Published flow with its exact version: id@n.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*@[1-9][0-9]*$",
+          "maxLength": 80
+        },
+        "with": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "timeout": {
+          "$ref": "#/$defs/duration"
+        }
+      }
+    },
+    "node": {
+      "description": "One node of a sequence.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/step"
+        },
+        {
+          "$ref": "#/$defs/choose"
+        },
+        {
+          "$ref": "#/$defs/parallel"
+        },
+        {
+          "$ref": "#/$defs/foreach"
+        },
+        {
+          "$ref": "#/$defs/try"
+        },
+        {
+          "$ref": "#/$defs/stop"
+        },
+        {
+          "$ref": "#/$defs/subflow"
+        }
+      ]
+    }
+  }
+}

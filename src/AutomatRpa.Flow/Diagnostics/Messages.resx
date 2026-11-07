@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="yaml.encoding" xml:space="preserve"><value>The file is not valid UTF-8.</value></data>
+  <data name="yaml.too_large" xml:space="preserve"><value>The file is larger than the limit of {limit} bytes.</value></data>
+  <data name="yaml.syntax" xml:space="preserve"><value>The YAML is not well formed here.</value></data>
+  <data name="yaml.empty" xml:space="preserve"><value>The file has no content.</value></data>
+  <data name="yaml.multiple_documents" xml:space="preserve"><value>A flow file holds one YAML document; remove the second one.</value></data>
+  <data name="yaml.anchor" xml:space="preserve"><value>Anchors (&amp;name) are not allowed in a flow file.</value></data>
+  <data name="yaml.alias" xml:space="preserve"><value>Aliases (*name) are not allowed in a flow file.</value></data>
+  <data name="yaml.tag" xml:space="preserve"><value>Explicit tags (!tag) are not allowed in a flow file.</value></data>
+  <data name="yaml.merge_key" xml:space="preserve"><value>Merge keys (&lt;&lt;) are not allowed in a flow file.</value></data>
+  <data name="yaml.duplicate_key" xml:space="preserve"><value>The key '{key}' already appears in this mapping, on line {first_line}.</value></data>
+  <data name="yaml.complex_key" xml:space="preserve"><value>A key must be a plain text, not a mapping or a list.</value></data>
+  <data name="yaml.too_deep" xml:space="preserve"><value>The document is nested more than {limit} levels.</value></data>
+  <data name="schema.version_unsupported" xml:space="preserve"><value>The format version '{version}' is not supported; this release supports {supported}.</value></data>
+  <data name="schema.type" xml:space="preserve"><value>Expected a value of type {expected}.</value></data>
+  <data name="schema.required" xml:space="preserve"><value>The member '{member}' is required here.</value></data>
+  <data name="schema.additional_property" xml:space="preserve"><value>'{member}' is not a known member here.</value></data>
+  <data name="schema.property_name" xml:space="preserve"><value>The name '{member}' must start with a lowercase letter and use only lowercase letters, digits and underscores.</value></data>
+  <data name="schema.pattern" xml:space="preserve"><value>The value does not follow the rule '{rule}'.</value></data>
+  <data name="schema.enum" xml:space="preserve"><value>The value must be one of: {allowed}.</value></data>
+  <data name="schema.const" xml:space="preserve"><value>The value must be {expected}.</value></data>
+  <data name="schema.minimum" xml:space="preserve"><value>The value must be at least {limit}.</value></data>
+  <data name="schema.maximum" xml:space="preserve"><value>The value must be at most {limit}.</value></data>
+  <data name="schema.min_items" xml:space="preserve"><value>The list needs at least {limit} items.</value></data>
+  <data name="schema.max_items" xml:space="preserve"><value>The list allows at most {limit} items.</value></data>
+  <data name="schema.min_length" xml:space="preserve"><value>The text needs at least {limit} characters.</value></data>
+  <data name="schema.max_length" xml:space="preserve"><value>The text allows at most {limit} characters.</value></data>
+  <data name="schema.unique_items" xml:space="preserve"><value>The list has repeated values.</value></data>
+  <data name="schema.node_kind" xml:space="preserve"><value>The kind of this node cannot be told; use one of these keys: {kinds}.</value></data>
+  <data name="schema.invalid" xml:space="preserve"><value>The value is not allowed here.</value></data>
+  <data name="flow.not_available" xml:space="preserve"><value>'{construct}' is part of the flow format but is not available in this release of the platform.</value></data>
+  <data name="flow.duplicate_id" xml:space="preserve"><value>The identifier '{id}' is already used in this flow, on line {first_line}.</value></data>
+  <data name="flow.unknown_step_type" xml:space="preserve"><value>The step type '{step_type}' is not in the catalog.</value></data>
+  <data name="flow.unknown_step_version" xml:space="preserve"><value>The step type '{step_type}' has no version {version}; published versions: {published}.</value></data>
+  <data name="flow.missing_input" xml:space="preserve"><value>The input '{input}' of '{step_type}' is required.</value></data>
+  <data name="flow.unknown_input" xml:space="preserve"><value>'{input}' is not an input of this step type; its inputs are: {expected}.</value></data>
+  <data name="flow.missing_credential" xml:space="preserve"><value>The credential '{credential}' of '{step_type}' is required.</value></data>
+  <data name="flow.unknown_credential" xml:space="preserve"><value>'{step_type}' declares no credential '{credential}'; declared: {declared}.</value></data>
+  <data name="flow.type_mismatch" xml:space="preserve"><value>Expected a value of type {expected}, but this is {actual}.</value></data>
+  <data name="flow.not_interpolable" xml:space="preserve"><value>A value of type {type} cannot be written into a text.</value></data>
+  <data name="expression.unclosed" xml:space="preserve"><value>The expression that starts at character {offset} has no closing }}.</value></data>
+  <data name="expression.syntax" xml:space="preserve"><value>The expression is not well formed at character {offset}.</value></data>
+  <data name="expression.undefined" xml:space="preserve"><value>'{name}' is not defined here.</value></data>
+  <data name="expression.step_not_visible" xml:space="preserve"><value>The step '{step}' is not visible here: only steps that come before can be used.</value></data>
+  <data name="expression.no_overload" xml:space="preserve"><value>'{operator}' cannot be applied to ({types}).</value></data>
+  <data name="expression.too_long" xml:space="preserve"><value>The expression is longer than the limit of {limit} characters.</value></data>
+  <data name="expression.invalid" xml:space="preserve"><value>The expression is not valid at character {offset}.</value></data>
+</root>

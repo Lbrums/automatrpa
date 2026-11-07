@@ -1,0 +1,10 @@
+{
+  // Markdown style rules for documentation. Long lines and inline HTML
+  // (<br/> inside Mermaid labels and tables) are allowed.
+  "config": {
+    "default": true,
+    "MD013": false,
+    "MD033": false
+  },
+  "ignores": ["node_modules/**", ".github/pull_request_template.md"]
+}

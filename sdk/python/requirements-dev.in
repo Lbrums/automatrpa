@@ -1,0 +1,9 @@
+# Development tools of the SDK (Test strategy, N0 and N1): never shipped with the SDK, which uses only the
+# standard library. Pinned with hashes in requirements-dev.txt (RNF-012):
+#   uv pip compile requirements-dev.in --generate-hashes --python-version 3.12 --universal --exclude-newer 2026-10-20 -o requirements-dev.txt
+pytest==9.1.1
+coverage==7.16.2
+ruff==0.17.1
+mypy==2.4.0
+# Windows has no system time zone database; zoneinfo reads it from tzdata (the SDK's tests use named zones).
+tzdata==2026.5

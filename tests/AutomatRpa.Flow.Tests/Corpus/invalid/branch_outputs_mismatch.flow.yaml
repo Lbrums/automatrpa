@@ -1,0 +1,21 @@
+# Expected diagnostics: Corpus/expected.json.
+#
+schema: automatrpa/flow/v1
+id: branch_outputs_mismatch
+steps:
+  - id: c
+    choose:
+      - when: ${{ true }}
+        steps:
+          - id: x1
+            uses: http.request@1.0.0
+            with: { url: https://x.example }
+        outputs:
+          code: ${{ steps.x1.outputs.status }}
+      - otherwise:
+          steps:
+            - id: x2
+              uses: http.request@1.0.0
+              with: { url: https://y.example }
+          outputs:
+            result: ${{ steps.x2.outputs.status }}

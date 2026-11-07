@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Cli</RootNamespace>
+    <Description>The command-line interface: domain commands through the API and local administration (RF-018, ADR-013).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Flow\AutomatRpa.Flow.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Protocol\AutomatRpa.Protocol.csproj" />
+    <PackageReference Include="Grpc.Net.Client" />
+  </ItemGroup>
+</Project>

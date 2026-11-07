@@ -1,0 +1,22 @@
+# Serial loop over a list of artifacts, iteration index, tables passed through, list of outputs.
+schema: automatrpa/flow/v1
+id: foreach_files
+params:
+  files: { type: list<artifact>, required: true }
+steps:
+  - id: each_file
+    foreach:
+      items: ${{ params.files }}
+      as: file
+      mode: serial
+      max_iterations: 100
+      steps:
+        - id: read
+          uses: files.read_csv@1.0.0
+          with: { file: "${{ file }}", delimiter: ";", header: true }
+      outputs:
+        position: ${{ iteration.index }}
+        rows: ${{ steps.read.outputs.row_count }}
+outputs:
+  total_rows: ${{ steps.each_file.outputs.map(o, o.rows).size() }}
+  first_has_rows: ${{ steps.each_file.outputs.exists(o, o.position == 0 && o.rows > 0) }}

@@ -1,0 +1,14 @@
+# Expected diagnostics: Corpus/expected.json.
+#
+schema: automatrpa/flow/v1
+id: interpolate_list
+steps:
+  - id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example }
+  - id: m
+    uses: email.send@1.0.0
+    credentials: { smtp: smtp-corp }
+    with:
+      to: a@example.com
+      subject: Itens ${{ [1, 2] }}

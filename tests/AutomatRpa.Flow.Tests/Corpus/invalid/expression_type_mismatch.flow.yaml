@@ -1,0 +1,12 @@
+# Expected diagnostics: Corpus/expected.json.
+#
+# Decimal and int never mix implicitly.
+schema: automatrpa/flow/v1
+id: expression_type_mismatch
+params:
+  amount: { type: int }
+steps:
+  - id: t
+    uses: helpdesk.create_ticket@1.3.0
+    credentials: { auth: helpdesk-api }
+    with: { title: x, amount: "${{ params.amount }}" }

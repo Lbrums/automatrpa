@@ -1,0 +1,430 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using AutomatRpa.Agent.Attempts;
+using AutomatRpa.Protocol.Agent.V1;
+
+namespace AutomatRpa.Agent.Steps;
+
+/// <summary>How to start the process of a step type version: an interpreter and the entry file, or an executable.
+/// Never a command line through a shell (DEC-89, Q-ST.4).</summary>
+/// <param name="FileName">The interpreter or the executable.</param>
+/// <param name="Arguments">Its arguments, each passed as one argument.</param>
+public sealed record StepProgram(string FileName, IReadOnlyList<string> Arguments);
+
+/// <summary>Finds the program of a dispatched step type version: the catalog interpreter plus the entry point for
+/// <c>python</c>, or the entry file for <c>executable</c> (DEC-89). The step-type files and the Python catalog
+/// (RF-024) feed it.</summary>
+public interface IStepProgramResolver
+{
+    /// <summary>The program of <paramref name="dispatch"/>'s step type version.</summary>
+    StepProgram Resolve(Dispatch dispatch);
+}
+
+/// <summary>What a step writes besides its result, for the attempt's log (ADR-007 Part 2). Messages are already
+/// masked (CA-011.4).</summary>
+public interface IStepLogSink
+{
+    /// <summary>One line of the attempt's log.</summary>
+    void Write(AttemptRef attempt, LogLevel level, LogSource source, string message, string fieldsJson);
+}
+
+/// <summary>Starts step processes and speaks the step contract with them (ADR-007 Part 2, DEC-89): one JSON
+/// message per line; the agent writes plain lines on stdin, the first one being <c>start</c>, with a random
+/// marker; on stdout only lines that begin with the marker and a space are protocol, every other line is a log, and
+/// stderr is an unstructured log. Inputs and credentials travel only on stdin: never in arguments or environment
+/// variables (RF-011, RNF-003).</summary>
+/// <remarks>The isolation of ADR-006 (Job Object, slot account, Low integrity) wraps the start on Windows in M2.
+/// The attempt directory is created here and left for the artifacts' upload; its removal (CA-012.4) comes with
+/// that upload.</remarks>
+public sealed class StepProcessLauncher(IStepProgramResolver programs, string attemptsRoot, IStepLogSink logs, TimeProvider clock) : IStepLauncher
+{
+    /// <summary>The only step contract version of this release (DEC-89).</summary>
+    public const int ProtocolVersion = 1;
+
+    /// <summary>Longest stdout or stderr line kept, in characters; longer lines are cut and marked (Q-AG.1).</summary>
+    public const int MaxLineLength = 16 * 1024;
+
+    /// <inheritdoc />
+    public Task<IStepProcess> StartAsync(Dispatch dispatch, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(dispatch);
+        var workDir = Path.Combine(attemptsRoot, AttemptFolder(dispatch.Attempt.AttemptId));
+        Directory.CreateDirectory(workDir);
+        var program = programs.Resolve(dispatch);
+        var start = new ProcessStartInfo(program.FileName)
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            WorkingDirectory = workDir,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in program.Arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        var process = Process.Start(start) ?? throw new InvalidOperationException("the step process did not start");
+        var running = new StepProcess(process, dispatch, workDir, logs, clock);
+        running.Begin();
+        return Task.FromResult<IStepProcess>(running);
+    }
+
+    /// <summary>The attempt id is a UUID from the core; anything else does not name a folder.</summary>
+    private static string AttemptFolder(string attemptId) =>
+        Guid.TryParse(attemptId, out var id) ? id.ToString("N") : throw new ArgumentException("an attempt id is a UUID", nameof(attemptId));
+
+    /// <summary>One running step process and its side of the contract.</summary>
+    private sealed class StepProcess : IStepProcess
+    {
+        private readonly Process process;
+        private readonly Dispatch dispatch;
+        private readonly string workDir;
+        private readonly IStepLogSink logs;
+        private readonly TimeProvider clock;
+        private readonly string marker = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        private readonly TaskCompletionSource<StepOutcome> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Lock gate = new();
+        private readonly List<string> secrets = [];
+        private long lastSign;
+        private bool helloSeen;
+        private StepOutcome? reported;
+        private StepOutcome? stopReason;
+
+        public StepProcess(Process process, Dispatch dispatch, string workDir, IStepLogSink logs, TimeProvider clock)
+        {
+            this.process = process;
+            this.dispatch = dispatch;
+            this.workDir = workDir;
+            this.logs = logs;
+            this.clock = clock;
+            lastSign = clock.GetTimestamp();
+        }
+
+        public Task<StepOutcome> Completion => done.Task;
+
+        public void Begin()
+        {
+            var startLine = StartMessage().ToJsonString();
+            _ = RunAsync(startLine);
+        }
+
+        public async Task StopAsync(TimeSpan grace)
+        {
+            lock (gate)
+            {
+                stopReason ??= new StepOutcome(Outcome.Cancelled, Message: "the attempt was cancelled");
+            }
+
+            await StopProcessAsync(grace).ConfigureAwait(false);
+        }
+
+        private async Task RunAsync(string startLine)
+        {
+            try
+            {
+                await process.StandardInput.WriteLineAsync(startLine).ConfigureAwait(false);
+                await process.StandardInput.FlushAsync().ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                // The process ended before reading its start line; its exit is reported below.
+            }
+
+            var stdout = ReadStdoutAsync();
+            var stderr = ReadStderrAsync();
+            var watch = WatchAsync();
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+            await watch.ConfigureAwait(false);
+            done.TrySetResult(FinalOutcome());
+        }
+
+        /// <summary>How the attempt ended: a stop by the platform wins; then what the step reported; then the exit.</summary>
+        private StepOutcome FinalOutcome()
+        {
+            lock (gate)
+            {
+                if (stopReason is { } stop)
+                {
+                    return stop;
+                }
+
+                if (reported is { } outcome)
+                {
+                    return outcome;
+                }
+            }
+
+            return new StepOutcome(Outcome.Failed, FailureCategory.Permanent,
+                Message: $"the step ended without a result (exit code {process.ExitCode})");
+        }
+
+        private async Task ReadStdoutAsync()
+        {
+            var prefix = marker + " ";
+            while (await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { } line)
+            {
+                if (line.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    Volatile.Write(ref lastSign, clock.GetTimestamp());
+                    OnProtocolLine(line[prefix.Length..]);
+                }
+                else
+                {
+                    Log(LogLevel.Info, LogSource.Stdout, line, string.Empty);
+                }
+            }
+        }
+
+        private async Task ReadStderrAsync()
+        {
+            while (await process.StandardError.ReadLineAsync().ConfigureAwait(false) is { } line)
+            {
+                Log(LogLevel.Warning, LogSource.Stderr, line, string.Empty);
+            }
+        }
+
+        /// <summary>One protocol message from the step. Anything malformed or out of order ends the attempt as a
+        /// permanent failure: the step does not follow the contract.</summary>
+        private void OnProtocolLine(string json)
+        {
+            JsonObject message;
+            try
+            {
+                message = JsonNode.Parse(json) as JsonObject ?? throw new JsonException("not an object");
+            }
+            catch (JsonException)
+            {
+                Violation("a protocol line is not a JSON object");
+                return;
+            }
+
+            var type = message["type"] is JsonValue t && t.GetValueKind() == JsonValueKind.String ? (string)t! : string.Empty;
+            if (!helloSeen)
+            {
+                if (type != "hello")
+                {
+                    Violation("the first protocol message of a step is hello");
+                    return;
+                }
+
+                helloSeen = true;
+                if (message["protocol_version"] is not JsonValue v || !v.TryGetValue<int>(out var version) || version != ProtocolVersion)
+                {
+                    // CA-004.3: a step that speaks another version is ended before it starts.
+                    Violation($"the step speaks protocol version {message["protocol_version"]?.ToJsonString() ?? "none"}; this agent speaks {ProtocolVersion}");
+                }
+
+                return;
+            }
+
+            switch (type)
+            {
+                case "heartbeat":
+                    break;
+                case "log":
+                    Log(Level((string?)message["level"]), LogSource.Step, (string?)message["message"] ?? string.Empty,
+                        message["fields"] is JsonObject fields ? fields.ToJsonString() : string.Empty);
+                    break;
+                case "progress":
+                    Log(LogLevel.Info, LogSource.Step, $"progress {message["fraction"]?.ToJsonString() ?? "-"} {(string?)message["message"]}".TrimEnd(), string.Empty);
+                    break;
+                case "result" when message["outputs"] is JsonObject outputs:
+                    Report(new StepOutcome(Outcome.Succeeded, OutputsJson: Mask(outputs.ToJsonString())));
+                    break;
+                case "error" when (string?)message["category"] is "transient" or "permanent":
+                    // Timeout, interrupted and internal are the platform's, never the step's (Q-ST.2).
+                    Report(new StepOutcome(Outcome.Failed,
+                        (string?)message["category"] == "transient" ? FailureCategory.Transient : FailureCategory.Permanent,
+                        Message: Mask((string?)message["message"] ?? string.Empty)));
+                    break;
+                default:
+                    Violation($"unexpected protocol message '{type}'");
+                    break;
+            }
+        }
+
+        private void Report(StepOutcome outcome)
+        {
+            lock (gate)
+            {
+                if (reported is not null)
+                {
+                    return;
+                }
+
+                reported = outcome;
+            }
+
+            // The step reported; it has nothing more to say. Closing stdin is the contract's "stop now" for a step
+            // that does not exit by itself.
+            _ = StopProcessAsync(TimeSpan.FromMilliseconds(dispatch.CancelGraceMs == 0 ? 5000 : dispatch.CancelGraceMs), sendCancel: false);
+        }
+
+        private void Violation(string reason)
+        {
+            lock (gate)
+            {
+                stopReason ??= new StepOutcome(Outcome.Failed, FailureCategory.Permanent, Message: reason);
+            }
+
+            Log(LogLevel.Error, LogSource.Agent, reason, string.Empty);
+            _ = StopProcessAsync(TimeSpan.Zero, sendCancel: false);
+        }
+
+        /// <summary>The time limit of the attempt (RF-003) and the silence limit (CA-004.5): either ends it as a timeout.</summary>
+        private async Task WatchAsync()
+        {
+            var started = clock.GetTimestamp();
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100), clock);
+            while (!process.HasExited && await timer.WaitForNextTickAsync().ConfigureAwait(false))
+            {
+                var silence = clock.GetElapsedTime(Volatile.Read(ref lastSign));
+                string? reason = null;
+                if (dispatch.TimeoutMs > 0 && clock.GetElapsedTime(started) >= TimeSpan.FromMilliseconds(dispatch.TimeoutMs))
+                {
+                    reason = "the attempt reached its time limit";
+                }
+                else if (dispatch.HeartbeatTimeoutMs > 0 && silence >= TimeSpan.FromMilliseconds(dispatch.HeartbeatTimeoutMs))
+                {
+                    reason = "the step sent no heartbeat within the configured time";
+                }
+
+                if (reason is not null)
+                {
+                    lock (gate)
+                    {
+                        stopReason ??= new StepOutcome(Outcome.Failed, FailureCategory.Timeout, Message: reason);
+                    }
+
+                    await StopProcessAsync(TimeSpan.Zero, sendCancel: false).ConfigureAwait(false);
+                    return;
+                }
+            }
+        }
+
+        /// <summary>CA-004.4: a cancel message with the grace period, then closing stdin ("stop now"), then the end
+        /// of the process tree when the grace runs out.</summary>
+        private async Task StopProcessAsync(TimeSpan grace, bool sendCancel = true)
+        {
+            if (process.HasExited)
+            {
+                return;
+            }
+
+            try
+            {
+                if (sendCancel && grace > TimeSpan.Zero)
+                {
+                    var cancel = new JsonObject { ["type"] = "cancel", ["reason"] = "requested", ["grace_ms"] = (long)grace.TotalMilliseconds };
+                    await process.StandardInput.WriteLineAsync(cancel.ToJsonString()).ConfigureAwait(false);
+                    await process.StandardInput.FlushAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    process.StandardInput.Close();
+                }
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
+            {
+                // The process is already going away.
+            }
+
+            using var waited = new CancellationTokenSource(grace);
+            try
+            {
+                await process.WaitForExitAsync(waited.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException)
+                {
+                    // It exited between the check and the kill.
+                }
+            }
+        }
+
+        private JsonObject StartMessage()
+        {
+            var inputs = string.IsNullOrEmpty(dispatch.InputsJson) ? new JsonObject() : JsonNode.Parse(dispatch.InputsJson) as JsonObject ?? new JsonObject();
+            var credentials = new JsonObject();
+            foreach (var credential in dispatch.Credentials)
+            {
+                var value = JsonNode.Parse(credential.ValueJson.ToStringUtf8()) as JsonObject ?? new JsonObject();
+                value["kind"] = credential.Kind;
+                foreach (var (key, secret) in value)
+                {
+                    if (key != "kind" && secret is JsonValue s && s.GetValueKind() == JsonValueKind.String && ((string)s!).Length > 0)
+                    {
+                        secrets.Add((string)s!);
+                    }
+                }
+
+                credentials[credential.Name] = value;
+            }
+
+            return new JsonObject
+            {
+                ["type"] = "start",
+                ["protocol_version"] = ProtocolVersion,
+                ["marker"] = marker,
+                ["context"] = new JsonObject
+                {
+                    ["run_id"] = dispatch.RunId,
+                    ["step_run_id"] = dispatch.StepRunId,
+                    ["attempt_id"] = dispatch.Attempt.AttemptId,
+                    ["attempt_number"] = (long)Math.Max(1, dispatch.AttemptNumber),
+                    ["step_type"] = dispatch.StepType?.Name ?? string.Empty,
+                    ["step_version"] = dispatch.StepType?.Version ?? string.Empty,
+                    ["work_dir"] = workDir,
+                    ["timeout_ms"] = (long)Math.Max(1, dispatch.TimeoutMs),
+                    ["heartbeat_interval_ms"] = (long)Math.Max(1, dispatch.HeartbeatTimeoutMs / 3),
+                },
+                ["inputs"] = inputs,
+                ["credentials"] = credentials,
+            };
+        }
+
+        private void Log(LogLevel level, LogSource source, string message, string fieldsJson)
+        {
+            var masked = Mask(message);
+            if (masked.Length > MaxLineLength)
+            {
+                masked = masked[..MaxLineLength] + " [truncated]";
+            }
+
+            logs.Write(dispatch.Attempt, level, source, masked, Mask(fieldsJson));
+        }
+
+        /// <summary>CA-011.4: every credential value the step received is masked in what it writes.</summary>
+        private string Mask(string text)
+        {
+            foreach (var secret in secrets)
+            {
+                text = text.Replace(secret, "***", StringComparison.Ordinal);
+            }
+
+            return text;
+        }
+
+        private static LogLevel Level(string? level) => level switch
+        {
+            "debug" => LogLevel.Debug,
+            "warning" => LogLevel.Warning,
+            "error" => LogLevel.Error,
+            _ => LogLevel.Info,
+        };
+    }
+}

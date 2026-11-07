@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Agent</RootNamespace>
+    <Description>The agent service host: connects to the core and runs steps in isolated processes (RF-012, AP-01).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Protocol\AutomatRpa.Protocol.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Platform.Windows\AutomatRpa.Platform.Windows.csproj" />
+    <PackageReference Include="Grpc.Net.Client" />
+  </ItemGroup>
+</Project>

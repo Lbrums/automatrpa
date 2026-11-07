@@ -1,0 +1,25 @@
+# Calendars (RF-022), named time zones, decimal arithmetic and string functions.
+schema: automatrpa/flow/v1
+id: calendar_and_time
+params:
+  price: { type: decimal, required: true }
+  quantity: { type: int, required: true }
+steps:
+  - id: decide
+    choose:
+      - when: >-
+          ${{ calendar.is_business_day("br-national", run.started_at)
+              && run.started_at.getHours("America/Sao_Paulo") < 18 }}
+        steps:
+          - id: process
+            uses: helpdesk.create_ticket@1.3.0
+            credentials: { auth: helpdesk-api }
+            with:
+              title: ${{ "Lote " + run.flow_id.upperAscii() + " " + string(run.started_at.getDayOfMonth("America/Sao_Paulo") + 1) }}
+              amount: ${{ params.price * decimal(params.quantity) }}
+      - otherwise:
+          - id: next_day
+            uses: data.lookup@1.0.0
+            with:
+              keys: ["${{ run.id }}"]
+              as_of: ${{ calendar.next_business_day("br-national", run.started_at) }}

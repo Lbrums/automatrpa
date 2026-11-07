@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Integration.CoreProcess</RootNamespace>
+    <Description>A core process for the fault-injection tests (N5, CA-009.1, Q-TS.4): the agent endpoint and the scheduling loop over a prepared data folder, so that a test can kill it from outside and start it again. Test code, never shipped.</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Grpc.AspNetCore" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Scheduling\AutomatRpa.Core.Scheduling.csproj" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Orchestration\AutomatRpa.Core.Orchestration.csproj" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Catalog\AutomatRpa.Core.Catalog.csproj" />
+  </ItemGroup>
+</Project>

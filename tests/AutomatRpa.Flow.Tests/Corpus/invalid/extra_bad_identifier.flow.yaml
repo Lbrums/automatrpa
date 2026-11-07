@@ -1,0 +1,5 @@
+schema: automatrpa/flow/v1
+id: Extra-Bad
+steps:
+  - uses: http.request@1.0.0
+    with: { url: https://x.example }

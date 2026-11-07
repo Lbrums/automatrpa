@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Core.Orchestration.Tests</RootNamespace>
+    <Description>Tests of the orchestration module on a real SQLite file with the platform schema: state machines and state history (RF-023), flow publication and the run engine.</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="coverlet.MTP" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Orchestration\AutomatRpa.Core.Orchestration.csproj" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Catalog\AutomatRpa.Core.Catalog.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The step-type fixtures of the flow validator tests (DEC-89 format). -->
+    <None Include="..\AutomatRpa.Flow.Tests\Catalog\*.json" Link="Catalog\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

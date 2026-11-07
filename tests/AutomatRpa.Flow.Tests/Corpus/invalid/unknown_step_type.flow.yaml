@@ -1,0 +1,7 @@
+# Expected diagnostics: Corpus/expected.json.
+#
+schema: automatrpa/flow/v1
+id: unknown_step_type
+steps:
+  - id: a
+    uses: ftp.upload@1.0.0

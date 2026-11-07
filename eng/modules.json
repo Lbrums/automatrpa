@@ -1,0 +1,121 @@
+{
+  "$comment": "Allowed project references inside src/ (RNF-020, AP-02, AP-04, AP-08). Checked by tests/AutomatRpa.Architecture.Tests. A core module never references another core module: modules talk through contracts in AutomatRpa.Abstractions, wired by the host. Only hosts reference the Windows platform module. The agent and the CLI never reference core modules or the persistence module (AP-04: the core is the single writer). AutomatRpa.Flow is the single flow validator of ADR-005 (option I), shared by the core and the CLI. AutomatRpa.Protocol holds the agent-core contract (ADR-007) and the local administration contract (ADR-013): only the hosts (the CLI as the client of the local administration channel) and the Queue and schedule module, which dispatches, use it.",
+  "projects": {
+    "AutomatRpa.Abstractions": {
+      "kind": "shared",
+      "allows": []
+    },
+    "AutomatRpa.Protocol": {
+      "kind": "shared",
+      "allows": []
+    },
+    "AutomatRpa.Flow": {
+      "kind": "shared",
+      "allows": []
+    },
+    "AutomatRpa.Core.Persistence": {
+      "kind": "infrastructure",
+      "allows": [
+        "AutomatRpa.Abstractions"
+      ]
+    },
+    "AutomatRpa.Core.Identity": {
+      "kind": "module",
+      "allows": [
+        "AutomatRpa.Abstractions",
+        "AutomatRpa.Core.Persistence"
+      ]
+    },
+    "AutomatRpa.Core.Configuration": {
+      "kind": "module",
+      "allows": [
+        "AutomatRpa.Abstractions",
+        "AutomatRpa.Core.Persistence"
+      ]
+    },
+    "AutomatRpa.Core.Orchestration": {
+      "kind": "module",
+      "allows": [
+        "AutomatRpa.Abstractions",
+        "AutomatRpa.Core.Persistence",
+        "AutomatRpa.Flow"
+      ]
+    },
+    "AutomatRpa.Core.Scheduling": {
+      "kind": "module",
+      "allows": [
+        "AutomatRpa.Abstractions",
+        "AutomatRpa.Core.Persistence",
+        "AutomatRpa.Protocol"
+      ]
+    },
+    "AutomatRpa.Core.Catalog": {
+      "kind": "module",
+      "allows": [
+        "AutomatRpa.Abstractions",
+        "AutomatRpa.Core.Persistence"
+      ]
+    },
+    "AutomatRpa.Core.Vault": {
+      "kind": "module",
+      "allows": [
+        "AutomatRpa.Abstractions",
+        "AutomatRpa.Core.Persistence"
+      ]
+    },
+    "AutomatRpa.Core.Promotion": {
+      "kind": "module",
+      "allows": [
+        "AutomatRpa.Abstractions",
+        "AutomatRpa.Core.Persistence"
+      ]
+    },
+    "AutomatRpa.Core.Audit": {
+      "kind": "module",
+      "allows": [
+        "AutomatRpa.Abstractions",
+        "AutomatRpa.Core.Persistence"
+      ]
+    },
+    "AutomatRpa.Platform.Windows": {
+      "kind": "platform",
+      "allows": [
+        "AutomatRpa.Abstractions"
+      ]
+    },
+    "AutomatRpa.Core.Host": {
+      "kind": "host",
+      "allows": [
+        "AutomatRpa.Abstractions",
+        "AutomatRpa.Core.Persistence",
+        "AutomatRpa.Platform.Windows",
+        "AutomatRpa.Core.Identity",
+        "AutomatRpa.Core.Configuration",
+        "AutomatRpa.Core.Orchestration",
+        "AutomatRpa.Core.Scheduling",
+        "AutomatRpa.Core.Catalog",
+        "AutomatRpa.Core.Vault",
+        "AutomatRpa.Core.Promotion",
+        "AutomatRpa.Core.Audit",
+        "AutomatRpa.Protocol"
+      ]
+    },
+    "AutomatRpa.Agent": {
+      "kind": "host",
+      "allows": [
+        "AutomatRpa.Abstractions",
+        "AutomatRpa.Platform.Windows",
+        "AutomatRpa.Protocol"
+      ]
+    },
+    "AutomatRpa.Cli": {
+      "kind": "host",
+      "allows": [
+        "AutomatRpa.Abstractions",
+        "AutomatRpa.Flow",
+        "AutomatRpa.Platform.Windows",
+        "AutomatRpa.Protocol"
+      ]
+    }
+  }
+}
