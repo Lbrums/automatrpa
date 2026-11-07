@@ -1,4 +1,5 @@
 using AutomatRpa.Abstractions.Audit;
+using AutomatRpa.Platform.Windows;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -40,11 +41,48 @@ public static class AdminChannelHost
         File.Delete(socketPath);
 
         var builder = WebApplication.CreateSlimBuilder();
-        builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.ListenUnixSocket(socketPath, listen => listen.Protocols = HttpProtocols.Http2));
+        return await StartAsync(builder, core, connection, trail, callers ?? new UnixPeerCallerSource(), cancellation).ConfigureAwait(false);
+    }
+
+    /// <summary>Serves the channel on the named pipe <paramref name="pipeName"/> (ADR-013, rules 1 and 2), normally
+    /// <see cref="AdminPipe.Name"/> of the installation: owned by the core's service account, full control for it
+    /// and SYSTEM, read and write for Administrators, the default integrity label, and remote clients refused by
+    /// the pipe itself. The caller of each call comes from the pipe client's token.</summary>
+    /// <param name="pipeName">The pipe's name, without <c>\\.\pipe\</c>.</param>
+    /// <param name="core">What the commands work on.</param>
+    /// <param name="connection">The platform database, for the audit trail.</param>
+    /// <param name="trail">The audit trail.</param>
+    /// <param name="cancellation">Cancels the start.</param>
+    /// <returns>The started server; dispose it to stop.</returns>
+    /// <exception cref="PlatformNotSupportedException">Not on Windows.</exception>
+    public static async Task<WebApplication> StartNamedPipeAsync(
+        string pipeName, LocalAdminContext core, SqliteConnection connection, IAuditTrail trail, CancellationToken cancellation = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException("the named pipe of the administration channel is Windows only; Linux uses the Unix socket (ADR-013)");
+        }
+
+        var security = AdminPipe.Security();
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseNamedPipes(pipes =>
+        {
+            pipes.CurrentUserOnly = false;
+            pipes.PipeSecurity = security;
+        });
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.ListenNamedPipe(pipeName, listen => listen.Protocols = HttpProtocols.Http2));
+        return await StartAsync(builder, core, connection, trail, new NamedPipeCallerSource(), cancellation).ConfigureAwait(false);
+    }
+
+    private static async Task<WebApplication> StartAsync(
+        WebApplicationBuilder builder, LocalAdminContext core, SqliteConnection connection, IAuditTrail trail, IAdminCallerSource callers, CancellationToken cancellation)
+    {
+        builder.Logging.ClearProviders();
         builder.Services.AddSingleton(core);
         builder.Services.AddSingleton(new ExclusiveCommands());
-        builder.Services.AddSingleton(callers ?? new UnixPeerCallerSource());
+        builder.Services.AddSingleton(callers);
         builder.Services.AddSingleton(new AdminAudit(connection, trail));
         builder.Services.AddSingleton<AdminAuthorization>();
         builder.Services.AddGrpc(grpc => grpc.Interceptors.Add<AdminAuthorization>());

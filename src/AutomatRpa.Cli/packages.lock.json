@@ -73,6 +73,12 @@
           "YamlDotNet": "[18.1.0, )"
         }
       },
+      "automatrpa.platform.windows": {
+        "type": "Project",
+        "dependencies": {
+          "AutomatRpa.Abstractions": "[1.0.0, )"
+        }
+      },
       "automatrpa.protocol": {
         "type": "Project",
         "dependencies": {

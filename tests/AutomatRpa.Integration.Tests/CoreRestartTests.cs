@@ -232,7 +232,13 @@ public sealed class CoreRestartTests : IAsyncDisposable
         var deadline = DateTime.UtcNow.AddSeconds(seconds);
         while (!condition())
         {
-            Assert.True(DateTime.UtcNow < deadline, $"timed out waiting until {what()}; core errors: {CoreErrors()}");
+            // The message reads the agent's outbox from outside its store: only once, when the wait failed, so it
+            // never races with the agent writing a result (a sharing violation on Windows).
+            if (DateTime.UtcNow >= deadline)
+            {
+                Assert.Fail($"timed out waiting until {what()}; core errors: {CoreErrors()}");
+            }
+
             await Task.Delay(50, TestContext.Current.CancellationToken);
         }
     }

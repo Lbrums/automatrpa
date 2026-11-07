@@ -28,6 +28,7 @@ public sealed record AgentServiceOptions(string AgentVersion, uint Slots, IReadO
 public sealed class AgentService(AgentCredentialManager credentials, IAgentWork work, AgentServiceOptions options, TextWriter log, TimeProvider clock) : IDisposable
 {
     private readonly SemaphoreSlim sessionStarted = new(0, 1);
+    private string? connectingWith;
 
     /// <summary>The connection while <see cref="RunAsync"/> runs, or null.</summary>
     public AgentConnection? Connection { get; private set; }
@@ -44,7 +45,7 @@ public sealed class AgentService(AgentCredentialManager credentials, IAgentWork 
             options.AgentVersion, options.Slots, options.Capabilities)
         {
             ReconnectDelay = options.ReconnectDelay,
-            ClientCertificateSource = credentials.ConnectionCertificate,
+            ClientCertificateSource = Certificate,
             Welcomed = _ => OnWelcome(),
         }, work, clock);
         Connection = connection;
@@ -99,11 +100,19 @@ public sealed class AgentService(AgentCredentialManager credentials, IAgentWork 
         }
     }
 
+    /// <summary>The certificate of a new session, remembered so that its Welcome promotes only the key it was
+    /// opened with. Sessions are opened one after another, so the last one taken is the session's.</summary>
+    private System.Security.Cryptography.X509Certificates.X509Certificate2 Certificate()
+    {
+        var certificate = credentials.ConnectionCertificate();
+        Volatile.Write(ref connectingWith, AutomatRpa.Abstractions.CertificateFingerprints.Of(certificate));
+        return certificate;
+    }
+
     private void OnWelcome()
     {
         var waiting = credentials.State?.Next;
-        credentials.Promote();
-        if (waiting is not null)
+        if (waiting is not null && Volatile.Read(ref connectingWith) is { } used && credentials.Promote(used))
         {
             Write($"the core accepted key {waiting.KeyName}; the previous key was deleted");
         }

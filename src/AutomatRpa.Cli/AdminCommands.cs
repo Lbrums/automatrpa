@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Net.Sockets;
+using AutomatRpa.Platform.Windows;
 using AutomatRpa.Protocol.Admin.V1;
 using Grpc.Core;
 using Grpc.Net.Client;
@@ -10,12 +12,17 @@ namespace AutomatRpa.Cli;
 /// service of the core on the same server. The CLI never opens the core's files (AP-04, ADR-013 rule 7): when the
 /// core does not answer it says so and stops. Who may run a command is decided by the core from the caller's
 /// operating-system identity; the CLI only shows the refusal.</summary>
-/// <remarks>Transport: the Unix socket on Linux, for development (rule 8). The Windows named pipe, with the check
-/// that the pipe's server is the core's service (rule 5), comes with the Windows platform module.</remarks>
+/// <remarks>Transport: on Windows the core's named pipe (rules 1 and 5), reached at the identification
+/// impersonation level and used only when the process serving it is the core's service as the service control
+/// manager reports it; on Linux the Unix socket, for development (rule 8).</remarks>
 public static class AdminCommands
 {
     /// <summary>The core's socket on Linux when <c>--admin-socket</c> is not given.</summary>
     public const string DefaultSocket = "/run/automatrpa/admin.sock";
+
+    /// <summary>The core's Windows service when <c>--core-service</c> is not given. The installer (M3) registers it
+    /// under this name.</summary>
+    public const string DefaultCoreService = "AutomatRpaCore";
 
     /// <summary>The core refused or could not do the command.</summary>
     public const int Failed = 1;
@@ -28,28 +35,50 @@ public static class AdminCommands
 
     /// <summary>The help lines of the local administration commands.</summary>
     public const string Help = """
-          automatrpa admin status [--admin-socket <path>]
-          automatrpa vault rotate-master-key [--admin-socket <path>]
-          automatrpa agent enrollment-code --environment <name> [--admin-socket <path>]
-          automatrpa agent revoke <agent id> [--admin-socket <path>]
+          automatrpa admin status
+          automatrpa vault rotate-master-key
+          automatrpa agent enrollment-code --environment <name>
+          automatrpa agent revoke <agent id>
+          (on Windows: [--admin-pipe <name>] [--core-service <name>], an elevated terminal;
+           on Linux, for development: [--admin-socket <path>])
         """;
 
     /// <summary>Runs <paramref name="args"/> when it is a local administration command.</summary>
     /// <returns>The exit code, or null when <paramref name="args"/> is not one of these commands.</returns>
-    public static int? TryRun(string[] args, TextWriter output, TextWriter error)
+    public static int? TryRun(string[] args, TextWriter output, TextWriter error) => TryRun(args, output, error, null);
+
+    /// <summary>Runs <paramref name="args"/> when it is a local administration command.</summary>
+    /// <param name="args">The command line.</param>
+    /// <param name="output">The standard output.</param>
+    /// <param name="error">The standard error.</param>
+    /// <param name="coreProcess">On Windows, gives the process the pipe's server must be, in place of the core
+    /// service's process from the service control manager; for the tests, which serve the pipe themselves.</param>
+    /// <returns>The exit code, or null when <paramref name="args"/> is not one of these commands.</returns>
+    public static int? TryRun(string[] args, TextWriter output, TextWriter error, Func<uint?>? coreProcess)
     {
         ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(error);
         var socket = DefaultSocket;
+        string? pipe = null;
+        var service = DefaultCoreService;
         var rest = new List<string>();
         for (var i = 0; i < args.Length; i++)
         {
-            if (args[i] == "--admin-socket" && i + 1 < args.Length)
+            switch (args[i])
             {
-                socket = args[++i];
-            }
-            else
-            {
-                rest.Add(args[i]);
+                case "--admin-socket" when i + 1 < args.Length:
+                    socket = args[++i];
+                    break;
+                case "--admin-pipe" when i + 1 < args.Length:
+                    pipe = args[++i];
+                    break;
+                case "--core-service" when i + 1 < args.Length:
+                    service = args[++i];
+                    break;
+                default:
+                    rest.Add(args[i]);
+                    break;
             }
         }
 
@@ -66,21 +95,86 @@ public static class AdminCommands
             return args is ["admin" or "vault" or "agent", ..] ? Program.Usage : null;
         }
 
-        if (OperatingSystem.IsWindows())
+        return OperatingSystem.IsWindows()
+            ? RunOnPipe(command, pipe, service, coreProcess, error)
+            : Run(command, SocketChannel(socket), socket, error);
+    }
+
+    private static int Run(Func<LocalAdmin.LocalAdminClient, Task<int>> command, GrpcChannel channel, string endpoint, TextWriter error)
+    {
+        using (channel)
         {
-            error.WriteLine("the local administration channel on Windows (named pipe) is not available in this build yet");
+            try
+            {
+                return command(new LocalAdmin.LocalAdminClient(channel)).GetAwaiter().GetResult();
+            }
+            catch (RpcException refused)
+            {
+                return Refused(refused, endpoint, error);
+            }
+        }
+    }
+
+    /// <summary>The command over the core's named pipe (ADR-013, rules 1 and 5). Without <c>--admin-pipe</c>,
+    /// the one channel pipe served on this server. The pipe's server must be the process of the running core
+    /// service; otherwise nothing is sent (F-5 of PoC-09: another process could take the pipe's name while the
+    /// core is stopped).</summary>
+    private static int RunOnPipe(Func<LocalAdmin.LocalAdminClient, Task<int>> command, string? pipe, string service, Func<uint?>? coreProcess, TextWriter error)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException();
+        }
+
+        if (pipe is null)
+        {
+            var served = AdminPipe.Served();
+            if (served.Count != 1)
+            {
+                error.WriteLine(served.Count == 0
+                    ? "the core is not running: no local administration pipe is served on this server"
+                    : $"several local administration pipes are served on this server ({string.Join(", ", served)}); choose one with --admin-pipe");
+                return served.Count == 0 ? Unavailable : Program.Usage;
+            }
+
+            pipe = served[0];
+        }
+        else if (!AdminPipe.Served().Contains(pipe, StringComparer.OrdinalIgnoreCase))
+        {
+            // Connecting to a pipe that does not exist would wait for the whole connect timeout.
+            error.WriteLine($"the core is not running: the pipe '{pipe}' is not served on this server");
             return Unavailable;
         }
 
-        using var channel = Channel(socket);
+        uint? expected;
         try
         {
-            return command(new LocalAdmin.LocalAdminClient(channel)).GetAwaiter().GetResult();
+            expected = coreProcess is null ? AdminPipe.ServiceProcessId(service) : coreProcess();
         }
-        catch (RpcException refused)
+        catch (Win32Exception)
         {
-            return Refused(refused, socket, error);
+            error.WriteLine($"the core service '{service}' cannot be queried: local administration needs an administrator of this server with an elevated token, or SYSTEM (run the terminal as administrator)");
+            return NoPermission;
         }
+
+        if (expected is null)
+        {
+            error.WriteLine($"the core is not running: the service '{service}' is not running on this server");
+            return Unavailable;
+        }
+
+        var check = new ServerCheck(expected.Value);
+        using var refusal = new StringWriter(CultureInfo.InvariantCulture);
+        var code = Run(command, PipeChannel(pipe, check), pipe, refusal);
+        if (check.Mismatch is { } server)
+        {
+            error.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"the pipe '{pipe}' is served by process {server}, not by the core service '{service}' (process {expected}): nothing was sent"));
+            return Unavailable;
+        }
+
+        error.Write(refusal.ToString());
+        return code;
     }
 
     private static async Task<int> Status(LocalAdmin.LocalAdminClient client, TextWriter output)
@@ -128,12 +222,12 @@ public static class AdminCommands
         return Program.Ok;
     }
 
-    private static int Refused(RpcException refused, string socket, TextWriter error)
+    private static int Refused(RpcException refused, string endpoint, TextWriter error)
     {
         switch (refused.StatusCode)
         {
             case StatusCode.Unavailable or StatusCode.DeadlineExceeded:
-                error.WriteLine($"the core is not running or does not answer on '{socket}'");
+                error.WriteLine($"the core is not running or does not answer on '{endpoint}'");
                 return Unavailable;
             case StatusCode.PermissionDenied:
                 error.WriteLine(refused.Status.Detail);
@@ -146,7 +240,35 @@ public static class AdminCommands
 
     private static CallOptions Deadline() => new(deadline: DateTime.UtcNow.AddSeconds(30));
 
-    private static GrpcChannel Channel(string socket)
+    /// <summary>A channel whose connections go to the pipe <paramref name="pipe"/> only when its server is the
+    /// expected process (<see cref="AdminPipe.ConnectAsync"/>).</summary>
+    private static GrpcChannel PipeChannel(string pipe, ServerCheck check)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(5),
+            ConnectCallback = async (_, cancellation) =>
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    throw new PlatformNotSupportedException();
+                }
+
+                try
+                {
+                    return await AdminPipe.ConnectAsync(pipe, check.Expected, cancellation).ConfigureAwait(false);
+                }
+                catch (AdminPipeServerException e)
+                {
+                    check.Mismatch = e.Server;
+                    throw new IOException(e.Message, e);
+                }
+            },
+        };
+        return GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = true });
+    }
+
+    private static GrpcChannel SocketChannel(string socket)
     {
         var handler = new SocketsHttpHandler
         {
@@ -167,5 +289,13 @@ public static class AdminCommands
             },
         };
         return GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = true });
+    }
+
+    /// <summary>The process the pipe's server must be, and the one found when it was another.</summary>
+    private sealed class ServerCheck(uint expected)
+    {
+        public uint Expected => expected;
+
+        public uint? Mismatch { get; set; }
     }
 }

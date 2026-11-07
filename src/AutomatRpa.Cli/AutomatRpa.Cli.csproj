@@ -8,6 +8,7 @@
     <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
     <ProjectReference Include="..\AutomatRpa.Flow\AutomatRpa.Flow.csproj" />
     <ProjectReference Include="..\AutomatRpa.Protocol\AutomatRpa.Protocol.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Platform.Windows\AutomatRpa.Platform.Windows.csproj" />
     <PackageReference Include="Grpc.Net.Client" />
   </ItemGroup>
 </Project>

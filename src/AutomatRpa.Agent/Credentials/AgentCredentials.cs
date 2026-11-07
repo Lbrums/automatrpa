@@ -32,7 +32,7 @@ public sealed class CredentialException(string message, Exception? inner = null)
 /// <summary>The agent's side of DEC-94: enrollment with a one-time code and a key the agent creates on its own
 /// server (rules 1 to 3), and renewal with a new key and its proof of possession once a third of the validity is
 /// left (rule 5). The core revokes the old credential the first time the agent connects with the new one, so the
-/// agent keeps both until it has: <see cref="Promote"/> then deletes the old key.</summary>
+/// agent keeps both until it has: <see cref="Promote()"/> then deletes the old key.</summary>
 /// <remarks>The state file is written to a new file, flushed and renamed over the old one, so a crash leaves
 /// either the old or the new state. A key created for a step that then fails is deleted.</remarks>
 public sealed class AgentCredentialManager(string stateDirectory, IMachineKeyStore keys, TimeProvider clock)
@@ -184,6 +184,34 @@ public sealed class AgentCredentialManager(string stateDirectory, IMachineKeySto
 
             Save(state with { Current = next, Next = null });
             keys.Delete(state.Current.KeyName);
+        }
+    }
+
+    /// <summary>Promotes the next credential only when <paramref name="connectedWith"/>, the fingerprint of the
+    /// certificate the session was opened with, is the next credential's: a session opened with the current key
+    /// while a renewal was being saved proves nothing about the new one, and the old key must stay until the core
+    /// accepted the new one (DEC-94, rule 5).</summary>
+    /// <returns>True when the next credential became the current one.</returns>
+    public bool Promote(string connectedWith)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectedWith);
+        lock (gate)
+        {
+            if (State?.Next is not { } next)
+            {
+                return false;
+            }
+
+            using (var certificate = X509CertificateLoader.LoadCertificate(next.CertificateBytes))
+            {
+                if (CertificateFingerprints.Of(certificate) != connectedWith)
+                {
+                    return false;
+                }
+            }
+
+            Promote();
+            return true;
         }
     }
 

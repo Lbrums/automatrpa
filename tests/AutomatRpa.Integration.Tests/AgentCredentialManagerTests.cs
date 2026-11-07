@@ -191,6 +191,8 @@ public sealed class AgentCredentialManagerTests : IDisposable
 
         await Until(() => manager.State!.Next is null && manager.State.Current.KeyName != enrolled.Current.KeyName, "the service renews and promotes the new key");
         Assert.Equal([manager.State!.Current.KeyName], keys.Names);
+        // Promoted only by the Welcome of a session opened with the new key, which the core accepted and on which it
+        // retired the old one.
         Assert.NotNull(core.Scalar($"SELECT revoked_at FROM agent_credentials WHERE fingerprint = '{old}'"));
         await Until(() => service.Connection?.Session is not null, "the service has a session with the new key");
         Assert.Equal(enrolled.AgentId, service.Connection!.Session!.AgentId);
@@ -203,6 +205,24 @@ public sealed class AgentCredentialManagerTests : IDisposable
         Assert.Contains("credential renewed", text, StringComparison.Ordinal);
         Assert.Contains("the core accepted key " + manager.State.Current.KeyName, text, StringComparison.Ordinal);
         Assert.Null(service.Connection);
+    }
+
+    [Fact]
+    public async Task DEC_94_a_session_opened_with_the_old_key_does_not_promote_the_renewed_one()
+    {
+        await using var core = await CoreServer.StartAsync();
+        var manager = new AgentCredentialManager(state, keys, TimeProvider.System);
+        var enrolled = await manager.EnrollAsync(core.Address, Token(core), "agent-promote", "1.0.0", TestContext.Current.CancellationToken);
+        var oldFingerprint = CertificateFingerprints.Of(X509CertificateLoader.LoadCertificate(enrolled.Current.CertificateBytes));
+        var renewed = await manager.RenewAsync(TestContext.Current.CancellationToken);
+        var newFingerprint = CertificateFingerprints.Of(X509CertificateLoader.LoadCertificate(renewed.Next!.CertificateBytes));
+
+        Assert.False(manager.Promote(oldFingerprint));
+        Assert.Equal(2, keys.Names.Count);
+        Assert.NotNull(manager.State!.Next);
+        Assert.True(manager.Promote(newFingerprint));
+        Assert.Equal([renewed.Next.KeyName], keys.Names);
+        Assert.False(manager.Promote(newFingerprint));
     }
 
     [Fact]
