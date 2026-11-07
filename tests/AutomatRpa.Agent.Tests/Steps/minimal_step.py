@@ -136,4 +136,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    # Not sys.exit: the stdin thread is still blocked on the pipe, and on Windows the interpreter's shutdown can
+    # wait on that read until the agent ends the process (CA-004.4).
+    os._exit(code)
