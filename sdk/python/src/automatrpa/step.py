@@ -384,5 +384,14 @@ def run(
 
 
 def main(handler: Handler) -> NoReturn:
-    """The entry point of a step: runs ``handler`` once and exits."""
-    sys.exit(run(handler))
+    """The entry point of a step: runs ``handler`` once and exits.
+
+    The exit skips the interpreter's shutdown: the SDK's stdin thread is still blocked reading the pipe, and on
+    Windows the shutdown can wait on that read until the agent ends the process at the end of its grace period
+    (CA-004.4). The report is sent and the streams are flushed first.
+    """
+    code = run(handler)
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(OSError, ValueError):
+            stream.flush()
+    os._exit(code)
