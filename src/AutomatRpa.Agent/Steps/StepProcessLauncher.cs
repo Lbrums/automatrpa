@@ -57,7 +57,6 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
     {
         ArgumentNullException.ThrowIfNull(dispatch);
         var workDir = Path.Combine(attemptsRoot, AttemptFolder(dispatch.Attempt.AttemptId));
-        Directory.CreateDirectory(workDir);
         var program = programs.Resolve(dispatch);
         IHostedStep process;
         try
@@ -67,7 +66,11 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
         catch
         {
             // Nothing ran in it: the folder goes with the refused start (CA-012.4).
-            Directory.Delete(workDir, recursive: true);
+            if (Directory.Exists(workDir))
+            {
+                Directory.Delete(workDir, recursive: true);
+            }
+
             throw;
         }
 

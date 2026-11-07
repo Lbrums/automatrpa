@@ -13,7 +13,8 @@ public sealed record AttemptLimits(long JobMemoryBytes, int ActiveProcesses)
 /// <summary>What to start for an attempt. Never a shell command line (DEC-89): a program and its arguments.</summary>
 /// <param name="FileName">The interpreter or the executable.</param>
 /// <param name="Arguments">Each passed as one argument.</param>
-/// <param name="WorkingDirectory">The attempt directory.</param>
+/// <param name="WorkingDirectory">The attempt directory. The host creates it, with the permissions its isolation
+/// needs (ADR-006, rule 5); the caller removes it after the attempt (CA-012.4).</param>
 /// <param name="Limits">The attempt's limits.</param>
 public sealed record StepStart(string FileName, IReadOnlyList<string> Arguments, string WorkingDirectory, AttemptLimits Limits);
 
@@ -49,6 +50,7 @@ public interface IHostedStep : IDisposable
 /// accounts, under the slot's Low integrity token); elsewhere, as plain child processes for development.</summary>
 public interface IStepHost
 {
-    /// <summary>Starts <paramref name="start"/>; throws when it cannot start.</summary>
+    /// <summary>Creates the attempt directory and starts <paramref name="start"/> in it; throws when it cannot
+    /// start.</summary>
     IHostedStep Start(StepStart start);
 }

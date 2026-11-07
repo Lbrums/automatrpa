@@ -19,15 +19,85 @@ namespace AutomatRpa.Platform.Windows;
 /// process inherits only its three pipe ends (ADR-007 Part 2: no secret in the environment);</item>
 /// <item>when the step's main process ends, the Job is ended, so nothing it left behind keeps running.</item>
 /// </list>
-/// The process runs under the agent's own account here; the slot accounts with a Low integrity token (rules 1 and
-/// 2) wrap this host.</summary>
+/// With slots, each attempt runs under a slot account with its token lowered to Low integrity (rules 1, 2 and 5);
+/// without, under the agent's own account.</summary>
 public sealed class JobObjectStepHost : IStepHost
 {
+    private readonly Queue<SlotAccount>? free;
+
+    /// <summary>A host whose attempts run under the agent's own account, in their Job.</summary>
+    public JobObjectStepHost()
+    {
+    }
+
+    /// <summary>A host whose attempts run each under a free slot of <paramref name="slots"/>, with the slot's token
+    /// lowered to Low integrity, in an attempt directory created with the descriptor of ADR-006 rule 5. A slot runs
+    /// one attempt at a time (rule 6); the agent never starts more attempts than it has slots.</summary>
+    public JobObjectStepHost(IReadOnlyList<SlotAccount> slots)
+    {
+        ArgumentNullException.ThrowIfNull(slots);
+        free = new Queue<SlotAccount>(slots);
+        // Without these rights every attempt would fail at its start (F-2): say which ones once, here.
+        if (!SlotProcessRights.Enable())
+        {
+            throw new InvalidOperationException("the agent's account needs the rights " + string.Join(" and ", SlotProcessRights.Names) +
+                " to run attempts under slot accounts (ADR-006, rule 2)");
+        }
+    }
+
     /// <inheritdoc />
     public IHostedStep Start(StepStart start)
     {
         ArgumentNullException.ThrowIfNull(start);
         var program = ResolveProgram(start.FileName);
+        var slot = Take();
+        try
+        {
+            return Start(start, program, slot);
+        }
+        catch
+        {
+            Give(slot);
+            throw;
+        }
+    }
+
+    private SlotAccount? Take()
+    {
+        if (free is null)
+        {
+            return null;
+        }
+
+        lock (free)
+        {
+            return free.TryDequeue(out var slot) ? slot : throw new InvalidOperationException("no slot is free for the attempt");
+        }
+    }
+
+    private void Give(SlotAccount? slot)
+    {
+        if (slot is not null && free is not null)
+        {
+            lock (free)
+            {
+                free.Enqueue(slot);
+            }
+        }
+    }
+
+    private Hosted Start(StepStart start, string program, SlotAccount? slot)
+    {
+        if (slot is null)
+        {
+            Directory.CreateDirectory(start.WorkingDirectory);
+        }
+        else
+        {
+            AttemptDirectorySecurity.Create(start.WorkingDirectory, slot.Sid);
+        }
+
+        using var token = slot?.LowIntegrityToken();
         var job = JobNative.CreateJob(start.Limits);
         AnonymousPipeServerStream? input = null, output = null, error = null;
         try
@@ -35,7 +105,7 @@ public sealed class JobObjectStepHost : IStepHost
             input = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
             output = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
             error = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
-            var (process, thread) = JobNative.CreateSuspended(program, CommandLine(program, start.Arguments), Environment(program, start.WorkingDirectory),
+            var (process, thread) = JobNative.CreateSuspended(token, program, CommandLine(program, start.Arguments), Environment(program, start.WorkingDirectory),
                 start.WorkingDirectory, input.ClientSafePipeHandle, output.ClientSafePipeHandle, error.ClientSafePipeHandle);
             input.DisposeLocalCopyOfClientHandle();
             output.DisposeLocalCopyOfClientHandle();
@@ -56,7 +126,7 @@ public sealed class JobObjectStepHost : IStepHost
                 thread.Dispose();
             }
 
-            return new Hosted(job, process, input, output, error, start.Limits);
+            return new Hosted(job, process, input, output, error, start.Limits, () => Give(slot));
         }
         catch
         {
@@ -177,12 +247,15 @@ public sealed class JobObjectStepHost : IStepHost
         private readonly TaskCompletionSource exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly RegisteredWaitHandle wait;
         private readonly ManualResetEvent processEvent;
+        private readonly Action release;
         private string? limit;
         private int exitCode;
+        private int disposed;
 
         public Hosted(JobNative.Job job, SafeProcessHandle process, AnonymousPipeServerStream input, AnonymousPipeServerStream output,
-            AnonymousPipeServerStream error, AttemptLimits limits)
+            AnonymousPipeServerStream error, AttemptLimits limits, Action release)
         {
+            this.release = release;
             this.job = job;
             this.process = process;
             pipes = [input, output, error];
@@ -233,6 +306,11 @@ public sealed class JobObjectStepHost : IStepHost
 
         public void Dispose()
         {
+            if (Interlocked.Exchange(ref disposed, 1) == 1)
+            {
+                return;
+            }
+
             job.Terminate();
             wait.Unregister(null);
             processEvent.Dispose();
@@ -246,6 +324,8 @@ public sealed class JobObjectStepHost : IStepHost
 
             job.Dispose();
             process.Dispose();
+            // The Job is ended: no process of this attempt runs under the slot any more (rule 6).
+            release();
         }
     }
 }
@@ -371,7 +451,7 @@ internal static class JobNative
     }
 
     /// <summary>Creates the process suspended, inheriting only the three pipe ends.</summary>
-    internal static (SafeProcessHandle Process, SafeFileHandle Thread) CreateSuspended(string program, string commandLine,
+    internal static (SafeProcessHandle Process, SafeFileHandle Thread) CreateSuspended(SafeAccessTokenHandle? token, string program, string commandLine,
         IReadOnlyDictionary<string, string> environment, string workDir, SafeHandle stdin, SafeHandle stdout, SafeHandle stderr)
     {
         var block = new StringBuilder();
@@ -416,8 +496,11 @@ internal static class JobNative
             };
             // CreateProcessW may write to the command line: a writable, terminated copy.
             var line = (commandLine + '\0').ToCharArray();
-            Check(CreateProcessW(program, line, IntPtr.Zero, IntPtr.Zero, inheritHandles: true,
-                CreateSuspendedFlag | CreateUnicodeEnvironment | ExtendedStartupInfoPresent | CreateNoWindow, environmentBlock, workDir, ref startup, out var created));
+            const uint flags = CreateSuspendedFlag | CreateUnicodeEnvironment | ExtendedStartupInfoPresent | CreateNoWindow;
+            ProcessInformation created;
+            Check(token is null
+                ? CreateProcessW(program, line, IntPtr.Zero, IntPtr.Zero, inheritHandles: true, flags, environmentBlock, workDir, ref startup, out created)
+                : CreateProcessAsUserW(token, program, line, IntPtr.Zero, IntPtr.Zero, inheritHandles: true, flags, environmentBlock, workDir, ref startup, out created));
             return (new SafeProcessHandle(created.Process, ownsHandle: true), new SafeFileHandle(created.Thread, ownsHandle: true));
         }
         finally
@@ -598,6 +681,13 @@ internal static class JobNative
     private static extern bool CreateProcessW(string application, [In, Out] char[] commandLine, IntPtr processAttributes, IntPtr threadAttributes,
         [MarshalAs(UnmanagedType.Bool)] bool inheritHandles, uint flags, IntPtr environment, string currentDirectory, ref StartupInfoEx startup,
         out ProcessInformation information);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateProcessAsUserW(SafeAccessTokenHandle token, string application, [In, Out] char[] commandLine, IntPtr processAttributes,
+        IntPtr threadAttributes, [MarshalAs(UnmanagedType.Bool)] bool inheritHandles, uint flags, IntPtr environment, string currentDirectory,
+        ref StartupInfoEx startup, out ProcessInformation information);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

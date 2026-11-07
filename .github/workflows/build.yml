@@ -51,6 +51,16 @@ jobs:
         run: dotnet build AutomatRpa.slnx -c Release --no-restore
       - name: Test with coverage
         run: dotnet test --solution AutomatRpa.slnx -c Release --no-build --coverlet --coverlet-output-format cobertura --results-directory TestResults
+      # The tests that start attempts under slot accounts need the right to replace a process token, which SYSTEM
+      # holds and the runner's administrator does not (ADR-006, rule 2; F-2 of PoC-04): they run again as SYSTEM.
+      # The test application runs directly, with the xUnit runner: "dotnet test" under SYSTEM looks for packages in
+      # SYSTEM's own profile.
+      - name: Test the slot accounts as SYSTEM
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: >-
+          ./eng/windows/run-as-system.ps1 -Environment 'ARP_SLOT_TESTS=required'
+          -Command 'tests\AutomatRpa.Agent.Tests\bin\Release\net10.0\AutomatRpa.Agent.Tests.exe -class AutomatRpa.Agent.Tests.SlotStepHostTests'
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

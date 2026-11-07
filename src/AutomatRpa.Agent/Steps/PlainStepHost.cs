@@ -12,6 +12,7 @@ public sealed class PlainStepHost : IStepHost
     public IHostedStep Start(StepStart start)
     {
         ArgumentNullException.ThrowIfNull(start);
+        Directory.CreateDirectory(start.WorkingDirectory);
         var info = new ProcessStartInfo(start.FileName)
         {
             UseShellExecute = false,

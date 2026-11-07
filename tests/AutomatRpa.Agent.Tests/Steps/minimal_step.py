@@ -111,6 +111,23 @@ def main() -> int:
         child = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)"])
         send({"type": "result", "outputs": {"orphan_pid": child.pid}})
         return 0
+    if mode == "identity":
+        # Who the step runs as: its user SID and its integrity label (ADR-006, rules 1 and 2).
+        shown = subprocess.run(["whoami", "/user", "/groups", "/fo", "csv", "/nh"], capture_output=True, text=True, check=False)
+        send({"type": "result", "outputs": {"whoami": shown.stdout, "code": shown.returncode}})
+        return 0
+    if mode == "probe":
+        # Tries to write a file in each folder it is given and in its own directory (ADR-006, rules 2 and 5).
+        written = {}
+        for folder in inputs.get("folders", []) + [os.getcwd()]:
+            try:
+                with open(os.path.join(folder, "probe.txt"), "w", encoding="utf-8") as probe:
+                    probe.write("probe")
+                written[folder] = "written"
+            except OSError as error:
+                written[folder] = type(error).__name__
+        send({"type": "result", "outputs": {"written": written}})
+        return 0
     if mode == "result_then_linger":
         send({"type": "result", "outputs": {"done": True}})
         cancelled.wait(30)
