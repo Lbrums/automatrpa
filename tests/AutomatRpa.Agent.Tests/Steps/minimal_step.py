@@ -5,6 +5,7 @@ token it prints is fake.
 """
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -88,6 +89,28 @@ def main() -> int:
                 if mode == "graceful":
                     return 0
                 time.sleep(0.1)
+    if mode == "environment":
+        # What the step sees of its environment (ADR-006, rule 3).
+        send({"type": "result", "outputs": {"names": sorted(os.environ.keys()), "temp": os.environ.get("TEMP", ""), "cwd": os.getcwd()}})
+        return 0
+    if mode == "memory":
+        # Holds more memory than the attempt's limit allows (ADR-006, rule 4).
+        held = []
+        for _ in range(int(inputs.get("mb", 512)) // 16):
+            held.append(bytearray(16 * 1024 * 1024))
+            send({"type": "heartbeat"})
+        send({"type": "result", "outputs": {"held_mb": len(held) * 16}})
+        return 0
+    if mode == "spawn":
+        # Starts more processes at once than the attempt's limit allows.
+        children = [subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(30)"]) for _ in range(int(inputs.get("count", 4)))]
+        send({"type": "result", "outputs": {"started": len(children)}})
+        return 0
+    if mode == "orphan":
+        # Leaves a process behind, which must end with the attempt (ADR-006, rule 6).
+        child = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)"])
+        send({"type": "result", "outputs": {"orphan_pid": child.pid}})
+        return 0
     if mode == "result_then_linger":
         send({"type": "result", "outputs": {"done": True}})
         cancelled.wait(30)

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AutomatRpa.Abstractions.Isolation;
 using AutomatRpa.Agent.Attempts;
 using AutomatRpa.Protocol.Agent.V1;
 
@@ -39,8 +40,12 @@ public interface IStepLogSink
 /// <remarks>The isolation of ADR-006 (Job Object, slot account, Low integrity) wraps the start on Windows in M2.
 /// The attempt directory is created here and removed once the process ended (CA-012.4); the upload of the
 /// files a step leaves for the core (artifacts and tables, RF-010, M4) will run before that removal.</remarks>
-public sealed class StepProcessLauncher(IStepProgramResolver programs, string attemptsRoot, IStepLogSink logs, TimeProvider clock) : IStepLauncher
+public sealed class StepProcessLauncher(IStepProgramResolver programs, string attemptsRoot, IStepLogSink logs, TimeProvider clock, IStepHost? host = null,
+    AttemptLimits? limits = null) : IStepLauncher
 {
+    private readonly IStepHost host = host ?? new PlainStepHost();
+    private readonly AttemptLimits limits = limits ?? AttemptLimits.Default;
+
     /// <summary>The only step contract version of this release (DEC-89).</summary>
     public const int ProtocolVersion = 1;
 
@@ -54,27 +59,10 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
         var workDir = Path.Combine(attemptsRoot, AttemptFolder(dispatch.Attempt.AttemptId));
         Directory.CreateDirectory(workDir);
         var program = programs.Resolve(dispatch);
-        var start = new ProcessStartInfo(program.FileName)
-        {
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            WorkingDirectory = workDir,
-            CreateNoWindow = true,
-        };
-        foreach (var argument in program.Arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        Process process;
+        IHostedStep process;
         try
         {
-            process = Process.Start(start) ?? throw new InvalidOperationException("the step process did not start");
+            process = host.Start(new StepStart(program.FileName, program.Arguments, workDir, limits));
         }
         catch
         {
@@ -95,7 +83,7 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
     /// <summary>One running step process and its side of the contract.</summary>
     private sealed class StepProcess : IStepProcess
     {
-        private readonly Process process;
+        private readonly IHostedStep process;
         private readonly Dispatch dispatch;
         private readonly string workDir;
         private readonly IStepLogSink logs;
@@ -109,7 +97,7 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
         private StepOutcome? reported;
         private StepOutcome? stopReason;
 
-        public StepProcess(Process process, Dispatch dispatch, string workDir, IStepLogSink logs, TimeProvider clock)
+        public StepProcess(IHostedStep process, Dispatch dispatch, string workDir, IStepLogSink logs, TimeProvider clock)
         {
             this.process = process;
             this.dispatch = dispatch;
@@ -141,8 +129,8 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
         {
             try
             {
-                await process.StandardInput.WriteLineAsync(startLine).ConfigureAwait(false);
-                await process.StandardInput.FlushAsync().ConfigureAwait(false);
+                await process.Input.WriteLineAsync(startLine).ConfigureAwait(false);
+                await process.Input.FlushAsync().ConfigureAwait(false);
             }
             catch (IOException)
             {
@@ -156,6 +144,7 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
             await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
             await watch.ConfigureAwait(false);
             var outcome = FinalOutcome();
+            process.Dispose();
             await RemoveWorkDirAsync().ConfigureAwait(false);
             done.TrySetResult(outcome);
         }
@@ -179,6 +168,12 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
                     return stop;
                 }
 
+                if (process.LimitExceeded is { } limit)
+                {
+                    // RNF-004: the platform ended the attempt for a limit; running it again would hit it again.
+                    return new StepOutcome(Outcome.Failed, FailureCategory.Permanent, Message: limit);
+                }
+
                 if (reported is { } outcome)
                 {
                     return outcome;
@@ -192,7 +187,7 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
         private async Task ReadStdoutAsync()
         {
             var prefix = marker + " ";
-            while (await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { } line)
+            while (await process.Output.ReadLineAsync().ConfigureAwait(false) is { } line)
             {
                 if (line.StartsWith(prefix, StringComparison.Ordinal))
                 {
@@ -208,7 +203,7 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
 
         private async Task ReadStderrAsync()
         {
-            while (await process.StandardError.ReadLineAsync().ConfigureAwait(false) is { } line)
+            while (await process.ErrorOutput.ReadLineAsync().ConfigureAwait(false) is { } line)
             {
                 Log(LogLevel.Warning, LogSource.Stderr, line, string.Empty);
             }
@@ -347,12 +342,12 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
                 if (sendCancel && grace > TimeSpan.Zero)
                 {
                     var cancel = new JsonObject { ["type"] = "cancel", ["reason"] = "requested", ["grace_ms"] = (long)grace.TotalMilliseconds };
-                    await process.StandardInput.WriteLineAsync(cancel.ToJsonString()).ConfigureAwait(false);
-                    await process.StandardInput.FlushAsync().ConfigureAwait(false);
+                    await process.Input.WriteLineAsync(cancel.ToJsonString()).ConfigureAwait(false);
+                    await process.Input.FlushAsync().ConfigureAwait(false);
                 }
                 else
                 {
-                    process.StandardInput.Close();
+                    process.Input.Close();
                 }
             }
             catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
@@ -367,14 +362,7 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
             }
             catch (OperationCanceledException)
             {
-                try
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-                catch (InvalidOperationException)
-                {
-                    // It exited between the check and the kill.
-                }
+                process.Kill();
             }
         }
 
