@@ -5,6 +5,7 @@ token it prints is fake.
 """
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -88,6 +89,45 @@ def main() -> int:
                 if mode == "graceful":
                     return 0
                 time.sleep(0.1)
+    if mode == "environment":
+        # What the step sees of its environment (ADR-006, rule 3).
+        send({"type": "result", "outputs": {"names": sorted(os.environ.keys()), "temp": os.environ.get("TEMP", ""), "cwd": os.getcwd()}})
+        return 0
+    if mode == "memory":
+        # Holds more memory than the attempt's limit allows (ADR-006, rule 4).
+        held = []
+        for _ in range(int(inputs.get("mb", 512)) // 16):
+            held.append(bytearray(16 * 1024 * 1024))
+            send({"type": "heartbeat"})
+        send({"type": "result", "outputs": {"held_mb": len(held) * 16}})
+        return 0
+    if mode == "spawn":
+        # Starts more processes at once than the attempt's limit allows.
+        children = [subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(30)"]) for _ in range(int(inputs.get("count", 4)))]
+        send({"type": "result", "outputs": {"started": len(children)}})
+        return 0
+    if mode == "orphan":
+        # Leaves a process behind, which must end with the attempt (ADR-006, rule 6).
+        child = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)"])
+        send({"type": "result", "outputs": {"orphan_pid": child.pid}})
+        return 0
+    if mode == "identity":
+        # Who the step runs as: its user SID and its integrity label (ADR-006, rules 1 and 2).
+        shown = subprocess.run(["whoami", "/user", "/groups", "/fo", "csv", "/nh"], capture_output=True, text=True, check=False)
+        send({"type": "result", "outputs": {"whoami": shown.stdout, "code": shown.returncode}})
+        return 0
+    if mode == "probe":
+        # Tries to write a file in each folder it is given and in its own directory (ADR-006, rules 2 and 5).
+        written = {}
+        for folder in inputs.get("folders", []) + [os.getcwd()]:
+            try:
+                with open(os.path.join(folder, "probe.txt"), "w", encoding="utf-8") as probe:
+                    probe.write("probe")
+                written[folder] = "written"
+            except OSError as error:
+                written[folder] = type(error).__name__
+        send({"type": "result", "outputs": {"written": written}})
+        return 0
     if mode == "result_then_linger":
         send({"type": "result", "outputs": {"done": True}})
         cancelled.wait(30)
