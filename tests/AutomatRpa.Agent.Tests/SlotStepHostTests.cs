@@ -304,6 +304,33 @@ public sealed class SlotStepHostTests(SlotAccountsFixture slots) : IClassFixture
     }
 
     [Fact]
+    public async Task ADR_006_the_sweep_ends_what_runs_under_the_slot_outside_any_job()
+    {
+        if (CannotStart() || !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var slot = slots.Slots[0];
+        // Nothing runs under the slot between attempts.
+        Assert.Equal(0, slot.EndProcesses());
+
+        // A process of the slot the sweep must end: here an attempt's step, started directly on the host, stands
+        // for one that left its Job.
+        var python = new PythonFixture("minimal_step.py").Resolve(Dispatch([])).FileName;
+        var directory = Path.Combine(slots.Attempts, "sweep-" + Guid.NewGuid().ToString("N")[..8]);
+        using (var step = new JobObjectStepHost([slot]).Start(new StepStart(python, ["-I", "-c", "import time; time.sleep(60)"], directory, AttemptLimits.Default)))
+        {
+            Assert.True(slot.EndProcesses() >= 1);
+            await step.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            Assert.True(step.HasExited);
+            Assert.Equal(0, slot.EndProcesses());
+        }
+
+        Directory.Delete(directory, recursive: true);
+    }
+
+    [Fact]
     public void ADR_006_a_host_with_slots_says_which_rights_its_account_lacks()
     {
         if (Skipped() || !OperatingSystem.IsWindows())

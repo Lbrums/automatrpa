@@ -49,7 +49,29 @@ public sealed class SlotAccount : IDisposable
             throw new Win32Exception(Marshal.GetLastPInvokeError());
         }
 
-        return new SlotAccount(name, sid, token);
+        var account = new SlotAccount(name, sid, token);
+        // Ends what a previous run of the agent left under the slot; also runs the sweep once, so its code is
+        // ready before an attempt ends (F-14).
+        account.EndProcesses();
+        return account;
+    }
+
+    /// <summary>Ends every process running under the slot account (ADR-006, rule 6). The agent calls it once the
+    /// attempt's Job is ended, so any process left is one that ran outside the Job. It opens the processes while
+    /// impersonating the slot, whose own processes grant it access, and returns how many it ended.</summary>
+    /// <exception cref="InvalidOperationException">A process of the slot was still running after the sweep.</exception>
+    public int EndProcesses()
+    {
+        var sid = new byte[Sid.BinaryLength];
+        Sid.GetBinaryForm(sid, 0);
+        var ended = 0;
+        var left = 0;
+        WindowsIdentity.RunImpersonated(token, () =>
+        {
+            ended = SlotProcesses.Sweep(sid, terminate: true);
+            left = SlotProcesses.Sweep(sid, terminate: false);
+        });
+        return left == 0 ? ended : throw new InvalidOperationException($"{left} process(es) of slot {Name} still run after the sweep");
     }
 
     /// <summary>A new primary token of the slot, lowered to Low integrity (ADR-006, rule 2): the step writes only to
@@ -104,6 +126,136 @@ public sealed class SlotAccount : IDisposable
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetTokenInformation(SafeAccessTokenHandle token, int kind, IntPtr information, int length);
+}
+
+/// <summary>The processes of one account, found and ended with the impersonated slot's own access (ADR-006, rule
+/// 6). Only native calls and types already loaded run while impersonating: the slot cannot read the agent's files
+/// (F-14).</summary>
+internal static class SlotProcesses
+{
+    private const uint QueryLimitedInformation = 0x1000;
+    private const uint Terminate = 0x1;
+    private const uint Synchronize = 0x100000;
+    private const uint TokenQuery = 0x8;
+    private const int TokenUser = 1;
+
+    /// <summary>Counts the processes whose user is <paramref name="sid"/> and, when <paramref name="terminate"/>,
+    /// ends each one and waits for it.</summary>
+    internal static int Sweep(byte[] sid, bool terminate)
+    {
+        var pids = new uint[4096];
+        if (!K32EnumProcesses(pids, (uint)(pids.Length * sizeof(uint)), out var bytes))
+        {
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        }
+
+        var found = 0;
+        var buffer = new byte[256];
+        for (var i = 0; i < bytes / sizeof(uint); i++)
+        {
+            var process = OpenProcess(QueryLimitedInformation | Terminate | Synchronize, false, pids[i]);
+            if (process == IntPtr.Zero)
+            {
+                // Not the slot's, or already gone.
+                continue;
+            }
+
+            try
+            {
+                if (!RunsAs(process, sid, buffer))
+                {
+                    continue;
+                }
+
+                found++;
+                if (terminate && TerminateProcess(process, 1))
+                {
+                    _ = WaitForSingleObject(process, 5000);
+                }
+            }
+            finally
+            {
+                _ = CloseHandle(process);
+            }
+        }
+
+        return found;
+    }
+
+    private static bool RunsAs(IntPtr process, byte[] sid, byte[] buffer)
+    {
+        if (!OpenProcessToken(process, TokenQuery, out var token))
+        {
+            return false;
+        }
+
+        try
+        {
+            // TOKEN_USER { SID_AND_ATTRIBUTES { PSID Sid; DWORD Attributes; } } with the SID after it.
+            var info = Marshal.AllocHGlobal(buffer.Length);
+            try
+            {
+                if (!GetTokenInformation(token, TokenUser, info, buffer.Length, out _))
+                {
+                    return false;
+                }
+
+                var user = Marshal.ReadIntPtr(info);
+                if (GetLengthSid(user) != sid.Length)
+                {
+                    return false;
+                }
+
+                Marshal.Copy(user, buffer, 0, sid.Length);
+                return buffer.AsSpan(0, sid.Length).SequenceEqual(sid);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(info);
+            }
+        }
+        finally
+        {
+            _ = CloseHandle(token);
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool K32EnumProcesses([Out] uint[] processIds, uint size, out uint returned);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern IntPtr OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint processId);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetTokenInformation(IntPtr token, int kind, IntPtr information, int length, out int returned);
+
+    [DllImport("advapi32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int GetLengthSid(IntPtr sid);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TerminateProcess(IntPtr process, uint exitCode);
+
+    [DllImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr handle);
 }
 
 /// <summary>Creates, updates and removes the slot accounts and their rights (ADR-006, rule 1): a local user with
