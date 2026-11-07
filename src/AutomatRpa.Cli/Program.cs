@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AutomatRpa.Abstractions.Secrets;
 using AutomatRpa.Flow;
 using AutomatRpa.Flow.Catalog;
 using AutomatRpa.Flow.Diagnostics;
@@ -52,6 +53,12 @@ public static class Program
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
+        if (SecretArguments.Find(args) is { } secret)
+        {
+            error.WriteLine($"'{secret}' is refused: {SecretArguments.Guidance}");
+            return Usage;
+        }
+
         switch (args)
         {
             case ["--version"]:
