@@ -272,6 +272,8 @@ internal static class JobNative
     /// <summary>A Job Object with the attempt's limits and its completion port.</summary>
     internal sealed class Job : IDisposable
     {
+        private static readonly UIntPtr StopKey = 1;
+
         private readonly SafeFileHandle handle;
         private readonly SafeFileHandle port;
         private Thread? watcher;
@@ -298,9 +300,17 @@ internal static class JobNative
         {
             watcher = new Thread(() =>
             {
-                while (GetQueuedCompletionStatus(port, out var message, out _, out _, uint.MaxValue))
+                try
                 {
-                    onMessage(message);
+                    // The Job's messages carry key 0; Dispose posts StopKey to end the loop before the port closes.
+                    while (GetQueuedCompletionStatus(port, out var message, out var key, out _, uint.MaxValue) && key != StopKey)
+                    {
+                        onMessage(message);
+                    }
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The port was closed: nothing more to watch.
                 }
             })
             { IsBackground = true, Name = "attempt job" };
@@ -309,6 +319,12 @@ internal static class JobNative
 
         public void Dispose()
         {
+            if (watcher is not null && !port.IsClosed)
+            {
+                PostQueuedCompletionStatus(port, 0, StopKey, IntPtr.Zero);
+                watcher.Join(TimeSpan.FromSeconds(5));
+            }
+
             handle.Dispose();
             port.Dispose();
         }
@@ -556,6 +572,11 @@ internal static class JobNative
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetQueuedCompletionStatus(SafeFileHandle port, out uint bytes, out UIntPtr key, out IntPtr overlapped, uint milliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostQueuedCompletionStatus(SafeFileHandle port, uint bytes, UIntPtr key, IntPtr overlapped);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
