@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using AutomatRpa.Abstractions.Keys;
+using AutomatRpa.Abstractions.Secrets;
 using AutomatRpa.Agent.Connection;
 using AutomatRpa.Agent.Credentials;
 using AutomatRpa.Agent.Hosting;
@@ -64,6 +65,12 @@ public static class Program
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
+        if (SecretArguments.Find(args) is { } secret)
+        {
+            error.WriteLine($"'{secret}' is refused: {SecretArguments.Guidance}");
+            return Usage;
+        }
+
         switch (args)
         {
             case ["--version"]:
