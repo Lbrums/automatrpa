@@ -381,7 +381,8 @@ public static class SlotProcessRights
         return true;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
+    // TOKEN_PRIVILEGES with one LUID_AND_ATTRIBUTES: the LUID is two DWORDs, so it starts at offset 4, not 8.
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
     private struct TokenPrivileges
     {
         public int Count;
