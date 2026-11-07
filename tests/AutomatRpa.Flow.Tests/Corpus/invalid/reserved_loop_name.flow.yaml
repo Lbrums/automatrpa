@@ -1,0 +1,15 @@
+# Expected diagnostics: Corpus/expected.json.
+#
+schema: automatrpa/flow/v1
+id: reserved_loop_name
+params:
+  ids: { type: list<string> }
+steps:
+  - id: l
+    foreach:
+      items: ${{ params.ids }}
+      as: steps
+      steps:
+        - id: a
+          uses: http.request@1.0.0
+          with: { url: https://x.example }

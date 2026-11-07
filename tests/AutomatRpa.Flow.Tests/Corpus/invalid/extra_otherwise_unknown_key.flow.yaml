@@ -1,0 +1,15 @@
+schema: automatrpa/flow/v1
+id: extra_otherwise_unknown_key
+steps:
+  - id: route
+    choose:
+      - when: ${{ params.x > 1 }}
+        steps:
+          - id: a
+            uses: http.request@1.0.0
+            with: { url: https://x.example }
+      - otherwise:
+          - id: b
+            uses: http.request@1.0.0
+            with: { url: https://y.example }
+            retires: 2

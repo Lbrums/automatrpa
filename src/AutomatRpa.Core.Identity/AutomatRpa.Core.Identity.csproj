@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AutomatRpa.Core.Identity</RootNamespace>
+    <Description>Identity and access module: users, directory groups, service accounts, tokens, sessions and role grants (RF-019).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Persistence\AutomatRpa.Core.Persistence.csproj" />
+  </ItemGroup>
+</Project>

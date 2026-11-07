@@ -1,0 +1,7 @@
+schema: automatrpa/flow/v1
+id: extra_retry_quoted
+steps:
+  - id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example }
+    retry: { max: "3" }

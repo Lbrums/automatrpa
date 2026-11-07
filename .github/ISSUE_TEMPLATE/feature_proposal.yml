@@ -1,0 +1,46 @@
+name: Feature proposal
+description: Propose new functionality. Proposals must state their origin and justification.
+labels: ["proposal"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A proposal is not a requirement until the maintainers approve it and it is added to
+        docs/requirements/specification.md. Check the specification and docs/decisions.md first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What problem does this solve, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: origin
+    attributes:
+      label: Origin
+      description: Where does this need come from (adopting company, use case, incident, standard, threat-model item)? Do not cite or copy material from proprietary products.
+    validations:
+      required: true
+  - type: textarea
+    id: justification
+    attributes:
+      label: Justification
+      description: Why should AutomatRPA do this, and why now? What happens if it does not?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: What should the platform do? Include draft acceptance criteria if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: related
+    attributes:
+      label: Related requirements and decisions
+      description: Existing IDs this relates to or conflicts with (RF-nnn, RNF-nnn, DEC-nn, ADR-nnn).
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

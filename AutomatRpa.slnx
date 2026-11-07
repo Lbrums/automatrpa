@@ -1,0 +1,33 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AutomatRpa.Abstractions/AutomatRpa.Abstractions.csproj" />
+    <Project Path="src/AutomatRpa.Protocol/AutomatRpa.Protocol.csproj" />
+    <Project Path="src/AutomatRpa.Flow/AutomatRpa.Flow.csproj" />
+    <Project Path="src/AutomatRpa.Core.Persistence/AutomatRpa.Core.Persistence.csproj" />
+    <Project Path="src/AutomatRpa.Core.Identity/AutomatRpa.Core.Identity.csproj" />
+    <Project Path="src/AutomatRpa.Core.Configuration/AutomatRpa.Core.Configuration.csproj" />
+    <Project Path="src/AutomatRpa.Core.Orchestration/AutomatRpa.Core.Orchestration.csproj" />
+    <Project Path="src/AutomatRpa.Core.Scheduling/AutomatRpa.Core.Scheduling.csproj" />
+    <Project Path="src/AutomatRpa.Core.Catalog/AutomatRpa.Core.Catalog.csproj" />
+    <Project Path="src/AutomatRpa.Core.Vault/AutomatRpa.Core.Vault.csproj" />
+    <Project Path="src/AutomatRpa.Core.Promotion/AutomatRpa.Core.Promotion.csproj" />
+    <Project Path="src/AutomatRpa.Core.Audit/AutomatRpa.Core.Audit.csproj" />
+    <Project Path="src/AutomatRpa.Platform.Windows/AutomatRpa.Platform.Windows.csproj" />
+    <Project Path="src/AutomatRpa.Core.Host/AutomatRpa.Core.Host.csproj" />
+    <Project Path="src/AutomatRpa.Agent/AutomatRpa.Agent.csproj" />
+    <Project Path="src/AutomatRpa.Cli/AutomatRpa.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AutomatRpa.Agent.Tests/AutomatRpa.Agent.Tests.csproj" />
+    <Project Path="tests/AutomatRpa.Architecture.Tests/AutomatRpa.Architecture.Tests.csproj" />
+    <Project Path="tests/AutomatRpa.Core.Orchestration.Tests/AutomatRpa.Core.Orchestration.Tests.csproj" />
+    <Project Path="tests/AutomatRpa.Core.Persistence.Tests/AutomatRpa.Core.Persistence.Tests.csproj" />
+    <Project Path="tests/AutomatRpa.Flow.Tests/AutomatRpa.Flow.Tests.csproj" />
+    <Project Path="tests/AutomatRpa.Core.Vault.Tests/AutomatRpa.Core.Vault.Tests.csproj" />
+    <Project Path="tests/AutomatRpa.Core.Scheduling.Tests/AutomatRpa.Core.Scheduling.Tests.csproj" />
+    <Project Path="tests/AutomatRpa.Hosts.Tests/AutomatRpa.Hosts.Tests.csproj" />
+    <Project Path="tests/AutomatRpa.Integration.CoreProcess/AutomatRpa.Integration.CoreProcess.csproj" />
+    <Project Path="tests/AutomatRpa.Integration.Tests/AutomatRpa.Integration.Tests.csproj" />
+    <Project Path="tests/AutomatRpa.Protocol.Tests/AutomatRpa.Protocol.Tests.csproj" />
+  </Folder>
+</Solution>

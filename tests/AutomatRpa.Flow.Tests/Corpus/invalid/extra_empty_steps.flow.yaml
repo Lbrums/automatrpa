@@ -1,0 +1,3 @@
+schema: automatrpa/flow/v1
+id: extra_empty_steps
+steps: []

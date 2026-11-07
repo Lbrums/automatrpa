@@ -1,0 +1,24 @@
+# Parallel branches with implicit join; the block's outputs see the steps of every branch.
+schema: automatrpa/flow/v1
+id: parallel_join
+steps:
+  - id: gather
+    parallel:
+      on_failure: wait
+      branches:
+        - steps:
+            - id: from_erp
+              uses: http.request@1.0.0
+              with: { url: https://erp.example/a }
+        - steps:
+            - id: from_bank
+              uses: http.request@1.0.0
+              with: { url: https://bank.example/b }
+      outputs:
+        both_ok: ${{ steps.from_erp.outputs.status == 200 && steps.from_bank.outputs.status == 200 }}
+  - id: check
+    choose:
+      - when: ${{ !steps.gather.outputs.both_ok }}
+        steps:
+          - id: fail
+            stop: { status: failed, message: "Uma das fontes falhou" }

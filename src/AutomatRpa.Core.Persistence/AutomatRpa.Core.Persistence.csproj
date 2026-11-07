@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AutomatRpa.Core.Persistence</RootNamespace>
+    <Description>Persistence module of the core: the platform database (SQLite, ADR-004) with its forward-only migrations, and the run store of each run (AP-07).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <!-- The accepted schema (DEC-79) is the migration itself: the file in docs/ stays the single source of truth. -->
+    <EmbeddedResource Include="..\..\docs\architecture\schema\platform.sql" LogicalName="AutomatRpa.Core.Persistence.Migrations.0001_initial_schema.sql" />
+    <EmbeddedResource Include="..\..\docs\architecture\schema\run-store.sql" LogicalName="AutomatRpa.Core.Persistence.RunStore.run-store.sql" />
+    <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

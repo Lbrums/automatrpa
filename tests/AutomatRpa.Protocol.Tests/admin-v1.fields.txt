@@ -1,0 +1,22 @@
+# Released surface of automatrpa.admin.v1 (RNF-011, ADR-013). Never edit or remove a line; append new ones.
+field automatrpa.admin.v1.Caller.logon = 3 : string
+field automatrpa.admin.v1.Caller.process_id = 4 : uint32
+field automatrpa.admin.v1.Caller.session_id = 5 : uint32
+field automatrpa.admin.v1.Caller.sid = 2 : string
+field automatrpa.admin.v1.Caller.user = 1 : string
+field automatrpa.admin.v1.Progress.done = 3 : bool
+field automatrpa.admin.v1.Progress.percent = 2 : uint32
+field automatrpa.admin.v1.Progress.result = 4 : string
+field automatrpa.admin.v1.Progress.stage = 1 : string
+field automatrpa.admin.v1.Status.caller = 2 : automatrpa.admin.v1.Caller
+field automatrpa.admin.v1.Status.maintenance = 4 : bool
+field automatrpa.admin.v1.Status.product_version = 1 : string
+field automatrpa.admin.v1.Status.vault_open = 3 : bool
+rpc automatrpa.admin.v1.LocalAdmin.GetStatus (automatrpa.admin.v1.GetStatusRequest) returns (automatrpa.admin.v1.Status)
+rpc automatrpa.admin.v1.LocalAdmin.RotateMasterKey (automatrpa.admin.v1.RotateMasterKeyRequest) returns (stream automatrpa.admin.v1.Progress)
+field automatrpa.admin.v1.CreateEnrollmentCodeRequest.environment = 1 : string
+field automatrpa.admin.v1.EnrollmentCode.expires_at_unix_ms = 2 : int64
+field automatrpa.admin.v1.EnrollmentCode.token = 1 : string
+field automatrpa.admin.v1.RevokeAgentRequest.agent_id = 1 : string
+rpc automatrpa.admin.v1.LocalAdmin.CreateEnrollmentCode (automatrpa.admin.v1.CreateEnrollmentCodeRequest) returns (automatrpa.admin.v1.EnrollmentCode)
+rpc automatrpa.admin.v1.LocalAdmin.RevokeAgent (automatrpa.admin.v1.RevokeAgentRequest) returns (automatrpa.admin.v1.RevokeAgentResponse)

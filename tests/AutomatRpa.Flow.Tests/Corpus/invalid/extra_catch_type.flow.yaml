@@ -1,0 +1,15 @@
+schema: automatrpa/flow/v1
+id: extra_catch_type
+steps:
+  - id: guard
+    try:
+      steps:
+        - id: a
+          uses: http.request@1.0.0
+          with: { url: https://x.example }
+      catch:
+        steps:
+          - id: b
+            uses: http.request@1.0.0
+            timeout: 30
+            with: { url: https://y.example }

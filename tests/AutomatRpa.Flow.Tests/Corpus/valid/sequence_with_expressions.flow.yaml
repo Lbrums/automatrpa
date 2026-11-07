@@ -1,0 +1,44 @@
+# A sequence of steps whose inputs use every kind of value of this release (M1): literals of each type,
+# whole expressions, interpolation, the escaped marker, lists and objects holding expressions.
+schema: automatrpa/flow/v1
+id: sequence_with_expressions
+description: Fetches open orders and notifies the team about the large ones.
+
+params:
+  since: { type: datetime, required: true }
+  threshold: { type: decimal, default: 1000.00 }
+  codes: { type: list<string>, default: [A1, B2] }
+  max_tickets: { type: int, default: 5 }
+
+steps:
+  - id: fetch
+    uses: http.request@1.1.0
+    credentials: { auth: erp-api }
+    with:
+      url: https://erp.example/orders
+      method: POST
+      query:
+        since: ${{ params.since }}
+        codes: ${{ params.codes }}
+        label: "opened after ${{ string(params.since) }}"
+      timeout_seconds: 20
+    timeout: 5m
+
+  - id: lookup
+    uses: data.lookup@1.0.0
+    with:
+      keys: ["${{ string(steps.fetch.outputs.status) }}", fixed-key, "${{ run.flow_id }}"]
+      as_of: ${{ run.started_at }}
+
+  - id: ticket
+    uses: helpdesk.create_ticket@1.3.0
+    credentials: { auth: helpdesk-api }
+    with:
+      title: "Run ${{ run.id }}: ${{ size(steps.lookup.outputs.missing) }} keys missing, write $${{ literally }}"
+      amount: ${{ params.threshold * decimal(2) }}
+      priority: "${{ steps.fetch.outputs.status == 200 ? 1 : params.max_tickets }}"
+
+outputs:
+  ticket: ${{ steps.ticket.outputs.ticket_id }}
+  missing: ${{ steps.lookup.outputs.missing.map(k, k.upperAscii()) }}
+  note: fixed text

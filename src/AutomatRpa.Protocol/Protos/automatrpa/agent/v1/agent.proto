@@ -1,0 +1,346 @@
+// AutomatRPA agent <-> core protocol, version 1 (ADR-007 Part 1, DEC-56, DEC-62, DEC-69).
+//
+// Public, versioned API (RNF-011): within v1 only compatible changes are allowed (new fields, new messages,
+// new enum values); field numbers are never reused. An incompatible change is a new package, agent.v2.
+// Design notes and the open questions (Q-AG.n) are in docs/architecture/agent-protocol.md.
+//
+// Transport: gRPC bidirectional stream over HTTP/2 with mutual TLS (AP-03). The agent always opens the
+// connection. The agent's identity and environment come from its client certificate, never from a message
+// field (T-01, RF-012).
+syntax = "proto3";
+
+package automatrpa.agent.v1;
+
+option csharp_namespace = "AutomatRpa.Protocol.Agent.V1";
+
+service AgentChannel {
+  // The session: one stream per connected agent, for its whole connection.
+  rpc Connect(stream AgentMessage) returns (stream CoreMessage);
+
+  // Files of a step type version, so the agent can verify and cache them (CA-024.4). The agent asks for
+  // them when a dispatch names a version it does not have yet: first the list, then each file.
+  rpc GetStepTypeFiles(StepTypeRef) returns (StepTypeFiles);
+  rpc GetStepTypeFile(StepTypeFileRequest) returns (stream FileChunk);
+
+  // Enrollment (DEC-94): the agent's first call, over a connection whose client certificate is a self-signed
+  // certificate of a key the agent created on its own server. The only call that accepts a client certificate
+  // the core does not know yet.
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+
+  // Renewal (DEC-94): on a connection authenticated with the agent's current credential, before it expires.
+  rpc RenewCredential(RenewCredentialRequest) returns (RenewCredentialResponse);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Identifiers
+// ---------------------------------------------------------------------------------------------------------
+
+// One attempt of one step run. dispatch_seq is the ownership token (ADR-007 rule 6, AP-05): unique and
+// increasing across the installation, allocated by the core when it records the dispatch.
+message AttemptRef {
+  string attempt_id = 1;   // UUIDv7, as in the data model
+  uint64 dispatch_seq = 2;
+}
+
+message StepTypeRef {
+  string name = 1;          // for example http.request
+  string version = 2;       // exact semantic version (ADR-005)
+  string content_hash = 3;  // sha256 over the file list, as in step_type_versions (DEC-79)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Agent -> core
+// ---------------------------------------------------------------------------------------------------------
+
+message AgentMessage {
+  oneof body {
+    Hello hello = 1;
+    Heartbeat heartbeat = 2;
+    AttemptStarted started = 3;
+    LogBatch logs = 4;
+    StepResult result = 5;
+    DispatchRefused refused = 6;
+  }
+}
+
+// First message of every session (rule 1). Anything else first ends the session.
+message Hello {
+  uint32 protocol_version = 1;      // 1 for this package
+  string agent_version = 2;         // semantic version of the agent build (CA-012.2)
+  string incarnation_id = 3;        // new UUID at each agent process start
+  uint32 slots = 4;
+  repeated string capabilities = 5; // for example python-3.12, browser (RF-008, RF-012)
+  // Attempts the agent still owns: running processes plus finished attempts whose result waits in the
+  // outbox for an acknowledgement (rule 8).
+  repeated AttemptRef in_flight = 6;
+  // Highest dispatch_seq the agent has processed (registered or refused) before building in_flight.
+  uint64 last_dispatch_seq = 7;
+}
+
+message Heartbeat {
+  repeated AttemptRef in_flight = 1;
+  // Agent monotonic clock when this heartbeat was sent; echoed by the core. The lease is anchored on the
+  // send time of the acknowledged heartbeat, never on the arrival of the ack (rule 3).
+  int64 sent_at_agent_ms = 2;
+  uint64 last_dispatch_seq = 3;     // rule 8, DEC-62 (defect C-5)
+}
+
+// The step process is running (attempt: dispatched -> running). Sent once, after the process started and
+// before any log or result of the attempt.
+message AttemptStarted {
+  AttemptRef attempt = 1;
+  int64 started_at_unix_ms = 2;
+}
+
+// Log lines of one attempt, in order. seq is the position in the attempt's log (ADR-009, data model): it
+// starts at 1, has no gaps, and lets the core store each line once even when a batch is sent again.
+message LogBatch {
+  AttemptRef attempt = 1;
+  repeated LogLine lines = 2;
+}
+
+enum LogLevel {
+  LOG_LEVEL_UNSPECIFIED = 0;
+  LOG_LEVEL_DEBUG = 1;
+  LOG_LEVEL_INFO = 2;
+  LOG_LEVEL_WARNING = 3;
+  LOG_LEVEL_ERROR = 4;
+}
+
+enum LogSource {
+  LOG_SOURCE_UNSPECIFIED = 0;
+  LOG_SOURCE_STEP = 1;    // a log message of the step contract (ADR-007 Part 2)
+  LOG_SOURCE_STDOUT = 2;  // a stdout line without the protocol marker
+  LOG_SOURCE_STDERR = 3;
+  LOG_SOURCE_AGENT = 4;   // written by the agent about the attempt
+}
+
+message LogLine {
+  uint64 seq = 1;
+  int64 at_unix_ms = 2;
+  LogLevel level = 3;
+  LogSource source = 4;
+  string message = 5;      // untrusted text (T-09), already masked by the agent (CA-011.4)
+  string fields_json = 6;  // optional structured fields, a JSON object; empty when absent
+  bool truncated = 7;      // the line was cut at the size limit
+}
+
+enum FailureCategory {
+  FAILURE_CATEGORY_UNSPECIFIED = 0;
+  FAILURE_CATEGORY_TRANSIENT = 1;
+  FAILURE_CATEGORY_TIMEOUT = 2;
+  FAILURE_CATEGORY_PERMANENT = 3;
+  FAILURE_CATEGORY_INTERRUPTED = 4;
+  FAILURE_CATEGORY_INTERNAL = 5;
+}
+
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  OUTCOME_SUCCEEDED = 1;
+  OUTCOME_FAILED = 2;
+  OUTCOME_CANCELLED = 3;
+}
+
+// The final result of an attempt (rule 7). result_id is generated once and kept in the agent's outbox, so a
+// result sent again after a network loss is recognised as a duplicate (CA-009.5).
+message StepResult {
+  string result_id = 1;
+  AttemptRef attempt = 2;
+  Outcome outcome = 3;
+  // Outputs as a JSON object, one member per declared output, values in the step contract encoding. The core
+  // validates them against the manifest (CA-004.6).
+  string outputs_json = 4;
+  FailureCategory failure_category = 5;  // set when outcome is FAILED (RF-003)
+  string message = 6;                    // error message, masked (CA-003.6)
+  string details_json = 7;               // error details, a JSON object; empty when absent
+  int64 finished_at_unix_ms = 8;
+  // Highest log seq of the attempt; the core waits for every line up to it before closing the attempt log.
+  uint64 last_log_seq = 9;
+}
+
+// Rule 9: the agent did not start this dispatch. Sent only when no process was started, and always before
+// any heartbeat that stops listing the attempt. The core returns the step to pending without counting a try.
+message DispatchRefused {
+  AttemptRef attempt = 1;
+  RefusalReason reason = 2;
+  string detail = 3;
+}
+
+enum RefusalReason {
+  REFUSAL_REASON_UNSPECIFIED = 0;
+  REFUSAL_REASON_NO_FREE_SLOT = 1;
+  REFUSAL_REASON_LEASE_EXPIRED = 2;
+  REFUSAL_REASON_START_FAILED = 3;
+  REFUSAL_REASON_MISSING_CAPABILITY = 4;
+  REFUSAL_REASON_STEP_TYPE_UNAVAILABLE = 5;  // files could not be fetched or failed the hash check
+  REFUSAL_REASON_DRAINING = 6;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Core -> agent
+// ---------------------------------------------------------------------------------------------------------
+
+message CoreMessage {
+  oneof body {
+    Welcome welcome = 1;
+    Reject reject = 2;
+    Dispatch dispatch = 3;
+    Cancel cancel = 4;
+    ResultAck result_ack = 5;
+    HeartbeatAck heartbeat_ack = 6;
+    LogAck log_ack = 7;
+  }
+}
+
+// Answer to an accepted Hello. The timing values are the installation's (rule 4, DEC-69).
+message Welcome {
+  string session_id = 1;
+  string agent_id = 2;                  // the agent, as identified by its certificate
+  string environment = 3;               // production or development
+  uint32 heartbeat_interval_ms = 4;     // default 2000
+  uint32 lease_ms = 5;                  // default 7000
+  uint32 lost_after_ms = 6;             // default 10000
+  Limits limits = 7;
+}
+
+// Size limits the agent applies before sending (Q-AG.1). Larger outputs travel as artifacts (RF-004).
+message Limits {
+  uint32 max_message_bytes = 1;
+  uint32 max_outputs_bytes = 2;
+  uint32 max_log_line_bytes = 3;
+  uint32 max_log_batch_lines = 4;
+}
+
+// The session is refused or ended; the stream closes after this message.
+message Reject {
+  RejectReason reason = 1;
+  string detail = 2;
+}
+
+enum RejectReason {
+  REJECT_REASON_UNSPECIFIED = 0;
+  REJECT_REASON_PROTOCOL_VERSION = 1;  // CA-012.2
+  REJECT_REASON_AGENT_VERSION = 2;     // CA-012.2
+  REJECT_REASON_CREDENTIAL_REVOKED = 3; // CA-012.1
+  REJECT_REASON_UNKNOWN_AGENT = 4;
+  REJECT_REASON_SUPERSEDED = 5;         // sent on the old stream when a new session of the same agent starts
+  REJECT_REASON_BAD_MESSAGE = 6;
+}
+
+// A new attempt for this agent. The core records it (attempt: dispatched) before sending.
+message Dispatch {
+  AttemptRef attempt = 1;
+  string run_id = 2;
+  string step_run_id = 3;
+  uint32 attempt_number = 4;            // 1 for the first try (the data model's attempts.number)
+  StepTypeRef step_type = 5;
+  string contract_version = 6;          // step contract version of the step type (ADR-007 Part 2)
+  string inputs_json = 7;               // resolved inputs, a JSON object, no secrets (CA-025.4)
+  repeated Credential credentials = 8;  // only those the step declares and the flow may use (RF-011)
+  bool idempotent = 9;                  // DEC-22
+  uint32 timeout_ms = 10;               // effective time limit of the attempt (RF-003)
+  uint32 heartbeat_timeout_ms = 11;     // step without heartbeat for this long = timeout (CA-004.5)
+  uint32 cancel_grace_ms = 12;          // time between a cancel request and a forced stop (CA-004.4)
+  repeated string required_capabilities = 13;
+}
+
+// A credential delivered to one attempt (RF-011). The agent passes it to the step over stdin only, never
+// writes it to disk or logs, masks it in the attempt's output, and wipes it when the attempt ends.
+message Credential {
+  string name = 1;        // the name the step declares
+  string kind = 2;        // secrets.type of the data model: username_password, token, certificate, ssh_key, oauth_client, generic
+  bytes value_json = 3;   // the value, a JSON object in the step contract encoding
+}
+
+message Cancel {
+  AttemptRef attempt = 1;
+  CancelReason reason = 2;
+}
+
+enum CancelReason {
+  CANCEL_REASON_UNSPECIFIED = 0;
+  CANCEL_REASON_REQUESTED = 1;      // a person or the API cancelled the run
+  CANCEL_REASON_SIBLING_FAILED = 2; // DEC-58
+  CANCEL_REASON_RUN_TIMEOUT = 3;    // the run's time limit (RF-003)
+  CANCEL_REASON_RECONCILIATION = 4; // the core no longer owns this attempt on this agent (rule 8)
+}
+
+enum AckStatus {
+  ACK_STATUS_UNSPECIFIED = 0;
+  ACK_STATUS_ACCEPTED = 1;
+  ACK_STATUS_DUPLICATE = 2;
+  ACK_STATUS_STALE = 3;  // not the current attempt (rule 6); recorded in attempt_rejected_results (DEC-59)
+}
+
+message ResultAck {
+  string result_id = 1;
+  AckStatus status = 2;
+}
+
+message HeartbeatAck {
+  int64 echo_sent_at_agent_ms = 1;
+  int64 core_time_unix_ms = 2;
+}
+
+// Lines up to stored_through_seq are stored; the agent may drop them from its buffer.
+message LogAck {
+  AttemptRef attempt = 1;
+  uint64 stored_through_seq = 2;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Step type files
+// ---------------------------------------------------------------------------------------------------------
+
+// The manifest and the files of a step type version. The agent recomputes content_hash from this list and
+// refuses the version when it differs from the one in the dispatch.
+message StepTypeFiles {
+  StepTypeRef step_type = 1;
+  string manifest_json = 2;
+  repeated FileEntry files = 3;
+}
+
+message FileEntry {
+  string path = 1;      // relative, forward slashes, no ".." (validated by the core at publication)
+  string sha256 = 2;
+  int64 size_bytes = 3;
+}
+
+message StepTypeFileRequest {
+  StepTypeRef step_type = 1;
+  string path = 2;      // relative path inside the step type, as listed in its manifest
+}
+
+message FileChunk {
+  int64 offset = 1;
+  bytes data = 2;
+  bool last = 3;
+  string sha256 = 4;    // set on the last chunk; the agent checks it before use (CA-024.4)
+  int64 size_bytes = 5; // set on the first chunk
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Agent credential (DEC-94)
+// ---------------------------------------------------------------------------------------------------------
+
+message EnrollRequest {
+  string code = 1;            // the one-time enrollment code, without the core's fingerprint; never logged
+  string name = 2;            // the agent's display name, usually its server's name
+  string agent_version = 3;
+}
+
+message EnrollResponse {
+  string agent_id = 1;
+  string environment = 2;     // production or development
+  int64 expires_at_unix_ms = 3;
+}
+
+message RenewCredentialRequest {
+  bytes certificate = 1;      // DER, a self-signed certificate of the new key
+  bytes proof = 2;            // the new key's signature over "automatrpa-renew-v1", the agent id and the
+                              // SHA-256 fingerprint of the current credential's public key
+}
+
+message RenewCredentialResponse {
+  int64 expires_at_unix_ms = 1;
+}

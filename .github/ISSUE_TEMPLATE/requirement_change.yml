@@ -1,0 +1,55 @@
+name: Requirement or decision change
+description: Propose changing an approved requirement, acceptance criterion, decision or ADR.
+labels: ["change-proposal"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Approved requirements and decisions change only with maintainer approval.
+        Decisions are never deleted; they are marked "Superseded by ...".
+        Once approved, one pull request updates the source of truth and the traceability matrix together.
+  - type: input
+    id: target
+    attributes:
+      label: Affected IDs
+      description: The requirement, criterion, decision or ADR to change (e.g. RF-009, CA-009.4, DEC-22, ADR-007).
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of change
+      options:
+        - Modify
+        - Supersede
+        - Remove from scope
+        - Clarify wording only
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: Current text
+      description: Quote the current text and give its file.
+    validations:
+      required: true
+  - type: textarea
+    id: proposed
+    attributes:
+      label: Proposed text
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Reason and evidence
+      description: Why the change is needed, with evidence (measurements, PoC results, incidents, adopter needs).
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: Other requirements, decisions, ADRs, acceptance criteria and tests affected; traceability matrix rows to update.
+    validations:
+      required: true

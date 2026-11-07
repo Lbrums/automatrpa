@@ -1,0 +1,225 @@
+{
+  "$comment": "Expected structural diagnostics of every corpus file (CA-001.2). The corpus starts from the PoC-02 and PoC-07 samples (ADR-011, decision 4). Files under invalid/ with no structural diagnostic are refused by the semantic phase, whose expectations come with it.",
+  "files": {
+    "invalid/bad_param_default.flow.yaml": [],
+    "invalid/branch_outputs_mismatch.flow.yaml": [],
+    "invalid/credential_missing.flow.yaml": [],
+    "invalid/credential_not_in_environment.flow.yaml": [],
+    "invalid/credential_undeclared.flow.yaml": [],
+    "invalid/duplicate_id.flow.yaml": [],
+    "invalid/expression_no_clock.flow.yaml": [],
+    "invalid/expression_syntax.flow.yaml": [],
+    "invalid/expression_too_long.flow.yaml": [],
+    "invalid/expression_type_mismatch.flow.yaml": [],
+    "invalid/expression_undefined.flow.yaml": [],
+    "invalid/extra_bad_identifier.flow.yaml": [
+      {
+        "code": "schema.pattern",
+        "line": 2,
+        "column": 5,
+        "path": "id",
+        "arguments": {
+          "rule": "identifier"
+        }
+      },
+      {
+        "code": "schema.required",
+        "line": 4,
+        "column": 5,
+        "path": "steps[0]",
+        "arguments": {
+          "member": "id"
+        }
+      }
+    ],
+    "invalid/extra_catch_type.flow.yaml": [
+      {
+        "code": "schema.pattern",
+        "line": 14,
+        "column": 22,
+        "path": "steps[0].try.catch.steps[0].timeout",
+        "arguments": {
+          "rule": "duration"
+        }
+      }
+    ],
+    "invalid/extra_empty_steps.flow.yaml": [
+      {
+        "code": "schema.min_items",
+        "line": 3,
+        "column": 8,
+        "path": "steps",
+        "arguments": {
+          "limit": "1"
+        }
+      }
+    ],
+    "invalid/extra_no_kind.flow.yaml": [
+      {
+        "code": "schema.node_kind",
+        "line": 4,
+        "column": 5,
+        "path": "steps[0]",
+        "arguments": {
+          "kinds": "uses, choose, parallel, foreach, try, stop, flow"
+        }
+      }
+    ],
+    "invalid/extra_otherwise_unknown_key.flow.yaml": [
+      {
+        "code": "schema.additional_property",
+        "line": 15,
+        "column": 13,
+        "path": "steps[0].choose[1].otherwise[0].retires",
+        "arguments": {
+          "member": "retires"
+        }
+      }
+    ],
+    "invalid/extra_retry_quoted.flow.yaml": [
+      {
+        "code": "schema.type",
+        "line": 7,
+        "column": 19,
+        "path": "steps[0].retry.max",
+        "arguments": {
+          "expected": "integer"
+        }
+      }
+    ],
+    "invalid/finally_sees_no_steps.flow.yaml": [],
+    "invalid/foreach_not_a_list.flow.yaml": [],
+    "invalid/foreach_over_limit.flow.yaml": [],
+    "invalid/interpolate_list.flow.yaml": [],
+    "invalid/literal_type_mismatch.flow.yaml": [],
+    "invalid/missing_input.flow.yaml": [],
+    "invalid/otherwise_not_last.flow.yaml": [],
+    "invalid/reserved_loop_name.flow.yaml": [],
+    "invalid/schema_bad_duration.flow.yaml": [
+      {
+        "code": "schema.pattern",
+        "line": 9,
+        "column": 14,
+        "path": "steps[0].timeout",
+        "arguments": {
+          "rule": "duration"
+        }
+      }
+    ],
+    "invalid/schema_norway.flow.yaml": [
+      {
+        "code": "schema.type",
+        "line": 10,
+        "column": 19,
+        "path": "steps[0].retry.max",
+        "arguments": {
+          "expected": "integer"
+        }
+      }
+    ],
+    "invalid/schema_unknown_key.flow.yaml": [
+      {
+        "code": "schema.additional_property",
+        "line": 9,
+        "column": 5,
+        "path": "steps[0].retries",
+        "arguments": {
+          "member": "retries"
+        }
+      }
+    ],
+    "invalid/schema_version.flow.yaml": [
+      {
+        "code": "schema.version_unsupported",
+        "line": 3,
+        "column": 9,
+        "path": "schema",
+        "arguments": {
+          "version": "automatrpa/flow/v2",
+          "supported": "automatrpa/flow/v1"
+        }
+      }
+    ],
+    "invalid/state_undeclared.flow.yaml": [],
+    "invalid/step_inside_block.flow.yaml": [],
+    "invalid/subflow_not_published.flow.yaml": [],
+    "invalid/unknown_input.flow.yaml": [],
+    "invalid/unknown_step_type.flow.yaml": [],
+    "invalid/unknown_step_version.flow.yaml": [],
+    "invalid/when_not_expression.flow.yaml": [],
+    "invalid/yaml_anchor.flow.yaml": [
+      {
+        "code": "yaml.anchor",
+        "line": 6,
+        "column": 5,
+        "path": "steps[0]",
+        "arguments": {}
+      },
+      {
+        "code": "yaml.alias",
+        "line": 10,
+        "column": 5,
+        "path": "steps[1]",
+        "arguments": {}
+      }
+    ],
+    "invalid/yaml_duplicate_key.flow.yaml": [
+      {
+        "code": "yaml.duplicate_key",
+        "line": 9,
+        "column": 5,
+        "path": "steps[0].with",
+        "arguments": {
+          "key": "with",
+          "first_line": "8"
+        }
+      }
+    ],
+    "invalid/yaml_merge.flow.yaml": [
+      {
+        "code": "yaml.merge_key",
+        "line": 7,
+        "column": 5,
+        "path": "steps[0]",
+        "arguments": {}
+      }
+    ],
+    "invalid/yaml_syntax.flow.yaml": [
+      {
+        "code": "yaml.syntax",
+        "line": 8,
+        "column": 4,
+        "path": "",
+        "arguments": {}
+      }
+    ],
+    "invalid/yaml_tag.flow.yaml": [
+      {
+        "code": "yaml.tag",
+        "line": 7,
+        "column": 11,
+        "path": "steps[0].uses",
+        "arguments": {}
+      }
+    ],
+    "invalid/yaml_two_documents.flow.yaml": [
+      {
+        "code": "yaml.multiple_documents",
+        "line": 9,
+        "column": 1,
+        "path": "",
+        "arguments": {}
+      }
+    ],
+    "valid/calendar_and_time.flow.yaml": [],
+    "valid/choose_with_outputs.flow.yaml": [],
+    "valid/extra_valid_coercion.flow.yaml": [],
+    "valid/foreach_files.flow.yaml": [],
+    "valid/parallel_join.flow.yaml": [],
+    "valid/reconcile_orders.flow.yaml": [],
+    "valid/sequence_and_retry.flow.yaml": [],
+    "valid/sequence_with_expressions.flow.yaml": [],
+    "valid/subflow.flow.yaml": [],
+    "valid/try_recovered.flow.yaml": []
+  }
+}

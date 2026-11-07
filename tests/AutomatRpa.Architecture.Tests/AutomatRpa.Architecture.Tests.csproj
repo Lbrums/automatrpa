@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Architecture.Tests</RootNamespace>
+    <Description>Architecture checks of the repository: module dependencies (RNF-020) and Windows-only code confined to platform modules (RNF-001, AP-08).</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="coverlet.MTP" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

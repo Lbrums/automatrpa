@@ -1,0 +1,36 @@
+# Sequence, retry, timeout, literals of every scalar type, interpolation, escaped marker.
+schema: automatrpa/flow/v1
+id: sequence_and_retry
+description: no    # stays the text "no": scalars are typed by the schema, not by YAML 1.1 rules
+params:
+  customer: { type: string, required: true }
+  tolerance: { type: decimal, default: "0.05" }
+  cutoff: { type: datetime, default: "2026-10-30T18:00:00-03:00" }
+  codes: { type: list<string> }
+steps:
+  - id: lookup
+    uses: data.lookup@1.0.0
+    with:
+      keys: [A1, B2, "007"]
+      as_of: 2026-10-30T09:00:00Z
+    timeout: 30s
+    retry: { max: 5, backoff: exponential, initial: 1s, max_interval: 1m, on: [transient, timeout] }
+  - id: call_api
+    uses: http.request@1.1.0
+    credentials: { auth: erp-api }
+    with:
+      url: https://erp.example/customers/${{ params.customer }}/codes?n=${{ size(steps.lookup.outputs.found) }}
+      method: GET
+      timeout_seconds: 20
+      body:
+        literal_marker: "$${{ not an expression }}"
+        tolerance: ${{ params.tolerance }}
+  - id: reconcile
+    uses: finance.reconcile@2.1.0
+    with:
+      orders: ${{ steps.call_api.outputs.body }}
+      statement_date: ${{ params.cutoff }}
+      tolerance: ${{ params.tolerance * decimal("2") }}
+outputs:
+  matched: ${{ steps.reconcile.outputs.matched }}
+  status: ${{ steps.call_api.outputs.status }}

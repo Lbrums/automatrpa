@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Core.Scheduling.Tests</RootNamespace>
+    <Description>Tests of the queue and dispatch (RF-008) over the orchestration module's run queue on a real SQLite file, wired as the host wires them.</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="coverlet.MTP" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Scheduling\AutomatRpa.Core.Scheduling.csproj" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Audit\AutomatRpa.Core.Audit.csproj" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Orchestration\AutomatRpa.Core.Orchestration.csproj" />
+  </ItemGroup>
+</Project>

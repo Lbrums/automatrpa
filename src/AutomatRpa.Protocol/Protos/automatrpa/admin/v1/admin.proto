@@ -1,0 +1,82 @@
+// AutomatRPA local administration channel, version 1 (ADR-013, DEC-85; RF-018).
+//
+// Public, versioned API (RNF-011): within v1 only compatible changes are allowed (new fields, new messages,
+// new enum values, new methods); field numbers are never reused. An incompatible change is a new package,
+// admin.v2.
+//
+// Transport: gRPC over HTTP/2 on a Windows named pipe served by the core's own service (a Unix socket on Linux,
+// for development only). The caller's identity is the operating-system token of the pipe client, read by the
+// core on every call: no message field says who the caller is. Every call, allowed or refused, is audited
+// with that identity and never with the message contents (CA-018.1, CA-020.5).
+//
+// Exclusive commands (a rotation, a restore, a backup) are refused with FAILED_PRECONDITION while another
+// exclusive command runs. Long commands stream their progress.
+syntax = "proto3";
+
+package automatrpa.admin.v1;
+
+option csharp_namespace = "AutomatRpa.Protocol.Admin.V1";
+
+service LocalAdmin {
+  // Diagnostic: the core's version and state, and the caller as the core sees it.
+  rpc GetStatus(GetStatusRequest) returns (Status);
+
+  // Rotates the vault's master key (ADR-012, decision 4): one transaction that re-wraps the data keys, with
+  // no downtime. Exclusive.
+  rpc RotateMasterKey(RotateMasterKeyRequest) returns (stream Progress);
+
+  // Creates a one-time enrollment code for an environment (DEC-94, rule 1; RF-012, T-01). NOT_FOUND when the
+  // environment does not exist.
+  rpc CreateEnrollmentCode(CreateEnrollmentCodeRequest) returns (EnrollmentCode);
+
+  // Revokes every credential of an agent, at once: its open session ends with CREDENTIAL_REVOKED and nothing more
+  // is dispatched to it (DEC-94, rule 6; CA-012.1). NOT_FOUND when the agent does not exist.
+  rpc RevokeAgent(RevokeAgentRequest) returns (RevokeAgentResponse);
+}
+
+message GetStatusRequest {}
+
+message Status {
+  string product_version = 1;
+  Caller caller = 2;
+  bool vault_open = 3;      // the vault store is open in this process
+  bool maintenance = 4;     // the core runs in maintenance mode (ADR-013, rule 7)
+}
+
+// The caller as the core read it from the transport (ADR-013, rule 3). Informational: the core never takes
+// identity from a message.
+message Caller {
+  string user = 1;          // DOMAIN\user on Windows, the user name on Linux
+  string sid = 2;           // the user's SID on Windows, the uid on Linux
+  string logon = 3;         // interactive, network, batch, service... (Windows); peer (Linux)
+  uint32 process_id = 4;
+  uint32 session_id = 5;    // Windows session of the client process; 0 on Linux
+}
+
+message RotateMasterKeyRequest {}
+
+// Progress of a long command. The last message has done set.
+message Progress {
+  string stage = 1;         // a stable code, such as rotating or done
+  uint32 percent = 2;       // 0 to 100
+  bool done = 3;
+  string result = 4;        // on the last message: a non-secret result, such as the new master key id
+}
+
+message CreateEnrollmentCodeRequest {
+  string environment = 1;   // the environment's name
+}
+
+// A new enrollment code. Shown once: the core keeps only its hash.
+message EnrollmentCode {
+  // Secret. What the administrator copies to the agent's server: the code and the fingerprint of the core's TLS
+  // key, "<code>@sha256:<hex>" (DEC-94, rule 1). The core never logs it.
+  string token = 1;
+  int64 expires_at_unix_ms = 2;
+}
+
+message RevokeAgentRequest {
+  string agent_id = 1;
+}
+
+message RevokeAgentResponse {}

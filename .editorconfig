@@ -1,0 +1,28 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{ps1,psm1,psd1,cmd,bat,sln}]
+end_of_line = crlf
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{json,jsonc,yml,yaml,xml,csproj,props,targets,proto,js,ts,tsx,css,html}]
+indent_size = 2
+
+# CTJ001 comes from the analyzer that Corvus.Text.Json (ADR-011) brings to every project that uses it: a style
+# rule asking for UTF-8 literals on its own overloads. The product works with System.Text.Json and decides not to
+# follow it (ADR-011, consequences; PoC-07 F-7).
+[*.cs]
+dotnet_diagnostic.CTJ001.severity = none
+
+# Test names carry the requirement or criterion id with underscores (CLAUDE.md, rule 3: CA_009_4_...).
+[tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none

@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:automatrpa:schema:step-protocol:v1",
+  "title": "AutomatRPA step protocol, version 1",
+  "description": "Messages between the agent and a step process (RF-004, ADR-007 Part 2, DEC-69). One JSON object per line. The agent writes plain lines to the step's stdin; the step prefixes each of its protocol lines on stdout with the attempt marker and one space. See docs/architecture/step-contract.md.",
+  "oneOf": [
+    { "$ref": "#/$defs/agentMessage" },
+    { "$ref": "#/$defs/stepMessage" }
+  ],
+  "$defs": {
+    "agentMessage": {
+      "description": "Agent -> step, on stdin.",
+      "oneOf": [
+        { "$ref": "#/$defs/start" },
+        { "$ref": "#/$defs/cancel" }
+      ]
+    },
+    "stepMessage": {
+      "description": "Step -> agent, on stdout after the marker.",
+      "oneOf": [
+        { "$ref": "#/$defs/hello" },
+        { "$ref": "#/$defs/log" },
+        { "$ref": "#/$defs/progress" },
+        { "$ref": "#/$defs/heartbeat" },
+        { "$ref": "#/$defs/result" },
+        { "$ref": "#/$defs/error" }
+      ]
+    },
+    "start": {
+      "description": "The first line of stdin: the attempt marker, the protocol version, the context, the inputs and the declared credentials. Sent once.",
+      "type": "object",
+      "required": ["type", "protocol_version", "marker", "context", "inputs"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "start" },
+        "protocol_version": { "const": 1 },
+        "marker": {
+          "description": "Random per attempt (128 bits, hex). A stdout line is protocol only when it starts with this marker and one space.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "context": { "$ref": "#/$defs/context" },
+        "inputs": {
+          "description": "Resolved inputs, one member per manifest input that has a value, in the encoding of its type (values/v1). No secrets.",
+          "type": "object",
+          "propertyNames": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/identifier" }
+        },
+        "credentials": {
+          "description": "Only the credentials the manifest declares and the flow may use (RF-011, CA-004.7). The step must not log or persist them.",
+          "type": "object",
+          "propertyNames": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/identifier" },
+          "additionalProperties": { "$ref": "#/$defs/credential" }
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "required": ["run_id", "step_run_id", "attempt_id", "attempt_number", "step_type", "step_version", "work_dir", "timeout_ms", "heartbeat_interval_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "run_id": { "type": "string", "maxLength": 64 },
+        "step_run_id": { "type": "string", "maxLength": 64 },
+        "attempt_id": { "type": "string", "maxLength": 64 },
+        "attempt_number": { "type": "integer", "minimum": 1 },
+        "step_type": { "type": "string", "maxLength": 128 },
+        "step_version": { "type": "string", "maxLength": 32 },
+        "work_dir": {
+          "description": "Absolute path of the attempt directory (ADR-006): the only place the step may write; artifact and table paths are relative to it.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "timeout_ms": { "description": "Time left for the attempt when it started (RF-003).", "type": "integer", "minimum": 1 },
+        "heartbeat_interval_ms": {
+          "description": "The step sends a heartbeat at least this often; silence for the attempt's heartbeat timeout ends it as a timeout (CA-004.5).",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "credential": {
+      "description": "A credential value by secret type (secrets.type of the data model).",
+      "oneOf": [
+        {
+          "type": "object", "required": ["kind", "username", "password"], "additionalProperties": false,
+          "properties": { "kind": { "const": "username_password" }, "username": { "type": "string" }, "password": { "type": "string" } }
+        },
+        {
+          "type": "object", "required": ["kind", "token"], "additionalProperties": false,
+          "properties": { "kind": { "const": "token" }, "token": { "type": "string" } }
+        },
+        {
+          "type": "object", "required": ["kind", "certificate_pem", "private_key_pem"], "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "certificate" },
+            "certificate_pem": { "type": "string" },
+            "private_key_pem": { "type": "string" },
+            "chain_pem": { "type": "string" }
+          }
+        },
+        {
+          "type": "object", "required": ["kind", "private_key"], "additionalProperties": false,
+          "properties": { "kind": { "const": "ssh_key" }, "private_key": { "type": "string" }, "passphrase": { "type": "string" }, "username": { "type": "string" } }
+        },
+        {
+          "type": "object", "required": ["kind", "client_id", "client_secret", "token_url"], "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "oauth_client" },
+            "client_id": { "type": "string" },
+            "client_secret": { "type": "string" },
+            "token_url": { "type": "string" },
+            "scope": { "type": "string" }
+          }
+        },
+        {
+          "type": "object", "required": ["kind", "value"], "additionalProperties": false,
+          "properties": { "kind": { "const": "generic" }, "value": { "type": "string" } }
+        }
+      ]
+    },
+    "cancel": {
+      "description": "Graceful stop request. After grace_ms the agent ends the process; closing stdin means stop now (ADR-007 Part 2, CA-004.4).",
+      "type": "object",
+      "required": ["type", "grace_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "cancel" },
+        "reason": { "type": "string", "enum": ["requested", "sibling_failed", "run_timeout", "reconciliation"] },
+        "grace_ms": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "hello": {
+      "description": "The step's first protocol line, before any other. A step that speaks another version is ended before it starts (CA-004.3).",
+      "type": "object",
+      "required": ["type", "protocol_version"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "hello" },
+        "protocol_version": { "type": "integer", "minimum": 1 },
+        "sdk": {
+          "type": "object",
+          "required": ["name", "version"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "maxLength": 64 },
+            "version": { "type": "string", "maxLength": 32 }
+          }
+        }
+      }
+    },
+    "log": {
+      "type": "object",
+      "required": ["type", "level", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "log" },
+        "level": { "type": "string", "enum": ["debug", "info", "warning", "error"] },
+        "message": { "type": "string" },
+        "fields": { "type": "object" }
+      }
+    },
+    "progress": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "progress" },
+        "fraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "message": { "type": "string", "maxLength": 1000 }
+      }
+    },
+    "heartbeat": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": { "type": { "const": "heartbeat" } }
+    },
+    "result": {
+      "description": "Success: the outputs, one member per manifest output, in the encoding of its type. The core checks them against the manifest (CA-004.6). Tables and artifacts are files in work_dir.",
+      "type": "object",
+      "required": ["type", "outputs"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "result" },
+        "outputs": {
+          "type": "object",
+          "propertyNames": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/identifier" }
+        },
+        "artifacts": {
+          "description": "Other files the step produced and wants kept (screenshots, traces), beyond artifact outputs.",
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/artifact" }
+        }
+      }
+    },
+    "error": {
+      "description": "Failure reported by the step: transient or permanent (RF-003). Timeout, interrupted and internal are set by the platform, never by the step.",
+      "type": "object",
+      "required": ["type", "category", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "error" },
+        "category": { "type": "string", "enum": ["transient", "permanent"] },
+        "message": { "type": "string", "maxLength": 16384 },
+        "details": { "type": "object" }
+      }
+    }
+  }
+}
