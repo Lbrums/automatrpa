@@ -143,9 +143,11 @@ public abstract class StepConformanceTests : IDisposable
     [Fact]
     public async Task CA_004_5_a_step_that_keeps_its_heartbeat_runs_longer_than_the_silence_limit()
     {
-        var outcome = await Run("slow", heartbeatTimeoutMs: 3000, extra: new JsonObject { ["seconds"] = "5" });
+        // The silence counts from the start of the process: the limit leaves room for a slow Python start on a
+        // loaded Windows runner, and the step runs well past it.
+        var outcome = await Run("slow", heartbeatTimeoutMs: 6000, extra: new JsonObject { ["seconds"] = "12" });
 
-        Assert.Equal(Outcome.Succeeded, outcome.Outcome);
+        Assert.Equal((Outcome.Succeeded, string.Empty), (outcome.Outcome, outcome.Message));
         Assert.Equal("{\"done\":true}", outcome.OutputsJson);
     }
 
