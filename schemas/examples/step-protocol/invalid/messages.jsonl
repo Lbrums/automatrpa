@@ -1,0 +1,8 @@
+{"type":"error","category":"timeout","message":"steps cannot report timeout"}
+{"type":"start","protocol_version":1,"marker":"short","context":{},"inputs":{}}
+{"type":"log","level":"trace","message":"unknown level"}
+{"type":"progress","fraction":1.5}
+{"type":"hello"}
+{"type":"result","outputs":{},"artifacts":[{"path":"/etc/passwd"}]}
+{"type":"start","protocol_version":2,"marker":"3f2a9c0e6b1d4f8a9e7c5b3a1d0f2e4c","context":{"run_id":"r","step_run_id":"s","attempt_id":"a","attempt_number":1,"step_type":"x.y","step_version":"1.0.0","work_dir":"C:\\w","timeout_ms":1,"heartbeat_interval_ms":1},"inputs":{}}
+{"type":"surprise"}

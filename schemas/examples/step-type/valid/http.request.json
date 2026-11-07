@@ -1,0 +1,23 @@
+{
+  "manifest_version": 1,
+  "name": "http.request",
+  "version": "1.0.0",
+  "description": "Example manifest (fake): calls an HTTP endpoint and returns the status and the body.",
+  "contract_version": 1,
+  "runtime": { "language": "python", "version": "3.12" },
+  "entry_point": { "path": "src/http_request/main.py" },
+  "dependencies": [{ "name": "httpx", "version": "0.28.1" }],
+  "idempotent": false,
+  "inputs": {
+    "url": { "type": "string", "required": true },
+    "method": { "type": "string", "default": "GET" },
+    "timeout_seconds": { "type": "int", "default": 30 }
+  },
+  "outputs": {
+    "status": { "type": "int" },
+    "body": { "type": "object" }
+  },
+  "credentials": {
+    "auth": { "kinds": ["token", "username_password"], "required": false }
+  }
+}

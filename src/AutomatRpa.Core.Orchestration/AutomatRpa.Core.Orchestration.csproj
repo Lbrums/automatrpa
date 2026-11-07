@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AutomatRpa.Core.Orchestration</RootNamespace>
+    <Description>Orchestration module: flows, versions, runs, step runs, attempts, state machines and promotion requests (RF-001 to RF-003, RF-009, RF-023, RF-027).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Persistence\AutomatRpa.Core.Persistence.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Flow\AutomatRpa.Flow.csproj" />
+  </ItemGroup>
+</Project>

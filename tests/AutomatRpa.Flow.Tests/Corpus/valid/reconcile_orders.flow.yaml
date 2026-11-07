@@ -1,0 +1,72 @@
+# Example flow from ADR-005, unchanged.
+schema: automatrpa/flow/v1
+id: reconcile_orders
+description: Busca os pedidos do dia no ERP e confere com o extrato do banco.
+
+params:
+  reference_date: { type: datetime, required: true }
+  alert_threshold: { type: decimal, default: "1000.00" }
+
+state:                                  # RF-028; ausente = fluxo sem estado
+  variables:
+    last_order_id: { type: int, default: 0 }
+
+run:
+  timeout: 2h
+  on_failure: { retry_run: { max: 1, delay: 30m } }   # RF-003, reagendamento em erro
+
+steps:
+  - id: fetch_orders
+    uses: http.request@1.0.0            # tipo de etapa com versão exata
+    credentials: { auth: erp-api }      # credencial pelo nome (RF-011)
+    with:
+      url: ${{ config.erp_url + "/orders" }}
+      query:
+        since: ${{ state.last_order_id }}
+    timeout: 5m
+    retry: { max: 3, backoff: exponential, initial: 10s, max_interval: 2m, on: [transient, timeout] }
+
+  - id: business_day
+    choose:
+      - when: ${{ calendar.is_business_day("br-national", params.reference_date) }}
+        steps:
+          - id: reconcile
+            uses: finance.reconcile@2.1.0
+            with:
+              orders: ${{ steps.fetch_orders.outputs.body }}
+              statement_date: ${{ params.reference_date }}
+        outputs:                        # saídas do bloco, usadas fora dele
+          divergences: ${{ steps.reconcile.outputs.divergences }}
+      - otherwise:
+          - id: skip_day
+            stop: { status: succeeded, message: "Dia não útil; nada a conciliar." }
+
+  - id: notify_divergences
+    foreach:
+      items: ${{ steps.business_day.outputs.divergences.filter(d, d.amount > params.alert_threshold) }}
+      as: divergence
+      mode: parallel
+      max_parallel: 4
+      max_iterations: 500
+      steps:
+        - id: open_ticket
+          uses: helpdesk.create_ticket@1.3.0
+          credentials: { auth: helpdesk-api }
+          with:
+            title: ${{ "Divergência no pedido " + string(divergence.order_id) }}
+            amount: ${{ divergence.amount }}
+      outputs:
+        ticket: ${{ steps.open_ticket.outputs.ticket_id }}
+
+outputs:
+  tickets: ${{ steps.notify_divergences.outputs.map(i, i.ticket) }}
+
+finally:
+  on: failure                           # ação final (RF-003): failure ou always
+  steps:
+    - id: alert_team
+      uses: email.send@1.0.0
+      credentials: { smtp: smtp-corp }
+      with:
+        to: ${{ config.finance_team_email }}
+        subject: ${{ "Falha na conciliação de " + run.flow_id }}

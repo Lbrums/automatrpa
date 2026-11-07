@@ -1,0 +1,169 @@
+using AutomatRpa.Abstractions.Attempts;
+using AutomatRpa.Abstractions.Runs;
+using AutomatRpa.Abstractions.Secrets;
+using AutomatRpa.Core.Scheduling.Agents;
+using AutomatRpa.Protocol.Agent.V1;
+using Google.Protobuf;
+using DispatchMessage = AutomatRpa.Protocol.Agent.V1.Dispatch;
+
+namespace AutomatRpa.Core.Scheduling.Dispatch;
+
+/// <summary>Protocol values of a dispatch, set by the installation. Defaults from DEC-92.</summary>
+public sealed record StepDispatchOptions
+{
+    /// <summary>A step that sends no heartbeat for this long ends as a timeout (CA-004.5). The SDK sends one every
+    /// third of it.</summary>
+    public TimeSpan StepHeartbeatTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Time between a cancel request and the forced stop of the step (CA-004.4).</summary>
+    public TimeSpan CancelGrace { get; init; } = TimeSpan.FromSeconds(10);
+}
+
+/// <summary>Sends the steps the run engine offers to agents (Architecture v0, "Fluxo de execução de uma etapa";
+/// RF-008, ADR-007). For each ready step it picks an open session of the run's environment that offers every
+/// capability the step needs and has a free slot, the one with the fewest attempts running, and dispatches the
+/// attempt there: the attempt is recorded before the message is sent (rule 6). A step with no agent able to take
+/// it stays pending and is offered again on the next pass.</summary>
+/// <remarks>Credentials (RF-011): once an agent is chosen, the vault releases the credentials the step declares
+/// and the flow binds, and they go into the dispatch, the only message that carries them (DEC-88). A refusal fails
+/// the step before any attempt (CA-011.3); without a vault, a step that needs a credential fails as internal. The
+/// released arrays are zeroed as soon as they are copied into the message. The message's own copy is an
+/// immutable protobuf buffer that cannot be zeroed: it lives until the message is written to the agent's stream
+/// and collected (ADR-012, decision 7, covers the vault's own buffers).</remarks>
+public sealed class StepDispatcher(
+    IRunEngine engine, AgentSessionHub hub, IStepTypeFacts stepTypes, Func<string, string, DispatchMessage, Task<bool>> send, StepDispatchOptions? options = null,
+    ISecretDelivery? secrets = null)
+{
+    private readonly StepDispatchOptions settings = options ?? new StepDispatchOptions();
+
+    /// <summary>One pass: moves every running run forward and dispatches what can go now.</summary>
+    /// <returns>The step runs dispatched in this pass.</returns>
+    public async Task<IReadOnlyList<string>> DispatchReadyAsync()
+    {
+        var sent = new List<string>();
+        // One snapshot: an agent that connects during the pass waits for the next one.
+        var open = hub.OpenSessions();
+        var running = open.ToDictionary(s => s.Session.AgentId, s => s.Running, StringComparer.Ordinal);
+        var sessions = open.Select(s => s.Session).ToList();
+        foreach (var runId in engine.RunningRuns())
+        {
+            foreach (var step in engine.Advance(runId))
+            {
+                var agent = sessions
+                    .Where(s => s.IsOpen && !s.Draining && s.EnvironmentId == step.EnvironmentId && running[s.AgentId] < s.Slots &&
+                        step.Capabilities.All(c => s.Capabilities.Contains(c, StringComparer.Ordinal)))
+                    .OrderBy(s => running[s.AgentId])
+                    .ThenBy(s => s.AgentId, StringComparer.Ordinal)
+                    .FirstOrDefault();
+                if (agent is null)
+                {
+                    continue;
+                }
+
+                var message = Message(step);
+                if (!AddCredentials(step, message))
+                {
+                    continue;
+                }
+
+                if (await send(agent.AgentId, step.StepRunId, message).ConfigureAwait(false))
+                {
+                    running[agent.AgentId]++;
+                    sent.Add(step.StepRunId);
+                }
+            }
+        }
+
+        return sent;
+    }
+
+    /// <summary>Puts the step's credentials into <paramref name="message"/>.</summary>
+    /// <returns>False when the step failed because a credential was refused.</returns>
+    private bool AddCredentials(ReadyStep step, DispatchMessage message)
+    {
+        if (step.Credentials is not { Count: > 0 } credentials)
+        {
+            return true;
+        }
+
+        if (secrets is null)
+        {
+            engine.FailBeforeDispatch(step.RunId, step.StepRunId, "internal", "vault_unavailable",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["credential"] = credentials[0].Name });
+            return false;
+        }
+
+        var delivery = secrets.Deliver(new SecretDeliveryRequest(step.RunId, step.StepRunId, step.StepId, step.EnvironmentId, step.FlowId, credentials));
+        try
+        {
+            if (delivery.Refusal is { } refusal)
+            {
+                engine.FailBeforeDispatch(step.RunId, step.StepRunId, refusal.Category, refusal.Code,
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["credential"] = refusal.Credential });
+                return false;
+            }
+
+            foreach (var credential in delivery.Credentials)
+            {
+                message.Credentials.Add(new Credential { Name = credential.Name, Kind = credential.Kind, ValueJson = ByteString.CopyFrom(credential.Value) });
+            }
+
+            return true;
+        }
+        finally
+        {
+            delivery.Wipe();
+        }
+    }
+
+    private DispatchMessage Message(ReadyStep step)
+    {
+        var message = new DispatchMessage
+        {
+            StepType = new StepTypeRef { Name = step.StepType, Version = step.StepVersion },
+            ContractVersion = step.ContractVersion,
+            InputsJson = step.InputsJson,
+            Idempotent = stepTypes.IsIdempotent(step.StepTypeVersionId),
+            TimeoutMs = step.TimeoutMs,
+            HeartbeatTimeoutMs = (uint)settings.StepHeartbeatTimeout.TotalMilliseconds,
+            CancelGraceMs = (uint)settings.CancelGrace.TotalMilliseconds,
+        };
+        message.RequiredCapabilities.AddRange(step.Capabilities);
+        return message;
+    }
+}
+
+/// <summary>The core's scheduling loop (M1): each pass takes runs out of the queue under the global limit
+/// (RF-008), moves running runs forward and dispatches their ready steps, and marks silent agents lost (rule 2).
+/// The loop holds no state: after a restart of the core its first pass continues every run from what was
+/// committed (RF-009), and agents that come back reconcile their attempts on Hello (rule 8).</summary>
+/// <remarks>A pass that fails is reported to <paramref name="failed"/> and the loop goes on: the next pass starts
+/// again from the committed state.</remarks>
+public sealed class SchedulingLoop(RunDispatcher runs, StepDispatcher steps, Func<Task> checkLost, Action<Exception>? failed = null)
+{
+    /// <summary>One pass of the loop.</summary>
+    public async Task PassAsync()
+    {
+        runs.DispatchAvailable();
+        await steps.DispatchReadyAsync().ConfigureAwait(false);
+        await checkLost().ConfigureAwait(false);
+    }
+
+    /// <summary>Runs passes every <paramref name="interval"/> until <paramref name="cancellation"/> fires.</summary>
+    public async Task RunAsync(TimeSpan interval, CancellationToken cancellation)
+    {
+        using var timer = new PeriodicTimer(interval);
+        do
+        {
+            try
+            {
+                await PassAsync().ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                failed?.Invoke(error);
+            }
+        }
+        while (await timer.WaitForNextTickAsync(cancellation).ConfigureAwait(false));
+    }
+}

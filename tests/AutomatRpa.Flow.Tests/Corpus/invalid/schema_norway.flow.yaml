@@ -1,0 +1,10 @@
+# Expected diagnostics: Corpus/expected.json.
+#
+# 'no' is not read as false: retry.max must be an integer.
+schema: automatrpa/flow/v1
+id: schema_norway
+steps:
+  - id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example }
+    retry: { max: no }

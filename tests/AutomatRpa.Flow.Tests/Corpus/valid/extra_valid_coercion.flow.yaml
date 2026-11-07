@@ -1,0 +1,7 @@
+schema: automatrpa/flow/v1
+id: extra_valid_coercion
+description: 2024
+steps:
+  - id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example }

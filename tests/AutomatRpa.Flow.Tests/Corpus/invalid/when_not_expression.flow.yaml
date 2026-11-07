@@ -1,0 +1,12 @@
+# Expected diagnostics: Corpus/expected.json.
+#
+schema: automatrpa/flow/v1
+id: when_not_expression
+steps:
+  - id: c
+    choose:
+      - when: "true"
+        steps:
+          - id: a
+            uses: http.request@1.0.0
+            with: { url: https://x.example }

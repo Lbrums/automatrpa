@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AutomatRpa.Platform.Windows</RootNamespace>
+    <Description>Windows platform module (AP-08): the only place for Windows-specific calls (RNF-001).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

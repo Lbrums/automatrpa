@@ -1,0 +1,7 @@
+# Secret scanning (RNF-012). Default gitleaks rules, plus allowlists for files that hold hashes by design.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "NuGet lock files hold package content hashes, not secrets"
+paths = ['''(^|/)packages\.lock\.json$''']
