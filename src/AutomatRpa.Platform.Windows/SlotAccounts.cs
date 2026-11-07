@@ -68,8 +68,19 @@ public sealed class SlotAccount : IDisposable
         var left = new List<string>();
         WindowsIdentity.RunImpersonated(token, () =>
         {
-            ended = SlotProcesses.Sweep(sid, terminate: true, left);
-            _ = SlotProcesses.Sweep(sid, terminate: false, left);
+            // A process's console host (conhost.exe) runs under the slot too and can outlive the terminate of the
+            // first pass for a moment: sweep again until nothing is left, a few times at most.
+            for (var pass = 0; pass < 5; pass++)
+            {
+                left.Clear();
+                ended += SlotProcesses.Sweep(sid, terminate: true, left);
+                if (SlotProcesses.Sweep(sid, terminate: false, left) == 0 && left.Count == 0)
+                {
+                    break;
+                }
+
+                Thread.Sleep(200);
+            }
         });
         return left.Count == 0 ? ended
             : throw new InvalidOperationException($"processes of slot {Name} still run after the sweep: {string.Join(", ", left)}");
