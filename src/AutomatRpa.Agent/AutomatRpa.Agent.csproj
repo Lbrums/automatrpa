@@ -9,5 +9,6 @@
     <ProjectReference Include="..\AutomatRpa.Protocol\AutomatRpa.Protocol.csproj" />
     <ProjectReference Include="..\AutomatRpa.Platform.Windows\AutomatRpa.Platform.Windows.csproj" />
     <PackageReference Include="Grpc.Net.Client" />
+    <InternalsVisibleTo Include="AutomatRpa.Agent.Tests" />
   </ItemGroup>
 </Project>

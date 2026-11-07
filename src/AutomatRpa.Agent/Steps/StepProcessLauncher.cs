@@ -160,31 +160,12 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
             done.TrySetResult(outcome);
         }
 
-        /// <summary>Removes the attempt directory once the process ended, whatever the outcome (CA-012.4): nothing a
-        /// step wrote survives its attempt on the agent's disk. A file the ended process still holds (Windows) is
-        /// retried a few times; what cannot be removed is logged and left.</summary>
+        /// <summary>Removes the attempt directory once the process ended, whatever the outcome (CA-012.4).</summary>
         private async Task RemoveWorkDirAsync()
         {
-            for (var tries = 1; ; tries++)
+            if (await AttemptDirectory.RemoveAsync(workDir, clock).ConfigureAwait(false) is { } failure)
             {
-                try
-                {
-                    if (Directory.Exists(workDir))
-                    {
-                        Directory.Delete(workDir, recursive: true);
-                    }
-
-                    return;
-                }
-                catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && tries < 10)
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(100 * tries), clock).ConfigureAwait(false);
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                {
-                    Log(LogLevel.Warning, LogSource.Agent, "the attempt directory could not be removed: " + e.GetType().Name, string.Empty);
-                    return;
-                }
+                Log(LogLevel.Warning, LogSource.Agent, "the attempt directory could not be removed: " + failure, string.Empty);
             }
         }
 
@@ -467,5 +448,44 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
             "error" => LogLevel.Error,
             _ => LogLevel.Info,
         };
+    }
+}
+
+/// <summary>The removal of an attempt directory (CA-012.4): nothing a step wrote survives its attempt on the
+/// agent's disk. A file the ended process still holds (Windows) is retried for a few seconds.</summary>
+internal static class AttemptDirectory
+{
+    /// <summary>How many times the removal is tried.</summary>
+    internal const int Tries = 10;
+
+    /// <summary>Removes <paramref name="path"/> and everything in it.</summary>
+    /// <param name="path">The attempt directory.</param>
+    /// <param name="clock">The clock of the waits between tries.</param>
+    /// <param name="delete">Deletes a directory tree; the tests replace it.</param>
+    /// <returns>Null when the directory is gone, or the kind of the last error.</returns>
+    internal static async Task<string?> RemoveAsync(string path, TimeProvider clock, Action<string>? delete = null)
+    {
+        delete ??= p => Directory.Delete(p, recursive: true);
+        for (var tries = 1; ; tries++)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                {
+                    delete(path);
+                }
+
+                return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (tries == Tries)
+                {
+                    return e.GetType().Name;
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(20 * tries), clock).ConfigureAwait(false);
+            }
+        }
     }
 }
