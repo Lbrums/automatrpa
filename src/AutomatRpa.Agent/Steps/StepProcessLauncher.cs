@@ -37,8 +37,8 @@ public interface IStepLogSink
 /// stderr is an unstructured log. Inputs and credentials travel only on stdin: never in arguments or environment
 /// variables (RF-011, RNF-003).</summary>
 /// <remarks>The isolation of ADR-006 (Job Object, slot account, Low integrity) wraps the start on Windows in M2.
-/// The attempt directory is created here and left for the artifacts' upload; its removal (CA-012.4) comes with
-/// that upload.</remarks>
+/// The attempt directory is created here and removed once the process ended (CA-012.4); the upload of the
+/// files a step leaves for the core (artifacts and tables, RF-010, M4) will run before that removal.</remarks>
 public sealed class StepProcessLauncher(IStepProgramResolver programs, string attemptsRoot, IStepLogSink logs, TimeProvider clock) : IStepLauncher
 {
     /// <summary>The only step contract version of this release (DEC-89).</summary>
@@ -71,7 +71,18 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
             start.ArgumentList.Add(argument);
         }
 
-        var process = Process.Start(start) ?? throw new InvalidOperationException("the step process did not start");
+        Process process;
+        try
+        {
+            process = Process.Start(start) ?? throw new InvalidOperationException("the step process did not start");
+        }
+        catch
+        {
+            // Nothing ran in it: the folder goes with the refused start (CA-012.4).
+            Directory.Delete(workDir, recursive: true);
+            throw;
+        }
+
         var running = new StepProcess(process, dispatch, workDir, logs, clock);
         running.Begin();
         return Task.FromResult<IStepProcess>(running);
@@ -144,7 +155,37 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
             await process.WaitForExitAsync().ConfigureAwait(false);
             await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
             await watch.ConfigureAwait(false);
-            done.TrySetResult(FinalOutcome());
+            var outcome = FinalOutcome();
+            await RemoveWorkDirAsync().ConfigureAwait(false);
+            done.TrySetResult(outcome);
+        }
+
+        /// <summary>Removes the attempt directory once the process ended, whatever the outcome (CA-012.4): nothing a
+        /// step wrote survives its attempt on the agent's disk. A file the ended process still holds (Windows) is
+        /// retried a few times; what cannot be removed is logged and left.</summary>
+        private async Task RemoveWorkDirAsync()
+        {
+            for (var tries = 1; ; tries++)
+            {
+                try
+                {
+                    if (Directory.Exists(workDir))
+                    {
+                        Directory.Delete(workDir, recursive: true);
+                    }
+
+                    return;
+                }
+                catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && tries < 10)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(100 * tries), clock).ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Log(LogLevel.Warning, LogSource.Agent, "the attempt directory could not be removed: " + e.GetType().Name, string.Empty);
+                    return;
+                }
+            }
         }
 
         /// <summary>How the attempt ended: a stop by the platform wins; then what the step reported; then the exit.</summary>

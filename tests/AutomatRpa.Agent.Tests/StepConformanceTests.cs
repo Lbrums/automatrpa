@@ -79,6 +79,37 @@ public abstract class StepConformanceTests : IDisposable
         Assert.Contains("Stderr:Warning:a stderr line with ***", all, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("echo")]
+    [InlineData("crash")]
+    [InlineData("error_permanent")]
+    public async Task CA_012_4_after_each_attempt_its_directory_is_gone(string mode)
+    {
+        var outcome = await Run(mode);
+
+        Assert.NotEqual(Outcome.Unspecified, outcome.Outcome);
+        // echo also writes a file in the directory before its result.
+        Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+    }
+
+    [Fact]
+    public async Task CA_012_4_a_stopped_attempt_leaves_no_directory()
+    {
+        var inputs = new JsonObject { ["mode"] = "busy" };
+        var process = await Launcher().StartAsync(Dispatch(inputs), TestContext.Current.CancellationToken);
+        for (var waited = 0; !logs.All().Contains("running busy", StringComparison.Ordinal); waited += 50)
+        {
+            Assert.True(waited < 60000, "the step did not start: " + logs.All());
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        await process.StopAsync(TimeSpan.FromSeconds(1));
+        var outcome = await process.Completion.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+
+        Assert.Equal(Outcome.Cancelled, outcome.Outcome);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+    }
+
     [Fact]
     public async Task CA_011_4_credential_values_are_masked_in_everything_the_step_writes()
     {

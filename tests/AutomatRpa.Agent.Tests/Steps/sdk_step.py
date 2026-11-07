@@ -22,6 +22,7 @@ def handle(ctx: StepContext) -> dict[str, object] | None:
         print("a plain stdout line")
         print("a stderr line with " + token, file=sys.stderr)
         sys.stderr.flush()
+        (ctx.work_dir / "scratch.txt").write_text("left by the step", encoding="utf-8")
         return {"echo": ctx.inputs.get("value"), "work_dir_known": ctx.work_dir.is_dir(), "leak": token}
     if mode == "error_transient":
         raise TransientError("the fake service said try later")
