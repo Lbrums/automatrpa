@@ -63,6 +63,10 @@ public sealed class AgentSession
     /// <summary>What the agent offers (interpreters, browsers), from its Hello (RF-008).</summary>
     public IReadOnlyList<string> Capabilities { get; internal set; } = [];
 
+    /// <summary>The agent is draining (RF-012, CA-012.5): it gets no new step and finishes the ones it runs.
+    /// Read from <c>agents.draining</c> at each <see cref="AgentSessionHub.OpenSessions"/>.</summary>
+    public bool Draining { get; internal set; }
+
     internal DateTimeOffset LastHeartbeat { get; set; }
 }
 
@@ -275,12 +279,30 @@ public sealed class AgentSessionHub
         }
     }
 
-    /// <summary>The open sessions, with how many attempts each agent runs now (its live attempts).</summary>
+    /// <summary>The open sessions, with how many attempts each agent runs now (its live attempts), and whether
+    /// each agent is draining.</summary>
     public IReadOnlyList<(AgentSession Session, int Running)> OpenSessions()
     {
         lock (gate)
         {
-            return [.. byAgent.Values.Where(s => s.IsOpen).Select(s => (s, attempts.Live(s.AgentId).Count))];
+            var draining = new HashSet<string>(StringComparer.Ordinal);
+            using (var read = connection.CreateCommand())
+            {
+                read.CommandText = "SELECT id FROM agents WHERE draining = 1;";
+                using var rows = read.ExecuteReader();
+                while (rows.Read())
+                {
+                    draining.Add(rows.GetString(0));
+                }
+            }
+
+            var open = byAgent.Values.Where(s => s.IsOpen).ToList();
+            foreach (var session in open)
+            {
+                session.Draining = draining.Contains(session.AgentId);
+            }
+
+            return [.. open.Select(s => (s, attempts.Live(s.AgentId).Count))];
         }
     }
 
