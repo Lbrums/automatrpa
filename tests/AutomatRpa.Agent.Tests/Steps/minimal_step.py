@@ -4,6 +4,7 @@ The mode input picks a behaviour, so one file covers the agent's cases. Standard
 token it prints is fake.
 """
 import json
+import os
 import sys
 import threading
 import time
@@ -52,6 +53,8 @@ def main() -> int:
         print("a stderr line with " + token, file=sys.stderr)
         sys.stderr.flush()
         sys.stdout.flush()
+        with open(os.path.join(start["context"]["work_dir"], "scratch.txt"), "w", encoding="utf-8") as scratch:
+            scratch.write("left by the step")
         send({"type": "result", "outputs": {"echo": inputs.get("value"), "work_dir_known": bool(start["context"]["work_dir"]), "leak": token}})
         return 0
     if mode == "error_transient":
