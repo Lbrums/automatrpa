@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:automatrpa:schema:step-type:v1",
+  "title": "AutomatRPA step-type manifest, version 1",
+  "description": "The manifest of one step type version (RF-004). Stored in step_type_versions.manifest (DEC-79). Structure only: the semantic rules (catalog libraries, capabilities, defaults matching their types) are checked by the platform validator (ADR-005, ADR-011). See docs/architecture/step-contract.md.",
+  "type": "object",
+  "required": ["manifest_version", "name", "version", "contract_version", "runtime", "entry_point"],
+  "additionalProperties": false,
+  "properties": {
+    "manifest_version": { "const": 1 },
+    "name": {
+      "description": "Dotted name, for example http.request; unique per environment (step_types.name).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+      "maxLength": 128
+    },
+    "version": {
+      "description": "Exact semantic version (ADR-005): flows reference name@version.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "maxLength": 32
+    },
+    "description": { "type": "string", "maxLength": 2000 },
+    "contract_version": {
+      "description": "Step protocol version the step speaks (ADR-007 Part 2); 1 for this release.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "runtime": {
+      "description": "Execution environment. In v1 only Python steps exist (DEC-13); other languages implement the same contract without an SDK (CA-004.2).",
+      "type": "object",
+      "required": ["language", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "language": { "type": "string", "enum": ["python", "executable"] },
+        "version": {
+          "description": "For python, major.minor of an interpreter in the catalog (RF-024); for executable, the contract does not care and the value is informative.",
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+){0,2}$",
+          "maxLength": 32
+        }
+      }
+    },
+    "entry_point": {
+      "description": "What the agent starts. python: a module path in the step type files, run with the catalog interpreter; executable: a file in the step type files. Never a shell command line.",
+      "type": "object",
+      "required": ["path"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/relativePath" }
+      }
+    },
+    "dependencies": {
+      "description": "Catalog libraries the step needs, with exact versions (RF-024, DEC-23). Resolved against the installation's catalog at publication (CA-024.2).",
+      "type": "array",
+      "maxItems": 200,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": ["name", "version"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$", "maxLength": 128 },
+          "version": { "type": "string", "pattern": "^[0-9A-Za-z.+!-]+$", "maxLength": 64 }
+        }
+      }
+    },
+    "idempotent": {
+      "description": "Safe to run again after an interruption. Absent means false (Q-05, DEC-22).",
+      "type": "boolean"
+    },
+    "capabilities": {
+      "description": "Agent capabilities the step needs, for example browser (RF-008, RF-012).",
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9.-]*$", "maxLength": 64 }
+    },
+    "inputs": {
+      "type": "object",
+      "propertyNames": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/identifier" },
+      "additionalProperties": { "$ref": "#/$defs/input" }
+    },
+    "outputs": {
+      "type": "object",
+      "propertyNames": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/identifier" },
+      "additionalProperties": { "$ref": "#/$defs/output" }
+    },
+    "credentials": {
+      "description": "Credentials the step declares (RF-011). A flow binds each one to a vault name (ADR-005); the step receives only these (CA-004.7).",
+      "type": "object",
+      "propertyNames": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/identifier" },
+      "additionalProperties": { "$ref": "#/$defs/credential" }
+    }
+  },
+  "$defs": {
+    "input": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/typeName" },
+        "required": { "type": "boolean" },
+        "default": { "description": "In the encoding of its type; checked by the platform validator." },
+        "description": { "type": "string", "maxLength": 2000 },
+        "columns": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/tableColumns" }
+      }
+    },
+    "output": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/typeName" },
+        "description": { "type": "string", "maxLength": 2000 },
+        "columns": {
+          "description": "Required for a table output: the core checks the rows against it (CA-004.6).",
+          "$ref": "urn:automatrpa:schema:values:v1#/$defs/tableColumns"
+        }
+      }
+    },
+    "credential": {
+      "type": "object",
+      "required": ["kinds"],
+      "additionalProperties": false,
+      "properties": {
+        "kinds": {
+          "description": "Secret types the step accepts: the secrets.type values of the data model (RF-011, DEC-79).",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["username_password", "token", "certificate", "ssh_key", "oauth_client", "generic"] }
+        },
+        "required": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 2000 }
+      }
+    }
+  }
+}

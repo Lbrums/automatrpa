@@ -1,0 +1,482 @@
+using System.Globalization;
+using System.Text.Json;
+using AutomatRpa.Abstractions.Attempts;
+using AutomatRpa.Core.Persistence;
+using AutomatRpa.Protocol.Agent.V1;
+using Microsoft.Data.Sqlite;
+
+namespace AutomatRpa.Core.Scheduling.Agents;
+
+/// <summary>The installation's protocol settings (ADR-007 rule 4, DEC-69, Q-AG.1).</summary>
+public sealed record AgentSessionOptions
+{
+    /// <summary>The only protocol version of this package.</summary>
+    public const uint ProtocolVersion = 1;
+
+    /// <summary>Heartbeat interval, default 2 s.</summary>
+    public uint HeartbeatIntervalMs { get; init; } = 2000;
+
+    /// <summary>Agent lease, default 7 s; always below <see cref="LostAfterMs"/>.</summary>
+    public uint LeaseMs { get; init; } = 7000;
+
+    /// <summary>Silence after which the agent is lost and its attempts are interrupted, default 10 s.</summary>
+    public uint LostAfterMs { get; init; } = 10000;
+
+    /// <summary>Oldest agent version accepted, or null for any (CA-012.2, DEC-92): a setting of the installation,
+    /// with no minimum by default.</summary>
+    public Version? MinimumAgentVersion { get; init; }
+
+    /// <summary>Size limits sent in the Welcome (Q-AG.1, DEC-88).</summary>
+    public Limits Limits { get; init; } = new() { MaxMessageBytes = 4 * 1024 * 1024, MaxOutputsBytes = 1024 * 1024, MaxLogLineBytes = 16 * 1024, MaxLogBatchLines = 500 };
+}
+
+/// <summary>One agent session: one stream, from an accepted Hello until it ends.</summary>
+public sealed class AgentSession
+{
+    internal AgentSession(string sessionId, string agentId, string environment, DateTimeOffset now, string environmentId = "")
+    {
+        SessionId = sessionId;
+        AgentId = agentId;
+        Environment = environment;
+        EnvironmentId = environmentId;
+        LastHeartbeat = now;
+    }
+
+    /// <summary>The session.</summary>
+    public string SessionId { get; }
+
+    /// <summary>The agent, as its certificate identifies it.</summary>
+    public string AgentId { get; }
+
+    /// <summary>Its environment's kind, production or development, as the Welcome states it.</summary>
+    public string Environment { get; }
+
+    /// <summary>The id of its environment: only runs of that environment dispatch to it (DEC-12).</summary>
+    public string EnvironmentId { get; }
+
+    /// <summary>False once the session was superseded, lost or closed.</summary>
+    public bool IsOpen { get; internal set; } = true;
+
+    /// <summary>The attempts the agent runs at once, from its Hello (at least 1).</summary>
+    public int Slots { get; internal set; } = 1;
+
+    /// <summary>What the agent offers (interpreters, browsers), from its Hello (RF-008).</summary>
+    public IReadOnlyList<string> Capabilities { get; internal set; } = [];
+
+    internal DateTimeOffset LastHeartbeat { get; set; }
+}
+
+/// <summary>The result of a Hello.</summary>
+/// <param name="Session">The new session, or null when the Hello was refused.</param>
+/// <param name="Replies">What to send on the new stream, in order: Welcome or Reject, then any reconciliation cancel.</param>
+/// <param name="Superseded">An older session of the same agent, which now gets <see cref="Rejected.Superseded"/>.</param>
+public sealed record HelloOutcome(AgentSession? Session, IReadOnlyList<CoreMessage> Replies, AgentSession? Superseded)
+{
+    /// <summary>The Reject to send on the superseded stream before closing it (Q-AG.5).</summary>
+    public CoreMessage? SupersededReply => Superseded is null ? null : Rejected.Superseded;
+}
+
+/// <summary>The Reject messages of the protocol.</summary>
+public static class Rejected
+{
+    /// <summary>Sent on the old stream when a new session of the same agent starts (Q-AG.5).</summary>
+    public static CoreMessage Superseded => Reject(RejectReason.Superseded, "a new session of this agent started");
+
+    internal static CoreMessage Reject(RejectReason reason, string detail) => new() { Reject = new Reject { Reason = reason, Detail = detail } };
+}
+
+/// <summary>The core side of the agent sessions (ADR-007 Part 1, DEC-88), independent of the transport:
+/// <list type="bullet">
+/// <item>the Hello: version (rule 1, CA-012.2), identity from the certificate (T-01), supersession (Q-AG.5);</item>
+/// <item>heartbeats and their acknowledgement (rule 2), and the loss of a silent agent, whose attempts are
+/// interrupted (CA-009.2);</item>
+/// <item>the ownership token (rule 6) and durable results with accepted, duplicate or stale answers (rule 7,
+/// CA-009.4, CA-009.5);</item>
+/// <item>reconciliation on every Hello and heartbeat (rule 8), and dispatch refusals (rule 9).</item>
+/// </list>
+/// The transport calls it under one lock, so the calls never interleave.</summary>
+public sealed class AgentSessionHub
+{
+    private readonly SqliteConnection connection;
+    private readonly IAttemptLedger attempts;
+    private readonly IAgentStateHistory history;
+    private readonly IAttemptLogStore logs;
+    private readonly AgentSessionOptions options;
+    private readonly TimeProvider clock;
+    private readonly Dictionary<string, AgentSession> byAgent = new(StringComparer.Ordinal);
+    private readonly Lock gate;
+
+    /// <summary>Creates the hub.</summary>
+    public AgentSessionHub(
+        SqliteConnection connection, IAttemptLedger attempts, IAgentStateHistory history, IAttemptLogStore logs, AgentSessionOptions options, TimeProvider clock)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.LeaseMs >= options.LostAfterMs)
+        {
+            throw new ArgumentException("the lease must be shorter than the time to loss (ADR-007 rule 3)", nameof(options));
+        }
+
+        this.connection = connection;
+        // Shared with every other component on this connection (agent credentials among them).
+        gate = PlatformDatabase.Gate(connection);
+        this.attempts = attempts;
+        this.history = history;
+        this.logs = logs;
+        this.options = options;
+        this.clock = clock;
+    }
+
+    /// <summary>Opens a session from the first message of a stream. <paramref name="certificateFingerprint"/> is
+    /// the fingerprint of the client certificate the transport authenticated (mutual TLS, AP-03): the agent's
+    /// identity never comes from a message field (T-01).</summary>
+    public HelloOutcome Open(string certificateFingerprint, AgentMessage first)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        lock (gate)
+        {
+            if (first.BodyCase != AgentMessage.BodyOneofCase.Hello)
+            {
+                return Refuse(RejectReason.BadMessage, "the first message of a session is Hello");
+            }
+
+            var hello = first.Hello;
+            if (hello.ProtocolVersion != AgentSessionOptions.ProtocolVersion)
+            {
+                return Refuse(RejectReason.ProtocolVersion, string.Create(CultureInfo.InvariantCulture,
+                    $"protocol version {hello.ProtocolVersion} is not supported; this core speaks version {AgentSessionOptions.ProtocolVersion}"));
+            }
+
+            // Pre-release and build parts (1.2.0-rc.1, 1.2.0+abc) do not change the comparison.
+            var core = hello.AgentVersion.Split('-', '+')[0];
+            if (!Version.TryParse(core, out var version) || version < options.MinimumAgentVersion)
+            {
+                return Refuse(RejectReason.AgentVersion, $"agent version '{hello.AgentVersion}' is not accepted; the oldest accepted is {options.MinimumAgentVersion?.ToString() ?? "any valid version"}");
+            }
+
+            var now = clock.GetUtcNow();
+            var agent = Agent(certificateFingerprint, now);
+            if (agent.Refusal is { } refusal)
+            {
+                return refusal;
+            }
+
+            var (agentId, environment) = (agent.Id!, agent.Environment!);
+            byAgent.TryGetValue(agentId, out var previous);
+            if (previous is not null)
+            {
+                previous.IsOpen = false;
+            }
+
+            using (var tx = PlatformDatabase.BeginShared(connection))
+            {
+                // DEC-94, rule 5: the first connection with a renewed credential retires the ones issued before it.
+                AgentCredentials.RetirePredecessors(connection, tx, agentId, certificateFingerprint, now.ToUnixTimeMilliseconds());
+                ChangeStatus(tx, agentId, "connected", "hello", """
+                    version = @version, protocol_version = @protocol, capabilities = @capabilities, slots_total = @slots,
+                    last_connected_at = @now, last_seen_at = @now
+                    """, ("@version", hello.AgentVersion), ("@protocol", (long)hello.ProtocolVersion),
+                    ("@capabilities", JsonSerializer.Serialize(hello.Capabilities.ToArray())), ("@slots", (long)Math.Max(1, hello.Slots)),
+                    ("@now", now.ToUnixTimeMilliseconds()));
+                tx.Commit();
+            }
+
+            var session = new AgentSession(Guid.CreateVersion7(now).ToString(), agentId, environment, now, agent.EnvironmentId!);
+            session.Slots = (int)Math.Max(1, hello.Slots);
+            session.Capabilities = [.. hello.Capabilities];
+            byAgent[agentId] = session;
+            var replies = new List<CoreMessage>
+            {
+                new()
+                {
+                    Welcome = new Welcome
+                    {
+                        SessionId = session.SessionId,
+                        AgentId = agentId,
+                        Environment = environment,
+                        HeartbeatIntervalMs = options.HeartbeatIntervalMs,
+                        LeaseMs = options.LeaseMs,
+                        LostAfterMs = options.LostAfterMs,
+                        Limits = options.Limits,
+                    },
+                },
+            };
+            replies.AddRange(Reconcile(agentId, hello.InFlight, hello.LastDispatchSeq, hello: true));
+            return new HelloOutcome(session, replies, previous);
+        }
+    }
+
+    /// <summary>Handles a message of an open session and returns what to send back.</summary>
+    public IReadOnlyList<CoreMessage> Receive(AgentSession session, AgentMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(message);
+        lock (gate)
+        {
+            if (!session.IsOpen)
+            {
+                return [Rejected.Superseded];
+            }
+
+            switch (message.BodyCase)
+            {
+                case AgentMessage.BodyOneofCase.Heartbeat:
+                    session.LastHeartbeat = clock.GetUtcNow();
+                    var replies = new List<CoreMessage>
+                    {
+                        new()
+                        {
+                            HeartbeatAck = new HeartbeatAck
+                            {
+                                EchoSentAtAgentMs = message.Heartbeat.SentAtAgentMs,
+                                CoreTimeUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
+                            },
+                        },
+                    };
+                    replies.AddRange(Reconcile(session.AgentId, message.Heartbeat.InFlight, message.Heartbeat.LastDispatchSeq));
+                    return replies;
+                case AgentMessage.BodyOneofCase.Started:
+                    attempts.Started(session.AgentId, Key(message.Started.Attempt));
+                    return [];
+                case AgentMessage.BodyOneofCase.Logs:
+                    return [Logs(session, message.Logs)];
+                case AgentMessage.BodyOneofCase.Result:
+                    return [Result(session, message.Result)];
+                case AgentMessage.BodyOneofCase.Refused:
+                    attempts.Refused(session.AgentId, Key(message.Refused.Attempt));
+                    return [];
+                default:
+                    session.IsOpen = false;
+                    byAgent.Remove(session.AgentId);
+                    return [Rejected.Reject(RejectReason.BadMessage, $"unexpected message {message.BodyCase} in an open session")];
+            }
+        }
+    }
+
+    /// <summary>Records a new attempt of <paramref name="stepRunId"/> for the agent of <paramref name="session"/>
+    /// before it is sent (rule 6), and returns the dispatch with its ownership token.</summary>
+    public CoreMessage Dispatch(AgentSession session, string stepRunId, AutomatRpa.Protocol.Agent.V1.Dispatch content)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(content);
+        lock (gate)
+        {
+            if (!session.IsOpen)
+            {
+                throw new InvalidOperationException("the session is no longer open");
+            }
+
+            var attempt = attempts.Dispatch(stepRunId, session.AgentId);
+            var dispatch = content.Clone();
+            dispatch.Attempt = Ref(attempt.Key);
+            dispatch.RunId = attempt.RunId;
+            dispatch.StepRunId = attempt.StepRunId;
+            dispatch.AttemptNumber = (uint)attempt.Number;
+            return new CoreMessage { Dispatch = dispatch };
+        }
+    }
+
+    /// <summary>The open sessions, with how many attempts each agent runs now (its live attempts).</summary>
+    public IReadOnlyList<(AgentSession Session, int Running)> OpenSessions()
+    {
+        lock (gate)
+        {
+            return [.. byAgent.Values.Where(s => s.IsOpen).Select(s => (s, attempts.Live(s.AgentId).Count))];
+        }
+    }
+
+    /// <summary>The stream of <paramref name="session"/> ended. The agent becomes disconnected; its attempts stay
+    /// live until it comes back or is lost (rule 2).</summary>
+    public void Close(AgentSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        lock (gate)
+        {
+            if (!session.IsOpen)
+            {
+                return;
+            }
+
+            session.IsOpen = false;
+            using var tx = PlatformDatabase.BeginShared(connection);
+            ChangeStatus(tx, session.AgentId, "disconnected", "stream_closed", "last_seen_at = @now", ("@now", clock.GetUtcNow().ToUnixTimeMilliseconds()));
+            tx.Commit();
+        }
+    }
+
+    /// <summary>Marks as lost every agent silent for <see cref="AgentSessionOptions.LostAfterMs"/> or more and
+    /// interrupts its live attempts (rule 2, CA-009.2). The transport calls it periodically.</summary>
+    /// <returns>The agents marked lost now.</returns>
+    public IReadOnlyList<string> CheckLost()
+    {
+        lock (gate)
+        {
+            var now = clock.GetUtcNow();
+            var lost = byAgent.Values.Where(s => now - s.LastHeartbeat >= TimeSpan.FromMilliseconds(options.LostAfterMs)).ToList();
+            foreach (var session in lost)
+            {
+                session.IsOpen = false;
+                byAgent.Remove(session.AgentId);
+                using var tx = PlatformDatabase.BeginShared(connection);
+                ChangeStatus(tx, session.AgentId, "lost", "heartbeat_timeout", "last_seen_at = @seen",
+                    ("@seen", session.LastHeartbeat.ToUnixTimeMilliseconds()));
+                foreach (var attempt in attempts.Live(session.AgentId))
+                {
+                    attempts.Interrupt(session.AgentId, attempt);
+                }
+
+                tx.Commit();
+            }
+
+            return lost.Select(s => s.AgentId).ToList();
+        }
+    }
+
+    /// <summary>Rule 8: attempts the agent no longer has are interrupted, but only when the agent had already
+    /// processed their dispatch (DEC-62, defect C-5); attempts it reports that the core no longer gives it are
+    /// cancelled on the agent.</summary>
+    /// <remarks>On a Hello, a live attempt whose dispatch is above the last one the agent received went out on a
+    /// stream that has ended, or never went out (the core stopped between recording and sending it): the agent
+    /// can no longer receive it, and the attempt goes back like a refused one, without consuming a try. Left live,
+    /// the first later dispatch would make it look received and lost, and interrupt a step that never started
+    /// (found by the N5 core-kill test, CA-009.1; ADR-007 rule 8 as completed by DEC-91).</remarks>
+    private List<CoreMessage> Reconcile(string agentId, IEnumerable<AttemptRef> inFlight, ulong lastDispatchSeq, bool hello = false)
+    {
+        var reported = inFlight.Select(Key).ToHashSet();
+        var live = attempts.Live(agentId);
+        foreach (var attempt in live.Where(a => !reported.Contains(a)))
+        {
+            if (attempt.DispatchSeq <= lastDispatchSeq)
+            {
+                attempts.Interrupt(agentId, attempt);
+            }
+            else if (hello)
+            {
+                attempts.Refused(agentId, attempt, "dispatch_undelivered");
+            }
+        }
+
+        var owned = live.ToHashSet();
+        return [.. reported.Where(a => !owned.Contains(a)).Select(a => new CoreMessage
+        {
+            Cancel = new Cancel { Attempt = Ref(a), Reason = CancelReason.Reconciliation },
+        })];
+    }
+
+    private CoreMessage Result(AgentSession session, StepResult result)
+    {
+        var outcome = result.Outcome switch
+        {
+            Outcome.Succeeded => AttemptOutcome.Succeeded,
+            Outcome.Cancelled => AttemptOutcome.Cancelled,
+            _ => AttemptOutcome.Failed,
+        };
+        var category = result.FailureCategory switch
+        {
+            FailureCategory.Transient => "transient",
+            FailureCategory.Timeout => "timeout",
+            FailureCategory.Permanent => "permanent",
+            FailureCategory.Interrupted => "interrupted",
+            _ => outcome == AttemptOutcome.Failed ? "internal" : null,
+        };
+        var status = attempts.Complete(session.AgentId, new AttemptResult(
+            result.ResultId, Key(result.Attempt), outcome, category, DateTimeOffset.FromUnixTimeMilliseconds(result.FinishedAtUnixMs), result.OutputsJson,
+            result.Message, result.DetailsJson));
+        return new CoreMessage
+        {
+            ResultAck = new ResultAck
+            {
+                ResultId = result.ResultId,
+                Status = status switch
+                {
+                    ResultStatus.Accepted => AckStatus.Accepted,
+                    ResultStatus.Duplicate => AckStatus.Duplicate,
+                    _ => AckStatus.Stale,
+                },
+            },
+        };
+    }
+
+    /// <summary>Logs are accepted only for attempts dispatched to this agent (DEC-88, section 4).</summary>
+    private CoreMessage Logs(AgentSession session, LogBatch batch)
+    {
+        var key = Key(batch.Attempt);
+        var stored = attempts.Live(session.AgentId).Contains(key)
+            ? logs.Append(key, [.. batch.Lines.Select(l => new AttemptLogLine(
+                l.Seq, DateTimeOffset.FromUnixTimeMilliseconds(l.AtUnixMs), Name(l.Level), Name(l.Source), l.Message, l.Truncated))])
+            : 0UL;
+        return new CoreMessage { LogAck = new LogAck { Attempt = batch.Attempt, StoredThroughSeq = stored } };
+    }
+
+    private static string Name(LogLevel level) => level switch
+    {
+        LogLevel.Debug => "debug",
+        LogLevel.Warning => "warning",
+        LogLevel.Error => "error",
+        _ => "info",
+    };
+
+    private static string Name(LogSource source) => source switch
+    {
+        LogSource.Stdout => "stdout",
+        LogSource.Stderr => "stderr",
+        LogSource.Agent => "agent",
+        _ => "step",
+    };
+
+    /// <summary>The agent of a certificate fingerprint, or the refusal (T-01; CA-012.1).</summary>
+    private (string? Id, string? Environment, HelloOutcome? Refusal, string? EnvironmentId) Agent(string fingerprint, DateTimeOffset now)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT a.id, e.kind, c.revoked_at, c.expires_at, e.id FROM agent_credentials c
+            JOIN agents a ON a.id = c.agent_id JOIN environments e ON e.id = a.environment_id
+            WHERE c.fingerprint = @fingerprint;
+            """;
+        command.Parameters.AddWithValue("@fingerprint", fingerprint ?? string.Empty);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            return (null, null, Refuse(RejectReason.UnknownAgent, "no agent has this certificate"), null);
+        }
+
+        if (!reader.IsDBNull(2) || reader.GetInt64(3) <= now.ToUnixTimeMilliseconds())
+        {
+            return (null, null, Refuse(RejectReason.CredentialRevoked, "the agent's credential is revoked or expired"), null);
+        }
+
+        return (reader.GetString(0), reader.GetString(1), null, reader.GetString(4));
+    }
+
+    /// <summary>Changes the agent's status, bumps its version and writes the history row, all in the shared
+    /// transaction <paramref name="tx"/>.</summary>
+    private void ChangeStatus(SqliteTransaction tx, string agentId, string status, string cause, string extra, params (string Name, object? Value)[] parameters)
+    {
+        string from;
+        using (var read = connection.CreateCommand())
+        {
+            read.Transaction = tx;
+            read.CommandText = "SELECT status FROM agents WHERE id = @id;";
+            read.Parameters.AddWithValue("@id", agentId);
+            from = (string)read.ExecuteScalar()!;
+        }
+
+        using var update = connection.CreateCommand();
+        update.Transaction = tx;
+        update.CommandText = $"UPDATE agents SET status = @status, {extra}, resource_version = resource_version + 1 WHERE id = @id RETURNING resource_version;";
+        update.Parameters.AddWithValue("@status", status);
+        update.Parameters.AddWithValue("@id", agentId);
+        foreach (var (name, value) in parameters)
+        {
+            update.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
+
+        var version = (long)update.ExecuteScalar()!;
+        history.Record(agentId, from, status, cause, version);
+    }
+
+    private static HelloOutcome Refuse(RejectReason reason, string detail) => new(null, [Rejected.Reject(reason, detail)], null);
+
+    private static AttemptKey Key(AttemptRef r) => new(r.AttemptId, r.DispatchSeq);
+
+    private static AttemptRef Ref(AttemptKey k) => new() { AttemptId = k.AttemptId, DispatchSeq = k.DispatchSeq };
+}

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AutomatRpa.Core.Catalog</RootNamespace>
+    <Description>Catalog module: homologated libraries, interpreters, browsers and step types (RF-004, RF-024).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Persistence\AutomatRpa.Core.Persistence.csproj" />
+  </ItemGroup>
+</Project>

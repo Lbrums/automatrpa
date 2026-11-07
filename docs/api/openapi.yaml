@@ -1,0 +1,1266 @@
+openapi: 3.2.0
+info:
+  title: AutomatRPA public API
+  version: 0.1.0
+  summary: Public HTTP API of the AutomatRPA core (RF-017). First part of the machine-readable specification.
+  description: |
+    Accepted (DEC-80): see docs/architecture/api-specification.md, which explains the conventions, lists
+    every planned route and holds the permission matrix. This file holds the conventions and the routes of the
+    central resources (session, flows and versions, runs, logs, artifacts, schedules preview, secrets, events,
+    health). The other routes of the catalog are described in the document and move here as they are specified.
+
+    One API, no private routes (RF-017): the web interface, the CLI and external systems use this document.
+    Local administration commands (catalog, agent credentials, promotion key and origins, mode, backup) are NOT
+    part of it (CA-024.1, CA-026.4, CA-019.6).
+
+    Every operation names the permission it needs in `x-permission`; the document api-specification.md maps
+    each permission to the roles of the RF-019 matrix.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: https://{host}/api/v1
+    description: The core serves the interface and the API on the same origin (ADR-008).
+    variables:
+      host:
+        default: automatrpa.example.internal
+tags:
+  - name: Session
+    description: Login, logout and the identity of the caller (RF-019).
+  - name: Installation
+    description: Mode and environments of the installation (RF-026).
+  - name: Flows
+    description: Flows, their immutable versions and validation (RF-001, RF-025).
+  - name: Runs
+    description: Triggering, history, queue, cancellation and manual resume (RF-008, RF-009, RF-015).
+  - name: Logs and artifacts
+    description: Untrusted data of a run, subject to the retention (RF-010, RF-015).
+  - name: Schedules
+    description: Recurrence rules and calendars (RF-007, RF-022).
+  - name: Secrets
+    description: Write-only secrets; metadata only on the way out (RF-011).
+  - name: Events
+    description: Real-time notices over Server-Sent Events (ADR-009).
+  - name: Health
+    description: Liveness of the core (RNF-006).
+security:
+  - cookieAuth: []
+  - bearerAuth: []
+
+paths:
+  /session:
+    post:
+      tags: [Session]
+      operationId: createSession
+      summary: Log in and open a browser session
+      description: |
+        Sets the session cookie. Repeated failures lock the account (CA-019.3). The first administrator cannot be
+        created here (CA-019.6).
+      security: []
+      x-permission: none
+      x-audit: auth.login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessionLogin' }
+      responses:
+        '200':
+          description: Session open. The cookie is HttpOnly, Secure and SameSite=Strict.
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '423': { $ref: '#/components/responses/Locked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      tags: [Session]
+      operationId: getSession
+      summary: Identity, roles and the CSRF token of the current session
+      x-permission: none
+      responses:
+        '200':
+          description: The current session.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Session]
+      operationId: deleteSession
+      summary: Log out
+      x-permission: none
+      x-audit: auth.logout
+      responses:
+        '204': { description: Session closed. Open event streams of the session are closed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /installation:
+    get:
+      tags: [Installation]
+      operationId: getInstallation
+      summary: Mode, environments, API and product versions
+      description: Tells the client whether the environment parameter is required (mixed mode).
+      x-permission: none
+      responses:
+        '200':
+          description: The installation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Installation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /flows:
+    get:
+      tags: [Flows]
+      operationId: listFlows
+      summary: List flows visible to the caller
+      x-permission: history.view
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+        - name: folder
+          in: query
+          schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          description: Substring of the flow key.
+          schema: { type: string, maxLength: 64 }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of flows.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Flows]
+      operationId: createFlow
+      summary: Create a flow with its first version
+      description: |
+        The flow key is the `id` of the YAML document. The content goes through the same validator as everywhere
+        (CA-001.3); a refused document answers 422 with the diagnostics.
+      x-permission: ide.use
+      x-audit: flow.create
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FlowCreate' }
+      responses:
+        '201':
+          description: Flow and version 1 created.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Flow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /flows/validate:
+    post:
+      tags: [Flows]
+      operationId: validateFlow
+      summary: Validate a flow document without publishing
+      description: |
+        The editor and the CLI use this route: the diagnostics are exactly those of the publication
+        (CA-025.2). Nothing is stored. Valid or not, the answer is 200; `valid` says which.
+      x-permission: ide.use
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FlowValidate' }
+      responses:
+        '200':
+          description: Result of the validation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /flows/{flowId}:
+    get:
+      tags: [Flows]
+      operationId: getFlow
+      summary: A flow, its active version and its runtime settings
+      x-permission: history.view
+      parameters:
+        - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: The flow.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Flow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /flows/{flowId}/versions:
+    get:
+      tags: [Flows]
+      operationId: listFlowVersions
+      summary: Versions of a flow, newest first
+      x-permission: definition.read
+      parameters:
+        - $ref: '#/components/parameters/FlowId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of versions, without the content.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowVersionPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Flows]
+      operationId: publishFlowVersion
+      summary: Save a new version of a flow
+      description: |
+        Versions are immutable (CA-001.1). Content identical to the latest version creates no new version: the
+        latest one is returned with 200. In the development environment the new version becomes the active one.
+      x-permission: ide.use
+      x-audit: flow.version.create
+      parameters:
+        - $ref: '#/components/parameters/FlowId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FlowVersionCreate' }
+      responses:
+        '200':
+          description: The content equals the latest version; nothing was created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowVersion' }
+        '201':
+          description: Version created.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /runs:
+    get:
+      tags: [Runs]
+      operationId: listRuns
+      summary: Run history and queue
+      description: |
+        Filters of the history (CA-015.3). A queued run carries its position and the reason it waits
+        (CA-015.2). The answer carries `position`, the id of the last event read before the query, for the event
+        stream to start from (ADR-009). A request marked as background does not renew the session.
+      x-permission: history.view
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+        - name: flow
+          in: query
+          schema: { type: string, format: uuid }
+        - name: folder
+          in: query
+          schema: { type: string, format: uuid }
+        - name: state
+          in: query
+          schema: { type: array, items: { $ref: '#/components/schemas/RunState' } }
+          style: form
+          explode: false
+        - name: trigger
+          in: query
+          schema: { $ref: '#/components/schemas/TriggerKind' }
+        - name: requestedFrom
+          in: query
+          schema: { type: string, format: date-time }
+        - name: requestedTo
+          in: query
+          schema: { type: string, format: date-time }
+        - name: sort
+          in: query
+          description: '`-requestedAt` (default) or `queue` (dispatch order of the queued runs).'
+          schema: { type: string, enum: [-requestedAt, queue], default: -requestedAt }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Background'
+      responses:
+        '200':
+          description: A page of runs.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    post:
+      tags: [Runs]
+      operationId: createRun
+      summary: Trigger a run
+      description: |
+        Parameters are validated against the declared types before the run is queued (CA-010.1). The same
+        `Idempotency-Key` with the same body returns the run already created (CA-017.2). A token restricted to one
+        flow can trigger only that flow (CA-017.4). Triggering in a production-only installation from the IDE is
+        refused (CA-026.3).
+      x-permission: run.trigger
+      x-audit: run.create
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RunCreate' }
+      responses:
+        '201':
+          description: Run created in state `queued`.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Run' }
+        '200':
+          description: The idempotency key was already used with this body; the original run is returned.
+          headers:
+            Idempotent-Replayed: { schema: { type: boolean } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Run' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /runs/{runId}:
+    get:
+      tags: [Runs]
+      operationId: getRun
+      summary: A run
+      x-permission: history.view
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Background'
+      responses:
+        '200':
+          description: The run.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Run' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /runs/{runId}/cancel:
+    post:
+      tags: [Runs]
+      operationId: cancelRun
+      summary: Request the cancellation of a queued or running run
+      description: |
+        A queued run becomes `cancelled` at once. A running run stays `running` with `cancelRequestedAt` set until
+        its attempts end. Cancelling a run in a final state is a conflict. A developer holds `run.control` only for
+        the runs they triggered in development (Q-AP.3).
+      x-permission: run.control
+      x-audit: run.cancel
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '202':
+          description: Cancellation requested.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Run' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /runs/{runId}/resume:
+    post:
+      tags: [Runs]
+      operationId: resumeRun
+      summary: Resume a failed run from the step that failed
+      description: |
+        The run keeps its id and goes back to `running`, reusing the outputs of the finished steps while they are
+        inside the retention (CA-009.6). Only a `failed` run can be resumed.
+      x-permission: run.control
+      x-audit: run.resume
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '202':
+          description: Resumed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Run' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Purged' }
+
+  /runs/{runId}/step-runs:
+    get:
+      tags: [Runs]
+      operationId: listStepRuns
+      summary: Step runs of a run, with the attempts
+      description: The read-only diagram of the run detail is built from these and the flow version (DEC-44).
+      x-permission: history.view
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Background'
+      responses:
+        '200':
+          description: All step runs of the run.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StepRunList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /attempts/{attemptId}/logs:
+    get:
+      tags: [Logs and artifacts]
+      operationId: listAttemptLogs
+      summary: Log lines of an attempt
+      description: |
+        Lines are untrusted text: render them as text only (T-09). Filter by level and search by text (RF-015).
+        `position` is the `seq` of the last line read; ask again with `after`.
+      x-permission: data.view
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+        - name: after
+          in: query
+          description: Return lines with `seq` greater than this.
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: level
+          in: query
+          schema: { $ref: '#/components/schemas/LogLevel' }
+        - name: q
+          in: query
+          description: Full-text search in the message.
+          schema: { type: string, maxLength: 200 }
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of lines.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Purged' }
+
+  /attempts/{attemptId}/logs/stream:
+    get:
+      tags: [Logs and artifacts, Events]
+      operationId: streamAttemptLogs
+      summary: Follow the log of an attempt live (Server-Sent Events)
+      description: |
+        Resumed by position, not by the event buffer: `after` is the `seq` of the last line the client has
+        (ADR-009). Each `data` is one JSON on one line (T-09). The stream ends when the attempt ends.
+      x-permission: data.view
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+        - name: after
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: Server-Sent Events.
+          content:
+            text/event-stream:
+              itemSchema:
+                type: object
+                required: [event, data]
+                properties:
+                  id: { type: string }
+                  event: { type: string, enum: [log, end, session-expired] }
+                  data:
+                    type: string
+                    contentMediaType: application/json
+                    contentSchema: { $ref: '#/components/schemas/LogLine' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /artifacts/{artifactId}/content:
+    get:
+      tags: [Logs and artifacts]
+      operationId: downloadArtifact
+      summary: Download an artifact
+      description: |
+        Always an attachment with `X-Content-Type-Options: nosniff` and a sandboxing `Content-Security-Policy`,
+        because the content is untrusted (T-09). Screenshots of the IDE (CA-025.5) are the only type served
+        inline, after the core checked the bytes. Every download is audited (RNF-016).
+      x-permission: data.view
+      x-audit: artifact.download
+      parameters:
+        - $ref: '#/components/parameters/ArtifactId'
+      responses:
+        '200':
+          description: The bytes of the artifact.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Purged' }
+
+  /schedules/preview:
+    post:
+      tags: [Schedules]
+      operationId: previewSchedule
+      summary: Next fire times of a recurrence rule
+      description: Lets the interface show the next runs before saving a schedule (CA-007.1, CA-007.2).
+      x-permission: schedule.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SchedulePreviewRequest' }
+      responses:
+        '200':
+          description: The next fire times, in UTC and in the schedule time zone.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchedulePreview' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /secrets:
+    get:
+      tags: [Secrets]
+      operationId: listSecrets
+      summary: Metadata of the secrets
+      description: Names, types, dates and usage. No route ever returns a value (CA-011.1).
+      x-permission: secrets.read
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of secret metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecretPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Secrets]
+      operationId: createSecret
+      summary: Create a secret (the value is write-only)
+      x-permission: secrets.write
+      x-audit: secret.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecretCreate' }
+      responses:
+        '201':
+          description: Created. The value is not in the answer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Secret' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /secrets/{secretId}/value:
+    put:
+      tags: [Secrets]
+      operationId: replaceSecretValue
+      summary: Replace the value of a secret
+      description: Flows do not change; the next delivery uses the new revision. Audited without the value.
+      x-permission: secrets.write
+      x-audit: secret.replace
+      parameters:
+        - $ref: '#/components/parameters/SecretId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecretValue' }
+      responses:
+        '200':
+          description: Replaced. The answer carries the new revision, never the value.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Secret' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+
+  /events:
+    get:
+      tags: [Events]
+      operationId: streamEvents
+      summary: Real-time notices (Server-Sent Events)
+      description: |
+        Notices, not data: the API stays the source of truth (ADR-009). Ids are `<epoch>-<sequence>`. Start from
+        the `position` of the snapshot you read (`lastEventId`); a browser reconnects with the `Last-Event-ID`
+        header. After a restart or a long gap the server sends `reset`: reload what the screen shows.
+        The stream does not renew the session; when it expires the server sends `session-expired` and closes.
+        Each event is authorized against the caller's folders and token scope (CA-015.4, CA-017.4).
+      x-permission: history.view
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+        - name: folder
+          in: query
+          schema: { type: string, format: uuid }
+        - name: flow
+          in: query
+          schema: { type: string, format: uuid }
+        - name: run
+          in: query
+          schema: { type: string, format: uuid }
+        - name: lastEventId
+          in: query
+          description: Where to start; the first connection of a browser cannot send the header.
+          schema: { type: string }
+        - name: Last-Event-ID
+          in: header
+          schema: { type: string }
+      responses:
+        '200':
+          description: Server-Sent Events.
+          content:
+            text/event-stream:
+              itemSchema:
+                type: object
+                required: [event, data]
+                properties:
+                  id: { type: string }
+                  event: { $ref: '#/components/schemas/EventType' }
+                  data:
+                    type: string
+                    contentMediaType: application/json
+                    contentSchema: { $ref: '#/components/schemas/EventNotice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /health/live:
+    get:
+      tags: [Health]
+      operationId: getLiveness
+      summary: The core is running
+      description: |
+        The only route without authentication, and it answers nothing but status. RNF-002 allows this single
+        exception (Q-AP.8, DEC-80).
+      security: []
+      x-permission: none
+      responses:
+        '200':
+          description: Alive.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Liveness' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503':
+          description: Not alive.
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: __Host-arp_session
+      description: |
+        Browser session. Unsafe methods also need the `X-CSRF-Token` header (value from `GET /session`).
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        CLI and service-account token (RF-017). The token is `arp_<prefix>_<secret>`; the server stores only a
+        hash. A token carries its own scope (permissions on environments, folders or flows) and an expiry.
+
+  headers:
+    ETag:
+      description: Version of the resource (`version` column). Send it back in `If-Match` to change the resource.
+      schema: { type: string }
+
+  parameters:
+    Environment:
+      name: environment
+      in: query
+      description: |
+        Environment name. Required when the installation is in mixed mode; implied otherwise.
+      schema: { type: string, enum: [production, development] }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque keyset cursor from `page.nextCursor`.
+      schema: { type: string, maxLength: 512 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: |
+        Repeats of the same request return the same result (CA-017.2). Kept for at least 24 hours (provisional,
+        configurable). The same key with another body is a 422 `idempotency_key_reused`.
+      schema: { type: string, minLength: 8, maxLength: 128 }
+    IfMatch:
+      name: If-Match
+      in: header
+      description: ETag of the resource the change is based on. A stale one is a 412.
+      schema: { type: string }
+    Background:
+      name: X-Arp-Background
+      in: header
+      description: |
+        Marks a refetch caused by an event notice. It does not renew the idle timeout of the session (ADR-009).
+      schema: { type: string, enum: ['1'] }
+    FlowId:
+      name: flowId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RunId:
+      name: runId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AttemptId:
+      name: attemptId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ArtifactId:
+      name: artifactId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    SecretId:
+      name: secretId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Unauthorized:
+      description: No valid credential. The token may be expired or revoked (CA-019.4).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: |
+        Authenticated but not allowed on this resource (RF-019). A resource outside the caller's folders answers
+        404, not 403, so its existence is not revealed (CA-019.7). Every refusal is audited.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: No such resource, or not visible to the caller.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: The state of the resource does not allow the operation, or the name is taken.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PreconditionFailed:
+      description: The `If-Match` version is stale.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Purged:
+      description: The data of the run is past its retention and was erased (CA-010.5).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Invalid:
+      description: Parameters or content refused, with the diagnostics (CA-001.2, CA-010.1).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Locked:
+      description: Account locked after failed attempts (CA-019.3).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: Too many requests or open streams for this identity (RF-017, P1).
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 1 } }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem:
+      type: object
+      description: |
+        RFC 9457 problem details. Never carries a stack trace or an internal path (CA-017.3).
+      required: [type, title, status, code, correlationId]
+      properties:
+        type: { type: string, description: 'Stable URI-like identifier of the kind of problem.' }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string, description: 'Stable machine code, for example `run.not_resumable`.' }
+        correlationId: { type: string }
+        errors:
+          type: array
+          description: Diagnostics of a refused document, or the fields of a refused parameter.
+          items: { $ref: '#/components/schemas/Diagnostic' }
+
+    Diagnostic:
+      type: object
+      description: |
+        A validation error with its place (CA-001.2). The message comes from the platform catalog in the language
+        of the caller, never from a library (ADR-011).
+      required: [code, message]
+      properties:
+        code: { type: string, description: 'For example S002 (structure) or V004 (types).' }
+        message: { type: string }
+        file: { type: string }
+        line: { type: integer, minimum: 1 }
+        column: { type: integer, minimum: 1 }
+        path: { type: string, description: 'For example steps[0].retry.max.' }
+
+    PageInfo:
+      type: object
+      required: [limit]
+      properties:
+        limit: { type: integer }
+        nextCursor: { type: [string, 'null'] }
+
+    EnvironmentName:
+      type: string
+      enum: [production, development]
+
+    RunState:
+      type: string
+      enum: [queued, running, succeeded, failed, cancelled, expired]
+    StepRunState:
+      type: string
+      enum: [pending, running, waiting_retry, succeeded, failed, skipped, cancelled]
+    AttemptState:
+      type: string
+      enum: [dispatched, running, succeeded, failed, cancelled, refused]
+    Priority:
+      type: string
+      enum: [high, normal, low]
+    TriggerKind:
+      type: string
+      enum: [manual, schedule, api, subflow, retry_run, ide]
+    FailureCategory:
+      type: string
+      enum: [transient, timeout, permanent, interrupted, internal]
+    LogLevel:
+      type: string
+      enum: [debug, info, warning, error]
+
+    SessionLogin:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password, writeOnly: true }
+        otp: { type: string, description: 'Time-based code when the second factor is on.', writeOnly: true }
+
+    Session:
+      type: object
+      required: [user, roles, csrfToken, expiresAt]
+      properties:
+        user:
+          type: object
+          required: [id, username, displayName]
+          properties:
+            id: { type: string, format: uuid }
+            username: { type: string }
+            displayName: { type: string }
+        roles:
+          type: array
+          items:
+            type: object
+            required: [role, environment]
+            properties:
+              role: { type: string, enum: [administrator, developer, approver, operator, reader, auditor] }
+              environment: { $ref: '#/components/schemas/EnvironmentName' }
+              folderId: { type: [string, 'null'], format: uuid }
+        csrfToken: { type: string }
+        expiresAt: { type: string, format: date-time }
+
+    Installation:
+      type: object
+      required: [mode, environments, apiVersion, productVersion]
+      properties:
+        name: { type: string }
+        mode: { type: string, enum: [production, development, mixed] }
+        environments:
+          type: array
+          items: { $ref: '#/components/schemas/EnvironmentName' }
+        apiVersion: { type: string, example: v1 }
+        productVersion: { type: string }
+        locale: { type: string, example: pt-BR }
+
+    Flow:
+      type: object
+      required: [id, key, environment, folderId, version]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
+        environment: { $ref: '#/components/schemas/EnvironmentName' }
+        folderId: { type: string, format: uuid }
+        description: { type: [string, 'null'] }
+        activeVersion: { oneOf: [{ $ref: '#/components/schemas/FlowVersionSummary' }, { type: 'null' }] }
+        settings: { $ref: '#/components/schemas/FlowSettings' }
+        archivedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer, description: 'Resource version, also the ETag.' }
+
+    FlowSettings:
+      type: object
+      properties:
+        maxConcurrentRuns: { type: [integer, 'null'], minimum: 1 }
+        overlapPolicy: { type: string, enum: [allow, queue, drop] }
+        maxQueueWaitMs: { type: [integer, 'null'], minimum: 1 }
+        defaultPriority: { $ref: '#/components/schemas/Priority' }
+
+    FlowVersionSummary:
+      type: object
+      required: [id, number, contentHash, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, minimum: 1 }
+        contentHash: { type: string, pattern: '^sha256:[0-9a-f]{64}$' }
+        origin: { type: string, enum: [ide, sdk, cli, api, promotion] }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    FlowVersion:
+      allOf:
+        - $ref: '#/components/schemas/FlowVersionSummary'
+        - type: object
+          properties:
+            flowId: { type: string, format: uuid }
+            message: { type: [string, 'null'] }
+            content:
+              type: string
+              description: Normalized text of the flow file (UTF-8, LF). Omitted in lists.
+
+    FlowCreate:
+      type: object
+      required: [folderId, content]
+      properties:
+        environment: { $ref: '#/components/schemas/EnvironmentName' }
+        folderId: { type: string, format: uuid }
+        content: { type: string, maxLength: 1048576 }
+        message: { type: string, maxLength: 500 }
+
+    FlowVersionCreate:
+      type: object
+      required: [content]
+      properties:
+        content: { type: string, maxLength: 1048576 }
+        message: { type: string, maxLength: 500 }
+
+    FlowValidate:
+      type: object
+      required: [content]
+      properties:
+        environment: { $ref: '#/components/schemas/EnvironmentName' }
+        fileName: { type: string, maxLength: 255 }
+        content: { type: string, maxLength: 1048576 }
+
+    ValidationResult:
+      type: object
+      required: [valid, diagnostics]
+      properties:
+        valid: { type: boolean }
+        diagnostics:
+          type: array
+          items: { $ref: '#/components/schemas/Diagnostic' }
+        contentHash:
+          type: [string, 'null']
+          description: Hash the content would have as a version (CA-025.6).
+
+    RunCreate:
+      type: object
+      required: [flow]
+      properties:
+        flow:
+          type: object
+          description: The flow by id, or by key in an environment.
+          properties:
+            id: { type: string, format: uuid }
+            key: { type: string }
+            environment: { $ref: '#/components/schemas/EnvironmentName' }
+        version:
+          type: integer
+          minimum: 1
+          description: A specific version. Allowed only in the development environment; elsewhere the active version runs.
+        parameters: { type: object, additionalProperties: true }
+        priority: { $ref: '#/components/schemas/Priority' }
+
+    Run:
+      type: object
+      required: [id, environment, flow, flowVersion, state, priority, triggerKind, requestedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        environment: { $ref: '#/components/schemas/EnvironmentName' }
+        flow:
+          type: object
+          required: [id, key]
+          properties:
+            id: { type: string, format: uuid }
+            key: { type: string }
+        flowVersion:
+          type: object
+          required: [id, number]
+          properties:
+            id: { type: string, format: uuid }
+            number: { type: integer }
+        state: { $ref: '#/components/schemas/RunState' }
+        priority: { $ref: '#/components/schemas/Priority' }
+        triggerKind: { $ref: '#/components/schemas/TriggerKind' }
+        triggeredBy: { type: string, description: Label of who or what triggered the run. }
+        scheduleId: { type: [string, 'null'], format: uuid }
+        parentStepRunId: { type: [string, 'null'], format: uuid }
+        retryOfRunId: { type: [string, 'null'], format: uuid }
+        queue:
+          description: Present while the run is queued (CA-015.2).
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [position, reason]
+              properties:
+                position: { type: integer, minimum: 1 }
+                reason: { type: string, enum: [waiting_global_limit, waiting_flow_limit, waiting_slot, missing_capability, no_agent] }
+        requestedAt: { type: string, format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        cancelRequestedAt: { type: [string, 'null'], format: date-time }
+        failureCategory: { oneOf: [{ $ref: '#/components/schemas/FailureCategory' }, { type: 'null' }] }
+        resumeCount: { type: integer }
+        artifacts:
+          type: object
+          properties:
+            count: { type: integer }
+            bytes: { type: integer }
+        dataExpiresAt: { type: [string, 'null'], format: date-time }
+        dataPurged: { type: boolean }
+        version: { type: integer }
+
+    StepRun:
+      type: object
+      required: [id, nodeId, kind, state, version]
+      properties:
+        id: { type: string, format: uuid }
+        parentStepRunId: { type: [string, 'null'], format: uuid }
+        nodeId: { type: string }
+        iterationPath: { type: string }
+        kind: { type: string, enum: [step, choose, parallel, foreach, try, stop, subflow, finally] }
+        state: { $ref: '#/components/schemas/StepRunState' }
+        stepType:
+          oneOf:
+            - type: 'null'
+            - type: object
+              properties:
+                name: { type: string }
+                version: { type: string }
+        pendingReason: { type: [string, 'null'], enum: [waiting_dependencies, waiting_slot, missing_capability, null] }
+        attemptsUsed: { type: integer }
+        maxAttempts: { type: integer }
+        nextAttemptAt: { type: [string, 'null'], format: date-time }
+        childRunId: { type: [string, 'null'], format: uuid }
+        failureCategory: { oneOf: [{ $ref: '#/components/schemas/FailureCategory' }, { type: 'null' }] }
+        startedAt: { type: [string, 'null'], format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        attempts:
+          type: array
+          items: { $ref: '#/components/schemas/Attempt' }
+        version: { type: integer }
+
+    Attempt:
+      type: object
+      required: [id, state, version]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: [integer, 'null'], minimum: 1 }
+        state: { $ref: '#/components/schemas/AttemptState' }
+        agent: { type: string, description: Agent name. }
+        failureCategory: { oneOf: [{ $ref: '#/components/schemas/FailureCategory' }, { type: 'null' }] }
+        dispatchedAt: { type: string, format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        rejectedResults:
+          type: array
+          description: Results that arrived after the attempt was reassigned (DEC-59, CA-015.7).
+          items:
+            type: object
+            required: [reason, receivedAt]
+            properties:
+              reason: { type: string, enum: [obsolete, wrong_agent, wrong_state] }
+              receivedAt: { type: string, format: date-time }
+        version: { type: integer }
+
+    StepRunList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/StepRun' }
+        position: { type: string }
+
+    LogLine:
+      type: object
+      required: [seq, at, level, source, message]
+      properties:
+        seq: { type: integer, minimum: 1 }
+        at: { type: string, format: date-time }
+        level: { $ref: '#/components/schemas/LogLevel' }
+        source: { type: string, enum: [step, stdout, stderr, agent, core] }
+        message: { type: string, description: 'Untrusted text. Render as text only.' }
+        fields: { type: [object, 'null'], additionalProperties: true }
+        truncated: { type: boolean }
+
+    SchedulePreviewRequest:
+      type: object
+      required: [recurrence, timeZone]
+      properties:
+        recurrence: { type: object, additionalProperties: true, description: 'Typed recurrence rule of RF-007.' }
+        timeZone: { type: string, example: America/Sao_Paulo }
+        calendarId: { type: [string, 'null'], format: uuid }
+        nonBusinessDayPolicy: { type: [string, 'null'], enum: [skip, previous, next, null] }
+        count: { type: integer, minimum: 1, maximum: 50, default: 10 }
+
+    SchedulePreview:
+      type: object
+      required: [fires]
+      properties:
+        fires:
+          type: array
+          items:
+            type: object
+            required: [at, local]
+            properties:
+              at: { type: string, format: date-time }
+              local: { type: string, description: Local time with the offset of the schedule time zone. }
+
+    Secret:
+      type: object
+      description: Metadata only. There is no field that holds the value (CA-011.1).
+      required: [id, name, type, revision]
+      properties:
+        id: { type: string, format: uuid }
+        environment: { $ref: '#/components/schemas/EnvironmentName' }
+        name: { type: string }
+        type: { type: string, enum: [username_password, token, certificate, ssh_key, oauth_client, generic] }
+        description: { type: [string, 'null'] }
+        revision: { type: integer }
+        allFlowsAllowed: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        replacedAt: { type: [string, 'null'], format: date-time }
+
+    SecretCreate:
+      type: object
+      required: [name, type, value]
+      properties:
+        environment: { $ref: '#/components/schemas/EnvironmentName' }
+        name: { type: string, pattern: '^[a-z0-9][a-z0-9_.-]*$' }
+        type: { type: string, enum: [username_password, token, certificate, ssh_key, oauth_client, generic] }
+        description: { type: string }
+        value: { $ref: '#/components/schemas/SecretValue' }
+
+    SecretValue:
+      type: object
+      description: Write-only. The fields depend on the secret type.
+      writeOnly: true
+      additionalProperties: true
+
+    EventType:
+      type: string
+      enum: [run.state, step.state, attempt.state, queue.changed, agent.state, reset, session-expired]
+
+    EventNotice:
+      type: object
+      description: |
+        A small notice. It never carries outputs, parameters, variable values or secrets (ADR-009). Apply it to
+        the cache only when `version` is greater than the cached one; the state itself comes from the API.
+      required: [type, at]
+      properties:
+        type: { $ref: '#/components/schemas/EventType' }
+        id: { type: string, format: uuid, description: Id of the resource. }
+        runId: { type: [string, 'null'], format: uuid }
+        flowId: { type: [string, 'null'], format: uuid }
+        folderId: { type: [string, 'null'], format: uuid }
+        environment: { $ref: '#/components/schemas/EnvironmentName' }
+        from: { type: [string, 'null'], description: Previous state (CA-023.2). }
+        to: { type: string, description: New state. }
+        at: { type: string, format: date-time }
+        version: { type: integer, description: Version of the resource after the change. }
+
+    Liveness:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok] }
+
+    FlowPage:
+      type: object
+      required: [items, page]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Flow' } }
+        page: { $ref: '#/components/schemas/PageInfo' }
+    FlowVersionPage:
+      type: object
+      required: [items, page]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/FlowVersionSummary' } }
+        page: { $ref: '#/components/schemas/PageInfo' }
+    RunPage:
+      type: object
+      required: [items, page, position]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Run' } }
+        page: { $ref: '#/components/schemas/PageInfo' }
+        position: { type: string, description: Id of the last event read before this query (ADR-009). }
+    LogPage:
+      type: object
+      required: [items, position]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/LogLine' } }
+        position: { type: integer, description: '`seq` of the last line returned; use it as `after`.' }
+    SecretPage:
+      type: object
+      required: [items, page]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Secret' } }
+        page: { $ref: '#/components/schemas/PageInfo' }

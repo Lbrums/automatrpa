@@ -1,0 +1,165 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using AutomatRpa.Flow;
+using AutomatRpa.Flow.Catalog;
+using AutomatRpa.Flow.Diagnostics;
+using Microsoft.Data.Sqlite;
+
+namespace AutomatRpa.Core.Orchestration.Flows;
+
+/// <summary>Where a flow version comes from (<c>flow_versions.origin</c>).</summary>
+public enum FlowOrigin
+{
+    /// <summary>The IDE (RF-025).</summary>
+    Ide,
+
+    /// <summary>The Python SDK, through the CLI (RF-005).</summary>
+    Sdk,
+
+    /// <summary>The CLI.</summary>
+    Cli,
+
+    /// <summary>The public API (RF-017).</summary>
+    Api,
+}
+
+/// <summary>A flow file to publish.</summary>
+/// <param name="EnvironmentId">The environment.</param>
+/// <param name="FolderId">The folder of a new flow; an existing flow keeps its folder.</param>
+/// <param name="FileName">The file name, for the diagnostics.</param>
+/// <param name="Content">The file as it was sent.</param>
+/// <param name="Origin">Where it comes from.</param>
+/// <param name="CreatedBy">Label of the principal who publishes.</param>
+/// <param name="Message">Optional note of the version.</param>
+public sealed record FlowPublishRequest(
+    string EnvironmentId, string FolderId, string FileName, ReadOnlyMemory<byte> Content, FlowOrigin Origin, string CreatedBy, string? Message = null);
+
+/// <summary>What a publication did.</summary>
+/// <param name="Diagnostics">The validator's errors; when there is any, nothing was written.</param>
+/// <param name="FlowId">The flow, when the file was valid.</param>
+/// <param name="VersionId">The immutable id of the version (CA-001.1).</param>
+/// <param name="VersionNumber">The <c>n</c> of <c>flow@n</c> (ADR-005).</param>
+/// <param name="ContentHash">The identity of the content.</param>
+/// <param name="Created">False when the content equals the latest version, which is returned instead (Q-DM.7).</param>
+public sealed record FlowPublication(
+    IReadOnlyList<FlowDiagnostic> Diagnostics, string? FlowId = null, string? VersionId = null, int? VersionNumber = null, string? ContentHash = null,
+    bool Created = false)
+{
+    /// <summary>Whether the file was valid and the version exists.</summary>
+    public bool IsPublished => VersionId is not null;
+}
+
+/// <summary>Publishes flow versions (RF-001, CA-001.1). The file goes through the single flow validator of ADR-005
+/// (CA-001.3); a valid file becomes a new immutable version of its flow, whose id is a UUIDv7 and whose content is
+/// the normalized text with its hash (ADR-005, Data model D4). The version, its references and, for a first
+/// version, the flow itself are written in one transaction. Publishing the content of the latest version again
+/// creates nothing and returns that version, so a repeated save (network, SDK, IDE) is idempotent (Q-DM.7).</summary>
+/// <remarks>The step-type catalog belongs to the catalog module; the host passes its <see cref="IStepTypeCatalog"/>.</remarks>
+public sealed class FlowPublisher(SqliteConnection connection, IStepTypeCatalog catalog, TimeProvider clock)
+{
+    private readonly FlowValidator validator = new(catalog);
+
+    /// <summary>Validates and publishes <paramref name="request"/>.</summary>
+    public FlowPublication Publish(FlowPublishRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.EnvironmentId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.FolderId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.CreatedBy);
+        var result = validator.Validate(request.FileName, request.Content.Span);
+        if (!result.IsValid)
+        {
+            return new FlowPublication(result.Diagnostics);
+        }
+
+        var document = result.Document!;
+        var key = (string)document["id"]!;
+        var now = clock.GetUtcNow();
+
+        // BeginTransaction takes the write lock at once: two publications of the same flow are serialized.
+        using var transaction = connection.BeginTransaction();
+        var flowId = Scalar<string>(transaction, "SELECT id FROM flows WHERE environment_id = @env AND flow_key = @key;",
+            ("@env", request.EnvironmentId), ("@key", key));
+        if (flowId is null)
+        {
+            flowId = Guid.CreateVersion7(now).ToString();
+            Execute(transaction, """
+                INSERT INTO flows (id, environment_id, folder_id, flow_key, description, created_by, created_at)
+                VALUES (@id, @env, @folder, @key, @description, @by, @at);
+                """,
+                ("@id", flowId), ("@env", request.EnvironmentId), ("@folder", request.FolderId), ("@key", key),
+                ("@description", (string?)document["description"]), ("@by", request.CreatedBy), ("@at", now.ToUnixTimeMilliseconds()));
+        }
+
+        using (var latest = Command(transaction,
+            "SELECT id, version_number, content_hash FROM flow_versions WHERE flow_id = @flow ORDER BY version_number DESC LIMIT 1;",
+            ("@flow", flowId)))
+        using (var reader = latest.ExecuteReader())
+        {
+            if (reader.Read() && reader.GetString(2) == result.ContentHash)
+            {
+                return new FlowPublication([], flowId, reader.GetString(0), reader.GetInt32(1), result.ContentHash, Created: false);
+            }
+        }
+
+        var number = (int)(Scalar<long?>(transaction, "SELECT max(version_number) FROM flow_versions WHERE flow_id = @flow;", ("@flow", flowId)) ?? 0) + 1;
+        var versionId = Guid.CreateVersion7(now).ToString();
+        Execute(transaction, """
+            INSERT INTO flow_versions (id, flow_id, version_number, content, content_hash, schema_version, origin, message, created_by, created_at)
+            VALUES (@id, @flow, @number, @content, @hash, @schema, @origin, @message, @by, @at);
+            """,
+            ("@id", versionId), ("@flow", flowId), ("@number", number), ("@content", result.NormalizedText), ("@hash", result.ContentHash),
+            ("@schema", (string)document["schema"]!), ("@origin", request.Origin.ToString().ToLowerInvariant()), ("@message", request.Message),
+            ("@by", request.CreatedBy), ("@at", now.ToUnixTimeMilliseconds()));
+        foreach (var (kind, name, version) in References(document))
+        {
+            Execute(transaction, "INSERT OR IGNORE INTO flow_version_refs (flow_version_id, kind, name, version) VALUES (@id, @kind, @name, @version);",
+                ("@id", versionId), ("@kind", kind), ("@name", name), ("@version", version));
+        }
+
+        transaction.Commit();
+        return new FlowPublication([], flowId, versionId, number, result.ContentHash, Created: true);
+    }
+
+    /// <summary>What the version uses, by name: step types with their exact version and the vault names of its
+    /// credentials (Data model, <c>flow_version_refs</c>).</summary>
+    private static IEnumerable<(string Kind, string Name, string Version)> References(JsonObject document)
+    {
+        foreach (var step in document["steps"]!.AsArray().OfType<JsonObject>())
+        {
+            var uses = (string)step["uses"]!;
+            var at = uses.LastIndexOf('@');
+            yield return ("step_type", uses[..at], uses[(at + 1)..]);
+            foreach (var (_, secret) in step["credentials"] as JsonObject ?? [])
+            {
+                yield return ("credential", (string)secret!, string.Empty);
+            }
+        }
+    }
+
+    private SqliteCommand Command(SqliteTransaction transaction, string sql, params (string Name, object? Value)[] parameters)
+    {
+        var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.Transaction = transaction;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
+
+        return command;
+    }
+
+    private void Execute(SqliteTransaction transaction, string sql, params (string Name, object? Value)[] parameters)
+    {
+        using var command = Command(transaction, sql, parameters);
+        command.ExecuteNonQuery();
+    }
+
+    private T? Scalar<T>(SqliteTransaction transaction, string sql, params (string Name, object? Value)[] parameters)
+    {
+        using var command = Command(transaction, sql, parameters);
+        var value = command.ExecuteScalar();
+        return value is null or DBNull ? default : (T)Convert.ChangeType(value, Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T), CultureInfo.InvariantCulture);
+    }
+}

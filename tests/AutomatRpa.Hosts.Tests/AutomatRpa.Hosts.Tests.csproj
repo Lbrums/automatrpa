@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Hosts.Tests</RootNamespace>
+    <Description>Tests of the three hosts. Referencing them also brings every product assembly into the coverage report, so a module without tests shows up at 0% instead of being left out.</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="coverlet.MTP" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Host\AutomatRpa.Core.Host.csproj" Aliases="CoreHost" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Agent\AutomatRpa.Agent.csproj" Aliases="AgentHost" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Cli\AutomatRpa.Cli.csproj" Aliases="CliHost" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The flow corpus and step-type fixtures of the flow validator tests, for CA-001.3. -->
+    <None Include="..\AutomatRpa.Flow.Tests\Corpus\**\*.flow.yaml" Link="Corpus\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\AutomatRpa.Flow.Tests\Catalog\*.json" Link="Catalog\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Core.Vault.Tests</RootNamespace>
+    <Description>Tests of the vault module (ADR-012, RF-011): the vault store with the PoC-08 cases made permanent, on a real vault.db with RSA protector keys held by the test; secret metadata, delivery and its audit trail on a real platform database.</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="coverlet.MTP" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Vault\AutomatRpa.Core.Vault.csproj" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Audit\AutomatRpa.Core.Audit.csproj" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Configuration\AutomatRpa.Core.Configuration.csproj" />
+  </ItemGroup>
+</Project>

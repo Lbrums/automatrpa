@@ -1,0 +1,9 @@
+{"type":"start","protocol_version":1,"marker":"3f2a9c0e6b1d4f8a9e7c5b3a1d0f2e4c","context":{"run_id":"0193a5c0-0000-7000-8000-000000000001","step_run_id":"0193a5c0-0000-7000-8000-000000000002","attempt_id":"0193a5c0-0000-7000-8000-000000000003","attempt_number":1,"step_type":"http.request","step_version":"1.0.0","work_dir":"C:\\AutomatRPA\\attempts\\0193a5c0-0000-7000-8000-000000000003","timeout_ms":60000,"heartbeat_interval_ms":5000},"inputs":{"url":"https://example.test/api"},"credentials":{"auth":{"kind":"token","token":"FAKE-SECRET-token"}}}
+{"type":"hello","protocol_version":1,"sdk":{"name":"automatrpa-sdk","version":"0.1.0"}}
+{"type":"log","level":"info","message":"calling the fake endpoint","fields":{"attempt":1}}
+{"type":"progress","fraction":0.5}
+{"type":"heartbeat"}
+{"type":"result","outputs":{"status":200,"body":{"ok":true}},"artifacts":[{"path":"out/response.json","media_type":"application/json"}]}
+{"type":"cancel","reason":"requested","grace_ms":10000}
+{"type":"error","category":"transient","message":"fake service said try later"}
+{"type":"result","outputs":{"rows":{"path":"out/rows.jsonl","row_count":3},"amount":"1000.00","due":"2026-11-04T09:00:00-03:00[America/Sao_Paulo]"}}

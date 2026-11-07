@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AutomatRpa.Flow</RootNamespace>
+    <Description>The single flow validator of ADR-005 (option I), shared by the core, the CLI and, through the API, the IDE: restricted YAML loader, structural validation against the published JSON Schema (ADR-011) and diagnostics with file, line, column and path (CA-001.2).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Cel.NET" />
+    <PackageReference Include="Corvus.Text.Json.Validator" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The published schemas, embedded as they are: the validator reads exactly what is published (ADR-011). -->
+    <EmbeddedResource Include="..\..\schemas\**\*.schema.json" LogicalName="schemas/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
