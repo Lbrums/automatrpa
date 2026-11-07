@@ -319,15 +319,22 @@ public sealed class SlotStepHostTests(SlotAccountsFixture slots) : IClassFixture
         // for one that left its Job.
         var python = new PythonFixture("minimal_step.py").Resolve(Dispatch([])).FileName;
         var directory = Path.Combine(slots.Attempts, "sweep-" + Guid.NewGuid().ToString("N")[..8]);
-        using (var step = new JobObjectStepHost([slot]).Start(new StepStart(python, ["-I", "-c", "import time; time.sleep(60)"], directory, AttemptLimits.Default)))
+        try
         {
+            using var step = new JobObjectStepHost([slot]).Start(new StepStart(python, ["-I", "-c", "import time; time.sleep(60)"], directory, AttemptLimits.Default));
             Assert.True(slot.EndProcesses() >= 1);
             await step.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
             Assert.True(step.HasExited);
+            // The host still holds the ended process's handle: it no longer counts as running.
             Assert.Equal(0, slot.EndProcesses());
         }
-
-        Directory.Delete(directory, recursive: true);
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
     }
 
     [Fact]

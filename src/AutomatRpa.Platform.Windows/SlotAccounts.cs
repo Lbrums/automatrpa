@@ -138,6 +138,7 @@ internal static class SlotProcesses
     private const uint Synchronize = 0x100000;
     private const uint TokenQuery = 0x8;
     private const int TokenUser = 1;
+    private const uint WaitObject0 = 0;
 
     /// <summary>Counts the processes whose user is <paramref name="sid"/> and, when <paramref name="terminate"/>,
     /// ends each one and waits for it.</summary>
@@ -162,7 +163,9 @@ internal static class SlotProcesses
 
             try
             {
-                if (!RunsAs(process, sid, buffer))
+                // An ended process stays open while someone holds a handle to it (the attempt's host does): it is
+                // not running, so it does not count.
+                if (WaitForSingleObject(process, 0) == WaitObject0 || !RunsAs(process, sid, buffer))
                 {
                     continue;
                 }
