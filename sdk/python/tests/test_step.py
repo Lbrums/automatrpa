@@ -351,8 +351,15 @@ def test_cancelled_is_raised_only_after_cancel(work_dir: Path) -> None:
     assert issubclass(CancelledError, Exception)
 
 
-def test_main_exits_with_the_run_code(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_exits_with_the_run_code_without_the_interpreter_shutdown(monkeypatch: pytest.MonkeyPatch) -> None:
+    exits: list[int] = []
+
+    def exit_now(code: int) -> None:
+        exits.append(code)
+        raise SystemExit(code)
+
     monkeypatch.setattr(step, "run", lambda handler: 7)
-    with pytest.raises(SystemExit) as exited:
+    monkeypatch.setattr(os, "_exit", exit_now)
+    with pytest.raises(SystemExit):
         step.main(lambda ctx: None)
-    assert exited.value.code == 7
+    assert exits == [7]
