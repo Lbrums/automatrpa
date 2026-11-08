@@ -5,6 +5,7 @@ token it prints is fake.
 """
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -110,6 +111,18 @@ def main() -> int:
         # Leaves a process behind, which must end with the attempt (ADR-006, rule 6).
         child = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)"])
         send({"type": "result", "outputs": {"orphan_pid": child.pid}})
+        return 0
+    if mode == "connect":
+        # Opens a TCP connection to each "address:port" it is given (ADR-006, rule 8; RF-029).
+        reached = {}
+        for target in inputs.get("targets", []):
+            host, port = target.rsplit(":", 1)
+            try:
+                with socket.create_connection((host, int(port)), timeout=10):
+                    reached[target] = "connected"
+            except OSError as error:
+                reached[target] = f"{type(error).__name__}:{getattr(error, 'winerror', None) or error.errno}"
+        send({"type": "result", "outputs": {"reached": reached}})
         return 0
     if mode == "identity":
         # Who the step runs as: its user SID and its integrity label (ADR-006, rules 1 and 2).

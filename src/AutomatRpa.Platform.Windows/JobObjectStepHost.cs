@@ -86,6 +86,28 @@ public sealed class JobObjectStepHost : IStepHost
         }
     }
 
+    /// <summary>Gives the slot back once its attempt ended (rule 6): processes of the slot still running ran outside
+    /// the Job, and are ended first. A slot whose processes cannot all be ended is not given back, so no later
+    /// attempt shares the account with them.</summary>
+    private void Release(SlotAccount? slot)
+    {
+        if (slot is null)
+        {
+            return;
+        }
+
+        try
+        {
+            slot.EndProcesses();
+        }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception)
+        {
+            return;
+        }
+
+        Give(slot);
+    }
+
     private Hosted Start(StepStart start, string program, SlotAccount? slot)
     {
         if (slot is null)
@@ -126,7 +148,7 @@ public sealed class JobObjectStepHost : IStepHost
                 thread.Dispose();
             }
 
-            return new Hosted(job, process, input, output, error, start.Limits, () => Give(slot));
+            return new Hosted(job, process, input, output, error, start.Limits, () => Release(slot));
         }
         catch
         {
@@ -312,6 +334,8 @@ public sealed class JobObjectStepHost : IStepHost
             }
 
             job.Terminate();
+            // Rule 6: the Job holds no running process before the slot is swept and given back.
+            job.WaitEmpty(TimeSpan.FromSeconds(10));
             wait.Unregister(null);
             processEvent.Dispose();
             Input.Dispose();
@@ -365,6 +389,24 @@ internal static class JobNative
         }
 
         internal void Assign(SafeProcessHandle process) => Check(AssignProcessToJobObject(handle, process));
+
+        /// <summary>Waits until no process of the Job is running, up to <paramref name="limit"/>.</summary>
+        internal void WaitEmpty(TimeSpan limit)
+        {
+            var deadline = Environment.TickCount64 + (long)limit.TotalMilliseconds;
+            while (!handle.IsClosed && ActiveProcesses() > 0 && Environment.TickCount64 < deadline)
+            {
+                Thread.Sleep(10);
+            }
+        }
+
+        private uint ActiveProcesses()
+        {
+            var info = new BasicAccounting();
+            return QueryInformationJobObject(handle, JobObjectBasicAccountingInformation, ref info, Marshal.SizeOf<BasicAccounting>(), IntPtr.Zero)
+                ? info.ActiveProcesses
+                : 0;
+        }
 
         internal void Terminate()
         {
@@ -646,6 +688,27 @@ internal static class JobNative
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool TerminateJobObject(SafeFileHandle job, uint exitCode);
+
+    private const int JobObjectBasicAccountingInformation = 1;
+
+    /// <summary>JOBOBJECT_BASIC_ACCOUNTING_INFORMATION.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BasicAccounting
+    {
+        public long TotalUserTime;
+        public long TotalKernelTime;
+        public long ThisPeriodTotalUserTime;
+        public long ThisPeriodTotalKernelTime;
+        public uint TotalPageFaultCount;
+        public uint TotalProcesses;
+        public uint ActiveProcesses;
+        public uint TotalTerminatedProcesses;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryInformationJobObject(SafeFileHandle job, int kind, ref BasicAccounting information, int length, IntPtr returned);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
