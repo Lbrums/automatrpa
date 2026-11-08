@@ -338,6 +338,55 @@ public sealed class SlotStepHostTests(SlotAccountsFixture slots) : IClassFixture
     }
 
     [Fact]
+    public async Task ADR_006_the_slot_rule_lets_a_step_reach_only_the_allowed_addresses()
+    {
+        if (CannotStart() || !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // Two public resolvers stand in for an allowed and a forbidden destination: the firewall does not filter
+        // loopback traffic, so the destinations must be off the machine.
+        const string allowed = "1.1.1.1:443";
+        const string forbidden = "8.8.8.8:443";
+        var rule = "AutomatRPA test " + Guid.NewGuid().ToString("N")[..8];
+        SlotFirewall.Apply([slots.Slots[0].Sid], [System.Net.IPAddress.Parse("1.1.1.1")], rule);
+        try
+        {
+            var outcome = await Run(new JobObjectStepHost([slots.Slots[0]]), new JsonObject { ["mode"] = "connect", ["targets"] = new JsonArray(allowed, forbidden) });
+
+            Assert.Equal(Outcome.Succeeded, outcome.Outcome);
+            var reached = JsonNode.Parse(outcome.OutputsJson)!["reached"]!;
+            Assert.Equal("connected", (string?)reached[allowed]);
+            // WSAEACCES: the firewall refused the connection on the machine, before any packet left it.
+            Assert.Equal("PermissionError:10013", (string?)reached[forbidden]);
+        }
+        finally
+        {
+            SlotFirewall.Remove(rule);
+        }
+    }
+
+    [Fact]
+    public void ADR_006_the_slot_rule_blocks_every_address_outside_the_allowed_list()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("the Windows Firewall rule is Windows only");
+            return;
+        }
+
+        Assert.Equal("0.0.0.0-1.1.1.0,1.1.1.2-10.0.0.0,10.0.0.2-255.255.255.255,::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+            SlotFirewall.BlockedAddresses([System.Net.IPAddress.Parse("10.0.0.1"), System.Net.IPAddress.Parse("1.1.1.1"), System.Net.IPAddress.Parse("1.1.1.1")]));
+        Assert.Equal("0.0.0.0-255.255.255.255,::-::1,::3-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+            SlotFirewall.BlockedAddresses([System.Net.IPAddress.Parse("::2")]));
+        Assert.Equal("0.0.0.0-255.255.255.255,::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", SlotFirewall.BlockedAddresses([]));
+        // The edges of the space, and an IPv4 address written as IPv4-mapped IPv6.
+        Assert.Equal("0.0.0.1-255.255.255.254,::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+            SlotFirewall.BlockedAddresses([System.Net.IPAddress.Parse("0.0.0.0"), System.Net.IPAddress.Parse("255.255.255.255").MapToIPv6()]));
+    }
+
+    [Fact]
     public void ADR_006_a_host_with_slots_says_which_rights_its_account_lacks()
     {
         if (Skipped() || !OperatingSystem.IsWindows())
