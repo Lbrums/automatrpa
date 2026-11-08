@@ -88,7 +88,7 @@ Decidido: **M2**. Cada tentativa roda num Job Object, sob a conta local da vaga 
    - Ambientes Python e navegadores: leitura e execução para as vagas; escrita só para o agente (RF-012, CA-024.3).
 8. **Saída de rede (RF-029).**
    - Uma regra de bloqueio de saída do Firewall do Windows para as contas de vaga (`-LocalUser`) cobre todo destino fora da lista permitida do ambiente (F-9).
-   - O agente traduz a lista do ambiente em endereços e atualiza a regra quando a lista muda.
+   - A lista do ambiente é traduzida em endereços. O instalador aplica a regra e, quando a lista muda, um administrador a reaplica pela CLI local do agente; o agente não inicia tentativas enquanto a regra faltar ou não corresponder à lista (DEC-96).
    - Nomes de host, registro e auditoria do bloqueio ficam para a implementação do RF-029.
 9. **Navegador.** A escolha entre o *sandbox* próprio do Chromium e as restrições de interface do Job está na Q-06.2 (F-8).
 
