@@ -84,6 +84,11 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
         Guid.TryParse(attemptId, out var id) ? id.ToString("N") : throw new ArgumentException("an attempt id is a UUID", nameof(attemptId));
 
     /// <summary>One running step process and its side of the contract.</summary>
+    /// <summary>The time a step has to say hello (DEC-95): the silence limit, and at least one minute, so a slow
+    /// interpreter start on a loaded server does not count as silence.</summary>
+    internal static TimeSpan StartLimit(Dispatch dispatch) =>
+        TimeSpan.FromMilliseconds(Math.Max(dispatch.HeartbeatTimeoutMs, 60000));
+
     private sealed class StepProcess : IStepProcess
     {
         private readonly IHostedStep process;
@@ -97,6 +102,7 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
         private readonly List<string> secrets = [];
         private long lastSign;
         private bool helloSeen;
+        private long helloAt;
         private StepOutcome? reported;
         private StepOutcome? stopReason;
 
@@ -237,6 +243,8 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
                 }
 
                 helloSeen = true;
+                // The silence limit counts from the hello (DEC-95): the interpreter's start is not the step's silence.
+                Volatile.Write(ref helloAt, clock.GetTimestamp());
                 if (message["protocol_version"] is not JsonValue v || !v.TryGetValue<int>(out var version) || version != ProtocolVersion)
                 {
                     // CA-004.3: a step that speaks another version is ended before it starts.
@@ -300,7 +308,8 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
             _ = StopProcessAsync(TimeSpan.Zero, sendCancel: false);
         }
 
-        /// <summary>The time limit of the attempt (RF-003) and the silence limit (CA-004.5): either ends it as a timeout.</summary>
+        /// <summary>The time limit of the attempt (RF-003), the silence limit counted from the step's hello (CA-004.5,
+        /// DEC-95) and the start limit before it: each ends the attempt as a timeout.</summary>
         private async Task WatchAsync()
         {
             var started = clock.GetTimestamp();
@@ -308,14 +317,20 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
             while (!process.HasExited && await timer.WaitForNextTickAsync().ConfigureAwait(false))
             {
                 var silence = clock.GetElapsedTime(Volatile.Read(ref lastSign));
+                var greeted = Volatile.Read(ref helloAt) != 0;
                 string? reason = null;
                 if (dispatch.TimeoutMs > 0 && clock.GetElapsedTime(started) >= TimeSpan.FromMilliseconds(dispatch.TimeoutMs))
                 {
                     reason = "the attempt reached its time limit";
                 }
-                else if (dispatch.HeartbeatTimeoutMs > 0 && silence >= TimeSpan.FromMilliseconds(dispatch.HeartbeatTimeoutMs))
+                else if (greeted && dispatch.HeartbeatTimeoutMs > 0 && silence >= TimeSpan.FromMilliseconds(dispatch.HeartbeatTimeoutMs))
                 {
                     reason = "the step sent no heartbeat within the configured time";
+                }
+                else if (!greeted && clock.GetElapsedTime(started) >= StartLimit(dispatch))
+                {
+                    // DEC-95: until its hello, the step has the start limit, never less than the silence limit.
+                    reason = "the step did not say hello within its start limit";
                 }
 
                 if (reason is not null)

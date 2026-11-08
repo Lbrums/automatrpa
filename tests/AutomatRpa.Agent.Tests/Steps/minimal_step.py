@@ -39,6 +39,10 @@ def main() -> int:
         time.sleep(30)
         return 0
 
+    if mode == "late_hello":
+        # A slow start: more than the silence limit passes before the hello (DEC-95).
+        time.sleep(float(inputs.get("delay", 2)))
+        mode = "echo"
     send({"type": "hello", "protocol_version": 2 if mode == "wrong_version" else 1, "sdk": {"name": "none", "version": "0"}})
     if mode == "wrong_version":
         time.sleep(30)
