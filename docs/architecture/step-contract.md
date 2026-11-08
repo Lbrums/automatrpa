@@ -73,7 +73,7 @@ O transporte é o da ADR-007, Parte 2: uma mensagem JSON por linha.
 | Etapa → agente | `hello` | Primeira linha do protocolo, com a versão. Uma versão incompatível encerra a tentativa antes de começar (CA-004.3) |
 | Etapa → agente | `log` | Nível, mensagem e campos |
 | Etapa → agente | `progress` | Fração opcional de 0 a 1, com mensagem |
-| Etapa → agente | `heartbeat` | Pelo menos no intervalo do contexto. O silêncio pelo tempo configurado encerra a tentativa como "tempo esgotado" (CA-004.5) |
+| Etapa → agente | `heartbeat` | Pelo menos no intervalo do contexto. O silêncio pelo tempo configurado, contado a partir do `hello`, encerra a tentativa como "tempo esgotado" (CA-004.5); até o `hello`, vale o prazo de partida, igual ao prazo do sinal de vida e nunca menor que 1 minuto (DEC-95) |
 | Etapa → agente | `result` | Saídas na codificação acima, mais artefatos extras, como capturas e rastros |
 | Etapa → agente | `error` | Categoria `transient` ou `permanent`, mensagem e detalhes (Q-ST.2) |
 
