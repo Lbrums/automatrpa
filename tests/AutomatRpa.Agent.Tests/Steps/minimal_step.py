@@ -145,6 +145,64 @@ def main() -> int:
                 written[folder] = type(error).__name__
         send({"type": "result", "outputs": {"written": written}})
         return 0
+    if mode == "hold":
+        # Leaves a file in its own directory and runs until cancelled, so another attempt can try to read it
+        # (CA-012.6).
+        with open(os.path.join(os.getcwd(), "attempt-file.txt"), "w", encoding="utf-8") as held:
+            held.write(str(inputs.get("value", "")))
+        send({"type": "log", "level": "info", "message": "holding"})
+        while not cancelled.wait(0.1):
+            send({"type": "heartbeat"})
+        return 0
+    if mode == "read":
+        # Tries to list each folder and read each file it is given (ADR-006, cases 1 and 2).
+        seen = {}
+        for target in inputs.get("targets", []):
+            try:
+                if os.path.isdir(target):
+                    os.listdir(target)
+                else:
+                    with open(target, "rb") as read:
+                        read.read()
+                seen[target] = "read"
+            except OSError as error:
+                seen[target] = type(error).__name__
+        send({"type": "result", "outputs": {"seen": seen}})
+        return 0
+    if mode == "registry":
+        # Tries to create a key and write a value under each "HKLM\\path" or "HKU\\path" it is given (case 9).
+        import winreg
+
+        hives = {"HKLM": winreg.HKEY_LOCAL_MACHINE, "HKU": winreg.HKEY_USERS}
+        changed = {}
+        for target in inputs.get("keys", []):
+            hive, path = target.split("\\", 1)
+            try:
+                with winreg.CreateKeyEx(hives[hive], path, 0, winreg.KEY_WRITE) as key:
+                    winreg.SetValueEx(key, "probe", 0, winreg.REG_SZ, "probe")
+                changed[target] = "written"
+            except OSError as error:
+                changed[target] = type(error).__name__
+        send({"type": "result", "outputs": {"changed": changed}})
+        return 0
+    if mode == "pip":
+        # Tries to install a local wheel into the interpreter it runs on (case 10; CA-024.3).
+        command = [sys.executable, "-m", "pip", "install", "--no-index", "--no-deps", "--no-input", "--disable-pip-version-check", inputs["wheel"]]
+        try:
+            code = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=float(inputs.get("seconds", 45)), check=False).returncode
+            installed = f"exit:{code}"
+        except subprocess.TimeoutExpired:
+            installed = "timeout"
+        send({"type": "result", "outputs": {"installed": installed}})
+        return 0
+    if mode == "spin":
+        # Keeps every processor busy and ignores the cancel, until the attempt's time limit ends it (case 6).
+        for _ in range(min(os.cpu_count() or 1, 8)):
+            subprocess.Popen([sys.executable, "-I", "-c", "while True: pass"])
+        send({"type": "log", "level": "info", "message": "spinning"})
+        while True:
+            send({"type": "heartbeat"})
+            time.sleep(0.1)
     if mode == "result_then_linger":
         send({"type": "result", "outputs": {"done": True}})
         cancelled.wait(30)

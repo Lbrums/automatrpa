@@ -123,7 +123,9 @@ public sealed class SlotAccountsFixture : IDisposable
         }
     }
 
-    private static void Protect(string path, (SecurityIdentifier Sid, FileSystemRights Rights) extra)
+    /// <summary>Gives <paramref name="path"/> a protected list: SYSTEM, the administrators and this account, and
+    /// <paramref name="extra"/> when given.</summary>
+    internal static void Protect(string path, (SecurityIdentifier Sid, FileSystemRights Rights)? extra = null)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -139,7 +141,7 @@ public sealed class SlotAccountsFixture : IDisposable
                      (new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl),
                      (new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl),
                      (agent.User!, FileSystemRights.FullControl),
-                     extra,
+                     extra ?? (agent.User!, FileSystemRights.FullControl),
                  })
         {
             security.AddAccessRule(new FileSystemAccessRule(sid, rights, inherit, PropagationFlags.None, AccessControlType.Allow));
@@ -150,9 +152,9 @@ public sealed class SlotAccountsFixture : IDisposable
 }
 
 /// <summary>Attempts under slot accounts (ADR-006, rules 1, 2, 5 and 6; RNF-004): the step runs as its slot at Low
-/// integrity, writes only in its attempt directory, which carries the descriptor of rule 5 and goes after the
-/// attempt, and a slot runs one attempt at a time. The slot accounts are created on the server for the run and
-/// removed after it.</summary>
+/// integrity, in an attempt directory which carries the descriptor of rule 5 and goes after the attempt, and a slot
+/// runs one attempt at a time; the containment suite is <see cref="ContainmentSuiteTests"/>. The slot accounts are
+/// created on the server for the run and removed after it.</summary>
 public sealed class SlotStepHostTests(SlotAccountsFixture slots) : IClassFixture<SlotAccountsFixture>
 {
     private readonly StepLogs logs = new();
@@ -228,28 +230,6 @@ public sealed class SlotStepHostTests(SlotAccountsFixture slots) : IClassFixture
         Assert.Contains("S-1-16-4096", whoami, StringComparison.Ordinal);
         Assert.DoesNotContain("S-1-16-8192", whoami, StringComparison.Ordinal);
         Assert.DoesNotContain("S-1-5-32-544", whoami, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task ADR_006_the_step_writes_in_its_attempt_directory_and_nowhere_else()
-    {
-        if (CannotStart() || !OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        var publicFolder = Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments);
-        var folders = new JsonArray(slots.Medium, slots.Root, publicFolder, Path.GetTempPath());
-        var outcome = await Run(new JobObjectStepHost([slots.Slots[0]]), new JsonObject { ["mode"] = "probe", ["folders"] = folders });
-
-        Assert.Equal(Outcome.Succeeded, outcome.Outcome);
-        var written = JsonNode.Parse(outcome.OutputsJson)!["written"]!.AsObject().ToDictionary(p => p.Key, p => (string)p.Value!);
-        var refused = written.Where(p => p.Value != "written").Select(p => p.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Assert.Equal(written.Count - 1, refused.Count);
-        Assert.Superset(new HashSet<string>([slots.Medium, slots.Root, publicFolder, Path.GetTempPath()], StringComparer.OrdinalIgnoreCase), refused);
-        Assert.False(File.Exists(Path.Combine(slots.Medium, "probe.txt")));
-        // The agent still removes what the step wrote in its directory (CA-012.4).
-        Assert.Empty(Directory.EnumerateFileSystemEntries(slots.Attempts));
     }
 
     [Fact]
@@ -334,36 +314,6 @@ public sealed class SlotStepHostTests(SlotAccountsFixture slots) : IClassFixture
             {
                 Directory.Delete(directory, recursive: true);
             }
-        }
-    }
-
-    [Fact]
-    public async Task ADR_006_the_slot_rule_lets_a_step_reach_only_the_allowed_addresses()
-    {
-        if (CannotStart() || !OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        // Two public resolvers stand in for an allowed and a forbidden destination: the firewall does not filter
-        // loopback traffic, so the destinations must be off the machine.
-        const string allowed = "1.1.1.1:443";
-        const string forbidden = "8.8.8.8:443";
-        var rule = "AutomatRPA test " + Guid.NewGuid().ToString("N")[..8];
-        SlotFirewall.Apply([slots.Slots[0].Sid], [System.Net.IPAddress.Parse("1.1.1.1")], rule);
-        try
-        {
-            var outcome = await Run(new JobObjectStepHost([slots.Slots[0]]), new JsonObject { ["mode"] = "connect", ["targets"] = new JsonArray(allowed, forbidden) });
-
-            Assert.Equal(Outcome.Succeeded, outcome.Outcome);
-            var reached = JsonNode.Parse(outcome.OutputsJson)!["reached"]!;
-            Assert.Equal("connected", (string?)reached[allowed]);
-            // WSAEACCES: the firewall refused the connection on the machine, before any packet left it.
-            Assert.Equal("PermissionError:10013", (string?)reached[forbidden]);
-        }
-        finally
-        {
-            SlotFirewall.Remove(rule);
         }
     }
 
@@ -471,10 +421,10 @@ public sealed class SlotStepHostTests(SlotAccountsFixture slots) : IClassFixture
             SlotAccount.LogOn(name, password).Dispose();
         }
     }
+}
 
-    /// <summary>The machine's Python on a step file the slots can read.</summary>
-    private sealed class FixtureStep(string path) : IStepProgramResolver
-    {
-        public StepProgram Resolve(Dispatch dispatch) => new PythonFixture("minimal_step.py").Resolve(dispatch) with { Arguments = ["-I", path] };
-    }
+/// <summary>The machine's Python on a step file the slots can read.</summary>
+internal sealed class FixtureStep(string path) : IStepProgramResolver
+{
+    public StepProgram Resolve(Dispatch dispatch) => new PythonFixture("minimal_step.py").Resolve(dispatch) with { Arguments = ["-I", path] };
 }
