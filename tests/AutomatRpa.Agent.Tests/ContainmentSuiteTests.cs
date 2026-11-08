@@ -104,7 +104,8 @@ public sealed class ContainmentSuiteTests(SlotAccountsFixture slots) : IClassFix
             var held = await Launcher(hosts[holder]).StartAsync(dispatch, TestContext.Current.CancellationToken);
             try
             {
-                await WaitForLog("holding");
+                // The log of this round's holder: the one of the round before is still in the logs.
+                await WaitForLog("holding fake attempt data " + holder);
                 var directory = Path.Combine(slots.Attempts, Guid.Parse(dispatch.Attempt.AttemptId).ToString("N"));
                 var file = Path.Combine(directory, "attempt-file.txt");
                 // Witness: the file is there, and the agent reads it.

@@ -150,7 +150,7 @@ def main() -> int:
         # (CA-012.6).
         with open(os.path.join(os.getcwd(), "attempt-file.txt"), "w", encoding="utf-8") as held:
             held.write(str(inputs.get("value", "")))
-        send({"type": "log", "level": "info", "message": "holding"})
+        send({"type": "log", "level": "info", "message": "holding " + str(inputs.get("value", ""))})
         while not cancelled.wait(0.1):
             send({"type": "heartbeat"})
         return 0
