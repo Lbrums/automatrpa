@@ -28,21 +28,27 @@ public sealed class StepProcessTests : IDisposable
 
     private StepProcessLauncher Launcher() => new(new PythonFixture("minimal_step.py"), root, new StepLogs(), TimeProvider.System);
 
-    private static Dispatch Dispatch(string mode, uint heartbeatTimeoutMs = 60000) => new()
+    private static Dispatch Dispatch(string mode, uint heartbeatTimeoutMs = 60000, JsonObject? extra = null) => new()
     {
         Attempt = new AttemptRef { AttemptId = Guid.NewGuid().ToString(), DispatchSeq = 1 },
         RunId = "run-1",
         StepRunId = "step-1",
         AttemptNumber = 1,
         StepType = new StepTypeRef { Name = "test.minimal", Version = "1.0.0" },
-        InputsJson = new JsonObject { ["mode"] = mode }.ToJsonString(),
+        InputsJson = With(extra ?? [], mode).ToJsonString(),
         TimeoutMs = 120000,
         HeartbeatTimeoutMs = heartbeatTimeoutMs,
         CancelGraceMs = 2000,
     };
 
-    private async Task<StepOutcome> Run(string mode, uint heartbeatTimeoutMs = 60000) =>
-        await (await Launcher().StartAsync(Dispatch(mode, heartbeatTimeoutMs), TestContext.Current.CancellationToken))
+    private static JsonObject With(JsonObject inputs, string mode)
+    {
+        inputs["mode"] = mode;
+        return inputs;
+    }
+
+    private async Task<StepOutcome> Run(string mode, uint heartbeatTimeoutMs = 60000, JsonObject? extra = null) =>
+        await (await Launcher().StartAsync(Dispatch(mode, heartbeatTimeoutMs, extra), TestContext.Current.CancellationToken))
             .Completion.WaitAsync(TimeSpan.FromSeconds(150), TestContext.Current.CancellationToken);
 
     [Fact]
@@ -82,6 +88,23 @@ public sealed class StepProcessTests : IDisposable
 
         Assert.Equal((Outcome.Failed, FailureCategory.Timeout), (outcome.Outcome, outcome.FailureCategory));
         Assert.Contains("heartbeat", outcome.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CA_004_5_the_silence_limit_counts_from_the_hello_not_from_the_process_start()
+    {
+        // DEC-95: a start slower than the silence limit is not silence.
+        var outcome = await Run("late_hello", heartbeatTimeoutMs: 1000, extra: new JsonObject { ["delay"] = "2.5" });
+
+        Assert.Equal(Outcome.Succeeded, outcome.Outcome);
+    }
+
+    [Theory]
+    [InlineData(1000u, 60000)]
+    [InlineData(90000u, 90000)]
+    public void DEC_95_a_step_has_at_least_a_minute_to_say_hello(uint heartbeatTimeoutMs, int expectedMs)
+    {
+        Assert.Equal(TimeSpan.FromMilliseconds(expectedMs), StepProcessLauncher.StartLimit(new Dispatch { HeartbeatTimeoutMs = heartbeatTimeoutMs }));
     }
 
     [Fact]
