@@ -20,3 +20,15 @@ field automatrpa.admin.v1.EnrollmentCode.token = 1 : string
 field automatrpa.admin.v1.RevokeAgentRequest.agent_id = 1 : string
 rpc automatrpa.admin.v1.LocalAdmin.CreateEnrollmentCode (automatrpa.admin.v1.CreateEnrollmentCodeRequest) returns (automatrpa.admin.v1.EnrollmentCode)
 rpc automatrpa.admin.v1.LocalAdmin.RevokeAgent (automatrpa.admin.v1.RevokeAgentRequest) returns (automatrpa.admin.v1.RevokeAgentResponse)
+field automatrpa.admin.v1.AgentStatus.product_version = 1 : string
+field automatrpa.admin.v1.AgentStatus.caller = 2 : automatrpa.admin.v1.Caller
+field automatrpa.admin.v1.AgentStatus.slots = 3 : repeated automatrpa.admin.v1.SlotStatus
+field automatrpa.admin.v1.SlotStatus.name = 1 : string
+field automatrpa.admin.v1.SlotStatus.has_password = 2 : bool
+field automatrpa.admin.v1.SlotStatus.rotation_pending = 3 : bool
+field automatrpa.admin.v1.StageSlotPasswordRequest.slot = 1 : string
+field automatrpa.admin.v1.StageSlotPasswordRequest.password = 2 : string
+field automatrpa.admin.v1.CommitSlotPasswordRequest.slot = 1 : string
+rpc automatrpa.admin.v1.AgentAdmin.GetAgentStatus (automatrpa.admin.v1.GetAgentStatusRequest) returns (automatrpa.admin.v1.AgentStatus)
+rpc automatrpa.admin.v1.AgentAdmin.StageSlotPassword (automatrpa.admin.v1.StageSlotPasswordRequest) returns (automatrpa.admin.v1.StageSlotPasswordResponse)
+rpc automatrpa.admin.v1.AgentAdmin.CommitSlotPassword (automatrpa.admin.v1.CommitSlotPasswordRequest) returns (automatrpa.admin.v1.CommitSlotPasswordResponse)

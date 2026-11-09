@@ -385,6 +385,22 @@ public static class SlotProvisioning
         return sid;
     }
 
+    /// <summary>Sets the password of the existing slot <paramref name="name"/> (the rotation of DEC-97); unlike
+    /// <see cref="Provision"/>, never creates an account.</summary>
+    /// <exception cref="Win32Exception">The account does not exist (2221), or Windows refused (the caller is not an
+    /// administrator, for example).</exception>
+    public static void SetPassword(string name, ReadOnlySpan<char> password)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        using var secret = new UnmanagedSecret(password);
+        var update = new UserInfo1003 { Password = secret.Pointer };
+        var status = NetUserSetInfo(null, name, 1003, ref update, out _);
+        if (status != 0)
+        {
+            throw new Win32Exception(status);
+        }
+    }
+
     /// <summary>Removes the slot's rights and the account; nothing happens when it does not exist.</summary>
     public static void Remove(string name)
     {
