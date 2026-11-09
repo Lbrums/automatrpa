@@ -1,7 +1,4 @@
-using System.ComponentModel;
-using System.Security.Principal;
 using AutomatRpa.Platform.Windows;
-using Microsoft.Win32.SafeHandles;
 
 namespace AutomatRpa.Agent.Admin;
 
@@ -26,11 +23,8 @@ public interface ISlotPasswords
 /// <summary>The slot passwords in the agent's DPAPI store (<see cref="SlotPasswordStore"/>). Windows only.</summary>
 /// <param name="store">The store.</param>
 /// <param name="slots">The agent's slots, by account name.</param>
-[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public sealed class StoredSlotPasswords(SlotPasswordStore store, IReadOnlyCollection<string> slots) : ISlotPasswords
 {
-    private const int LogonFailure = 1326;
-
     /// <inheritdoc />
     public IReadOnlyCollection<string> Slots => slots;
 
@@ -42,20 +36,17 @@ public sealed class StoredSlotPasswords(SlotPasswordStore store, IReadOnlyCollec
             throw new PlatformNotSupportedException();
         }
 
-        return AsAgent(() =>
+        var current = store.Current(slot);
+        var previous = store.Previous(slot);
+        try
         {
-            var current = store.Current(slot);
-            var previous = store.Previous(slot);
-            try
-            {
-                return (current is not null, previous is not null);
-            }
-            finally
-            {
-                Clear(current);
-                Clear(previous);
-            }
-        });
+            return (current is not null, previous is not null);
+        }
+        finally
+        {
+            Clear(current);
+            Clear(previous);
+        }
     }
 
     /// <inheritdoc />
@@ -66,19 +57,7 @@ public sealed class StoredSlotPasswords(SlotPasswordStore store, IReadOnlyCollec
             throw new PlatformNotSupportedException();
         }
 
-        var copy = password.ToArray();
-        try
-        {
-            AsAgent(() =>
-            {
-                store.Save(slot, copy);
-                return true;
-            });
-        }
-        finally
-        {
-            Array.Clear(copy);
-        }
+        store.Save(slot, password);
     }
 
     /// <inheritdoc />
@@ -89,36 +68,18 @@ public sealed class StoredSlotPasswords(SlotPasswordStore store, IReadOnlyCollec
             throw new PlatformNotSupportedException();
         }
 
-        return AsAgent(() =>
+        if (!store.CommitIfLogsOn(slot))
         {
-            var current = store.Current(slot) ?? throw new KeyNotFoundException($"the slot {slot} has no password in the store");
-            try
-            {
-                SlotAccount.LogOn(slot, current).Dispose();
-            }
-            catch (Win32Exception e) when (e.NativeErrorCode == LogonFailure)
-            {
-                return false;
-            }
-            finally
-            {
-                Array.Clear(current);
-            }
+            return false;
+        }
 
-            store.Commit(slot);
-            if (Clear(store.Previous(slot)))
-            {
-                throw new InvalidOperationException($"the store of {slot} still holds the previous password after the commit");
-            }
+        if (Clear(store.Previous(slot)))
+        {
+            throw new InvalidOperationException($"the store of {slot} still holds the previous password after the commit");
+        }
 
-            return true;
-        });
+        return true;
     }
-
-    /// <summary>Runs <paramref name="action"/> as the agent's own account, whatever token the calling thread
-    /// carries: the DPAPI scope and the store's file are the agent's (ADR-006, rule 1).</summary>
-    private static T AsAgent<T>(Func<T> action) =>
-        WindowsIdentity.RunImpersonated(SafeAccessTokenHandle.InvalidHandle, action);
 
     /// <summary>Zeroes <paramref name="password"/>; true when there was one.</summary>
     private static bool Clear(char[]? password)
