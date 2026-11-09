@@ -54,7 +54,7 @@ Decidido: **M2**. Cada tentativa roda num Job Object, sob a conta local da vaga 
    - O instalador cria uma conta local por vaga, sem grupo além do padrão, com senha aleatória longa.
    - Direitos da conta: só "fazer logon como lote", com negação de logon interativo, de rede e de área de trabalho remota.
    - A senha fica protegida com DPAPI no escopo da conta do agente, num arquivo legível só pelo agente, por SYSTEM e por Administradores. Nunca aparece em linha de comando, variável de ambiente ou log.
-   - A rotação é feita pela CLI local (RF-018), com auditoria (RF-020).
+   - A rotação é feita pela CLI local (RF-018), com auditoria (RF-020) A CLI, como administrador, gera a senha, a entrega ao agente pelo canal local dele e só então a grava na conta; o agente confirma depois de um logon de teste (DEC-97).
    - Nunca usar logon de serviço para a vaga: ele dá integridade alta e o privilégio de personificação (F-1).
 2. **Agente.**
    - O agente faz o logon de cada vaga uma vez, na partida, e guarda o token.
