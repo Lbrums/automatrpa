@@ -138,7 +138,14 @@ public sealed class AgentAdminService(AgentAdminOptions options) : AgentAdmin.Ag
             throw new RpcException(new Status(StatusCode.InvalidArgument, $"a slot password has at least {MinimumPasswordLength} characters"));
         }
 
-        options.Passwords.Stage(slot, request.Password);
+        try
+        {
+            options.Passwords.Stage(slot, request.Password);
+        }
+        catch (Exception e) when (e is not RpcException)
+        {
+            throw new RpcException(new Status(StatusCode.Internal, $"the agent could not store the password: {e.GetType().Name}: {e.Message}"));
+        }
         return Task.FromResult(new StageSlotPasswordResponse());
     }
 
@@ -157,9 +164,10 @@ public sealed class AgentAdminService(AgentAdminOptions options) : AgentAdmin.Ag
         {
             committed = options.Passwords.Commit(slot);
         }
-        catch (InvalidOperationException e)
+        catch (Exception e) when (e is not RpcException)
         {
-            throw new RpcException(new Status(StatusCode.Internal, e.Message));
+            // The caller is a local administrator: the reason helps them, and it never holds a password.
+            throw new RpcException(new Status(StatusCode.Internal, $"the commit failed: {e.GetType().Name}: {e.Message}"));
         }
 
         if (!committed)
