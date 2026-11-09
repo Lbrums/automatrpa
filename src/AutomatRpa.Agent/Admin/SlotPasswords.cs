@@ -86,14 +86,23 @@ public sealed class StoredSlotPasswords(SlotPasswordStore store, IReadOnlyCollec
         }
 
         store.Commit(slot);
+        if (Clear(store.Previous(slot)))
+        {
+            throw new InvalidOperationException($"the store of {slot} still holds the previous password after the commit");
+        }
+
         return true;
     }
 
-    private static void Clear(char[]? password)
+    /// <summary>Zeroes <paramref name="password"/>; true when there was one.</summary>
+    private static bool Clear(char[]? password)
     {
-        if (password is not null)
+        if (password is null)
         {
-            Array.Clear(password);
+            return false;
         }
+
+        Array.Clear(password);
+        return true;
     }
 }

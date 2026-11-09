@@ -152,7 +152,17 @@ public sealed class AgentAdminService(AgentAdminOptions options) : AgentAdmin.Ag
             throw new RpcException(new Status(StatusCode.FailedPrecondition, $"the slot {slot} has no password in the agent's store"));
         }
 
-        if (!options.Passwords.Commit(slot))
+        bool committed;
+        try
+        {
+            committed = options.Passwords.Commit(slot);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new RpcException(new Status(StatusCode.Internal, e.Message));
+        }
+
+        if (!committed)
         {
             throw new RpcException(new Status(StatusCode.FailedPrecondition,
                 $"the account {slot} does not take the staged password; the previous one still logs it on"));
