@@ -28,7 +28,7 @@ public static class Program
         usage:
           automatrpa --version
           automatrpa validate [--catalog <folder of step-type manifests>] [--format text|json] <file.flow.yaml>...
-        """ + "\n" + AdminCommands.Help;
+        """ + "\n" + AdminCommands.Help + AgentAdminCommands.Help;
 
     /// <summary>Runs the program and returns the process exit code.</summary>
     public static int Main(string[] args)
@@ -67,7 +67,7 @@ public static class Program
             case ["validate", .. var rest]:
                 return Validate(rest, output, error);
             default:
-                var code = AdminCommands.TryRun(args, output, error) ?? Usage;
+                var code = AgentAdminCommands.TryRun(args, output, error) ?? AdminCommands.TryRun(args, output, error) ?? Usage;
                 if (code == Usage)
                 {
                     error.WriteLine(Help);

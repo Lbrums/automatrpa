@@ -1,7 +1,11 @@
 using System.Reflection;
+using AutomatRpa.Agent.Admin;
 using AutomatRpa.Agent.Connection;
 using AutomatRpa.Core.Scheduling.Agents;
 using AutomatRpa.Protocol.Agent.V1;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AutomatRpa.Integration.Tests;
 
@@ -45,18 +49,55 @@ public class AgentTransportTests
     }
 
     [Fact]
-    public void CA_012_3_the_agent_has_no_server_stack()
+    public void CA_012_3_the_agent_has_no_network_listener()
     {
-        // The agent only opens outbound connections (AP-03): it references no server or listener assembly.
+        // The agent only opens outbound connections (AP-03). Its one server is the local administration channel
+        // of ADR-013 item 9, on a named pipe or a Unix socket, never a network port (see the next test).
         var agent = typeof(AgentConnection).Assembly;
         var references = agent.GetReferencedAssemblies().Select(a => a.Name!).ToList();
-        Assert.DoesNotContain(references, r => r.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal));
         Assert.DoesNotContain(references, r => r is "System.Net.HttpListener");
         var listeners = agent.GetTypes()
             .SelectMany(t => t.GetFields(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
-            .Where(f => f.FieldType == typeof(System.Net.Sockets.TcpListener))
+            .Where(f => f.FieldType == typeof(System.Net.Sockets.TcpListener) || f.FieldType == typeof(System.Net.Sockets.UdpClient))
             .ToList();
         Assert.Empty(listeners);
+    }
+
+    [Fact]
+    public async Task CA_012_3_the_agents_local_administration_channel_listens_on_no_network_port()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("on Windows the channel is the agent's named pipe; this checks the Linux development transport");
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory("arp-agent-admin-").FullName;
+        try
+        {
+            var socket = Path.Combine(directory, "admin", "agent.sock");
+            await using var host = await AgentAdminHost.StartUnixSocketAsync(socket, new AgentAdminOptions("0.0.0-test", new NoSlots()),
+                new LogAgentAdminAudit(TextWriter.Null, TimeProvider.System), cancellation: TestContext.Current.CancellationToken);
+
+            var addresses = host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses;
+            Assert.NotEmpty(addresses);
+            Assert.All(addresses, a => Assert.StartsWith("http://unix:", a, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private sealed class NoSlots : ISlotPasswords
+    {
+        public IReadOnlyCollection<string> Slots => [];
+
+        public (bool HasPassword, bool RotationPending) State(string slot) => (false, false);
+
+        public void Stage(string slot, ReadOnlySpan<char> password) => throw new NotSupportedException();
+
+        public bool Commit(string slot) => throw new NotSupportedException();
     }
 
     [Fact]

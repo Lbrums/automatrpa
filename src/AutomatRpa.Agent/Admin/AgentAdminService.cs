@@ -1,0 +1,193 @@
+using System.Text;
+using AutomatRpa.Protocol.Admin.V1;
+using Grpc.Core;
+using Grpc.Core.Interceptors;
+using CallerMessage = AutomatRpa.Protocol.Admin.V1.Caller;
+using Status = Grpc.Core.Status;
+
+namespace AutomatRpa.Agent.Admin;
+
+/// <summary>One audit record of the agent's channel (ADR-013, rule 4; CA-020.5): who, what, the slot it named and
+/// how it ended. Never the message contents, so never a password.</summary>
+/// <param name="Caller">The caller, or null when the transport gave none.</param>
+/// <param name="Action">A stable code: <c>agent_admin.</c> and the method in snake case.</param>
+/// <param name="Result"><c>allowed</c>, <c>denied</c> or <c>failed</c>.</param>
+/// <param name="Code">The gRPC status of a call that did not complete; null otherwise.</param>
+/// <param name="Slot">The slot the call named, or null.</param>
+public sealed record AgentAdminAuditRecord(AgentAdminCaller? Caller, string Action, string Result, string? Code, string? Slot);
+
+/// <summary>Where the agent's channel writes its audit records. DEC-97 sends them to the core over the agent
+/// protocol; until that message exists the host writes them to the agent's log.</summary>
+public interface IAgentAdminAudit
+{
+    /// <summary>Records <paramref name="record"/>.</summary>
+    void Record(AgentAdminAuditRecord record);
+}
+
+/// <summary>Writes each audit record as one line of the agent's log.</summary>
+public sealed class LogAgentAdminAudit(TextWriter log, TimeProvider clock) : IAgentAdminAudit
+{
+    /// <inheritdoc />
+    public void Record(AgentAdminAuditRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        var caller = record.Caller is { } c ? $"{c.User} ({c.Sid}), logon {c.Logon}, process {c.ProcessId}" : "unknown caller";
+        var line = $"{clock.GetUtcNow():O} audit {record.Action} {record.Result}{(record.Code is null ? string.Empty : " " + record.Code)}"
+            + $"{(record.Slot is null ? string.Empty : " slot " + record.Slot)} by {caller}";
+        lock (log)
+        {
+            log.WriteLine(line);
+        }
+    }
+}
+
+/// <summary>Authorizes and audits every call of the agent's channel, as the core's channel does (ADR-013, rules 3
+/// and 4): the caller comes from the transport, a refused caller gets PERMISSION_DENIED before the method runs,
+/// and every call leaves one audit record.</summary>
+public sealed class AgentAdminAuthorization(IAgentAdminCallerSource callers, IAgentAdminAudit audit) : Interceptor
+{
+    /// <summary>The key under which the authorized caller is kept in the call's <c>HttpContext.Items</c>.</summary>
+    public const string CallerKey = "automatrpa.agent_admin.caller";
+
+    /// <inheritdoc />
+    public override async Task<TResponse> UnaryServerHandler<TRequest, TResponse>(
+        TRequest request, ServerCallContext context, UnaryServerMethod<TRequest, TResponse> continuation)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(continuation);
+        var action = Action(context.Method);
+        var slot = request switch
+        {
+            StageSlotPasswordRequest stage => stage.Slot,
+            CommitSlotPasswordRequest commit => commit.Slot,
+            _ => null,
+        };
+        var http = context.GetHttpContext();
+        var caller = callers.Read(http);
+        if (caller is null || !caller.Allowed)
+        {
+            audit.Record(new AgentAdminAuditRecord(caller, action, "denied", null, slot));
+            throw new RpcException(new Status(StatusCode.PermissionDenied,
+                "local administration of the agent needs an administrator of this server with an elevated token, or SYSTEM (run the terminal as administrator)"));
+        }
+
+        http.Items[CallerKey] = caller;
+        try
+        {
+            var response = await continuation(request, context).ConfigureAwait(false);
+            audit.Record(new AgentAdminAuditRecord(caller, action, "allowed", null, slot));
+            return response;
+        }
+        catch (Exception error)
+        {
+            audit.Record(new AgentAdminAuditRecord(caller, action, "failed", error is RpcException rpc ? rpc.StatusCode.ToString() : "internal", slot));
+            throw;
+        }
+    }
+
+    /// <summary>agent_admin. and the method name in snake case.</summary>
+    public static string Action(string method)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        var name = method[(method.LastIndexOf('/') + 1)..];
+        var text = new StringBuilder("agent_admin.");
+        for (var i = 0; i < name.Length; i++)
+        {
+            if (char.IsUpper(name[i]) && i > 0)
+            {
+                text.Append('_');
+            }
+
+            text.Append(char.ToLowerInvariant(name[i]));
+        }
+
+        return text.ToString();
+    }
+}
+
+/// <summary>The <c>AgentAdmin</c> service (ADR-013, item 9; DEC-97). Authorization and audit happen in
+/// <see cref="AgentAdminAuthorization"/>.</summary>
+public sealed class AgentAdminService(AgentAdminOptions options) : AgentAdmin.AgentAdminBase
+{
+    /// <inheritdoc />
+    public override Task<AgentStatus> GetAgentStatus(GetAgentStatusRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var caller = (AgentAdminCaller)context.GetHttpContext().Items[AgentAdminAuthorization.CallerKey]!;
+        var status = new AgentStatus
+        {
+            ProductVersion = options.ProductVersion,
+            Caller = new CallerMessage { User = caller.User, Sid = caller.Sid, Logon = caller.Logon, ProcessId = caller.ProcessId, SessionId = caller.SessionId },
+        };
+        foreach (var slot in options.Passwords.Slots.Order(StringComparer.OrdinalIgnoreCase))
+        {
+            var (has, pending) = options.Passwords.State(slot);
+            status.Slots.Add(new SlotStatus { Name = slot, HasPassword = has, RotationPending = pending });
+        }
+
+        return Task.FromResult(status);
+    }
+
+    /// <inheritdoc />
+    public override Task<StageSlotPasswordResponse> StageSlotPassword(StageSlotPasswordRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var slot = Known(request.Slot);
+        if (request.Password.Length < MinimumPasswordLength)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, $"a slot password has at least {MinimumPasswordLength} characters"));
+        }
+
+        try
+        {
+            options.Passwords.Stage(slot, request.Password);
+        }
+        catch (Exception e) when (e is not RpcException)
+        {
+            throw new RpcException(new Status(StatusCode.Internal, $"the agent could not store the password: {e.GetType().Name}: {e.Message}"));
+        }
+        return Task.FromResult(new StageSlotPasswordResponse());
+    }
+
+    /// <inheritdoc />
+    public override Task<CommitSlotPasswordResponse> CommitSlotPassword(CommitSlotPasswordRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var slot = Known(request.Slot);
+        if (!options.Passwords.State(slot).HasPassword)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, $"the slot {slot} has no password in the agent's store"));
+        }
+
+        bool committed;
+        try
+        {
+            committed = options.Passwords.Commit(slot);
+        }
+        catch (Exception e) when (e is not RpcException)
+        {
+            // The caller is a local administrator: the reason helps them, and it never holds a password.
+            throw new RpcException(new Status(StatusCode.Internal, $"the commit failed: {e.GetType().Name}: {e.Message}"));
+        }
+
+        if (!committed)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition,
+                $"the account {slot} does not take the staged password; the previous one still logs it on"));
+        }
+
+        return Task.FromResult(new CommitSlotPasswordResponse());
+    }
+
+    /// <summary>The shortest password the agent stores: the CLI generates 40 characters (SlotProvisioning).</summary>
+    public const int MinimumPasswordLength = 20;
+
+    private string Known(string slot) =>
+        options.Passwords.Slots.FirstOrDefault(s => string.Equals(s, slot, StringComparison.OrdinalIgnoreCase))
+        ?? throw new RpcException(new Status(StatusCode.NotFound, "no slot with that name on this agent"));
+}
+
+/// <summary>What the agent's channel works on.</summary>
+/// <param name="ProductVersion">The agent's version.</param>
+/// <param name="Passwords">The slot passwords.</param>
+public sealed record AgentAdminOptions(string ProductVersion, ISlotPasswords Passwords);

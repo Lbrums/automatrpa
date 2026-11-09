@@ -89,7 +89,7 @@ public sealed class SlotPasswordStoreTests(SlotAccountsFixture slots) : IClassFi
     }
 
     [Fact]
-    public void ADR_006_a_new_password_keeps_the_previous_one_until_commit_and_remove_forgets_the_slot()
+    public void ADR_006_a_new_password_keeps_the_last_committed_one_until_commit_and_remove_forgets_the_slot()
     {
         if (NotWindows() || !OperatingSystem.IsWindows())
         {
@@ -104,9 +104,14 @@ public sealed class SlotPasswordStoreTests(SlotAccountsFixture slots) : IClassFi
         Assert.Equal("fake-password-2", new string(store.Current("arp-slot-1")));
         Assert.Equal("fake-password-1", new string(store.Previous("arp-slot-1")));
 
+        // A second rotation before the commit keeps the last committed password as the previous one.
+        store.Save("arp-slot-1", "fake-password-3".AsSpan());
+        Assert.Equal("fake-password-3", new string(store.Current("arp-slot-1")));
+        Assert.Equal("fake-password-1", new string(store.Previous("arp-slot-1")));
+
         store.Commit("arp-slot-1");
         Assert.Null(store.Previous("arp-slot-1"));
-        Assert.Equal("fake-password-2", new string(new SlotPasswordStore(StorePath).Current("arp-slot-1")));
+        Assert.Equal("fake-password-3", new string(new SlotPasswordStore(StorePath).Current("arp-slot-1")));
 
         store.Remove("arp-slot-1");
         store.Remove("arp-slot-1");

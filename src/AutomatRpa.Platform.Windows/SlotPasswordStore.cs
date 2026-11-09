@@ -45,8 +45,9 @@ public sealed class SlotPasswordStore
         }
     }
 
-    /// <summary>Stores <paramref name="password"/> as the slot's current password; the one it replaces becomes the
-    /// previous one until <see cref="Commit"/>.</summary>
+    /// <summary>Stores <paramref name="password"/> as the slot's current password. The one it replaces becomes the
+    /// previous one until <see cref="Commit"/>; when a rotation is already pending, the previous one stays, since it
+    /// is the last password the account took.</summary>
     public void Save(string name, ReadOnlySpan<char> password)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -59,9 +60,11 @@ public sealed class SlotPasswordStore
         {
             var slots = Read();
             var entry = new JsonObject { ["current"] = Convert.ToBase64String(Protect(name, password)) };
-            if (slots[name] is JsonObject old && old["current"] is { } current)
+            // The previous password is the last one the account took. While a rotation is pending it stays: the
+            // current one being replaced was never committed, so the account may not carry it.
+            if (slots[name] is JsonObject old && (old["previous"] ?? old["current"]) is { } kept)
             {
-                entry["previous"] = current.DeepClone();
+                entry["previous"] = kept.DeepClone();
             }
 
             slots[name] = entry;
@@ -70,13 +73,19 @@ public sealed class SlotPasswordStore
     }
 
     /// <summary>Forgets the slot's previous password, once the account carries the current one.</summary>
+    /// <exception cref="KeyNotFoundException">The slot is not in the store.</exception>
     public void Commit(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         lock (gate)
         {
             var slots = Read();
-            if (slots[name] is JsonObject entry && entry.Remove("previous"))
+            if (slots[name] is not JsonObject entry)
+            {
+                throw new KeyNotFoundException($"the slot {name} has no password in the store");
+            }
+
+            if (entry.Remove("previous"))
             {
                 Write(slots);
             }
@@ -147,12 +156,18 @@ public sealed class SlotPasswordStore
 
     private JsonObject Read()
     {
-        if (!File.Exists(path))
+        byte[] bytes;
+        try
         {
+            bytes = File.ReadAllBytes(path);
+        }
+        catch (FileNotFoundException)
+        {
+            // Only a missing file is an empty store: a file this account cannot read is an error, never empty.
             return new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true });
         }
 
-        var root = JsonNode.Parse(File.ReadAllBytes(path), new JsonNodeOptions { PropertyNameCaseInsensitive = true }) as JsonObject;
+        var root = JsonNode.Parse(bytes, new JsonNodeOptions { PropertyNameCaseInsensitive = true }) as JsonObject;
         if (root?["version"]?.GetValue<int>() != FormatVersion || root["slots"] is not JsonObject slots)
         {
             throw new InvalidDataException($"{path} is not a slot password store of version {FormatVersion}");

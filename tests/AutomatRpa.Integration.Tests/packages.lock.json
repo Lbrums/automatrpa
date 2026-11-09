@@ -263,6 +263,7 @@
           "AutomatRpa.Abstractions": "[1.0.0, )",
           "AutomatRpa.Platform.Windows": "[1.0.0, )",
           "AutomatRpa.Protocol": "[1.0.0, )",
+          "Grpc.AspNetCore": "[2.84.0, )",
           "Grpc.Net.Client": "[2.84.0, )"
         }
       },

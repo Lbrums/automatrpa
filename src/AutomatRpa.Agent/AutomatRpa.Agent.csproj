@@ -9,6 +9,10 @@
     <ProjectReference Include="..\AutomatRpa.Protocol\AutomatRpa.Protocol.csproj" />
     <ProjectReference Include="..\AutomatRpa.Platform.Windows\AutomatRpa.Platform.Windows.csproj" />
     <PackageReference Include="Grpc.Net.Client" />
+    <!-- Kestrel and gRPC for the agent's local administration channel (ADR-013, item 9): the packages of the
+         core's channel, no new dependency. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Grpc.AspNetCore" />
     <InternalsVisibleTo Include="AutomatRpa.Agent.Tests" />
   </ItemGroup>
 </Project>
