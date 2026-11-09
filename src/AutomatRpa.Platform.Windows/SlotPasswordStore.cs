@@ -6,6 +6,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Win32.SafeHandles;
 
 namespace AutomatRpa.Platform.Windows;
 
@@ -142,6 +143,33 @@ public sealed class SlotPasswordStore
         }
     }
 
+    /// <summary>Logs the slot on with its current password only and, when the account takes it, forgets the
+    /// previous one (the commit of DEC-97). False when the account does not take the current password.</summary>
+    /// <exception cref="KeyNotFoundException">The slot is not in the store.</exception>
+    public bool CommitIfLogsOn(string name)
+    {
+        var current = Current(name) ?? throw new KeyNotFoundException($"the slot {name} has no password in the store");
+        try
+        {
+            SlotAccount.LogOn(name, current).Dispose();
+        }
+        catch (Win32Exception e) when (e.NativeErrorCode == LogonFailure)
+        {
+            return false;
+        }
+        finally
+        {
+            Array.Clear(current);
+        }
+
+        Commit(name);
+        return true;
+    }
+
+    /// <summary>Runs <paramref name="action"/> as this process's own account, whatever token the calling thread
+    /// carries: the file and the DPAPI scope are the agent's (ADR-006, rule 1), never a caller's.</summary>
+    private static T AsProcess<T>(Func<T> action) => WindowsIdentity.RunImpersonated(SafeAccessTokenHandle.InvalidHandle, action);
+
     private char[]? Load(string name, string which)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -154,7 +182,9 @@ public sealed class SlotPasswordStore
         return blob is null ? null : Unprotect(name, Convert.FromBase64String(blob));
     }
 
-    private JsonObject Read()
+    private JsonObject Read() => AsProcess(ReadFile);
+
+    private JsonObject ReadFile()
     {
         byte[] bytes;
         try
@@ -179,7 +209,13 @@ public sealed class SlotPasswordStore
 
     /// <summary>Writes a new file with the protected list from its creation, then moves it over the old one, so the
     /// store is never half written nor open to anyone else.</summary>
-    private void Write(JsonObject slots)
+    private void Write(JsonObject slots) => AsProcess(() =>
+    {
+        WriteFile(slots);
+        return true;
+    });
+
+    private void WriteFile(JsonObject slots)
     {
         var bytes = Encoding.UTF8.GetBytes(new JsonObject { ["version"] = FormatVersion, ["slots"] = slots }.ToJsonString());
         var temporary = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
@@ -249,7 +285,9 @@ public sealed class SlotPasswordStore
         }
     }
 
-    private static byte[] Dpapi(byte[] data, byte[] entropy, bool protect)
+    private static byte[] Dpapi(byte[] data, byte[] entropy, bool protect) => AsProcess(() => DpapiCall(data, entropy, protect));
+
+    private static byte[] DpapiCall(byte[] data, byte[] entropy, bool protect)
     {
         var input = Marshal.AllocHGlobal(Math.Max(1, data.Length));
         var salt = Marshal.AllocHGlobal(entropy.Length);

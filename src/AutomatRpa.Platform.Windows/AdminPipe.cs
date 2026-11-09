@@ -89,7 +89,30 @@ public static class AdminPipe
         Check(GetNamedPipeClientSessionId(handle, out var sessionId));
         var remote = ClientComputer(handle) is { } computer && !string.Equals(computer, Environment.MachineName, StringComparison.OrdinalIgnoreCase);
         PipeClient? client = null;
-        pipe.RunAsClient(() =>
+        Exception? failure = null;
+        // On a thread of its own: impersonating the client must never be left on a pool thread, which would then
+        // act with the client's identification-level token (ERROR_BAD_IMPERSONATION_LEVEL on the next file).
+        var reader = new Thread(() =>
+        {
+            try
+            {
+                pipe.RunAsClient(ReadToken);
+            }
+            catch (Exception e)
+            {
+                failure = e;
+            }
+        });
+        reader.Start();
+        reader.Join();
+        if (failure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+        }
+
+        return client!;
+
+        void ReadToken()
         {
             Check(OpenThreadToken(GetCurrentThread(), TokenQuery, openAsSelf: true, out var token));
             using (token)
@@ -101,8 +124,7 @@ public static class AdminPipe
                     groups.Any(g => g.Sid == Administrators && (g.Attributes & GroupEnabled) != 0 && (g.Attributes & GroupUseForDenyOnly) == 0),
                     IntegrityRid(token) >= HighMandatoryRid, user == LocalSystem, remote);
             }
-        });
-        return client!;
+        }
     }
 
     /// <summary>Connects to the pipe <paramref name="name"/> as the CLI must (rule 5): at the identification

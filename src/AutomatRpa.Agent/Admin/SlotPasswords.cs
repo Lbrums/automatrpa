@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using AutomatRpa.Platform.Windows;
 
 namespace AutomatRpa.Agent.Admin;
@@ -26,8 +25,6 @@ public interface ISlotPasswords
 /// <param name="slots">The agent's slots, by account name.</param>
 public sealed class StoredSlotPasswords(SlotPasswordStore store, IReadOnlyCollection<string> slots) : ISlotPasswords
 {
-    private const int LogonFailure = 1326;
-
     /// <inheritdoc />
     public IReadOnlyCollection<string> Slots => slots;
 
@@ -71,21 +68,11 @@ public sealed class StoredSlotPasswords(SlotPasswordStore store, IReadOnlyCollec
             throw new PlatformNotSupportedException();
         }
 
-        var current = store.Current(slot) ?? throw new KeyNotFoundException($"the slot {slot} has no password in the store");
-        try
-        {
-            SlotAccount.LogOn(slot, current).Dispose();
-        }
-        catch (Win32Exception e) when (e.NativeErrorCode == LogonFailure)
+        if (!store.CommitIfLogsOn(slot))
         {
             return false;
         }
-        finally
-        {
-            Array.Clear(current);
-        }
 
-        store.Commit(slot);
         if (Clear(store.Previous(slot)))
         {
             throw new InvalidOperationException($"the store of {slot} still holds the previous password after the commit");
