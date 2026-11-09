@@ -68,6 +68,8 @@ jobs:
           name: coverage-${{ matrix.os }}
           path: TestResults/**/coverage*.xml
           if-no-files-found: ignore
+          # Only the coverage job of the same run reads it: one day keeps the storage quota free.
+          retention-days: 1
 
   python-sdk:
     # The Python step SDK (RF-004, DEC-13; Test strategy N0 and N1): format and lint (Ruff), strict types (mypy),
