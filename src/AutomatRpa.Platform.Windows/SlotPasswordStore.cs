@@ -45,8 +45,9 @@ public sealed class SlotPasswordStore
         }
     }
 
-    /// <summary>Stores <paramref name="password"/> as the slot's current password; the one it replaces becomes the
-    /// previous one until <see cref="Commit"/>.</summary>
+    /// <summary>Stores <paramref name="password"/> as the slot's current password. The one it replaces becomes the
+    /// previous one until <see cref="Commit"/>; when a rotation is already pending, the previous one stays, since it
+    /// is the last password the account took.</summary>
     public void Save(string name, ReadOnlySpan<char> password)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -59,9 +60,11 @@ public sealed class SlotPasswordStore
         {
             var slots = Read();
             var entry = new JsonObject { ["current"] = Convert.ToBase64String(Protect(name, password)) };
-            if (slots[name] is JsonObject old && old["current"] is { } current)
+            // The previous password is the last one the account took. While a rotation is pending it stays: the
+            // current one being replaced was never committed, so the account may not carry it.
+            if (slots[name] is JsonObject old && (old["previous"] ?? old["current"]) is { } kept)
             {
-                entry["previous"] = current.DeepClone();
+                entry["previous"] = kept.DeepClone();
             }
 
             slots[name] = entry;
