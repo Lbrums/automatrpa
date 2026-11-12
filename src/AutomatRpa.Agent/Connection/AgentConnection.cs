@@ -76,6 +76,10 @@ public interface IAgentWork
     /// <summary>The core recorded an audit record of the agent's administration channel (DEC-97): the work can
     /// drop it from its outbox. Work that sends no audit records ignores it.</summary>
     Task OnAdminAuditAckAsync(AdminAuditAck ack, CancellationToken cancellation) => Task.CompletedTask;
+
+    /// <summary>The core stored log lines of an attempt: the work can drop them from its buffer. Work that sends
+    /// no logs ignores it.</summary>
+    Task OnLogAckAsync(LogAck ack, CancellationToken cancellation) => Task.CompletedTask;
 }
 
 /// <summary>An agent that runs no step yet: every dispatch is refused before any process starts (rule 9).</summary>
@@ -326,6 +330,9 @@ public sealed class AgentConnection(AgentConnectionOptions options, IAgentWork w
                         break;
                     case CoreMessage.BodyOneofCase.AdminAuditAck:
                         await work.OnAdminAuditAckAsync(message.AdminAuditAck, cancellation).ConfigureAwait(false);
+                        break;
+                    case CoreMessage.BodyOneofCase.LogAck:
+                        await work.OnLogAckAsync(message.LogAck, cancellation).ConfigureAwait(false);
                         break;
                 }
             }

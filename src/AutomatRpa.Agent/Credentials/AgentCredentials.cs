@@ -215,6 +215,16 @@ public sealed class AgentCredentialManager(string stateDirectory, IMachineKeySto
         }
     }
 
+    /// <summary>Calls the core outside the session, with the agent's credential and the core's pinned key
+    /// (DEC-94): the step type files, for example.</summary>
+    /// <exception cref="CredentialException">The agent is not enrolled, or the core refused or did not answer.</exception>
+    public Task<T> CallCoreAsync<T>(Func<AgentChannel.AgentChannelClient, Task<T>> call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        var state = State ?? throw new CredentialException("the agent is not enrolled");
+        return Call(state.Core, state.CoreKeyFingerprint, ConnectionCertificate(), call, "the core refused the agent's credential");
+    }
+
     private static string NewKeyName() => "automatrpa-agent-" + Guid.CreateVersion7().ToString("N");
 
     private static async Task<T> Call<T>(Uri core, string pinnedCore, X509Certificate2 certificate, Func<AgentChannel.AgentChannelClient, Task<T>> call, string refused)
@@ -227,7 +237,15 @@ public sealed class AgentCredentialManager(string stateDirectory, IMachineKeySto
                 ClientCertificates = [certificate],
                 EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
                 RemoteCertificateValidationCallback = (_, server, _, _) =>
-                    server is not null && CertificateFingerprints.Of(new X509Certificate2(server)) == pinnedCore,
+                {
+                    if (server is null)
+                    {
+                        return false;
+                    }
+
+                    using var presented = new X509Certificate2(server);
+                    return CertificateFingerprints.Of(presented) == pinnedCore;
+                },
             },
         };
         using var channel = GrpcChannel.ForAddress(core, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = false });

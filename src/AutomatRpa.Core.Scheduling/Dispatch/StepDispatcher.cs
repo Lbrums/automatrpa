@@ -120,7 +120,7 @@ public sealed class StepDispatcher(
     {
         var message = new DispatchMessage
         {
-            StepType = new StepTypeRef { Name = step.StepType, Version = step.StepVersion },
+            StepType = new StepTypeRef { Name = step.StepType, Version = step.StepVersion, ContentHash = stepTypes.ContentHash(step.StepTypeVersionId) },
             ContractVersion = step.ContractVersion,
             InputsJson = step.InputsJson,
             Idempotent = stepTypes.IsIdempotent(step.StepTypeVersionId),

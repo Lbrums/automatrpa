@@ -466,6 +466,7 @@
           "AutomatRpa.Core.Promotion": "[1.0.0, )",
           "AutomatRpa.Core.Scheduling": "[1.0.0, )",
           "AutomatRpa.Core.Vault": "[1.0.0, )",
+          "AutomatRpa.Flow": "[1.0.0, )",
           "AutomatRpa.Platform.Windows": "[1.0.0, )",
           "AutomatRpa.Protocol": "[1.0.0, )",
           "Grpc.AspNetCore": "[2.84.0, )"

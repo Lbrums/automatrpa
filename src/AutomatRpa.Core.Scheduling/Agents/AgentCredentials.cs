@@ -265,6 +265,26 @@ public sealed class AgentCredentials(SqliteConnection connection, IAuditTrail au
         return expires;
     }
 
+    /// <summary>The agent of a certificate fingerprint and its environment, when the credential is in force: not
+    /// revoked and not expired (T-01, CA-012.1). For the calls outside a session, such as the step type files.</summary>
+    /// <returns>Null when no credential in force has this fingerprint.</returns>
+    public (string AgentId, string EnvironmentId)? Authenticate(string fingerprint)
+    {
+        ArgumentNullException.ThrowIfNull(fingerprint);
+        lock (gate)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT a.id, a.environment_id FROM agent_credentials c JOIN agents a ON a.id = c.agent_id
+                WHERE c.fingerprint = @fingerprint AND c.revoked_at IS NULL AND c.expires_at > @now;
+                """;
+            command.Parameters.AddWithValue("@fingerprint", fingerprint);
+            command.Parameters.AddWithValue("@now", clock.GetUtcNow().ToUnixTimeMilliseconds());
+            using var reader = command.ExecuteReader();
+            return reader.Read() ? (reader.GetString(0), reader.GetString(1)) : null;
+        }
+    }
+
     /// <summary>Revokes every credential of <paramref name="agentId"/> still in force (CA-012.1). The channel ends the
     /// agent's open session.</summary>
     /// <returns>False when the agent does not exist.</returns>

@@ -32,6 +32,18 @@ service LocalAdmin {
   // Revokes every credential of an agent, at once: its open session ends with CREDENTIAL_REVOKED and nothing more
   // is dispatched to it (DEC-94, rule 6; CA-012.1). NOT_FOUND when the agent does not exist.
   rpc RevokeAgent(RevokeAgentRequest) returns (RevokeAgentResponse);
+
+  // The initial setup of the installation (RF-018, UC-07), once: the installation's name and mode with its
+  // environments (RF-026, DEC-26), the first administrator (RF-019, CA-019.6), the core's TLS certificate
+  // (RNF-002) and the vault with its recovery key (ADR-012, decisions 2 and 3). All or nothing: the installation
+  // is recorded last, so a setup that stopped half way is simply run again. FAILED_PRECONDITION when the
+  // installation is already set up; INVALID_ARGUMENT says which value is wrong. Exclusive.
+  rpc InitialSetup(InitialSetupRequest) returns (InitialSetupResponse);
+
+  // Replaces the core's TLS certificate (RF-018, RNF-002). The new certificate serves new connections after the
+  // core restarts; enrolled agents pin the key, so a certificate with another key needs their enrollment again
+  // (DEC-94). FAILED_PRECONDITION before the initial setup.
+  rpc SetTlsCertificate(SetTlsCertificateRequest) returns (TlsCertificate);
 }
 
 message GetStatusRequest {}
@@ -41,6 +53,10 @@ message Status {
   Caller caller = 2;
   bool vault_open = 3;      // the vault store is open in this process
   bool maintenance = 4;     // the core runs in maintenance mode (ADR-013, rule 7)
+  bool configured = 5;      // the initial setup was done
+  string installation_id = 6;
+  string installation_mode = 7;       // production, development or mixed (RF-026); empty before the setup
+  string tls_key_fingerprint = 8;     // "sha256:<hex>" of the core's TLS public key; empty before the setup
 }
 
 // The caller as the core read it from the transport (ADR-013, rule 3). Informational: the core never takes
@@ -80,6 +96,58 @@ message RevokeAgentRequest {
 }
 
 message RevokeAgentResponse {}
+
+message InitialSetupRequest {
+  string installation_name = 1;
+  string mode = 2;                    // production, development or mixed (RF-026, DEC-26)
+  string admin_username = 3;
+  string admin_display_name = 4;
+  // Secret. The first administrator's password; the core keeps only its hash and never logs it.
+  string admin_password = 5;
+  TlsCertificateSource tls = 6;
+  // Secret. Protects the private recovery key in the file the response returns (ADR-012, decision 3): at least
+  // 16 characters. The core never stores or logs it.
+  string recovery_passphrase = 7;
+}
+
+// Where the core's TLS certificate comes from.
+message TlsCertificateSource {
+  oneof source {
+    Pkcs12 pkcs12 = 1;                // a certificate of the organization, with its private key
+    SelfSigned self_signed = 2;       // the core creates the key and a self-signed certificate
+  }
+}
+
+message Pkcs12 {
+  bytes data = 1;                     // Secret: holds the private key.
+  string password = 2;                // Secret. Empty when the file has none.
+}
+
+message SelfSigned {
+  repeated string names = 1;          // DNS names and IP addresses the clients use to reach the core
+}
+
+message TlsCertificate {
+  string key_fingerprint = 1;         // "sha256:<hex>" of the public key, what agents pin (DEC-94)
+  string subject = 2;
+  int64 not_after_unix_ms = 3;
+  bool self_signed = 4;
+}
+
+message InitialSetupResponse {
+  string installation_id = 1;
+  repeated string environments = 2;   // the names of the environments created
+  string admin_user_id = 3;
+  TlsCertificate tls = 4;
+  string vault_id = 5;
+  // The private recovery key as an encrypted PKCS#8 file (ADR-012, decision 3). Returned once: the core keeps
+  // only the public key. The administrator stores the file and the passphrase offline, apart from each other.
+  bytes recovery_key_file = 6;
+}
+
+message SetTlsCertificateRequest {
+  TlsCertificateSource tls = 1;
+}
 
 // The same channel served by the agent on its own server (ADR-013, item 9): a named pipe of its own
 // (automatrpa-agent-admin on Windows, a Unix socket on Linux for development), the same caller policy and an audit

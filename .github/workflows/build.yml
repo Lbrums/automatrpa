@@ -60,7 +60,7 @@ jobs:
         shell: pwsh
         run: >-
           ./eng/windows/run-as-system.ps1 -Environment 'ARP_SLOT_TESTS=required'
-          -Command 'tests\AutomatRpa.Agent.Tests\bin\Release\net10.0\AutomatRpa.Agent.Tests.exe -class AutomatRpa.Agent.Tests.SlotStepHostTests -class AutomatRpa.Agent.Tests.ContainmentSuiteTests'
+          -Command 'tests\AutomatRpa.Agent.Tests\bin\Release\net10.0\AutomatRpa.Agent.Tests.exe -class AutomatRpa.Agent.Tests.SlotStepHostTests -class AutomatRpa.Agent.Tests.SlotCompositionTests -class AutomatRpa.Agent.Tests.ContainmentSuiteTests'
       # The coverage reports go to the coverage job as a compact summary in a job output, not as an artifact: an
       # artifact needs the account's Actions storage quota, which can be full whatever this repository holds.
       - name: Summarize coverage

@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using AutomatRpa.Abstractions.Keys;
 using AutomatRpa.Abstractions.Secrets;
 using AutomatRpa.Agent.Admin;
+using AutomatRpa.Agent.Attempts;
+using AutomatRpa.Agent.Steps;
 using AutomatRpa.Agent.Connection;
 using AutomatRpa.Agent.Credentials;
 using AutomatRpa.Agent.Hosting;
@@ -32,8 +34,10 @@ public static class Program
           automatrpa-agent --version
           automatrpa-agent enroll --core <https://host:port> --name <agent name> [--state <folder>]
             (the enrollment token is read from the standard input, never from the command line)
-          automatrpa-agent run [--state <folder>] [--slots <n>] [--slot-account <name>]...
-            (connects to the core it enrolled with and renews its credential; stops on Ctrl+C or SIGTERM)
+          automatrpa-agent run [--state <folder>] [--slots <n>] [--slot-account <name>]... [--python <interpreter>]
+            (connects to the core it enrolled with, renews its credential and runs the attempts the core
+             dispatches, each under a slot account; --python names the interpreter of python step types;
+             stops on Ctrl+C or SIGTERM)
         """;
 
     /// <summary>Runs the program and returns the process exit code.</summary>
@@ -95,6 +99,46 @@ public static class Program
     public static string DefaultStateDirectory() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AutomatRpa", "agent");
 
+    /// <summary>The work of the agent: the attempts of the dispatches, with their logs.</summary>
+    /// <param name="state">The agent's state folder.</param>
+    /// <param name="slots">How many attempts run at once.</param>
+    /// <param name="slotAccounts">The slot accounts, on Windows.</param>
+    /// <param name="python">The interpreter of python step types, or null.</param>
+    /// <param name="credentials">The agent's credential, for the step type files.</param>
+    /// <param name="logs">Where the attempts' log lines go.</param>
+    /// <param name="clock">The clock.</param>
+    /// <param name="log">The agent's log.</param>
+    /// <param name="source">Overrides where the step type files come from; tests only.</param>
+    public static IAgentWork Attempts(
+        string state, uint slots, IReadOnlyList<string> slotAccounts, string? python, AgentCredentialManager credentials, AttemptLogShipper logs, TimeProvider clock, TextWriter log,
+        IStepTypeSource? source = null)
+    {
+        ArgumentNullException.ThrowIfNull(slotAccounts);
+        ArgumentNullException.ThrowIfNull(log);
+        AutomatRpa.Abstractions.Isolation.IStepHost host;
+        Func<string?>? readiness = null;
+        var stepTypes = Directory.CreateDirectory(Path.Combine(state, "step-types")).FullName;
+        if (OperatingSystem.IsWindows())
+        {
+            if (slotAccounts.Count == 0)
+            {
+                log.WriteLine("no slot account was given (--slot-account): every dispatch is refused, because an attempt never runs under the agent's own account (ADR-006)");
+                return new LogShippingWork(new RefusingWork(), logs);
+            }
+
+            (host, readiness) = SlotStepHosts.Create(Path.Combine(state, "slots.json"), slotAccounts, stepTypes);
+        }
+        else
+        {
+            log.WriteLine("this platform has no isolation of attempts (ADR-006 is Windows only): development use only (DEC-45)");
+            host = new PlainStepHost();
+        }
+
+        var cache = new StepTypeCache(stepTypes, source ?? new CoreStepTypeSource(credentials), python);
+        var launcher = new StepTypeFetchingLauncher(cache, new StepProcessLauncher(cache, Path.Combine(state, "attempts"), logs, clock, host));
+        return new LogShippingWork(new AttemptRunner(launcher, new AgentStateStore(state), slots, clock, readiness), logs);
+    }
+
     /// <summary><c>enroll</c> (DEC-94, rules 1 to 3): the token comes on the standard input, as a secret must
     /// (RF-011, RNF-003), and the key is created in the machine key store of this server.</summary>
     private static int Enroll(string[] args, TextReader input, TextWriter output, TextWriter error, IMachineKeyStore? keys, TimeProvider clock)
@@ -147,20 +191,27 @@ public static class Program
         }
     }
 
-    /// <summary><c>run</c>: the agent connects with its enrolled credential and renews it (RF-012, DEC-94). Until the
-    /// step-type catalog reaches the agent (RF-024), this build refuses every dispatch before any process starts
-    /// (ADR-007 rule 9), so the core places the step elsewhere.</summary>
+    /// <summary><c>run</c>: the agent connects with its enrolled credential and renews it (RF-012, DEC-94), and
+    /// runs the attempts the core dispatches: the step type files come from the core over the agent channel and
+    /// are checked against the content hash of the dispatch (Q-AG.3, CA-024.4); each attempt runs under a slot
+    /// account in its Job Object (ADR-006), and none starts while the slot firewall rule is not in place (DEC-96,
+    /// DEC-98). On Windows without slot accounts every dispatch is refused before any process starts (ADR-007
+    /// rule 9): an attempt never runs under the agent's own account there.</summary>
     private static int RunAgent(string[] args, TextWriter error, IMachineKeyStore? keys, TimeProvider clock, CancellationToken stop)
     {
         var state = DefaultStateDirectory();
         uint slots = 1;
         var slotAccounts = new List<string>();
+        string? python = null;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
             {
                 case "--state" when i + 1 < args.Length:
                     state = args[++i];
+                    break;
+                case "--python" when i + 1 < args.Length:
+                    python = args[++i];
                     break;
                 case "--slot-account" when i + 1 < args.Length && !string.IsNullOrWhiteSpace(args[i + 1]):
                     slotAccounts.Add(args[++i]);
@@ -195,8 +246,23 @@ public static class Program
             admin = AgentAdminHost.StartNamedPipeAsync(new AgentAdminOptions(ProductVersion(), passwords), audit, cancellation: stop).GetAwaiter().GetResult();
         }
 
-        using var service = new AgentService(new AgentCredentialManager(state, keys, clock), new AuditingWork(new RefusingWork(), audit),
-            new AgentServiceOptions(ProductVersion(), slots, []), error, clock);
+        var credentials = new AgentCredentialManager(state, keys, clock);
+        using var logs = new AttemptLogShipper(clock);
+        IAgentWork attempts;
+        try
+        {
+            attempts = Attempts(state, slots, slotAccounts, python, credentials, logs, clock, error);
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            error.WriteLine($"the agent cannot run attempts: {e.Message}");
+            admin?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            return Failed;
+        }
+
+        using var flushing = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var flush = logs.RunAsync(TimeSpan.FromMilliseconds(500), flushing.Token);
+        using var service = new AgentService(credentials, new AuditingWork(attempts, audit), new AgentServiceOptions(ProductVersion(), slots, []), error, clock);
         try
         {
             var stopped = service.RunAsync(stop).GetAwaiter().GetResult();
@@ -209,6 +275,8 @@ public static class Program
         }
         finally
         {
+            flushing.Cancel();
+            flush.GetAwaiter().GetResult();
             admin?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }

@@ -474,3 +474,97 @@ internal sealed class FixtureStep(string path) : IStepProgramResolver
 {
     public StepProgram Resolve(Dispatch dispatch) => new PythonFixture("minimal_step.py").Resolve(dispatch) with { Arguments = ["-I", path] };
 }
+
+/// <summary>The agent's own composition of attempts under slot accounts (Delivery plan, M2; ADR-006; DEC-96 and
+/// DEC-98), as <c>automatrpa-agent run</c> builds it with <see cref="SlotStepHosts.Create"/>: the slot logs on with
+/// the password of the agent's store, reads the step type files it was granted, and no attempt starts while its
+/// egress rule is missing. Windows only, run as SYSTEM in the CI.</summary>
+public sealed class SlotCompositionTests(SlotAccountsFixture slots) : IClassFixture<SlotAccountsFixture>
+{
+    [Fact]
+    public async Task DEC_98_the_agents_slot_composition_runs_an_attempt_only_once_the_egress_rule_is_in_place()
+    {
+        if (slots.Reason is { } reason)
+        {
+            Assert.Skip(reason);
+            return;
+        }
+
+        if (!slots.RightsHeld)
+        {
+            const string why = "this account does not hold SeAssignPrimaryTokenPrivilege and SeIncreaseQuotaPrivilege (F-2 of PoC-04)";
+            if (Environment.GetEnvironmentVariable("ARP_SLOT_TESTS") == "required")
+            {
+                Assert.Fail(why);
+            }
+
+            Assert.Skip(why + "; the CI runs these tests as SYSTEM");
+            return;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            await Compose();
+        }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private async Task Compose()
+    {
+        // A slot provisioned the way the installer does it: its password only in the agent's DPAPI store.
+        var name = slots.NewName();
+        var password = SlotProvisioning.NewPassword();
+        var state = Directory.CreateDirectory(Path.Combine(slots.Root, "agent-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+        SecurityIdentifier sid;
+        try
+        {
+            sid = SlotProvisioning.Provision(name, password);
+            var store = new SlotPasswordStore(Path.Combine(state, "slots.json"));
+            store.Save(name, password);
+            store.Commit(name);
+        }
+        finally
+        {
+            Array.Clear(password);
+        }
+
+        var stepTypes = Directory.CreateDirectory(Path.Combine(state, "step-types")).FullName;
+        var rule = "AutomatRPA test " + Guid.NewGuid().ToString("N")[..8];
+        var (host, _) = SlotStepHosts.Create(Path.Combine(state, "slots.json"), [name], stepTypes);
+
+        // Fail closed (T-03): the readiness of the default rule name is checked against the slot's SID, and a
+        // rule for this test only stands in for it here.
+        Assert.Contains("does not exist", SlotFirewall.Verify([sid], rule), StringComparison.Ordinal);
+        SlotFirewall.Apply([sid], [System.Net.IPAddress.Parse("10.0.0.1")], rule);
+        try
+        {
+            Assert.Null(SlotFirewall.Verify([sid], rule));
+
+            // The step file lives in the granted folder: the slot reads and runs it, as a fetched step type.
+            var step = Path.Combine(Directory.CreateDirectory(Path.Combine(stepTypes, "v1", "files")).FullName, "minimal_step.py");
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "Steps", "minimal_step.py"), step);
+            var launcher = new StepProcessLauncher(new FixtureStep(step), slots.Attempts, new StepLogs(), TimeProvider.System, host);
+            var process = await launcher.StartAsync(new Dispatch
+            {
+                Attempt = new AttemptRef { AttemptId = Guid.NewGuid().ToString(), DispatchSeq = 1 },
+                InputsJson = new JsonObject { ["mode"] = "identity" }.ToJsonString(),
+                TimeoutMs = 120000,
+                HeartbeatTimeoutMs = 60000,
+                CancelGraceMs = 2000,
+            }, TestContext.Current.CancellationToken);
+            var outcome = await process.Completion.WaitAsync(TimeSpan.FromSeconds(150), TestContext.Current.CancellationToken);
+
+            Assert.True(outcome.Outcome == Outcome.Succeeded, $"the attempt under the slot did not succeed: {outcome}");
+            Assert.Contains(sid.Value, (string)JsonNode.Parse(outcome.OutputsJson)!["whoami"]!, StringComparison.OrdinalIgnoreCase);
+            // The slot may read the step type files, never change them (CA-024.4).
+            var rules = new DirectoryInfo(stepTypes).GetAccessControl(AccessControlSections.Access).GetAccessRules(true, true, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>().Where(r => r.IdentityReference.Value == sid.Value).ToList();
+            Assert.NotEmpty(rules);
+            Assert.All(rules, r => Assert.Equal(0, (int)(r.FileSystemRights & (FileSystemRights.Write | FileSystemRights.Delete | FileSystemRights.ChangePermissions))));
+        }
+        finally
+        {
+            SlotFirewall.Remove(rule);
+        }
+    }
+}

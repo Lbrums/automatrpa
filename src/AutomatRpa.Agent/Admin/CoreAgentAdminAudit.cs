@@ -203,4 +203,7 @@ public sealed class AuditingWork(IAgentWork inner, CoreAgentAdminAudit audit) : 
         audit.Acknowledged(ack);
         return Task.CompletedTask;
     }
+
+    /// <inheritdoc />
+    public Task OnLogAckAsync(LogAck ack, CancellationToken cancellation) => inner.OnLogAckAsync(ack, cancellation);
 }

@@ -48,7 +48,11 @@ public static class Program
     }
 
     /// <summary>Runs a command with the given output streams.</summary>
-    public static int Run(string[] args, TextWriter output, TextWriter error)
+    public static int Run(string[] args, TextWriter output, TextWriter error) => Run(args, null, output, error);
+
+    /// <summary>Runs a command with the given streams; <paramref name="input"/> gives the secrets a command
+    /// reads, null for the standard input.</summary>
+    public static int Run(string[] args, TextReader? input, TextWriter output, TextWriter error)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
@@ -67,7 +71,7 @@ public static class Program
             case ["validate", .. var rest]:
                 return Validate(rest, output, error);
             default:
-                var code = AgentAdminCommands.TryRun(args, output, error) ?? AdminCommands.TryRun(args, output, error) ?? Usage;
+                var code = AgentAdminCommands.TryRun(args, output, error) ?? AdminCommands.TryRun(args, input, output, error, null) ?? Usage;
                 if (code == Usage)
                 {
                     error.WriteLine(Help);

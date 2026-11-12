@@ -14,6 +14,10 @@ public interface IStepTypeFacts
     /// <summary>The id of the version <paramref name="version"/> of the step type <paramref name="name"/> in the
     /// environment, or null when the catalog does not hold it (ADR-005: a flow names its step types exactly).</summary>
     string? VersionId(string environmentId, string name, string version);
+
+    /// <summary>The content hash of the step type version (<c>step_type_versions.content_hash</c>), which goes in
+    /// every dispatch so the agent checks the files it runs (CA-024.4); empty when the version is unknown.</summary>
+    string ContentHash(string stepTypeVersionId) => string.Empty;
 }
 
 /// <summary>The state history of agents (CA-023.2), kept by the orchestration module with the other entities.
