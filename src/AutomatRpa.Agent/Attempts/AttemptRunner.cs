@@ -38,7 +38,14 @@ public interface IStepLauncher
 /// answers (rule 7, CA-009.5);</item>
 /// <item>when the lease expires, every attempt is stopped and none starts (rule 3).</item>
 /// </list></summary>
-public sealed class AttemptRunner(IStepLauncher launcher, AgentStateStore store, uint slots, TimeProvider clock) : IAgentWork
+/// <param name="launcher">Starts the step processes.</param>
+/// <param name="store">The agent's durable state.</param>
+/// <param name="slots">How many attempts run at once.</param>
+/// <param name="clock">The clock.</param>
+/// <param name="readiness">Why no attempt may start now, or null when they may: on Windows the check of the slot
+/// firewall rule (DEC-96, DEC-98), so a dispatch is refused while the rule is missing or wrong (fail closed,
+/// T-03).</param>
+public sealed class AttemptRunner(IStepLauncher launcher, AgentStateStore store, uint slots, TimeProvider clock, Func<string?>? readiness = null) : IAgentWork
 {
     private readonly ConcurrentDictionary<string, Running> running = new(StringComparer.Ordinal);
 
@@ -100,6 +107,7 @@ public sealed class AttemptRunner(IStepLauncher launcher, AgentStateStore store,
 
         var refusal = !leaseValid ? (RefusalReason.LeaseExpired, "the lease expired")
             : running.Count >= slots ? (RefusalReason.NoFreeSlot, "every slot is busy")
+            : readiness?.Invoke() is { } notReady ? (RefusalReason.StartFailed, notReady)
             : ((RefusalReason, string)?)null;
         if (refusal is null)
         {

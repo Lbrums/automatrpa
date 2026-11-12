@@ -209,6 +209,26 @@ public sealed class AttemptRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task DEC_98_while_the_slot_firewall_rule_is_not_in_place_every_dispatch_is_refused_before_any_process_starts()
+    {
+        string? notReady = "the firewall rule 'AutomatRPA slot egress' of the slots does not exist";
+        var runner = new AttemptRunner(launcher, new AgentStateStore(directory), 2, TimeProvider.System, () => notReady);
+        var sent = new Sent();
+
+        await runner.OnDispatchAsync(Dispatch(1), true, sent.Send, TestContext.Current.CancellationToken);
+
+        var refused = Assert.Single(sent.Messages).Refused;
+        Assert.Equal((RefusalReason.StartFailed, notReady), (refused.Reason, refused.Detail));
+        Assert.Empty(launcher.Started);
+        Assert.Equal(1UL, runner.LastDispatchSeq);
+
+        // Fail closed only while it is missing: once the rule is back, the next dispatch starts.
+        notReady = null;
+        await runner.OnDispatchAsync(Dispatch(2, "step-2"), true, sent.Send, TestContext.Current.CancellationToken);
+        Assert.Single(launcher.Started);
+    }
+
+    [Fact]
     public async Task ADR_007_rule_8_a_new_attempt_of_a_running_step_ends_the_old_one_first()
     {
         var runner = Runner();
