@@ -86,6 +86,7 @@ public sealed class CoreRuntime : IAsyncDisposable
     private WebApplication? agents;
     private Task? loop;
     private VaultStore? vault;
+    private SqliteConnection? flowConnection;
 
     private CoreRuntime(CoreOptions options, TimeProvider clock)
     {
@@ -119,6 +120,27 @@ public sealed class CoreRuntime : IAsyncDisposable
 
     /// <summary>The agent channel while the core operates; null otherwise.</summary>
     public AgentChannelService? AgentChannel { get; private set; }
+
+    /// <summary>The step type versions of the catalog while the core operates; null otherwise.</summary>
+    public StepTypeStore? StepTypes { get; private set; }
+
+    /// <summary>The run queue while the core operates; null otherwise.</summary>
+    public AutomatRpa.Abstractions.Runs.IRunQueueStore? Queue { get; private set; }
+
+    /// <summary>Publishes a flow version, validated against the step types of its environment (RF-001, ADR-005:
+    /// the single validator).</summary>
+    /// <exception cref="InvalidOperationException">The core is not operating.</exception>
+    public AutomatRpa.Core.Orchestration.Flows.FlowPublication PublishFlow(AutomatRpa.Core.Orchestration.Flows.FlowPublishRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var connection = flowConnection ?? throw new InvalidOperationException("the core is not operating");
+        lock (PlatformDatabase.Gate(connection))
+        {
+            var catalog = new AutomatRpa.Flow.Catalog.InMemoryStepTypeCatalog(
+                [.. new CatalogStepTypes(connection).Manifests(request.EnvironmentId).Select(AutomatRpa.Flow.Catalog.StepTypeManifest.Parse)]);
+            return new AutomatRpa.Core.Orchestration.Flows.FlowPublisher(connection, catalog, clock).Publish(request);
+        }
+    }
 
     /// <summary>Starts the core.</summary>
     public static async Task<CoreRuntime> StartAsync(CoreOptions options, TimeProvider? clock = null, CancellationToken cancellation = default)
@@ -198,8 +220,10 @@ public sealed class CoreRuntime : IAsyncDisposable
             var ledger = new AttemptLedger(sessions, transitions, new CatalogStepTypes(sessions), clock, NullLogger<AttemptLedger>.Instance, data);
             var hub = new AgentSessionHub(sessions, ledger, new AgentStateHistory(sessions, clock), new RunStoreLogs(sessions, data), options.Sessions, clock, trail);
             var credentials = new AgentCredentials(sessions, trail, clock);
+            var catalogConnection = Open();
+            StepTypes = new StepTypeStore(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock);
             var channel = new AgentChannelService(hub, call =>
-                call.GetHttpContext().Connection.ClientCertificate is { } client ? CertificateFingerprints.Of(client) : null, credentials);
+                call.GetHttpContext().Connection.ClientCertificate is { } client ? CertificateFingerprints.Of(client) : null, credentials, StepTypes);
 
             var builder = WebApplication.CreateSlimBuilder();
             builder.Logging.ClearProviders();
@@ -229,6 +253,8 @@ public sealed class CoreRuntime : IAsyncDisposable
             context.Agents = new AgentAdministration(credentials, channel.RevokeAsync, CertificateFingerprints.Of(certificate));
 
             var queue = new RunQueueStore(Open(), transitions, clock, data);
+            Queue = queue;
+            flowConnection = Open();
             var engineConnection = Open();
             var engine = new RunEngine(engineConnection, transitions, new CatalogStepTypes(engineConnection), new CelExpressionEvaluator(), data, clock,
                 NullLogger<RunEngine>.Instance);

@@ -23,6 +23,29 @@ public sealed class CatalogStepTypes(SqliteConnection connection) : IStepTypeFac
             WHERE t.environment_id = @environment AND t.name = @name AND v.version = @version;
             """, ("@environment", environmentId), ("@name", name), ("@version", version)) as string;
 
+    /// <inheritdoc />
+    public string ContentHash(string stepTypeVersionId) =>
+        Scalar("SELECT content_hash FROM step_type_versions WHERE id = @id;", ("@id", stepTypeVersionId)) as string ?? string.Empty;
+
+    /// <summary>The manifests of every step type version of an environment, for the flow validator (ADR-005).</summary>
+    public IReadOnlyList<string> Manifests(string environmentId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT v.manifest FROM step_type_versions v JOIN step_types t ON t.id = v.step_type_id
+            WHERE t.environment_id = @environment ORDER BY t.name, v.created_at, v.id;
+            """;
+        command.Parameters.AddWithValue("@environment", environmentId);
+        using var rows = command.ExecuteReader();
+        var list = new List<string>();
+        while (rows.Read())
+        {
+            list.Add(rows.GetString(0));
+        }
+
+        return list;
+    }
+
     private object? Scalar(string sql, params (string Name, object Value)[] parameters)
     {
         using var command = connection.CreateCommand();
