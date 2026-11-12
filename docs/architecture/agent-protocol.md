@@ -53,6 +53,8 @@ O protocolo da PoC era descartável (DEC-50). Estas são as diferenças, cada um
 - **JSON dentro das mensagens.** Entradas, saídas, campos de log e detalhes de erro são JSON em texto, na codificação do contrato de etapa (ADR-007, Parte 2), e o core os valida contra o manifesto (CA-004.6). Tudo o que vem do agente é tratado como não confiável (T-09) e passa por limite de tamanho.
 - **Segredos.** O agente nunca grava credenciais em disco nem em log. Ele as entrega à etapa só pela entrada padrão, mascara os valores na saída da tentativa e apaga tudo da memória no fim (RF-011, RNF-003). O core registra cada entrega na auditoria, sem o valor (CA-011.6).
 
+- **Auditoria do canal local do agente (DEC-97, ADR-013 item 9).** Cada chamada do canal de administração local do agente (troca de senha de vaga, diagnóstico) gera um `AdminAudit`: quem chamou (o usuário do sistema operacional lido do pipe, nunca de um campo da chamada), a ação, a vaga, o resultado e o código. Nunca leva o conteúdo da chamada, e portanto nunca uma senha. O agente grava o registro numa caixa de saída durável na pasta de estado antes de enviá-lo, reenvia os pendentes em cada sessão nova e só o apaga com o `AdminAuditAck`. O core grava o registro uma vez por `record_id` (`actor_kind` `os_user`, `source` `agent`, o agente no detalhe) e confirma. Um registro malformado encerra a sessão com `BAD_MESSAGE`.
+
 ### Cadastro e renovação da credencial (DEC-94)
 
 O agente se identifica pelo certificado do TLS mútuo (T-01). A credencial nasce e se renova assim:

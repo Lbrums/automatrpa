@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using AutomatRpa.Abstractions.Keys;
 using AutomatRpa.Abstractions.Secrets;
+using AutomatRpa.Agent.Admin;
 using AutomatRpa.Agent.Connection;
 using AutomatRpa.Agent.Credentials;
 using AutomatRpa.Agent.Hosting;
@@ -31,7 +32,7 @@ public static class Program
           automatrpa-agent --version
           automatrpa-agent enroll --core <https://host:port> --name <agent name> [--state <folder>]
             (the enrollment token is read from the standard input, never from the command line)
-          automatrpa-agent run [--state <folder>] [--slots <n>]
+          automatrpa-agent run [--state <folder>] [--slots <n>] [--slot-account <name>]...
             (connects to the core it enrolled with and renews its credential; stops on Ctrl+C or SIGTERM)
         """;
 
@@ -153,12 +154,16 @@ public static class Program
     {
         var state = DefaultStateDirectory();
         uint slots = 1;
+        var slotAccounts = new List<string>();
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
             {
                 case "--state" when i + 1 < args.Length:
                     state = args[++i];
+                    break;
+                case "--slot-account" when i + 1 < args.Length && !string.IsNullOrWhiteSpace(args[i + 1]):
+                    slotAccounts.Add(args[++i]);
                     break;
                 case "--slots" when i + 1 < args.Length && uint.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out slots) && slots > 0:
                     i++;
@@ -175,7 +180,23 @@ public static class Program
             return Unavailable;
         }
 
-        using var service = new AgentService(new AgentCredentialManager(state, keys, clock), new RefusingWork(), new AgentServiceOptions(ProductVersion(), slots, []), error, clock);
+        if (slotAccounts.Count > 0)
+        {
+            slots = (uint)slotAccounts.Count;
+        }
+
+        // The agent's local administration channel (ADR-013 item 9): slot password rotation (DEC-97), each call
+        // audited to the core over the agent protocol.
+        var audit = new CoreAgentAdminAudit(state, clock, error);
+        Microsoft.AspNetCore.Builder.WebApplication? admin = null;
+        if (OperatingSystem.IsWindows())
+        {
+            var passwords = new StoredSlotPasswords(new SlotPasswordStore(Path.Combine(state, "slots.json")), slotAccounts);
+            admin = AgentAdminHost.StartNamedPipeAsync(new AgentAdminOptions(ProductVersion(), passwords), audit, cancellation: stop).GetAwaiter().GetResult();
+        }
+
+        using var service = new AgentService(new AgentCredentialManager(state, keys, clock), new AuditingWork(new RefusingWork(), audit),
+            new AgentServiceOptions(ProductVersion(), slots, []), error, clock);
         try
         {
             var stopped = service.RunAsync(stop).GetAwaiter().GetResult();
@@ -185,6 +206,10 @@ public static class Program
         {
             error.WriteLine(e.Message);
             return Failed;
+        }
+        finally
+        {
+            admin?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }
 }
