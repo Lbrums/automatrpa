@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Formats.Asn1;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
@@ -6,8 +8,9 @@ using Microsoft.Data.Sqlite;
 namespace AutomatRpa.Core.Vault.Tests;
 
 /// <summary>The vault store, format arp-vault/1 (ADR-012, RF-011). The PoC-08 cases made permanent (ADR-012,
-/// "Validação"): round trip, the file scan (CA-011.2), replacement, the six tamperings, rotation with readers
-/// (CA-011.5), a failure inside the rotation, restore with the recovery key (CA-018.4) and protector change. The
+/// "Validação"): round trip, the file scan (CA-011.2), replacement and its control without secure_delete, the six
+/// tamperings and their undoing, rotation with readers (CA-011.5), a failure inside the rotation, restore with the
+/// recovery key (CA-018.4), the recovery file's encryption parameters and protector change. The
 /// protector keys are RSA keys held by the test; the CNG key store of Windows has tests of its own.</summary>
 public sealed class VaultStoreTests : IDisposable
 {
@@ -126,6 +129,37 @@ public sealed class VaultStoreTests : IDisposable
         Assert.All(Directory.GetFiles(directory), f => Assert.Equal(-1, ReadShared(f).AsSpan().IndexOf(old.AsSpan(28))));
     }
 
+    [Fact]
+    public void ADR_012_the_leftover_scan_finds_an_old_ciphertext_when_secure_delete_is_off()
+    {
+        // Negative control of the test above (PoC-08 V3c): the same scan does find the old ciphertext when the
+        // replacement of the product (insert the new version, delete the old ones) runs without secure_delete, so
+        // the positive test can detect leftovers.
+        using var vault = NewVault();
+        vault.Put(Secret("s1"), Bytes("fake old value"));
+        var old = (byte[])Scalar("SELECT value FROM secret_values WHERE secret_id = 's1'")!;
+
+        using (var connection = new SqliteConnection($"Data Source={Path};Pooling=false"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                PRAGMA secure_delete = OFF;
+                BEGIN;
+                INSERT INTO secret_values (secret_id, version, environment_id, kind, master_key_id, data_key, value, created_at)
+                    SELECT secret_id, version + 1, environment_id, kind, master_key_id, data_key, randomblob(length(value)), created_at
+                    FROM secret_values WHERE secret_id = 's1';
+                DELETE FROM secret_values WHERE secret_id = 's1' AND version = 1;
+                COMMIT;
+                PRAGMA wal_checkpoint(TRUNCATE);
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        Assert.NotEqual(old, (byte[])Scalar("SELECT value FROM secret_values WHERE secret_id = 's1'")!);
+        Assert.Contains(Directory.GetFiles(directory), f => ReadShared(f).AsSpan().IndexOf(old.AsSpan(28)) >= 0);
+    }
+
     [Theory]
     [InlineData("bit_flip")]
     [InlineData("swapped_value")]
@@ -139,6 +173,9 @@ public sealed class VaultStoreTests : IDisposable
         vault.Put(Secret("s1"), Bytes("fake value one"));
         vault.Put(Secret("s2"), Bytes("fake value two"));
         var read = Secret("s1");
+        var original = (byte[])Scalar("SELECT value FROM secret_values WHERE secret_id = 's1'")!;
+        var originalDataKey = (byte[])Scalar("SELECT data_key FROM secret_values WHERE secret_id = 's1'")!;
+        var originalVersion = (long)Scalar("SELECT version FROM secret_values WHERE secret_id = 's1'")!;
         switch (tampering)
         {
             case "bit_flip":
@@ -164,6 +201,11 @@ public sealed class VaultStoreTests : IDisposable
         }
 
         Assert.Throws<VaultException>(() => vault.Read(read));
+
+        // Once the tampering is undone the value reads again: a refusal leaves no poisoned state (PoC-08 V4b).
+        Sql($"UPDATE secret_values SET value = x'{Convert.ToHexString(original)}', data_key = x'{Convert.ToHexString(originalDataKey)}', version = {originalVersion} WHERE secret_id = 's1'");
+        Assert.Equal("fake value one", Text(vault.Read(Secret("s1"))));
+        Assert.Equal("fake value two", Text(vault.Read(Secret("s2"))));
     }
 
     [Fact]
@@ -242,7 +284,11 @@ public sealed class VaultStoreTests : IDisposable
         clock.Advance(TimeSpan.FromMinutes(2));
         Assert.Equal("fake value 7", Text(vault.Read(Secret("s7"))));
         using var reopened = VaultStore.Open(Path, keys, clock);
-        Assert.Equal($"fake value {Secrets - 1}", Text(reopened.Read(Secret($"s{Secrets - 1}"))));
+        for (var i = 0; i < Secrets; i++)
+        {
+            // Every secret, not a sample (PoC-08 V5d).
+            Assert.Equal($"fake value {i}", Text(reopened.Read(Secret($"s{i}"))));
+        }
     }
 
     [Fact]
@@ -363,6 +409,51 @@ public sealed class VaultStoreTests : IDisposable
         Assert.Throws<ArgumentException>(() => RecoveryKey.Open(Recovery.EncryptedPrivateKey, "too short"));
         using var opened = RecoveryKey.Open(Recovery.EncryptedPrivateKey, Passphrase);
         Assert.Equal(Recovery.PublicKey, opened.ExportSubjectPublicKeyInfo());
+    }
+
+    [Fact]
+    public void ADR_012_the_recovery_file_uses_pbkdf2_sha256_600000_and_aes_256()
+    {
+        // EncryptedPrivateKeyInfo (RFC 5958) with PBES2 parameters (RFC 8018), PoC-08 V9 and Q-12.5.
+        var file = new AsnReader(Recovery.EncryptedPrivateKey, AsnEncodingRules.DER);
+        var info = file.ReadSequence();
+        file.ThrowIfNotEmpty();
+        var algorithm = info.ReadSequence();
+        Assert.Equal("1.2.840.113549.1.5.13", algorithm.ReadObjectIdentifier());
+        var pbes2 = algorithm.ReadSequence();
+        algorithm.ThrowIfNotEmpty();
+
+        var kdf = pbes2.ReadSequence();
+        Assert.Equal("1.2.840.113549.1.5.12", kdf.ReadObjectIdentifier());
+        var pbkdf2 = kdf.ReadSequence();
+        kdf.ThrowIfNotEmpty();
+        Assert.True(pbkdf2.ReadOctetString().Length >= 16);
+        Assert.Equal(new BigInteger(RecoveryKey.Iterations), pbkdf2.ReadInteger());
+        Assert.Equal(600_000, RecoveryKey.Iterations);
+        if (pbkdf2.PeekTag().HasSameClassAndValue(Asn1Tag.Integer))
+        {
+            Assert.Equal(new BigInteger(32), pbkdf2.ReadInteger());
+        }
+
+        // The PRF has a default of hmacWithSHA1 (RFC 8018), so it must be present.
+        var prf = pbkdf2.ReadSequence();
+        pbkdf2.ThrowIfNotEmpty();
+        Assert.Equal("1.2.840.113549.2.9", prf.ReadObjectIdentifier());
+        if (prf.HasData)
+        {
+            prf.ReadNull();
+        }
+
+        prf.ThrowIfNotEmpty();
+
+        var scheme = pbes2.ReadSequence();
+        pbes2.ThrowIfNotEmpty();
+        Assert.Equal("2.16.840.1.101.3.4.1.42", scheme.ReadObjectIdentifier());
+        Assert.Equal(16, scheme.ReadOctetString().Length);
+        scheme.ThrowIfNotEmpty();
+
+        Assert.NotEmpty(info.ReadOctetString());
+        info.ThrowIfNotEmpty();
     }
 
     /// <summary>Protector keys held in memory, standing in for a key store of the machine.</summary>
