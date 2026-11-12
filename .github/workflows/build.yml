@@ -61,15 +61,19 @@ jobs:
         run: >-
           ./eng/windows/run-as-system.ps1 -Environment 'ARP_SLOT_TESTS=required'
           -Command 'tests\AutomatRpa.Agent.Tests\bin\Release\net10.0\AutomatRpa.Agent.Tests.exe -class AutomatRpa.Agent.Tests.SlotStepHostTests -class AutomatRpa.Agent.Tests.ContainmentSuiteTests'
-      - name: Upload coverage
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: coverage-${{ matrix.os }}
-          path: TestResults/**/coverage*.xml
-          if-no-files-found: ignore
-          # Only the coverage job of the same run reads it: one day keeps the storage quota free.
-          retention-days: 1
+      # The coverage reports go to the coverage job as a compact summary in a job output, not as an artifact: an
+      # artifact needs the account's Actions storage quota, which can be full whatever this repository holds.
+      - name: Summarize coverage
+        id: coverage
+        shell: bash
+        run: |
+          python eng/coverage_gate.py --summarize coverage.cov $(find TestResults -name "coverage*.xml")
+          echo "summary=$(cat coverage.cov)" >> "$GITHUB_OUTPUT"
+    outputs:
+      # One output per platform: each leg sets only its own, so the three survive the matrix.
+      ubuntu-24-04: ${{ matrix.os == 'ubuntu-24.04' && steps.coverage.outputs.summary || '' }}
+      windows-2022: ${{ matrix.os == 'windows-2022' && steps.coverage.outputs.summary || '' }}
+      windows-2025: ${{ matrix.os == 'windows-2025' && steps.coverage.outputs.summary || '' }}
 
   python-sdk:
     # The Python step SDK (RF-004, DEC-13; Test strategy N0 and N1): format and lint (Ruff), strict types (mypy),
@@ -114,14 +118,21 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: coverage-*
-          path: coverage
+      - name: Collect the platforms' summaries
+        env:
+          UBUNTU: ${{ needs.dotnet.outputs.ubuntu-24-04 }}
+          WINDOWS_2022: ${{ needs.dotnet.outputs.windows-2022 }}
+          WINDOWS_2025: ${{ needs.dotnet.outputs.windows-2025 }}
+        run: |
+          mkdir coverage
+          for name in UBUNTU WINDOWS_2022 WINDOWS_2025; do
+            if [ -z "${!name}" ]; then echo "no coverage summary from $name" >&2; exit 1; fi
+            printf '%s' "${!name}" > "coverage/$name.cov"
+          done
       - name: Check changed lines and module floors
         env:
           BASE: ${{ inputs.base }}
-        run: python3 eng/coverage_gate.py --base "$BASE" $(find coverage -name "*.xml")
+        run: python3 eng/coverage_gate.py --base "$BASE" coverage/*.cov
 
   supply-chain:
     # N0 supply-chain checks (RNF-012, Test strategy section 2): licenses of every NuGet package, known
