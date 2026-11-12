@@ -21,5 +21,7 @@
     <ProjectReference Include="..\AutomatRpa.Core.Vault\AutomatRpa.Core.Vault.csproj" />
     <ProjectReference Include="..\AutomatRpa.Core.Promotion\AutomatRpa.Core.Promotion.csproj" />
     <ProjectReference Include="..\AutomatRpa.Core.Audit\AutomatRpa.Core.Audit.csproj" />
+    <!-- The expression evaluator the run engine needs (ADR-005): the host composes it. -->
+    <ProjectReference Include="..\AutomatRpa.Flow\AutomatRpa.Flow.csproj" />
   </ItemGroup>
 </Project>

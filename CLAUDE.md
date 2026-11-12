@@ -33,12 +33,13 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | Data model (accepted, DEC-79) | `docs/architecture/data-model.md`; SQL in `docs/architecture/schema/` |
 | Public API specification (accepted, DEC-80; changes RF-019 and RNF-002) | `docs/architecture/api-specification.md`; machine-readable part in `docs/api/openapi.yaml` |
 | Agent-core protocol v1 (accepted, DEC-88) | `docs/architecture/agent-protocol.md`; contract in `src/AutomatRpa.Protocol/Protos/automatrpa/agent/v1/agent.proto`, released surface pinned by `tests/AutomatRpa.Protocol.Tests/agent-v1.fields.txt` |
-| Local administration channel v1 (ADR-013, DEC-85) | contract in `src/AutomatRpa.Protocol/Protos/automatrpa/admin/v1/admin.proto`, released surface pinned by `tests/AutomatRpa.Protocol.Tests/admin-v1.fields.txt`; core side in `src/AutomatRpa.Core.Host/Admin`; the agent's channel (service `AgentAdmin`, slot password rotation of DEC-97, CLI `slot status` and `slot rotate-password`) in `src/AutomatRpa.Agent/Admin` |
+| Local administration channel v1 (ADR-013, DEC-85) | contract in `src/AutomatRpa.Protocol/Protos/automatrpa/admin/v1/admin.proto`, released surface pinned by `tests/AutomatRpa.Protocol.Tests/admin-v1.fields.txt`; core side in `src/AutomatRpa.Core.Host/Admin`, with the initial setup (`InitialSetup`, `SetTlsCertificate`; CLI `setup` and `tls set-certificate`) in `src/AutomatRpa.Core.Host/Setup`; the agent's channel (service `AgentAdmin`, slot password rotation of DEC-97, CLI `slot status` and `slot rotate-password`) in `src/AutomatRpa.Agent/Admin` |
 | Step contract v1 (accepted, DEC-89): step-type manifest, typed value encoding, agent-step messages | `docs/architecture/step-contract.md`; schemas in `schemas/` (draft 2020-12, ADR-011 vocabulary checked by `tests/AutomatRpa.Architecture.Tests/SchemaVocabularyTests.cs`), examples in `schemas/examples/` |
 | Test strategy (accepted, DEC-82; the RNF-009 test plan: coverage gates, CI cadence, CA traceability check) | `docs/quality/test-strategy.md` |
 | Delivery plan by milestones, Stage 6 (accepted, DEC-83; M0 to M8, prototype = M3; the Marco column of the traceability matrix) | `docs/plan/delivery-plan.md` |
 | Stage 7 coherence review (findings, fixes, answers Q-R7.x in DEC-84) | `docs/plan/stage-7-coherence-review.md` |
 | Milestone reports (exit criteria, deviations, measurements, short Stage 7 review) | `docs/plan/m0-report.md`, `docs/plan/m1-report.md` |
+| Continuity record of the autonomous delivery mission (audit, traceability matrix, proposals to confirm, next task) | `docs/plan/autonomous-execution-state.md` |
 | Build-vs-extend evaluation | `docs/evaluations/dp-06-build-vs-extend.md` |
 
 Design documents are in **Brazilian Portuguese** for now (pending translation, see DEC-15). Read them as they are; do not translate them unless asked.
@@ -169,6 +170,8 @@ dotnet test --solution AutomatRpa.slnx -c Release --no-build --coverlet --coverl
 ```
 
 Validate flow files locally with the same validator as publication (CA-001.3): `dotnet run --project src/AutomatRpa.Cli -c Release -- validate --catalog <folder of step-type manifests> [--format json] <file.flow.yaml>...` (exit 0 valid, 1 invalid, 64 usage, 66 unreadable input; messages follow the UI culture, pt-BR or English). Test fixtures: `tests/AutomatRpa.Flow.Tests/Catalog` and `Corpus`.
+
+Run the core: `AutomatRpa.Core.Host run --data <folder> [--maintenance] [--agent-endpoint <address:port>] [--admin-socket <path>]` (the local administration channel answers in every state; the agent channel and the queue start once the installation is set up, and never with `--maintenance`, ADR-013 rule 7). Set it up once with the CLI, the secrets on the standard input or typed without echo: `AutomatRpa.Cli setup --name <name> --mode production|development|mixed --admin <user> (--tls-pfx <file> | --tls-self-signed <names>) --recovery-key-out <new file> [--admin-socket <path>]`. On Linux this is the development transport and the caller must be root.
 
 The agent tests run step fixtures as real processes under Python 3.12 or later on the PATH (`python3` or `python`), with and without the SDK: the conformance suite of the step contract is `tests/AutomatRpa.Agent.Tests/StepConformanceTests.cs` (CA-004.1, CA-004.2). The fault-injection tests (N5) start the core as a process of its own, `tests/AutomatRpa.Integration.CoreProcess` (test code, never shipped), kill it from outside in the middle of runs and start it again (`tests/AutomatRpa.Integration.Tests/CoreRestartTests.cs`, CA-009.1).
 

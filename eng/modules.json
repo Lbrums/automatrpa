@@ -97,7 +97,8 @@
         "AutomatRpa.Core.Vault",
         "AutomatRpa.Core.Promotion",
         "AutomatRpa.Core.Audit",
-        "AutomatRpa.Protocol"
+        "AutomatRpa.Protocol",
+        "AutomatRpa.Flow"
       ]
     },
     "AutomatRpa.Agent": {

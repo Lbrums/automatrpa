@@ -39,6 +39,7 @@ public static class AdminCommands
           automatrpa vault rotate-master-key
           automatrpa agent enrollment-code --environment <name>
           automatrpa agent revoke <agent id>
+        """ + "\n" + SetupCommands.Help + """
           (on Windows: [--admin-pipe <name>] [--core-service <name>], an elevated terminal;
            on Linux, for development: [--admin-socket <path>])
         """;
@@ -54,7 +55,16 @@ public static class AdminCommands
     /// <param name="coreProcess">On Windows, gives the process the pipe's server must be, in place of the core
     /// service's process from the service control manager; for the tests, which serve the pipe themselves.</param>
     /// <returns>The exit code, or null when <paramref name="args"/> is not one of these commands.</returns>
-    public static int? TryRun(string[] args, TextWriter output, TextWriter error, Func<uint?>? coreProcess)
+    public static int? TryRun(string[] args, TextWriter output, TextWriter error, Func<uint?>? coreProcess) => TryRun(args, null, output, error, coreProcess);
+
+    /// <summary>Runs <paramref name="args"/> when it is a local administration command.</summary>
+    /// <param name="args">The command line.</param>
+    /// <param name="input">Where the secrets of the setup commands come from; null for the standard input.</param>
+    /// <param name="output">The standard output.</param>
+    /// <param name="error">The standard error.</param>
+    /// <param name="coreProcess">As in the overload without <paramref name="input"/>.</param>
+    /// <returns>The exit code, or null when <paramref name="args"/> is not one of these commands.</returns>
+    public static int? TryRun(string[] args, TextReader? input, TextWriter output, TextWriter error, Func<uint?>? coreProcess)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
@@ -88,7 +98,7 @@ public static class AdminCommands
             ["vault", "rotate-master-key"] => client => RotateMasterKey(client, output),
             ["agent", "enrollment-code", "--environment", var environment] => client => EnrollmentCode(client, environment, output, error),
             ["agent", "revoke", var agentId] when !agentId.StartsWith("--", StringComparison.Ordinal) => client => Revoke(client, agentId, output),
-            _ => null,
+            var other => SetupCommands.TryParse(other, input, output, error),
         };
         if (command is null)
         {
@@ -183,6 +193,12 @@ public static class AdminCommands
         output.WriteLine($"version: {status.ProductVersion}");
         output.WriteLine($"vault open: {(status.VaultOpen ? "yes" : "no")}");
         output.WriteLine($"maintenance: {(status.Maintenance ? "yes" : "no")}");
+        output.WriteLine($"configured: {(status.Configured ? $"yes, {status.InstallationMode} ({status.InstallationId})" : "no")}");
+        if (status.TlsKeyFingerprint.Length > 0)
+        {
+            output.WriteLine($"tls key fingerprint: {status.TlsKeyFingerprint}");
+        }
+
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"caller: {status.Caller.User} ({status.Caller.Sid}), logon {status.Caller.Logon}, process {status.Caller.ProcessId}"));
         return Program.Ok;

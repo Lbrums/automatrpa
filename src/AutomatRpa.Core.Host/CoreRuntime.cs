@@ -1,0 +1,285 @@
+using System.Net;
+using System.Security.Cryptography.X509Certificates;
+using AutomatRpa.Abstractions;
+using AutomatRpa.Core.Audit;
+using AutomatRpa.Core.Catalog;
+using AutomatRpa.Core.Configuration;
+using AutomatRpa.Core.Host.Admin;
+using AutomatRpa.Core.Host.Setup;
+using AutomatRpa.Core.Orchestration.Attempts;
+using AutomatRpa.Core.Orchestration.Queue;
+using AutomatRpa.Core.Orchestration.Runs;
+using AutomatRpa.Core.Orchestration.StateMachines;
+using AutomatRpa.Core.Persistence;
+using AutomatRpa.Core.Persistence.Migrations;
+using AutomatRpa.Core.Scheduling.Agents;
+using AutomatRpa.Core.Scheduling.Dispatch;
+using AutomatRpa.Core.Vault;
+using AutomatRpa.Flow.Expressions;
+using AutomatRpa.Platform.Windows;
+using Grpc.Core;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.Server.Kestrel.Https;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace AutomatRpa.Core.Host;
+
+/// <summary>How the core runs.</summary>
+/// <param name="DataDirectory">The data folder: <c>platform.db</c>, <c>vault.db</c>, the run stores and the TLS
+/// certificate. Only the core's account reaches it (AP-04).</param>
+/// <param name="ProductVersion">The core's version.</param>
+public sealed record CoreOptions(string DataDirectory, string ProductVersion)
+{
+    /// <summary>The default port of the agent channel.</summary>
+    public const int DefaultAgentPort = 7443;
+
+    /// <summary>Maintenance mode (ADR-013, rule 7): only the local administration channel answers and nothing is
+    /// dispatched.</summary>
+    public bool Maintenance { get; init; }
+
+    /// <summary>Where the agent channel listens (ADR-007: gRPC over HTTP/2 with mutual TLS).</summary>
+    public IPEndPoint AgentEndpoint { get; init; } = new(IPAddress.Any, DefaultAgentPort);
+
+    /// <summary>On Linux, for development: the Unix socket of the local administration channel.</summary>
+    public string? AdminSocket { get; init; }
+
+    /// <summary>On Windows: overrides the pipe name of the local administration channel, which otherwise comes
+    /// from the installation id (ADR-013, rule 1).</summary>
+    public string? AdminPipe { get; init; }
+
+    /// <summary>Overrides the caller source of the administration channel; tests only.</summary>
+    public IAdminCallerSource? AdminCallers { get; init; }
+
+    /// <summary>The interval of the scheduling loop.</summary>
+    public TimeSpan SchedulingInterval { get; init; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>The agent protocol's timings (DEC-69 defaults).</summary>
+    public AgentSessionOptions Sessions { get; init; } = new();
+
+    /// <summary>Where the core writes its log lines.</summary>
+    public TextWriter Log { get; init; } = TextWriter.Null;
+}
+
+/// <summary>The core as one process (AP-02): it migrates and opens the platform database, serves the local
+/// administration channel in every state (ADR-013, rule 1) and, once the installation is set up and outside
+/// maintenance mode, serves the agent channel and runs the scheduling loop (ADR-007, RF-008, RF-009). It keeps no
+/// state of its own: after a restart everything continues from the data folder.</summary>
+public sealed class CoreRuntime : IAsyncDisposable
+{
+    private readonly CoreOptions options;
+    private readonly TimeProvider clock;
+    private readonly List<SqliteConnection> connections = [];
+    private readonly CancellationTokenSource stopping = new();
+    private readonly SemaphoreSlim operationGate = new(1, 1);
+    private readonly LocalAdminContext context;
+    private readonly AuditTrail adminTrail;
+    private readonly SqliteConnection adminConnection;
+    private readonly HostProtectorKeys protectors;
+    private WebApplication? admin;
+    private WebApplication? agents;
+    private Task? loop;
+    private VaultStore? vault;
+
+    private CoreRuntime(CoreOptions options, TimeProvider clock)
+    {
+        this.options = options;
+        this.clock = clock;
+        Directory.CreateDirectory(options.DataDirectory);
+        new Migrator(clock).Migrate(DatabasePath, PlatformMigrations.All);
+        adminConnection = Open();
+        adminTrail = new AuditTrail(adminConnection, clock);
+        protectors = new HostProtectorKeys(options.DataDirectory);
+        var setupConnection = Open();
+        Setup = new CoreSetup(options.DataDirectory, setupConnection, new AuditTrail(setupConnection, clock), new CoreCertificateStore(options.DataDirectory), protectors, clock);
+        context = new LocalAdminContext(options.ProductVersion, null, options.Maintenance)
+        {
+            Setup = Setup,
+            Configured = _ => StartOperationAsync(),
+        };
+    }
+
+    /// <summary>The platform database file.</summary>
+    public string DatabasePath => Path.Combine(options.DataDirectory, "platform.db");
+
+    /// <summary>The initial setup and the installation's state.</summary>
+    public CoreSetup Setup { get; }
+
+    /// <summary>Whether the agent channel and the scheduling loop run.</summary>
+    public bool Operating => loop is not null;
+
+    /// <summary>The address of the agent channel while the core operates; null otherwise.</summary>
+    public Uri? AgentAddress { get; private set; }
+
+    /// <summary>The agent channel while the core operates; null otherwise.</summary>
+    public AgentChannelService? AgentChannel { get; private set; }
+
+    /// <summary>Starts the core.</summary>
+    public static async Task<CoreRuntime> StartAsync(CoreOptions options, TimeProvider? clock = null, CancellationToken cancellation = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var runtime = new CoreRuntime(options, clock ?? TimeProvider.System);
+        try
+        {
+            await runtime.StartAdminAsync(cancellation).ConfigureAwait(false);
+            if (runtime.Setup.Current() is null)
+            {
+                options.Log.WriteLine("the installation is not set up: only the local administration channel answers (run 'automatrpa setup')");
+            }
+            else if (options.Maintenance)
+            {
+                options.Log.WriteLine("maintenance mode: only the local administration channel answers and nothing is dispatched");
+            }
+            else
+            {
+                await runtime.StartOperationAsync().ConfigureAwait(false);
+            }
+
+            return runtime;
+        }
+        catch
+        {
+            await runtime.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private SqliteConnection Open()
+    {
+        var connection = PlatformDatabase.Open(DatabasePath);
+        connections.Add(connection);
+        return connection;
+    }
+
+    private async Task StartAdminAsync(CancellationToken cancellation)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            // Before the setup the installation has no id yet: the pipe then carries the fixed name "setup".
+            var pipe = options.AdminPipe ?? AdminPipe.Name(Setup.Current()?.Id ?? "setup");
+            admin = await AdminChannelHost.StartNamedPipeAsync(pipe, context, adminConnection, adminTrail, cancellation).ConfigureAwait(false);
+            options.Log.WriteLine($"local administration channel on the pipe {pipe}");
+        }
+        else
+        {
+            var socket = options.AdminSocket ?? Path.Combine(options.DataDirectory, "admin", "admin.sock");
+            admin = await AdminChannelHost.StartUnixSocketAsync(socket, context, adminConnection, adminTrail, options.AdminCallers, cancellation).ConfigureAwait(false);
+            options.Log.WriteLine($"local administration channel on the socket {socket} (development only)");
+        }
+    }
+
+    /// <summary>Starts the agent channel and the scheduling loop: at start when the installation is set up, or
+    /// right after the initial setup. In maintenance mode it does nothing.</summary>
+    private async Task StartOperationAsync()
+    {
+        await operationGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (options.Maintenance || loop is not null)
+            {
+                return;
+            }
+
+            var certificate = new CoreCertificateStore(options.DataDirectory).Load()
+                ?? throw new InvalidOperationException("the core has no TLS certificate: set one with 'automatrpa tls set-certificate'");
+            vault = VaultStore.Open(Setup.VaultPath, protectors, clock);
+            context.Vault = vault;
+
+            var data = new RunDataRoot(options.DataDirectory);
+            var transitions = new StateTransitions(clock, NullLogger<StateTransitions>.Instance);
+            var sessions = Open();
+            var trail = new AuditTrail(sessions, clock);
+            var ledger = new AttemptLedger(sessions, transitions, new CatalogStepTypes(sessions), clock, NullLogger<AttemptLedger>.Instance, data);
+            var hub = new AgentSessionHub(sessions, ledger, new AgentStateHistory(sessions, clock), new RunStoreLogs(sessions, data), options.Sessions, clock, trail);
+            var credentials = new AgentCredentials(sessions, trail, clock);
+            var channel = new AgentChannelService(hub, call =>
+                call.GetHttpContext().Connection.ClientCertificate is { } client ? CertificateFingerprints.Of(client) : null, credentials);
+
+            var builder = WebApplication.CreateSlimBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseShutdownTimeout(TimeSpan.FromSeconds(5));
+            builder.Services.AddGrpc();
+            builder.Services.AddSingleton(channel);
+            builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(options.AgentEndpoint, listen =>
+            {
+                listen.Protocols = HttpProtocols.Http2;
+                listen.UseHttps(https =>
+                {
+                    https.ServerCertificate = certificate;
+                    https.SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13;
+                    // The agent's identity is the fingerprint of its key, checked against agent_credentials on
+                    // every call (DEC-88, DEC-94): the chain of its self-signed certificate says nothing.
+                    https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
+                    https.ClientCertificateValidation = (_, _, _) => true;
+                });
+            }));
+            var app = builder.Build();
+            app.MapGrpcService<AgentChannelService>();
+            await app.StartAsync().ConfigureAwait(false);
+            agents = app;
+            AgentChannel = channel;
+            var listening = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            AgentAddress = new Uri(listening.Replace("0.0.0.0", "localhost", StringComparison.Ordinal).Replace("[::]", "localhost", StringComparison.Ordinal));
+            context.Agents = new AgentAdministration(credentials, channel.RevokeAsync, CertificateFingerprints.Of(certificate));
+
+            var queue = new RunQueueStore(Open(), transitions, clock, data);
+            var engineConnection = Open();
+            var engine = new RunEngine(engineConnection, transitions, new CatalogStepTypes(engineConnection), new CelExpressionEvaluator(), data, clock,
+                NullLogger<RunEngine>.Instance);
+            var secretsConnection = Open();
+            var secrets = new SecretService(secretsConnection, vault, new AuditTrail(secretsConnection, clock), new EnvironmentKinds(secretsConnection), clock);
+            var scheduling = new SchedulingLoop(
+                new RunDispatcher(queue, DispatchLimits.InstallerDefault(Environment.ProcessorCount)),
+                new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets),
+                () => channel.CheckLostAsync(),
+                error => options.Log.WriteLine($"a scheduling pass failed: {error.GetType().Name}: {error.Message}"));
+            loop = Task.Run(() => scheduling.RunAsync(options.SchedulingInterval, stopping.Token));
+            options.Log.WriteLine($"agent channel on {AgentAddress}; the core is operating");
+        }
+        finally
+        {
+            operationGate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        await stopping.CancelAsync().ConfigureAwait(false);
+        if (loop is not null)
+        {
+            try
+            {
+                await loop.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        if (agents is not null)
+        {
+            await agents.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (admin is not null)
+        {
+            await admin.DisposeAsync().ConfigureAwait(false);
+        }
+
+        vault?.Dispose();
+        foreach (var connection in connections)
+        {
+            connection.Dispose();
+        }
+
+        stopping.Dispose();
+        operationGate.Dispose();
+    }
+}

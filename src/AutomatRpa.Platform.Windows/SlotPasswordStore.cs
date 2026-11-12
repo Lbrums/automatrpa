@@ -287,7 +287,7 @@ public sealed class SlotPasswordStore
 
     private static byte[] Dpapi(byte[] data, byte[] entropy, bool protect) => AsProcess(() => DpapiCall(data, entropy, protect));
 
-    private static byte[] DpapiCall(byte[] data, byte[] entropy, bool protect)
+    internal static byte[] DpapiCall(byte[] data, byte[] entropy, bool protect)
     {
         var input = Marshal.AllocHGlobal(Math.Max(1, data.Length));
         var salt = Marshal.AllocHGlobal(entropy.Length);
