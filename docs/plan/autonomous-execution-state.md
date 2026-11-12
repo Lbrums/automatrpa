@@ -32,11 +32,11 @@ State: done, partial, pending. Updated at each delivery.
 | Id | Delivery | State | Evidence | Next action |
 | --- | --- | --- | --- | --- |
 | M2-1 | Merge #95 and #96 | Done | section 1 | — |
-| M2-2 | Initial setup by the local CLI: mode, first administrator, TLS certificate (RF-018, RF-026, RF-019) | Done on Linux; Windows-only parts wait for CI | `CoreSetupTests` (27 cases), smoke run of the binaries | Windows CI run (DEC-93) |
-| M2-2b | Vault created at setup with a CNG protector and the recovery key (ADR-012) | Partial: the Linux development protector is tested; `CngRsaKeys` and the DPAPI store of the TLS key run only on Windows | `CoreSetupTests.ADR_012_*` | Windows tests of `CngRsaKeys`, `UserProtectedData` |
+| M2-2 | Initial setup by the local CLI: mode, first administrator, TLS certificate (RF-018, RF-026, RF-019) | Done; Linux and Windows Server 2022 and 2025 green (CI run 43272267574 on `d5929ea`) | `CoreSetupTests` (27 cases), smoke run of the binaries | Windows CI run (DEC-93) |
+| M2-2b | Vault created at setup with a CNG protector and the recovery key (ADR-012) | Done: `WindowsVaultProtectorTests` ran in the Windows jobs of run 43272267574 (green) | `CoreSetupTests.ADR_012_*`, `WindowsVaultProtectorTests` | — |
 | M2-3 | Maintenance mode of the core (ADR-013, rule 7) | Partial: `run --maintenance` serves only the local channel and dispatches nothing. The API answering 503 comes with the API (M3); restore and migrations use it in M8 | `CoreSetupTests.ADR_013_rule_7_*` | M3: 503 on the API |
-| M2-4 | Attempts under slot accounts in `automatrpa-agent run`, with the DEC-98 check | Pending | — | Compose `AttemptRunner` + `SlotStepHost` + `SlotFirewall.Verify`; needs the step-type files on the agent (RF-024): decide the minimal distribution in M3 |
-| M2-5 | End-to-end test of the agent channel's audit with a real core and agent | Pending | — | Integration test with `CoreRuntime` and `AgentService` |
+| M2-4 | Attempts under slot accounts in `automatrpa-agent run`, with the DEC-98 check | Done on Linux (composition, step type files over the agent channel with the content hash, logs to the core); the slot host and the firewall check are Windows only | `ProductEndToEndTests` (5 cases); commit `df4a98a` | Windows CI of `df4a98a` |
+| M2-5 | End-to-end test of the agent channel's audit with a real core and agent | Done on Linux | `AgentAuditEndToEndTests` (2 cases); Windows CI run 43272267574 green on `d5929ea` | — |
 | M2-6 | PoC-08 vault tests as permanent tests | To verify against `FINDINGS.md` of `poc/poc-08-vault` | `tests/AutomatRpa.Core.Vault.Tests` exists (3 files) | Compare the PoC-08 cases with the permanent tests |
 | M2-7 | Closing CI on Linux, Windows Server 2022 and 2025; `m2-report.md`; `eng/milestones.json` | Pending | — | After M2-4 to M2-6 |
 | M3 to M8 | See the Delivery plan | Pending | — | After M2 |
@@ -57,15 +57,27 @@ the maintainers confirm them, and each is isolated so that changing it is local.
 | P-7 | Linux development protector of the vault (`dev-file`), refused on Windows | `HostProtectorKeys` | Keeps the CI and development flows whole on a platform that is not supported (DEC-45) |
 | P-8 | `AutomatRpa.Core.Host` may reference `AutomatRpa.Flow` | `eng/modules.json` | The host composes the expression evaluator the run engine needs (ADR-005) |
 | P-9 | Before the setup the Windows pipe is `automatrpa-admin-setup` (no installation id exists yet) | `CoreRuntime` | ADR-013 rule 1 names the pipe after the installation id |
+| P-10 | Definition of the step type content hash (`step_type_versions.content_hash`): SHA-256 over a versioned text of the manifest's hash and the sorted `path, sha256, size` lines | `StepTypeContent.Hash` | The data model says "over the file list, as in the promotion manifest" without a byte format; both core and agent need the same one (CA-024.4) |
+| P-11 | Step type file paths: relative, forward slashes, no `.`/`..`, no Windows device names or reserved characters, 240 characters at most, unique ignoring case | `StepTypeContent.PathProblem` | The protocol says "validated by the core at publication" without the rule |
+| P-12 | Until the library catalog reaches the agent (RF-024, M6), `automatrpa-agent run --python <interpreter>` names the interpreter of python step types, run with `-I` | `StepTypeCache` | M2 needs attempts to run before the catalog distribution exists |
 
-## 4. Work in progress and next task
+## 4. Subagents (orchestration directive of 12/11/2026)
+
+| Agent | Responsibility | Task | Result | Integration |
+| --- | --- | --- | --- | --- |
+| Reviewer (general-purpose, read-only) | Independent security, correctness and architecture review | Diff `30c1c33..df4a98a` (setup, host, maintenance, step type files, logs) | Pending | — |
+| Explorer (read-only) | Verification | PoC-08 suite cases against the permanent vault tests (M2 exit criterion) | Pending | — |
+
+## 5. Work in progress and next task
 
 - Branch: `claude/automatrpa-v1-delivery-e59o5g`.
-- Done in this branch: M2-2, M2-2b (Linux), M2-3 (part).
-- **Next task, exactly:** M2-5 (integration test of the agent-channel audit with `CoreRuntime` and a real
-  `AgentService`), then M2-4, M2-6, the Windows CI run and the M2 report.
+- Commits on the branch: `b62b1a3` (setup, host, maintenance), `d5929ea` (audit end to end, Windows protector
+  tests), `df4a98a` (agent runs attempts; step type files; logs).
+- **Next task, exactly:** apply the reviewer's findings and close M2-6 from the explorer's mapping; Windows CI
+  of the branch head; then `docs/plan/m2-report.md`, `eng/milestones.json` with `M2`, the milestone CI with
+  base `91f4b0a` (M1 close) and the PR.
 
-## 5. Environment notes
+## 6. Environment notes
 
 - .NET SDK 10.0.402 installed with `dotnet-install.sh` in `/root/.dotnet` (set `DOTNET_ROOT` and `PATH`).
 - The sandbox is Linux: nothing Windows-only was executed here (CLAUDE.md, section 9).
