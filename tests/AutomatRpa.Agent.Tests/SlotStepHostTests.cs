@@ -337,6 +337,52 @@ public sealed class SlotStepHostTests(SlotAccountsFixture slots) : IClassFixture
     }
 
     [Fact]
+    public void DEC_98_the_agent_finds_the_slot_rule_in_place_only_when_it_blocks_outbound_for_exactly_its_slots()
+    {
+        if (Skipped() || !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var rule = "AutomatRPA test " + Guid.NewGuid().ToString("N")[..8];
+        SecurityIdentifier[] both = [slots.Slots[0].Sid, slots.Slots[1].Sid];
+        Assert.Contains("does not exist", Verify(both, rule), StringComparison.Ordinal);
+        SlotFirewall.Apply(both, [System.Net.IPAddress.Parse("10.0.0.1")], rule);
+        try
+        {
+            Assert.Null(Verify(both, rule));
+            // A rule that leaves a slot out, or covers another account, is not the agent's rule.
+            Assert.Contains("exactly the agent's slot accounts", Verify([both[0]], rule), StringComparison.Ordinal);
+
+            dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2", throwOnError: true)!)!;
+            policy.Rules.Item(rule).Enabled = false;
+            Assert.Contains("is disabled", Verify(both, rule), StringComparison.Ordinal);
+        }
+        finally
+        {
+            SlotFirewall.Remove(rule);
+        }
+
+        Assert.Contains("does not exist", Verify(both, rule), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DEC_98_the_users_of_the_rule_come_from_its_sddl()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("the firewall rule is Windows only");
+            return;
+        }
+
+        Assert.Equal(["S-1-5-21-1-1001", "S-1-5-21-1-1002"], SlotFirewall.UsersOf("D:(A;;CC;;;S-1-5-21-1-1001)(A;;CC;;;S-1-5-21-1-1002)").Order(StringComparer.Ordinal));
+        Assert.Empty(SlotFirewall.UsersOf("D:(D;;CC;;;S-1-5-21-1-1001)"));
+        Assert.Empty(SlotFirewall.UsersOf(null));
+    }
+
+    private static string? Verify(SecurityIdentifier[] sids, string rule) => OperatingSystem.IsWindows() ? SlotFirewall.Verify(sids, rule) : null;
+
+    [Fact]
     public void ADR_006_a_host_with_slots_says_which_rights_its_account_lacks()
     {
         if (Skipped() || !OperatingSystem.IsWindows())

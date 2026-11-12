@@ -66,6 +66,64 @@ public static class SlotFirewall
         }
     }
 
+    /// <summary>Checks the rule the agent depends on (DEC-96, DEC-98): it exists, is enabled, blocks outbound
+    /// traffic in every profile, applies to exactly <paramref name="slots"/> and has remote addresses. Comparing
+    /// those addresses with the environment's allowed list waits for that list (RF-029, M7). Reads only; any
+    /// account may run it.</summary>
+    /// <returns>Null when the rule is in place, otherwise why not, in a sentence.</returns>
+    public static string? Verify(IReadOnlyCollection<SecurityIdentifier> slots, string ruleName = DefaultRuleName)
+    {
+        ArgumentNullException.ThrowIfNull(slots);
+        ArgumentException.ThrowIfNullOrWhiteSpace(ruleName);
+        dynamic policy = Create("HNetCfg.FwPolicy2");
+        dynamic? rule = Find(policy, ruleName);
+        if (rule is null)
+        {
+            return $"the firewall rule '{ruleName}' of the slots does not exist";
+        }
+
+        if (!(bool)rule.Enabled)
+        {
+            return $"the firewall rule '{ruleName}' is disabled";
+        }
+
+        if ((int)rule.Direction != Outbound || (int)rule.Action != Block)
+        {
+            return $"the firewall rule '{ruleName}' does not block outbound traffic";
+        }
+
+        if (((int)rule.Profiles & AllProfiles) != AllProfiles)
+        {
+            return $"the firewall rule '{ruleName}' does not apply to every network profile";
+        }
+
+        var addresses = (string?)rule.RemoteAddresses;
+        if (string.IsNullOrWhiteSpace(addresses))
+        {
+            return $"the firewall rule '{ruleName}' has no remote addresses";
+        }
+
+        var users = UsersOf((string?)rule.LocalUserAuthorizedList);
+        var expected = slots.Select(s => s.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return users.SetEquals(expected) ? null : $"the firewall rule '{ruleName}' does not apply to exactly the agent's slot accounts";
+    }
+
+    /// <summary>The SIDs an SDDL of <c>LocalUserAuthorizedList</c> allows: <c>D:(A;;CC;;;S-1-...)...</c>.</summary>
+    public static HashSet<string> UsersOf(string? sddl)
+    {
+        var users = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ace in (sddl ?? string.Empty).Split('(', StringSplitOptions.RemoveEmptyEntries).Skip(1))
+        {
+            var fields = ace.TrimEnd(')').Split(';');
+            if (fields.Length == 6 && fields[0] == "A")
+            {
+                users.Add(fields[5]);
+            }
+        }
+
+        return users;
+    }
+
     /// <summary>The rule's remote addresses: every IPv4 and IPv6 address outside <paramref name="allowed"/>, as the
     /// ranges the firewall takes (<c>first-last</c>, comma separated).</summary>
     public static string BlockedAddresses(IEnumerable<IPAddress> allowed)
