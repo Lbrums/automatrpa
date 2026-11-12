@@ -141,7 +141,15 @@ public sealed class WindowsVaultProtectorTests : IDisposable
         var signature = key.SignData(message, HashAlgorithmName.SHA256);
         using var publicKey = certificate.GetECDsaPublicKey()!;
         Assert.True(publicKey.VerifyData(message, signature, HashAlgorithmName.SHA256));
-        var file = Assert.Single(Directory.GetFiles(Path.Combine(directory, "tls")));
+        // The key file, and a public copy that the status reads without opening the key.
+        var file = Assert.Single(Directory.GetFiles(Path.Combine(directory, "tls")), f => !f.EndsWith(".cer", StringComparison.Ordinal));
+        using (var publicCopy = store.LoadPublic())
+        {
+            Assert.NotNull(publicCopy);
+            Assert.False(publicCopy.HasPrivateKey);
+            Assert.Equal(CertificateFingerprints.Of(certificate), CertificateFingerprints.Of(publicCopy));
+        }
+
         if (OperatingSystem.IsWindows())
         {
             // Under DPAPI the file is not a PKCS#12 anyone else can load.

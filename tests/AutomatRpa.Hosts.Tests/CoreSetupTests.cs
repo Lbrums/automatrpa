@@ -47,7 +47,7 @@ public sealed class CoreSetupTests : IAsyncDisposable
         Directory.Delete(directory, recursive: true);
     }
 
-    private async Task Start(bool maintenance = false, bool allowed = true)
+    private async Task Start(bool maintenance = false, bool allowed = true, int agentPort = 0)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the Unix socket is the Linux development transport; the named pipe has its own tests on Windows Server");
         if (core is not null)
@@ -58,7 +58,7 @@ public sealed class CoreSetupTests : IAsyncDisposable
         core = await CoreRuntime.StartAsync(new CoreOptions(Data, "1.2.3-test")
         {
             Maintenance = maintenance,
-            AgentEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
+            AgentEndpoint = new IPEndPoint(IPAddress.Loopback, agentPort),
             AdminSocket = Socket,
             AdminCallers = new FixedCallers(new AdminCaller("FAKE\\admin", "S-1-5-21-1-2-3-500", "interactive", 77, 1, allowed, allowed, false, false)),
         }, cancellation: TestContext.Current.CancellationToken);
@@ -433,6 +433,64 @@ public sealed class CoreSetupTests : IAsyncDisposable
 
         Assert.Equal(1, code);
         Assert.Contains("not set up yet", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ADR_012_a_setup_whose_core_cannot_start_operating_still_hands_out_the_recovery_key()
+    {
+        // The agent port is taken by another program: the core cannot start operating right after the setup.
+        using var taken = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        taken.Start();
+        var port = ((IPEndPoint)taken.LocalEndpoint).Port;
+        await Start(agentPort: port);
+
+        var (code, output, error) = Setup();
+
+        Assert.True(code == Cli.Ok, error);
+        Assert.Contains("recovery key:", output, StringComparison.Ordinal);
+        using (RecoveryKey.Open(File.ReadAllBytes(RecoveryFile), Passphrase))
+        {
+        }
+
+        Assert.NotNull(core!.Setup.Current());
+        Assert.False(core.Operating);
+        // Nothing of the failed start stays open: once the port is free, the next start of the core operates.
+        taken.Stop();
+        await Start(agentPort: port);
+        Assert.True(core!.Operating);
+    }
+
+    [Fact]
+    public async Task ADR_012_a_new_setup_never_deletes_a_vault_that_holds_secrets()
+    {
+        await Start();
+        Assert.Equal(Cli.Ok, Setup().Code);
+        var vaultPath = Path.Combine(Data, VaultStore.FileName);
+        using (var vault = VaultStore.Open(vaultPath, new CoreHost::AutomatRpa.Core.Host.Setup.HostProtectorKeys(Data), TimeProvider.System))
+        {
+            vault.Put(new SecretRef("secret-1", "env", "token"), Encoding.UTF8.GetBytes("""{"token":"fake-token-0001"}"""));
+        }
+
+        // The platform database is lost, the vault is not.
+        await core!.DisposeAsync();
+        core = null;
+        SqliteConnection.ClearAllPools();
+        foreach (var file in Directory.GetFiles(Data, "platform.db*"))
+        {
+            File.Delete(file);
+        }
+
+        await Start();
+        File.Delete(RecoveryFile);
+        var before = File.ReadAllBytes(vaultPath);
+
+        var (code, _, error) = Setup();
+
+        Assert.Equal(1, code);
+        Assert.Contains("restore the backup", error, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(vaultPath));
+        Assert.Null(core!.Setup.Current());
+        Assert.False(File.Exists(RecoveryFile));
     }
 
     private sealed class FixedCallers(AdminCaller? caller) : IAdminCallerSource

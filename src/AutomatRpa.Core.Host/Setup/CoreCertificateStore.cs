@@ -20,6 +20,22 @@ public sealed class CoreCertificateStore(string dataDirectory)
 
     private string FilePath => Path.Combine(Folder, OperatingSystem.IsWindows() ? "core.pfx.dpapi" : "core.pfx");
 
+    private string PublicPath => Path.Combine(Folder, "core.cer");
+
+    /// <summary>The stored certificate without its private key (DER), for what only needs the public key, such as
+    /// the fingerprint in the status; null when none is stored. Reading it never opens the private key.</summary>
+    public X509Certificate2? LoadPublic()
+    {
+        if (File.Exists(PublicPath))
+        {
+            return X509CertificateLoader.LoadCertificate(File.ReadAllBytes(PublicPath));
+        }
+
+        // Stored by a version that kept no public copy: take it from the key file once.
+        using var full = Load();
+        return full is null ? null : X509CertificateLoader.LoadCertificate(full.RawData);
+    }
+
     /// <summary>The stored certificate with its private key, or null when none is stored. The caller disposes it.</summary>
     public X509Certificate2? Load()
     {
@@ -77,6 +93,8 @@ public sealed class CoreCertificateStore(string dataDirectory)
             }
 
             File.Move(temporary, FilePath, overwrite: true);
+            File.WriteAllBytes(PublicPath + ".new", certificate.RawData);
+            File.Move(PublicPath + ".new", PublicPath, overwrite: true);
         }
         finally
         {

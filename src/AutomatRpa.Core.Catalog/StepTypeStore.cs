@@ -189,9 +189,14 @@ public sealed class StepTypeStore(SqliteConnection connection, string dataDirect
     private void WriteBlob(string sha256, byte[] bytes)
     {
         var path = BlobPath(sha256);
+        // A blob is kept only when its bytes still hash to its name: a damaged one is written again.
         if (File.Exists(path) && new FileInfo(path).Length == bytes.LongLength)
         {
-            return;
+            using var existing = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(existing)) == sha256)
+            {
+                return;
+            }
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

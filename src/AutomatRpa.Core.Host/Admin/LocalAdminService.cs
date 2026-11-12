@@ -30,8 +30,11 @@ public sealed record LocalAdminContext(string ProductVersion, VaultStore? Vault,
     public CoreSetup? Setup { get; init; }
 
     /// <summary>Called once the initial setup is done, so the core starts operating without a restart. It gets
-    /// the result and opens the vault and the agent channel.</summary>
+    /// the result and opens the vault and the agent channel. A failure here never fails the setup call.</summary>
     public Func<SetupResult, Task>? Configured { get; init; }
+
+    /// <summary>The core's log, for what the channel cannot report in a response.</summary>
+    public Action<string>? Log { get; init; }
 }
 
 /// <summary>What the agent commands work on (DEC-94).</summary>
@@ -147,10 +150,6 @@ public sealed class LocalAdminService(LocalAdminContext core, ExclusiveCommands 
                 throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, done.Message));
             }
 
-            if (core.Configured is not null)
-            {
-                await core.Configured(result).ConfigureAwait(false);
-            }
 
             var response = new InitialSetupResponse
             {
@@ -161,6 +160,22 @@ public sealed class LocalAdminService(LocalAdminContext core, ExclusiveCommands 
                 Tls = info,
             };
             response.Environments.AddRange(result.Installation.Environments.Select(e => e.Name));
+
+            // The setup is committed and the response holds the only copy of the recovery key (ADR-012, decision
+            // 3): the start of operation never fails the call. When it cannot start now (a port in use, say), the
+            // core says so in its log and starts operating at its next start.
+            if (core.Configured is not null)
+            {
+                try
+                {
+                    await core.Configured(result).ConfigureAwait(false);
+                }
+                catch (Exception notOperating) when (notOperating is not OutOfMemoryException)
+                {
+                    core.Log?.Invoke($"the installation is set up, but the core could not start operating: {notOperating.Message}; it starts at the next start of the service");
+                }
+            }
+
             return response;
         }
         finally

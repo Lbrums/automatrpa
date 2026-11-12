@@ -85,8 +85,9 @@ public static class SetupCommands
             return Program.Usage;
         }
 
-        // The setup creates RSA-3072 keys and hashes the password: seconds, not milliseconds.
-        var response = await client.InitialSetupAsync(request, new CallOptions(deadline: DateTime.UtcNow.AddMinutes(3))).ConfigureAwait(false);
+        // No deadline: the setup creates RSA-3072 keys and hashes the password, and once the core commits it, its
+        // response holds the only copy of the recovery key; a deadline would throw it away.
+        var response = await client.InitialSetupAsync(request).ConfigureAwait(false);
         var bytes = response.RecoveryKeyFile.ToByteArray();
         try
         {
@@ -151,10 +152,17 @@ public static class SetupCommands
             return null;
         }
 
-        return new TlsCertificateSource
+        try
         {
-            Pkcs12 = new Pkcs12 { Data = ByteString.CopyFrom(data), Password = secrets.Read($"password of '{options["--tls-pfx"]}' (empty when it has none)", confirm: false) },
-        };
+            return new TlsCertificateSource
+            {
+                Pkcs12 = new Pkcs12 { Data = ByteString.CopyFrom(data), Password = secrets.Read($"password of '{options["--tls-pfx"]}' (empty when it has none)", confirm: false) },
+            };
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(data);
+        }
     }
 
     /// <summary>Reads secrets without echo from the terminal, or one per line from a redirected input.</summary>

@@ -87,6 +87,7 @@ public sealed class CoreRuntime : IAsyncDisposable
     private Task? loop;
     private VaultStore? vault;
     private SqliteConnection? flowConnection;
+    private readonly List<X509Certificate2> serverCertificates = [];
 
     private CoreRuntime(CoreOptions options, TimeProvider clock)
     {
@@ -103,6 +104,7 @@ public sealed class CoreRuntime : IAsyncDisposable
         {
             Setup = Setup,
             Configured = _ => StartOperationAsync(),
+            Log = options.Log.WriteLine,
         };
     }
 
@@ -208,65 +210,107 @@ public sealed class CoreRuntime : IAsyncDisposable
                 return;
             }
 
-            var certificate = new CoreCertificateStore(options.DataDirectory).Load()
-                ?? throw new InvalidOperationException("the core has no TLS certificate: set one with 'automatrpa tls set-certificate'");
-            vault = VaultStore.Open(Setup.VaultPath, protectors, clock);
-            context.Vault = vault;
-
-            var data = new RunDataRoot(options.DataDirectory);
-            var transitions = new StateTransitions(clock, NullLogger<StateTransitions>.Instance);
-            var sessions = Open();
-            var trail = new AuditTrail(sessions, clock);
-            var ledger = new AttemptLedger(sessions, transitions, new CatalogStepTypes(sessions), clock, NullLogger<AttemptLedger>.Instance, data);
-            var hub = new AgentSessionHub(sessions, ledger, new AgentStateHistory(sessions, clock), new RunStoreLogs(sessions, data), options.Sessions, clock, trail);
-            var credentials = new AgentCredentials(sessions, trail, clock);
-            var catalogConnection = Open();
-            StepTypes = new StepTypeStore(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock);
-            var channel = new AgentChannelService(hub, call =>
-                call.GetHttpContext().Connection.ClientCertificate is { } client ? CertificateFingerprints.Of(client) : null, credentials, StepTypes);
-
-            var builder = WebApplication.CreateSlimBuilder();
-            builder.Logging.ClearProviders();
-            builder.WebHost.UseShutdownTimeout(TimeSpan.FromSeconds(5));
-            builder.Services.AddGrpc();
-            builder.Services.AddSingleton(channel);
-            builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(options.AgentEndpoint, listen =>
+            // Everything is built into locals and published only at the end: a start that fails half way leaves
+            // nothing open, and the next start (or the next start of the service) begins from scratch.
+            var opened = new List<SqliteConnection>();
+            SqliteConnection Local()
             {
-                listen.Protocols = HttpProtocols.Http2;
-                listen.UseHttps(https =>
-                {
-                    https.ServerCertificate = certificate;
-                    https.SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13;
-                    // The agent's identity is the fingerprint of its key, checked against agent_credentials on
-                    // every call (DEC-88, DEC-94): the chain of its self-signed certificate says nothing.
-                    https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
-                    https.ClientCertificateValidation = (_, _, _) => true;
-                });
-            }));
-            var app = builder.Build();
-            app.MapGrpcService<AgentChannelService>();
-            await app.StartAsync().ConfigureAwait(false);
-            agents = app;
-            AgentChannel = channel;
-            var listening = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-            AgentAddress = new Uri(listening.Replace("0.0.0.0", "localhost", StringComparison.Ordinal).Replace("[::]", "localhost", StringComparison.Ordinal));
-            context.Agents = new AgentAdministration(credentials, channel.RevokeAsync, CertificateFingerprints.Of(certificate));
+                var connection = PlatformDatabase.Open(DatabasePath);
+                opened.Add(connection);
+                return connection;
+            }
 
-            var queue = new RunQueueStore(Open(), transitions, clock, data);
-            Queue = queue;
-            flowConnection = Open();
-            var engineConnection = Open();
-            var engine = new RunEngine(engineConnection, transitions, new CatalogStepTypes(engineConnection), new CelExpressionEvaluator(), data, clock,
-                NullLogger<RunEngine>.Instance);
-            var secretsConnection = Open();
-            var secrets = new SecretService(secretsConnection, vault, new AuditTrail(secretsConnection, clock), new EnvironmentKinds(secretsConnection), clock);
-            var scheduling = new SchedulingLoop(
-                new RunDispatcher(queue, DispatchLimits.InstallerDefault(Environment.ProcessorCount)),
-                new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets),
-                () => channel.CheckLostAsync(),
-                error => options.Log.WriteLine($"a scheduling pass failed: {error.GetType().Name}: {error.Message}"));
-            loop = Task.Run(() => scheduling.RunAsync(options.SchedulingInterval, stopping.Token));
-            options.Log.WriteLine($"agent channel on {AgentAddress}; the core is operating");
+            X509Certificate2? certificate = null;
+            VaultStore? openedVault = null;
+            WebApplication? app = null;
+            try
+            {
+                certificate = new CoreCertificateStore(options.DataDirectory).Load()
+                    ?? throw new InvalidOperationException("the core has no TLS certificate: set one with 'automatrpa tls set-certificate'");
+                openedVault = VaultStore.Open(Setup.VaultPath, protectors, clock);
+
+                var data = new RunDataRoot(options.DataDirectory);
+                var transitions = new StateTransitions(clock, NullLogger<StateTransitions>.Instance);
+                var sessions = Local();
+                var trail = new AuditTrail(sessions, clock);
+                var ledger = new AttemptLedger(sessions, transitions, new CatalogStepTypes(sessions), clock, NullLogger<AttemptLedger>.Instance, data);
+                var hub = new AgentSessionHub(sessions, ledger, new AgentStateHistory(sessions, clock), new RunStoreLogs(sessions, data), options.Sessions, clock, trail);
+                var credentials = new AgentCredentials(sessions, trail, clock);
+                var catalogConnection = Local();
+                var stepTypes = new StepTypeStore(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock);
+                var channel = new AgentChannelService(hub, call =>
+                    call.GetHttpContext().Connection.ClientCertificate is { } client ? CertificateFingerprints.Of(client) : null, credentials, stepTypes);
+
+                var builder = WebApplication.CreateSlimBuilder();
+                builder.Logging.ClearProviders();
+                builder.WebHost.UseShutdownTimeout(TimeSpan.FromSeconds(5));
+                builder.Services.AddGrpc();
+                builder.Services.AddSingleton(channel);
+                var serverCertificate = certificate;
+                builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(options.AgentEndpoint, listen =>
+                {
+                    listen.Protocols = HttpProtocols.Http2;
+                    listen.UseHttps(https =>
+                    {
+                        https.ServerCertificate = serverCertificate;
+                        https.SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13;
+                        // The agent's identity is the fingerprint of its key, checked against agent_credentials on
+                        // every call (DEC-88, DEC-94): the chain of its self-signed certificate says nothing.
+                        https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
+                        https.ClientCertificateValidation = (_, _, _) => true;
+                    });
+                }));
+                app = builder.Build();
+                app.MapGrpcService<AgentChannelService>();
+
+                var queue = new RunQueueStore(Local(), transitions, clock, data);
+                var flows = Local();
+                var engineConnection = Local();
+                var engine = new RunEngine(engineConnection, transitions, new CatalogStepTypes(engineConnection), new CelExpressionEvaluator(), data, clock,
+                    NullLogger<RunEngine>.Instance);
+                var secretsConnection = Local();
+                var secrets = new SecretService(secretsConnection, openedVault, new AuditTrail(secretsConnection, clock), new EnvironmentKinds(secretsConnection), clock);
+                var scheduling = new SchedulingLoop(
+                    new RunDispatcher(queue, DispatchLimits.InstallerDefault(Environment.ProcessorCount)),
+                    new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets),
+                    () => channel.CheckLostAsync(),
+                    error => options.Log.WriteLine($"a scheduling pass failed: {error.GetType().Name}: {error.Message}"));
+
+                // The last step that can fail: binding the agent endpoint.
+                await app.StartAsync().ConfigureAwait(false);
+                var listening = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+
+                // Published only now.
+                connections.AddRange(opened);
+                vault = openedVault;
+                context.Vault = openedVault;
+                agents = app;
+                AgentChannel = channel;
+                StepTypes = stepTypes;
+                Queue = queue;
+                flowConnection = flows;
+                AgentAddress = new Uri(listening.Replace("0.0.0.0", "localhost", StringComparison.Ordinal).Replace("[::]", "localhost", StringComparison.Ordinal));
+                context.Agents = new AgentAdministration(credentials, channel.RevokeAsync, CertificateFingerprints.Of(certificate));
+                serverCertificates.Add(certificate);
+                loop = Task.Run(() => scheduling.RunAsync(options.SchedulingInterval, stopping.Token));
+                options.Log.WriteLine($"agent channel on {AgentAddress}; the core is operating");
+            }
+            catch
+            {
+                if (app is not null)
+                {
+                    await app.DisposeAsync().ConfigureAwait(false);
+                }
+
+                openedVault?.Dispose();
+                certificate?.Dispose();
+                foreach (var connection in opened)
+                {
+                    connection.Dispose();
+                }
+
+                throw;
+            }
         }
         finally
         {
@@ -300,6 +344,11 @@ public sealed class CoreRuntime : IAsyncDisposable
         }
 
         vault?.Dispose();
+        foreach (var certificate in serverCertificates)
+        {
+            certificate.Dispose();
+        }
+
         foreach (var connection in connections)
         {
             connection.Dispose();

@@ -247,7 +247,7 @@ public static class Program
         }
 
         var credentials = new AgentCredentialManager(state, keys, clock);
-        var logs = new AttemptLogShipper(clock);
+        using var logs = new AttemptLogShipper(clock);
         IAgentWork attempts;
         try
         {

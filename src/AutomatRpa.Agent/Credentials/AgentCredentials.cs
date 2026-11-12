@@ -237,7 +237,15 @@ public sealed class AgentCredentialManager(string stateDirectory, IMachineKeySto
                 ClientCertificates = [certificate],
                 EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
                 RemoteCertificateValidationCallback = (_, server, _, _) =>
-                    server is not null && CertificateFingerprints.Of(new X509Certificate2(server)) == pinnedCore,
+                {
+                    if (server is null)
+                    {
+                        return false;
+                    }
+
+                    using var presented = new X509Certificate2(server);
+                    return CertificateFingerprints.Of(presented) == pinnedCore;
+                },
             },
         };
         using var channel = GrpcChannel.ForAddress(core, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = false });

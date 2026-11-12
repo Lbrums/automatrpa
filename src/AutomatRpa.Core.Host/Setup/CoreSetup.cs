@@ -55,7 +55,7 @@ public sealed class CoreSetup(string dataDirectory, SqliteConnection connection,
     /// <summary>The fingerprint of the stored TLS key, or null when no certificate is stored.</summary>
     public string? TlsKeyFingerprint()
     {
-        using var certificate = certificates.Load();
+        using var certificate = certificates.LoadPublic();
         return certificate is null ? null : CertificateFingerprints.Of(certificate);
     }
 
@@ -84,6 +84,9 @@ public sealed class CoreSetup(string dataDirectory, SqliteConnection connection,
             throw new ArgumentException(problem, nameof(input));
         }
 
+        // The slow part (an RSA-3072 key and 600 000 PBKDF2 iterations) runs before the database lock, so the
+        // status stays answerable meanwhile.
+        var recovery = RecoveryKey.Create(input.RecoveryPassphrase);
         lock (PlatformDatabase.Gate(connection))
         {
             if (installation.Current() is not null)
@@ -91,13 +94,20 @@ public sealed class CoreSetup(string dataDirectory, SqliteConnection connection,
                 throw new InvalidOperationException("the installation is already set up");
             }
 
-            // What a stopped setup left: nothing in it is in use before the installation is recorded.
+            // What a stopped setup left holds no secret yet, since nothing writes one before the installation is
+            // recorded. A vault that holds any is never deleted: it belongs to an installation whose platform
+            // database is missing, and only the restore path of ADR-012 may take it.
+            if (SecretValues() is > 0)
+            {
+                throw new InvalidOperationException(
+                    $"a vault with secrets exists at {VaultPath} but the platform database has no installation: restore the backup of this installation instead of a new setup (ADR-012)");
+            }
+
             File.Delete(VaultPath);
             File.Delete(VaultPath + "-wal");
             File.Delete(VaultPath + "-shm");
             protectors.Delete(OperatingSystem.IsWindows() ? AutomatRpa.Platform.Windows.CngRsaKeys.Kind : HostProtectorKeys.DevelopmentKind, ProtectorKeyName);
 
-            var recovery = RecoveryKey.Create(input.RecoveryPassphrase);
             var protector = protectors.Create(ProtectorKeyName);
             var vaultId = VaultStore.Create(VaultPath, protector, recovery.PublicKey, clock);
             certificates.Save(certificate);
@@ -111,6 +121,29 @@ public sealed class CoreSetup(string dataDirectory, SqliteConnection connection,
                 new System.Text.Json.Nodes.JsonObject { ["protector_kind"] = protector.Kind }.ToJsonString()));
             tx.Commit();
             return new SetupResult(created, admin, vaultId, recovery.EncryptedPrivateKey);
+        }
+    }
+
+    /// <summary>How many secret values the vault file at <see cref="VaultPath"/> holds, or null when there is no
+    /// file. A file that does not open as a vault counts as holding secrets: it is never deleted.</summary>
+    private long? SecretValues()
+    {
+        if (!File.Exists(VaultPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var vault = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = VaultPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            vault.Open();
+            using var command = vault.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM secret_values;";
+            return (long)command.ExecuteScalar()!;
+        }
+        catch (SqliteException)
+        {
+            return long.MaxValue;
         }
     }
 
