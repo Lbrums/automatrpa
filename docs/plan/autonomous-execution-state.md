@@ -51,7 +51,7 @@ the maintainers confirm them, and each is isolated so that changing it is local.
 | P-1 | Password hash of local users: PBKDF2-HMAC-SHA256, 600 000 iterations, self-describing string | `PasswordHasher` | RF-019 asks for "an algorithm made for passwords" and names none; same primitive and work factor as ADR-012 (Q-12.5), no new dependency |
 | P-2 | Password length 12 to 256 characters | `PasswordHasher` | No document fixes a policy |
 | P-3 | Environment names `production` and `development` | `InstallationSetup` | The data model fixes the kinds, not the names |
-| P-4 | The core keeps its TLS key under DPAPI in the scope of its service account (Windows); a 0600 file on Linux, development only | `CoreCertificateStore` | ADR-013 says the key travels to the core by the local channel; no ADR says where it rests. User-scope DPAPI is the precedent of the slot passwords (#89); the machine scope stays excluded (ADR-012) |
+| P-4 | The core keeps its TLS key under DPAPI in the scope of its service account (Windows); a 0600 file on Linux, development only | `CoreCertificateStore` | ADR-013 says the key travels to the core by the local channel; no ADR says where it rests. User-scope DPAPI is the precedent of the slot passwords (#89); the machine scope stays excluded (ADR-012). **The review flagged it**: ADR-012 rejected user-scope DPAPI for the master key (option III) and ADR-010/ADR-012 use non-exportable CNG keys. Alternative: import the key into a CNG machine key with the ADR-010 DACL. Needs a maintainer decision (CLAUDE.md, rule 2) |
 | P-5 | `setup --tls-self-signed`: the core can create its own certificate (ECDSA P-256, 397 days) | `CoreCertificateStore.SelfSigned` | A clean server has no CA; agents pin the key (DEC-94). A certificate of the organization is the other option |
 | P-6 | Default port of the agent channel: 7443 | `CoreOptions` | No document fixes a port |
 | P-7 | Linux development protector of the vault (`dev-file`), refused on Windows | `HostProtectorKeys` | Keeps the CI and development flows whole on a platform that is not supported (DEC-45) |
@@ -65,17 +65,24 @@ the maintainers confirm them, and each is isolated so that changing it is local.
 
 | Agent | Responsibility | Task | Result | Integration |
 | --- | --- | --- | --- | --- |
-| Reviewer (general-purpose, read-only) | Independent security, correctness and architecture review | Diff `30c1c33..df4a98a` (setup, host, maintenance, step type files, logs) | Pending | — |
-| Explorer (read-only) | Verification | PoC-08 suite cases against the permanent vault tests (M2 exit criterion) | Pending | — |
+| Reviewer (general-purpose, read-only) | Independent security, correctness and architecture review | Diff `30c1c33..df4a98a` (setup, host, maintenance, step type files, logs) | 2 blockers (recovery key lost when the core could not start right after setup; a new setup deleting a vault with secrets), 5 should-fix (log shipper ordering, release and bound; partial start; TLS key protection without a decision), 4 nits | Fixed in `6816a93` with tests, except the TLS key protection (P-4, to the maintainers) and one TLS channel per step type file (kept, M6) |
+| Explorer (read-only) | Verification | PoC-08 suite cases against the permanent vault tests (M2 exit criterion) | No case missing; V3c, V4b, V5d, V6 and V9 partial; V5a and V10 are N6 measurements | Mapping in `m2-report.md`, section 4 |
+| Test engineer (general-purpose, own worktree) | Tests | Close V3c, V4b, V5d and V9 in `VaultStoreTests.cs` | 61 of 61 vault tests pass; no product defect | Cherry-picked as `3922461` |
 
 ## 5. Work in progress and next task
 
 - Branch: `claude/automatrpa-v1-delivery-e59o5g`.
-- Commits on the branch: `b62b1a3` (setup, host, maintenance), `d5929ea` (audit end to end, Windows protector
-  tests), `df4a98a` (agent runs attempts; step type files; logs).
-- **Next task, exactly:** apply the reviewer's findings and close M2-6 from the explorer's mapping; Windows CI
-  of the branch head; then `docs/plan/m2-report.md`, `eng/milestones.json` with `M2`, the milestone CI with
-  base `91f4b0a` (M1 close) and the PR.
+- Commits on the branch since `30c1c33`: `b62b1a3` (setup, host, maintenance), `d5929ea` (audit end to end,
+  Windows protector tests), `df4a98a` (agent runs attempts), `7b0246b` and `189e8c0` (Windows slot composition
+  test; a worktree folder committed by mistake and removed), `3922461` (PoC-08 gaps), `6816a93` (review fixes),
+  then the closing docs.
+- CI on the branch: run 103 (`d5929ea`) and run 104 (`df4a98a`) green on Linux, Windows Server 2022 and 2025.
+- Watched: `ProductEndToEndTests.ADR_009_the_log_lines_...` failed once in a full local run before the log
+  shipper fix and passed in 31 runs after it (6 parallel rounds of the class and two full suites).
+- **Next task, exactly:** milestone CI (`build` with base `91f4b0a`, and `docs`) on the branch head; on green,
+  fill sections 5 and 9 of `m2-report.md`, open the PR (template in `.github/pull_request_template.md`), merge
+  it, and start M3 from its prerequisites (Delivery plan, section 6: minimal install procedure, compatibility
+  policy, OpenAPI of the M3 routes).
 
 ## 6. Environment notes
 

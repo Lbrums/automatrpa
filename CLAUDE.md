@@ -9,7 +9,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 - v1 automation types: web UI automation (Playwright, headless only), API/integrations, data processing. Desktop automation is v2 (DEC-06).
 - Deployment: on-premises **Windows Server 2019, 2022, 2025**, internal network, one organization per installation (DEC-09, DEC-12, DEC-45).
 - Capacity target: 200 published flows and 20 concurrent runs on a single server (DEC-49, RNF-014).
-- Project stage: discovery, requirements, architecture decisions (ADR-001 to ADR-013), data model, API, test strategy, the Stage 6 delivery plan and the first full Stage 7 coherence review (DEC-84) are done. Team: two people (DEC-86). Milestones M0 (code and CI foundation, `docs/plan/m0-report.md`) and M1 (durable execution core, `docs/plan/m1-report.md`) are delivered; next is M2, isolation and vault on Windows. The repository rename to `automatrpa` (DEC-84) is deferred by the maintainers. Product code goes into this single repository (DEC-83). The disposable proofs of concept (PoC-01 to PoC-09) stay on the `poc/*` branches and are never merged (DEC-50).
+- Project stage: discovery, requirements, architecture decisions (ADR-001 to ADR-013), data model, API, test strategy, the Stage 6 delivery plan and the first full Stage 7 coherence review (DEC-84) are done. Team: two people (DEC-86). Milestones M0 (code and CI foundation, `docs/plan/m0-report.md`) and M1 (durable execution core, `docs/plan/m1-report.md`) are delivered; M2 (isolation and vault on Windows, `docs/plan/m2-report.md`) is closing, and the core host (`automatrpa-core run`), the initial setup and attempts under slot accounts now run as the product composes them. Next is M3, the prototype. The repository rename to `automatrpa` (DEC-84) is deferred by the maintainers. Product code goes into this single repository (DEC-83). The disposable proofs of concept (PoC-01 to PoC-09) stay on the `poc/*` branches and are never merged (DEC-50).
 
 ## 2. Sources of truth — read before acting
 
@@ -38,7 +38,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | Test strategy (accepted, DEC-82; the RNF-009 test plan: coverage gates, CI cadence, CA traceability check) | `docs/quality/test-strategy.md` |
 | Delivery plan by milestones, Stage 6 (accepted, DEC-83; M0 to M8, prototype = M3; the Marco column of the traceability matrix) | `docs/plan/delivery-plan.md` |
 | Stage 7 coherence review (findings, fixes, answers Q-R7.x in DEC-84) | `docs/plan/stage-7-coherence-review.md` |
-| Milestone reports (exit criteria, deviations, measurements, short Stage 7 review) | `docs/plan/m0-report.md`, `docs/plan/m1-report.md` |
+| Milestone reports (exit criteria, deviations, measurements, short Stage 7 review) | `docs/plan/m0-report.md`, `docs/plan/m1-report.md`, `docs/plan/m2-report.md` |
 | Continuity record of the autonomous delivery mission (audit, traceability matrix, proposals to confirm, next task) | `docs/plan/autonomous-execution-state.md` |
 | Build-vs-extend evaluation | `docs/evaluations/dp-06-build-vs-extend.md` |
 

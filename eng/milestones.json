@@ -1,4 +1,8 @@
 {
   "$comment": "Milestones whose exit criteria passed and were declared delivered (Delivery plan, section 3). Every acceptance criterion in the exit of a closed milestone must have a test named after it (Test strategy, section 7; DEC-82). Add a milestone here in the PR that closes it.",
-  "closed": ["M0", "M1"]
+  "closed": [
+    "M0",
+    "M1",
+    "M2"
+  ]
 }
