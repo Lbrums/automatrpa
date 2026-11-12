@@ -157,3 +157,21 @@ field automatrpa.agent.v1.RenewCredentialRequest.proof = 2 : bytes
 field automatrpa.agent.v1.RenewCredentialResponse.expires_at_unix_ms = 1 : int64
 rpc automatrpa.agent.v1.AgentChannel.Enroll (automatrpa.agent.v1.EnrollRequest) returns (automatrpa.agent.v1.EnrollResponse)
 rpc automatrpa.agent.v1.AgentChannel.RenewCredential (automatrpa.agent.v1.RenewCredentialRequest) returns (automatrpa.agent.v1.RenewCredentialResponse)
+field automatrpa.agent.v1.AgentMessage.admin_audit = 7 : automatrpa.agent.v1.AdminAudit oneof body
+field automatrpa.agent.v1.CoreMessage.admin_audit_ack = 8 : automatrpa.agent.v1.AdminAuditAck oneof body
+field automatrpa.agent.v1.AdminAudit.record_id = 1 : string
+field automatrpa.agent.v1.AdminAudit.at_unix_ms = 2 : int64
+field automatrpa.agent.v1.AdminAudit.action = 3 : string
+field automatrpa.agent.v1.AdminAudit.result = 4 : string
+field automatrpa.agent.v1.AdminAudit.code = 5 : string
+field automatrpa.agent.v1.AdminAudit.slot = 6 : string
+field automatrpa.agent.v1.AdminAudit.os_user = 7 : string
+field automatrpa.agent.v1.AdminAudit.os_sid = 8 : string
+field automatrpa.agent.v1.AdminAudit.logon = 9 : string
+field automatrpa.agent.v1.AdminAudit.process_id = 10 : uint32
+field automatrpa.agent.v1.AdminAudit.session_id = 11 : uint32
+field automatrpa.agent.v1.AdminAudit.administrators_enabled = 12 : bool
+field automatrpa.agent.v1.AdminAudit.high_integrity = 13 : bool
+field automatrpa.agent.v1.AdminAudit.system = 14 : bool
+field automatrpa.agent.v1.AdminAudit.remote = 15 : bool
+field automatrpa.agent.v1.AdminAuditAck.record_id = 1 : string

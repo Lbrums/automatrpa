@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using AutomatRpa.Abstractions.Audit;
 using AutomatRpa.Abstractions.Attempts;
 using AutomatRpa.Core.Persistence;
 using AutomatRpa.Protocol.Agent.V1;
@@ -99,7 +102,7 @@ public static class Rejected
 /// <item>reconciliation on every Hello and heartbeat (rule 8), and dispatch refusals (rule 9).</item>
 /// </list>
 /// The transport calls it under one lock, so the calls never interleave.</summary>
-public sealed class AgentSessionHub
+public sealed partial class AgentSessionHub
 {
     private readonly SqliteConnection connection;
     private readonly IAttemptLedger attempts;
@@ -107,12 +110,14 @@ public sealed class AgentSessionHub
     private readonly IAttemptLogStore logs;
     private readonly AgentSessionOptions options;
     private readonly TimeProvider clock;
+    private readonly IAuditTrail? audit;
     private readonly Dictionary<string, AgentSession> byAgent = new(StringComparer.Ordinal);
     private readonly Lock gate;
 
     /// <summary>Creates the hub.</summary>
     public AgentSessionHub(
-        SqliteConnection connection, IAttemptLedger attempts, IAgentStateHistory history, IAttemptLogStore logs, AgentSessionOptions options, TimeProvider clock)
+        SqliteConnection connection, IAttemptLedger attempts, IAgentStateHistory history, IAttemptLogStore logs, AgentSessionOptions options, TimeProvider clock,
+        IAuditTrail? audit = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (options.LeaseMs >= options.LostAfterMs)
@@ -128,6 +133,7 @@ public sealed class AgentSessionHub
         this.logs = logs;
         this.options = options;
         this.clock = clock;
+        this.audit = audit;
     }
 
     /// <summary>Opens a session from the first message of a stream. <paramref name="certificateFingerprint"/> is
@@ -248,6 +254,8 @@ public sealed class AgentSessionHub
                 case AgentMessage.BodyOneofCase.Refused:
                     attempts.Refused(session.AgentId, Key(message.Refused.Attempt));
                     return [];
+                case AgentMessage.BodyOneofCase.AdminAudit:
+                    return AdminAudit(session, message.AdminAudit);
                 default:
                     session.IsOpen = false;
                     byAgent.Remove(session.AgentId);
@@ -419,6 +427,68 @@ public sealed class AgentSessionHub
     }
 
     /// <summary>Logs are accepted only for attempts dispatched to this agent (DEC-88, section 4).</summary>
+    /// <summary>Records a call of the agent's local administration channel in the audit trail (ADR-013 item 9,
+    /// DEC-97; CA-020.5), once per record id, and acknowledges it so the agent drops it from its outbox. The actor
+    /// is the operating-system user the agent read from its pipe, the source is the agent, and the agent's id goes
+    /// with it. A malformed record ends the session: a well-behaved agent never sends one. Without an audit trail
+    /// in this process the record is not acknowledged, so the agent keeps it.</summary>
+    private IReadOnlyList<CoreMessage> AdminAudit(AgentSession session, AdminAudit record)
+    {
+        if (!Guid.TryParse(record.RecordId, out _) || !AdminActionPattern().IsMatch(record.Action) || record.Result is not ("allowed" or "denied" or "failed")
+            || record.Code.Length > 64 || record.Slot.Length > 64 || record.OsUser.Length > 256 || record.OsSid.Length > 184 || record.Logon.Length > 32)
+        {
+            session.IsOpen = false;
+            byAgent.Remove(session.AgentId);
+            return [Rejected.Reject(RejectReason.BadMessage, "malformed administration audit record")];
+        }
+
+        if (audit is null)
+        {
+            return [];
+        }
+
+        using var tx = PlatformDatabase.BeginShared(connection);
+        using (var seen = connection.CreateCommand())
+        {
+            seen.CommandText = "SELECT 1 FROM audit_events WHERE action = $action AND source = 'agent' AND json_extract(detail, '$.record_id') = $id LIMIT 1;";
+            seen.Parameters.AddWithValue("$action", record.Action);
+            seen.Parameters.AddWithValue("$id", record.RecordId);
+            if (seen.ExecuteScalar() is not null)
+            {
+                return [new CoreMessage { AdminAuditAck = new AdminAuditAck { RecordId = record.RecordId } }];
+            }
+        }
+
+        var detail = new JsonObject
+        {
+            ["record_id"] = record.RecordId,
+            ["agent_id"] = session.AgentId,
+            ["audited_at_agent_ms"] = record.AtUnixMs,
+            ["logon"] = record.Logon,
+            ["process_id"] = record.ProcessId,
+            ["session_id"] = record.SessionId,
+            ["administrators_enabled"] = record.AdministratorsEnabled,
+            ["high_integrity"] = record.HighIntegrity,
+            ["system"] = record.System,
+            ["remote"] = record.Remote,
+        };
+        if (record.Code.Length > 0)
+        {
+            detail["code"] = record.Code;
+        }
+
+        var known = record.OsUser.Length > 0;
+        audit.Append(new AuditEntry(
+            "os_user", known ? record.OsSid : null, known ? record.OsUser : "unknown", record.Action,
+            record.Slot.Length > 0 ? "slot" : null, record.Slot.Length > 0 ? record.Slot : null, record.Slot.Length > 0 ? record.Slot : null,
+            session.EnvironmentId.Length > 0 ? session.EnvironmentId : null, "agent", record.Result, null, detail.ToJsonString()));
+        tx.Commit();
+        return [new CoreMessage { AdminAuditAck = new AdminAuditAck { RecordId = record.RecordId } }];
+    }
+
+    [GeneratedRegex("^agent_admin\\.[a-z_]{1,64}\\z", RegexOptions.CultureInvariant)]
+    private static partial Regex AdminActionPattern();
+
     private CoreMessage Logs(AgentSession session, LogBatch batch)
     {
         var key = Key(batch.Attempt);

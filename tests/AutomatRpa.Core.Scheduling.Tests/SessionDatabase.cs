@@ -85,7 +85,7 @@ internal sealed class SessionDatabase : IDisposable
     private readonly string directory;
     private int steps;
 
-    public SessionDatabase(AgentSessionOptions? options = null)
+    public SessionDatabase(AgentSessionOptions? options = null, bool withAudit = true)
     {
         directory = Directory.CreateTempSubdirectory("arp-session-").FullName;
         var path = Path.Combine(directory, "platform.db");
@@ -113,7 +113,8 @@ internal sealed class SessionDatabase : IDisposable
         RunStore.Create(Data.RunDirectory("runs/run"), "run", "sample", 1, Clock.GetUtcNow(), []).Dispose();
         var transitions = new StateTransitions(Clock, NullLogger<StateTransitions>.Instance);
         Ledger = new AttemptLedger(Connection, transitions, new FakeStepTypes(Idempotent), Clock, NullLogger<AttemptLedger>.Instance, Data);
-        Hub = new AgentSessionHub(Connection, Ledger, new AgentStateHistory(Connection, Clock), Logs, options ?? new AgentSessionOptions(), Clock);
+        Hub = new AgentSessionHub(Connection, Ledger, new AgentStateHistory(Connection, Clock), Logs, options ?? new AgentSessionOptions(), Clock,
+            withAudit ? new AutomatRpa.Core.Audit.AuditTrail(Connection, Clock) : null);
     }
 
     public TestClock Clock { get; } = new(new DateTimeOffset(2026, 11, 5, 12, 0, 0, TimeSpan.Zero));

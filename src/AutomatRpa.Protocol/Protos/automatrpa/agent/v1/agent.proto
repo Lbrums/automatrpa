@@ -60,6 +60,7 @@ message AgentMessage {
     LogBatch logs = 4;
     StepResult result = 5;
     DispatchRefused refused = 6;
+    AdminAudit admin_audit = 7;
   }
 }
 
@@ -189,6 +190,7 @@ message CoreMessage {
     ResultAck result_ack = 5;
     HeartbeatAck heartbeat_ack = 6;
     LogAck log_ack = 7;
+    AdminAuditAck admin_audit_ack = 8;
   }
 }
 
@@ -343,4 +345,35 @@ message RenewCredentialRequest {
 
 message RenewCredentialResponse {
   int64 expires_at_unix_ms = 1;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Audit of the agent's local administration channel (ADR-013 item 9, DEC-97; RF-020, CA-020.5)
+// ---------------------------------------------------------------------------------------------------------
+
+// One call of the agent's local administration channel, as the agent audited it: who called (the operating
+// system's caller of the pipe, never a message field of that call), what, on which slot and how it ended. Never
+// the call's contents, so never a password. The agent keeps it in a durable outbox until the core acknowledges
+// it; the core records it once per record_id.
+message AdminAudit {
+  string record_id = 1;              // UUID, the idempotency key
+  int64 at_unix_ms = 2;              // when the agent audited the call
+  string action = 3;                 // agent_admin. and the method in snake case
+  string result = 4;                 // allowed, denied or failed
+  string code = 5;                   // the gRPC status of a call that did not complete; empty otherwise
+  string slot = 6;                   // the slot the call named; empty when none
+  string os_user = 7;                // DOMAIN\user of the caller; empty when the transport gave none
+  string os_sid = 8;
+  string logon = 9;
+  uint32 process_id = 10;
+  uint32 session_id = 11;
+  bool administrators_enabled = 12;
+  bool high_integrity = 13;
+  bool system = 14;
+  bool remote = 15;
+}
+
+// The core recorded the audit record (or had already): the agent drops it from its outbox.
+message AdminAuditAck {
+  string record_id = 1;
 }
