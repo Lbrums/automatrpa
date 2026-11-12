@@ -9,12 +9,18 @@ report hit it, and a branch point counts as covered when any report covered it. 
    critical core modules 85% lines and 75% branches, other projects 70% lines, platform modules 60% lines.
    A project with no coverable line is skipped. A floor never goes down without maintainer approval.
 
-Usage: coverage_gate.py --base <git ref> <cobertura.xml>...
+Usage: coverage_gate.py --base <git ref> <report>...
+       coverage_gate.py --summarize <out.cov> <cobertura.xml>...
+A report is a Cobertura XML file or a summary (.cov) written by --summarize: the merged hits of a set of reports,
+compressed and in base64, small enough for a job output. The CI passes the summaries of its three platforms
+through job outputs instead of artifacts, so the gate never depends on the Actions storage quota.
 Exit code 0 when every check passes, 1 otherwise. Standard library only.
 """
 from __future__ import annotations
 
 import argparse
+import base64
+import gzip
 import json
 import re
 import subprocess
@@ -45,6 +51,9 @@ def merge(reports: list[Path]):
     hits: dict[tuple[str, int], int] = {}
     branches: dict[tuple[str, int], tuple[int, int]] = {}
     for report in reports:
+        if report.suffix == ".cov":
+            add_summary(report.read_text(encoding="ascii"), hits, branches)
+            continue
         root = ET.parse(report).getroot()
         sources = [s.text or "" for s in root.iter("source")] or [""]
         for cls in root.iter("class"):
@@ -57,10 +66,34 @@ def merge(reports: list[Path]):
                 hits[key] = max(hits.get(key, 0), int(line.get("hits", "0")))
                 cond = CONDITION.search(line.get("condition-coverage", ""))
                 if cond:
-                    covered, total = int(cond.group(1)), int(cond.group(2))
-                    old = branches.get(key, (0, total))
-                    branches[key] = (max(old[0], covered), max(old[1], total))
+                    add_branch(branches, key, int(cond.group(1)), int(cond.group(2)))
     return hits, branches
+
+
+def add_branch(branches: dict[tuple[str, int], tuple[int, int]], key: tuple[str, int], covered: int, total: int) -> None:
+    old = branches.get(key, (0, total))
+    branches[key] = (max(old[0], covered), max(old[1], total))
+
+
+def add_summary(text: str, hits: dict[tuple[str, int], int], branches: dict[tuple[str, int], tuple[int, int]]) -> None:
+    data = json.loads(gzip.decompress(base64.b64decode(text.strip())))
+    for path, entry in data["files"].items():
+        for n in entry.get("c", []):
+            hits[(path, n)] = max(hits.get((path, n), 0), 1)
+        for n in entry.get("u", []):
+            hits.setdefault((path, n), 0)
+        for n, (covered, total) in entry.get("b", {}).items():
+            add_branch(branches, (path, int(n)), covered, total)
+
+
+def summarize(hits: dict[tuple[str, int], int], branches: dict[tuple[str, int], tuple[int, int]]) -> str:
+    files: dict[str, dict] = defaultdict(lambda: {"c": [], "u": [], "b": {}})
+    for (path, n), count in sorted(hits.items()):
+        files[path]["c" if count > 0 else "u"].append(n)
+    for (path, n), pair in sorted(branches.items()):
+        files[path]["b"][str(n)] = list(pair)
+    raw = json.dumps({"version": 1, "files": files}, separators=(",", ":")).encode("utf-8")
+    return base64.b64encode(gzip.compress(raw, compresslevel=9, mtime=0)).decode("ascii")
 
 
 def changed_lines(base: str) -> dict[str, set[int]]:
@@ -95,10 +128,17 @@ def floor(project: str, kind: str) -> tuple[float, float | None]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base", required=True, help="git ref of the PR base, for the changed lines")
+    parser.add_argument("--base", help="git ref of the PR base, for the changed lines")
+    parser.add_argument("--summarize", type=Path, help="write the merged reports as one summary (.cov) and stop")
     parser.add_argument("reports", nargs="+", type=Path)
     args = parser.parse_args()
     hits, branches = merge(args.reports)
+    if args.summarize:
+        args.summarize.write_text(summarize(hits, branches), encoding="ascii")
+        print(f"summary of {len(args.reports)} reports: {args.summarize.stat().st_size} bytes")
+        return 0
+    if not args.base:
+        parser.error("--base is required unless --summarize is given")
     failures: list[str] = []
 
     changed = changed_lines(args.base)

@@ -178,7 +178,7 @@ Coverage gate (Test strategy, section 6), after the tests: `python3 eng/coverage
 
 Supply-chain checks (RNF-012; the `supply-chain` job of `build.yml`): `python3 eng/license_check.py` (every NuGet package, direct and transitive, must carry an allowed SPDX license, or a hash-pinned review in `eng/license-reviews.json` when the package ships its license as a file), `python3 eng/python_license_check.py <requirements.txt>` for the pinned Python tools (same allowed list; a reviewed development-only tool may carry another license), the NuGet audit at every restore (any known vulnerability fails the build; `dotnet list AutomatRpa.slnx package --vulnerable --include-transitive` reports them), gitleaks 8.30.1 with `.gitleaks.toml` on the change and the tree, and `npx --yes @redocly/cli@2.3.0 lint docs/api/openapi.yaml`.
 
-Workflow artifacts (the coverage reports) live one day; `.github/workflows/artifact-cleanup.yml` deletes older ones daily and by hand (`max_age_hours`, 0 for all), so the Actions storage quota never blocks the build.
+The build uploads no artifact: each platform passes its coverage to the `coverage` job as a compact summary in a job output (`eng/coverage_gate.py --summarize`), so the account's Actions storage quota never blocks it. `.github/workflows/artifact-cleanup.yml` still deletes artifacts older than a day, daily and by hand (`max_age_hours`, 0 for all).
 
 After changing a package version, run `dotnet restore AutomatRpa.slnx --force-evaluate` and commit the updated `packages.lock.json` files. Do not document commands that have not been run.
 
