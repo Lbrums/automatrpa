@@ -1,6 +1,6 @@
 # Relatório do marco M2 — Isolamento e cofre no Windows
 
-**Estado:** em fechamento. O M2 só é declarado entregue quando o CI do marco (DEC-90) passar no Linux e no Windows Server 2022 e 2025 com a base no fechamento do M1 (`91f4b0a`) e os mantenedores mesclarem o PR de fechamento (seção 9). Os resultados de CI citados abaixo são das execuções manuais na branch `claude/automatrpa-v1-delivery-e59o5g` (DEC-93).
+**Estado:** critério de saída cumprido em 12/11/2026. O CI do marco (DEC-90) passou na branch de fechamento em `a0b13e6`, com base no fechamento do M1 (`91f4b0a`): `build` ([execução 105](https://github.com/Lbrums/automatrpa/actions/runs/43326126852)), com Linux, Windows Server 2022 e 2025, SDK Python, testes das vagas como SYSTEM, cadeia de suprimentos e cobertura combinada, e `docs` ([execução 99](https://github.com/Lbrums/automatrpa/actions/runs/43326131719)). O marco fica entregue com o merge do PR de fechamento (seção 9).
 
 **PRs do marco:**
 
@@ -65,7 +65,15 @@ Também no fechamento, porque o critério de saída e as pendências do marco de
 
 ## 5. Medições
 
-Preenchidas com o CI do marco.
+| Medida | Valor |
+| --- | --- |
+| Testes .NET | 890 no CI do marco. Linux: 843 passam, 47 pulados (só do Windows). Windows Server 2025: 810 passam, 80 pulados (transporte de desenvolvimento do Linux); Windows Server 2022 igual. M1: 602 |
+| Testes das vagas e da suíte de contenção como SYSTEM | 21 no Windows Server 2022 e 2025, 0 falhas (1 pulado por desenho: a conta tem os direitos) |
+| Cobertura das linhas alteradas no M2 | 88,2% (2 683 de 3 042), desde o fechamento do M1 (`91f4b0a`), com os relatórios do Linux e do Windows somados |
+| Cobertura por módulo (CI do marco) | Plataforma Windows: 83,4% de linhas (piso 60%). Agente: 92,5%. Host do core: 89,8%. CLI: 88,9%. Identidade: 91,8%. Cofre: 97,5%. Agendamento: 97,6%. Todos acima dos pisos da DEC-82 |
+| Cadeia de suprimentos | Licenças NuGet e Python aceitas; auditoria NuGet sem vulnerabilidade; gitleaks 8.30.1 sem achados na mudança e na árvore; OpenAPI sem erro de *lint* |
+| Duração do `build` | Cerca de 6 min (execução 105) |
+| Revisão independente | 2 bloqueios e 5 correções achados por um revisor separado e corrigidos com testes antes do CI do marco (`6816a93`) |
 
 ## 6. Compatibilidade
 
@@ -92,4 +100,4 @@ Preenchidas com o CI do marco.
 
 ## 9. Conclusão
 
-Pendente do CI do marco com base `91f4b0a` e do merge do PR de fechamento pelos mantenedores. Com os dois, o M2 entra em `eng/milestones.json` como fechado.
+O critério de saída do M2 está cumprido e comprovado pelo CI do marco (seção 1 e 5), e o M2 está em `eng/milestones.json`. O marco fica entregue com o merge do PR de fechamento. Continuam com os mantenedores: a proteção da chave TLS do core (proposta P-4, apontada pela revisão) e as demais propostas P-1 a P-12 de `docs/plan/autonomous-execution-state.md`.

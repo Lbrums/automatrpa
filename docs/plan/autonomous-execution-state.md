@@ -67,7 +67,25 @@ the maintainers confirm them, and each is isolated so that changing it is local.
 | --- | --- | --- | --- | --- |
 | Reviewer (general-purpose, read-only) | Independent security, correctness and architecture review | Diff `30c1c33..df4a98a` (setup, host, maintenance, step type files, logs) | 2 blockers (recovery key lost when the core could not start right after setup; a new setup deleting a vault with secrets), 5 should-fix (log shipper ordering, release and bound; partial start; TLS key protection without a decision), 4 nits | Fixed in `6816a93` with tests, except the TLS key protection (P-4, to the maintainers) and one TLS channel per step type file (kept, M6) |
 | Explorer (read-only) | Verification | PoC-08 suite cases against the permanent vault tests (M2 exit criterion) | No case missing; V3c, V4b, V5d, V6 and V9 partial; V5a and V10 are N6 measurements | Mapping in `m2-report.md`, section 4 |
+| Explorer (read-only) | API audit | M3 routes in `api-specification.md` and `openapi.yaml` | See section 4.1 | Input of the M3 plan |
+| Technical writer (general-purpose, own worktree) | Documentation | Compatibility policy (RNF-011) and minimal install procedure (ADR-012, T-14), as proposals | Pending | — |
 | Test engineer (general-purpose, own worktree) | Tests | Close V3c, V4b, V5d and V9 in `VaultStoreTests.cs` | 61 of 61 vault tests pass; no product defect | Cherry-picked as `3922461` |
+
+### 4.1 OpenAPI audit for M3 (12/11/2026)
+
+- Present with complete schemas: `POST/GET/DELETE /session`, `GET /installation`, `GET/POST /flows`,
+  `POST /flows/validate`, `GET /flows/{id}`, `GET/POST /flows/{id}/versions`, `GET/POST /runs`,
+  `GET /runs/{id}`, `POST /runs/{id}/cancel` and `/resume`, `GET /runs/{id}/step-runs`,
+  `GET /attempts/{id}/logs` and `/logs/stream` (SSE), `GET /events` (SSE), `GET /health/live`.
+- In the API specification but not in `openapi.yaml`: `POST /tokens` (CLI login, needed by the domain CLI),
+  `POST /session/password`, `GET /flow-versions/{id}` and `/content`, `PUT /flows/{id}/active-version`,
+  `GET /step-runs/{id}`, `GET /attempts/{id}`, `GET /health`, `/step-types`, `/catalog/entries`,
+  `/users`, `/role-grants`, `/folders`, `GET /audit/events`.
+- Not fixed anywhere (to propose, never to invent): session inactivity timeout, failed-login lockout
+  threshold, rate limits and the open-stream limit, the `X-CSRF-Token` format (spec section 8), audit action
+  codes for refusals, failed logins and lockouts, `csrf.invalid` on the operations.
+- Scope note: "navegador do catálogo inicial (RF-013, parte)" is the Playwright browser of the initial
+  library catalog (RF-013 is web automation), an agent-side delivery, not a catalog UI.
 
 ## 5. Work in progress and next task
 
