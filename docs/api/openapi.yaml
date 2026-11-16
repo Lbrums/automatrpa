@@ -48,6 +48,196 @@ security:
   - bearerAuth: []
 
 paths:
+  /tokens:
+    post:
+      tags: [Session]
+      operationId: createPersonToken
+      summary: Authenticate the CLI and issue a person token once
+      description: |
+        Uses the same credentials, lockout and login limits as POST /session. The token expires after
+        12 hours and is never returned again. Bearer requests do not require CSRF.
+      security: []
+      x-permission: none
+      x-audit: auth.token.issue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessionLogin' }
+      responses:
+        '200':
+          description: Token issued once. Response carries Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PersonToken' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '423': { $ref: '#/components/responses/Locked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /session/password:
+    post:
+      tags: [Session]
+      operationId: changeOwnPassword
+      summary: Change the authenticated local user's password
+      description: |
+        Requires the current password, a local identity and CSRF for cookie authentication.
+        Commits the password change and revocation of all sessions and person tokens of the user
+        together. The caller must log in again. Never logs either password.
+      x-permission: none
+      x-audit: auth.password.change
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordChange' }
+      responses:
+        '204': { description: Password changed; all sessions and person tokens revoked. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
+
+  /flow-versions/{versionId}:
+    get:
+      tags: [Flows]
+      operationId: getFlowVersion
+      summary: Read an immutable flow version
+      x-permission: definition.read
+      parameters:
+        - $ref: '#/components/parameters/VersionId'
+      responses:
+        '200':
+          description: Version and content visible to the caller.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
+
+  /flow-versions/{versionId}/content:
+    get:
+      tags: [Flows]
+      operationId: downloadFlowVersionContent
+      summary: Download the normalized UTF-8 flow source
+      x-permission: definition.read
+      x-audit: flow.version.download
+      parameters:
+        - $ref: '#/components/parameters/VersionId'
+      responses:
+        '200':
+          description: UTF-8 YAML with LF line endings; rendered as text, never HTML.
+          headers:
+            Content-Disposition: { schema: { type: string } }
+            X-Content-Type-Options: { schema: { type: string, const: nosniff } }
+          content:
+            text/yaml:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
+
+  /flows/{flowId}/active-version:
+    put:
+      tags: [Flows]
+      operationId: setActiveFlowVersion
+      summary: Activate an existing version of this flow
+      description: |
+        Only in development; production activation requires promotion. The version must belong to
+        this flow and environment. If-Match is required; existing runs
+        keep their pinned version. No version content is modified. Cookie authentication needs CSRF.
+      x-permission: ide.use
+      x-audit: flow.version.activate
+      parameters:
+        - $ref: '#/components/parameters/FlowId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [versionId]
+              properties:
+                versionId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Flow with the active version and updated resource version.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Flow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
+
+  /step-runs/{stepRunId}:
+    get:
+      tags: [Runs]
+      operationId: getStepRun
+      summary: Read a step run and its attempts
+      x-permission: history.view
+      parameters:
+        - $ref: '#/components/parameters/StepRunId'
+      responses:
+        '200':
+          description: Step detail; data outputs require data.view separately.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StepRun' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
+
+  /attempts/{attemptId}:
+    get:
+      tags: [Runs]
+      operationId: getAttempt
+      summary: Read an attempt, including refused late results
+      x-permission: history.view
+      parameters:
+        - $ref: '#/components/parameters/AttemptId'
+      responses:
+        '200':
+          description: Attempt detail (DEC-59); secrets are never returned.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Attempt' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
+
   /session:
     post:
       tags: [Session]
@@ -76,6 +266,9 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '423': { $ref: '#/components/responses/Locked' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
     get:
       tags: [Session]
       operationId: getSession
@@ -88,15 +281,23 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Session' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
     delete:
       tags: [Session]
       operationId: deleteSession
       summary: Log out
       x-permission: none
       x-audit: auth.logout
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       responses:
         '204': { description: Session closed. Open event streams of the session are closed. }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /installation:
     get:
@@ -112,6 +313,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Installation' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /flows:
     get:
@@ -137,6 +340,9 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/FlowPage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
     post:
       tags: [Flows]
       operationId: createFlow
@@ -147,6 +353,7 @@ paths:
       x-permission: ide.use
       x-audit: flow.create
       parameters:
+        - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
@@ -165,6 +372,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /flows/validate:
     post:
@@ -180,6 +389,8 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/FlowValidate' }
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       responses:
         '200':
           description: Result of the validation.
@@ -188,6 +399,8 @@ paths:
               schema: { $ref: '#/components/schemas/ValidationResult' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /flows/{flowId}:
     get:
@@ -207,6 +420,8 @@ paths:
               schema: { $ref: '#/components/schemas/Flow' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /flows/{flowId}/versions:
     get:
@@ -227,6 +442,9 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
     post:
       tags: [Flows]
       operationId: publishFlowVersion
@@ -237,6 +455,7 @@ paths:
       x-permission: ide.use
       x-audit: flow.version.create
       parameters:
+        - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/FlowId'
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -261,6 +480,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /runs:
     get:
@@ -310,6 +531,9 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
     post:
       tags: [Runs]
       operationId: createRun
@@ -322,6 +546,7 @@ paths:
       x-permission: run.trigger
       x-audit: run.create
       parameters:
+        - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
@@ -349,6 +574,7 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Invalid' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /runs/{runId}:
     get:
@@ -369,6 +595,8 @@ paths:
               schema: { $ref: '#/components/schemas/Run' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /runs/{runId}/cancel:
     post:
@@ -382,6 +610,7 @@ paths:
       x-permission: run.control
       x-audit: run.cancel
       parameters:
+        - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/RunId'
       responses:
         '202':
@@ -393,6 +622,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /runs/{runId}/resume:
     post:
@@ -405,6 +636,7 @@ paths:
       x-permission: run.control
       x-audit: run.resume
       parameters:
+        - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/RunId'
       responses:
         '202':
@@ -417,6 +649,8 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '410': { $ref: '#/components/responses/Purged' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /runs/{runId}/step-runs:
     get:
@@ -436,6 +670,8 @@ paths:
               schema: { $ref: '#/components/schemas/StepRunList' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /attempts/{attemptId}/logs:
     get:
@@ -470,6 +706,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/Purged' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /attempts/{attemptId}/logs/stream:
     get:
@@ -504,6 +742,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /artifacts/{artifactId}/content:
     get:
@@ -530,6 +769,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/Purged' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /schedules/preview:
     post:
@@ -543,6 +784,8 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/SchedulePreviewRequest' }
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       responses:
         '200':
           description: The next fire times, in UTC and in the schedule time zone.
@@ -552,6 +795,8 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /secrets:
     get:
@@ -572,6 +817,9 @@ paths:
               schema: { $ref: '#/components/schemas/SecretPage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
     post:
       tags: [Secrets]
       operationId: createSecret
@@ -583,6 +831,8 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/SecretCreate' }
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       responses:
         '201':
           description: Created. The value is not in the answer.
@@ -593,6 +843,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /secrets/{secretId}/value:
     put:
@@ -603,6 +855,7 @@ paths:
       x-permission: secrets.write
       x-audit: secret.replace
       parameters:
+        - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/SecretId'
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -620,6 +873,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /events:
     get:
@@ -669,6 +924,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /health/live:
     get:
@@ -711,6 +967,25 @@ components:
       schema: { type: string }
 
   parameters:
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      description: |
+        Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+        32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+        HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+        Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+    VersionId:
+      name: versionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    StepRunId:
+      name: stepRunId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     Environment:
       name: environment
       in: query
@@ -771,6 +1046,18 @@ components:
       schema: { type: string, format: uuid }
 
   responses:
+    Maintenance:
+      description: Maintenance mode; no operation is dispatched. Code installation.maintenance.
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 1, default: 60 } }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PreconditionRequired:
+      description: Required If-Match header missing; precondition.required.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     Unauthorized:
       description: No valid credential. The token may be expired or revoked (CA-019.4).
       content:
@@ -886,6 +1173,23 @@ components:
       type: string
       enum: [debug, info, warning, error]
 
+    PersonToken:
+      type: object
+      additionalProperties: false
+      required: [token, expiresAt]
+      properties:
+        token:
+          type: string
+          pattern: '^arp_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$'
+          description: Random 8-byte lookup prefix and 32-byte secret. Shown once; only a hash is stored.
+        expiresAt: { type: string, format: date-time }
+    PasswordChange:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, format: password, writeOnly: true, maxLength: 256 }
+        newPassword: { type: string, format: password, writeOnly: true, minLength: 12, maxLength: 256 }
     SessionLogin:
       type: object
       required: [username, password]
@@ -914,7 +1218,7 @@ components:
               role: { type: string, enum: [administrator, developer, approver, operator, reader, auditor] }
               environment: { $ref: '#/components/schemas/EnvironmentName' }
               folderId: { type: [string, 'null'], format: uuid }
-        csrfToken: { type: string }
+        csrfToken: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
         expiresAt: { type: string, format: date-time }
 
     Installation:

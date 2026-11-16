@@ -17,7 +17,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | --- | --- |
 | Document map and maintenance rules | `docs/README.md` |
 | Requirements (RF-001…RF-029, RNF-001…RNF-020, acceptance criteria CA-xxx.n, traceability matrix) | `docs/requirements/specification.md` |
-| All decisions (DEC-01…DEC-110) and ADR index | `docs/decisions.md` |
+| All decisions (DEC-01…DEC-112) and ADR index | `docs/decisions.md` |
 | Architecture decision records | `docs/adr/ADR-nnn-*.md` |
 | Architecture v0, principles AP-01…AP-08, threat model T-01…T-15 | `docs/architecture/architecture-v0.md` |
 | Problem, scope, use cases, risks | `docs/discovery-report.md` |
@@ -149,7 +149,7 @@ Accepted (ADR-013, DEC-85, confirmed by the PoC-09 prototype on Linux and Window
 
 - Language: code, identifiers, comments, commit messages, PR descriptions and new code-level docs are in **English** (DEC-15). UI strings are externalized for i18n; v1 ships pt-BR (RNF-017). No hard-coded user-visible text.
 - Every commit carries a DCO sign-off: `git commit -s` (ADR-001). No CLA.
-- All changes land through pull requests. GitHub Actions does not run on PRs (DEC-90, to save minutes): before each PR, run the Linux steps of section 8 locally (format, build, tests, coverage gate, license checks) and put their result in the PR. CI (formatting, static analysis, tests on Linux and Windows Server 2022 and 2025, license, vulnerability and secret scans) runs by hand when a milestone closes, and the milestone is not declared delivered until it passes (RNF-009, RNF-012, RNF-019). In M2, also start it by hand on each PR that changes Windows-only code (isolation, slot accounts, firewall, the platform module), which cannot run on Linux (DEC-93).
+- All changes land through pull requests. GitHub Actions is manually dispatched for each PR (DEC-111): before each PR, run the Linux steps of section 8 locally (format, build, tests, coverage gate, license checks) and put their result in the PR. CI (formatting, static analysis, tests on Linux and Windows Server 2022 and 2025, license, vulnerability and secret scans) runs by hand for each code PR and again when a milestone closes, and the milestone is not declared delivered until it passes (RNF-009, RNF-012, RNF-019). In M2, also start it by hand on each PR that changes Windows-only code (isolation, slot accounts, firewall, the platform module), which cannot run on Linux (DEC-93).
 - Conventional, small commits; one logical change per PR.
 - Store times in UTC; use named time zones for schedules and display (RNF-007).
 - Structured logs with run, step and attempt correlation IDs (RNF-006).
@@ -177,7 +177,7 @@ The agent tests run step fixtures as real processes under Python 3.12 or later o
 
 Python step SDK (`sdk/python`, standard library only; the `python-sdk` job of `build.yml`), from that folder in a virtual environment: `python -m pip install --require-hashes --no-deps -r requirements-dev.txt`, then `python ../../eng/python_license_check.py requirements-dev.txt`, `ruff format --check && ruff check`, `mypy` (strict) and `coverage run --source=src -m pytest && coverage report --fail-under=70`. Tool versions live in `requirements-dev.in`; regenerate the hashed `requirements-dev.txt` with the `uv pip compile` command written there.
 
-Coverage gate (Test strategy, section 6), after the tests: `python3 eng/coverage_gate.py --base origin/main TestResults/*.xml` (80% of the changed product lines, module floors by kind; CI merges the Linux and Windows reports). The traceability checker runs inside the tests (`tests/AutomatRpa.Architecture.Tests/TraceabilityTests.cs`): name acceptance-criterion tests `CA_ttt_n_...`, keep every criterion in a milestone exit of the Delivery plan, and add a milestone to `eng/milestones.json` in the PR that closes it.
+Coverage gate (Test strategy, section 6), after the tests: `python3 eng/coverage_gate.py --base origin/main TestResults/*.xml` (88.2% of the changed product lines, module floors by kind; CI merges the Linux and Windows reports). The traceability checker runs inside the tests (`tests/AutomatRpa.Architecture.Tests/TraceabilityTests.cs`): name acceptance-criterion tests `CA_ttt_n_...`, keep every criterion in a milestone exit of the Delivery plan, and add a milestone to `eng/milestones.json` in the PR that closes it.
 
 Supply-chain checks (RNF-012; the `supply-chain` job of `build.yml`): `python3 eng/license_check.py` (every NuGet package, direct and transitive, must carry an allowed SPDX license, or a hash-pinned review in `eng/license-reviews.json` when the package ships its license as a file), `python3 eng/python_license_check.py <requirements.txt>` for the pinned Python tools (same allowed list; a reviewed development-only tool may carry another license), the NuGet audit at every restore (any known vulnerability fails the build; `dotnet list AutomatRpa.slnx package --vulnerable --include-transitive` reports them), gitleaks 8.30.1 with `.gitleaks.toml` on the change and the tree, and `npx --yes @redocly/cli@2.3.0 lint docs/api/openapi.yaml`.
 
@@ -187,7 +187,7 @@ After changing a package version, run `dotnet restore AutomatRpa.slnx --force-ev
 
 ## 9. Environment limits for AI agents
 
-- The authoritative test targets are Windows Server 2022 and 2025, in CI when a milestone closes (DEC-90); a PR is checked only on Linux, so say so in the PR. Windows Server 2019 stays supported (DEC-45) but has no automated tests (DEC-87). If you work in a Linux sandbox you cannot validate Windows isolation, Windows services, Job Objects, IIS or Windows performance. Say so explicitly; never claim Windows behavior was verified unless it was executed there.
+- The authoritative test targets are Windows Server 2022 and 2025, in CI when a milestone closes (DEC-90); each code PR now receives manually dispatched CI under DEC-111; report the platforms actually executed. Windows Server 2019 stays supported (DEC-45) but has no automated tests (DEC-87). If you work in a Linux sandbox you cannot validate Windows isolation, Windows services, Job Objects, IIS or Windows performance. Say so explicitly; never claim Windows behavior was verified unless it was executed there.
 - Do not claim tests passed, benchmarks ran or integrations work unless you ran them and can show the output.
 
 ## 10. Open risks to keep in mind

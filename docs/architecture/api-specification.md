@@ -2,7 +2,9 @@
 
 **Estado:** Aceita em 03/11/2026 (DEC-80). Os mantenedores aprovaram as recomendações das questões Q-AP.1 a Q-AP.12 (seção 9). As permissões da seção 3.2 entraram na matriz do RF-019, e a exceção de `GET /health/live` entrou no RNF-002.
 **Fontes:** RF-017 (API), RF-019 (papéis), RF-020 (auditoria), RF-023 (estados), RF-015 e RF-016 (interface e monitoramento), ADR-008 (cliente gerado da OpenAPI), ADR-009 (eventos), ADR-010 (promoção), ADR-011 (diagnósticos), ADR-012 (cofre), [Modelo de dados](data-model.md) e Arquitetura v0.
-**Arquivo legível por máquina:** [`../api/openapi.yaml`](../api/openapi.yaml) (OpenAPI 3.2.0). Ele traz as convenções e 25 operações das rotas centrais. As demais rotas do catálogo (seção 4) entram no arquivo à medida que forem especificadas.
+**Arquivo legível por máquina:** [`../api/openapi.yaml`](../api/openapi.yaml) (OpenAPI 3.2.0). Ele traz as convenções e 32 operações das rotas centrais. As demais rotas do catálogo (seção 4) entram no arquivo à medida que forem especificadas.
+
+**Complemento M3:** [contrato de segurança, erros e auditoria](api-security.md) (DEC-112 provisória). Valores de sessão, CSRF, bloqueio e limites são fonte única nesse documento.
 
 ## 1. Objetivo e escopo
 
@@ -153,8 +155,8 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `POST /session` | Entrar (cookie) | nenhuma | RF-019 | ✔ |
 | `GET /session` | Identidade, papéis e token CSRF | nenhuma | RF-016 | ✔ |
 | `DELETE /session` | Sair; fecha os fluxos de eventos da sessão | nenhuma | RF-016 | ✔ |
-| `POST /session/password` | Trocar a própria senha | nenhuma | RF-019 | |
-| `POST /tokens` | Entrar pela CLI: usuário, senha e código; devolve um token de pessoa | nenhuma | RF-018 | |
+| `POST /session/password` | Trocar a própria senha | nenhuma | RF-019 | ✔ |
+| `POST /tokens` | Entrar pela CLI: usuário, senha e código; devolve um token de pessoa | nenhuma | RF-018 | ✔ |
 | `DELETE /tokens/{id}` | Revogar um token (efeito imediato) | `users.manage`; o dono, o próprio | CA-019.4 | |
 | `GET, POST /users`; `GET, PATCH /users/{id}` | Contas locais e do AD | `users.manage` | RF-019 | |
 | `POST /users/{id}/unlock`, `/password-reset` | Desbloquear conta; redefinir senha | `users.manage` | CA-019.3 | |
@@ -187,9 +189,9 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `GET, PUT /flows/{id}/settings` | Limite de simultâneas, sobreposição, espera máxima, prioridade | `flow.settings.manage` | RF-008 | |
 | `GET, PUT /flows/{id}/notifications` | Quem é avisado em falha, expiração ou agenda perdida | `flow.settings.manage` | DEC-43 | |
 | `GET, POST /flows/{id}/versions` | Listar; salvar versão | `definition.read`; `ide.use` | CA-001.1, CA-025.6 | ✔ |
-| `GET /flow-versions/{id}`; `GET /flow-versions/{id}/content` | Uma versão; o texto (`text/yaml`), para a exportação compatível com Git (DEC-28) | `definition.read` | RF-025 | |
+| `GET /flow-versions/{id}`; `GET /flow-versions/{id}/content` | Uma versão; o texto (`text/yaml`), para a exportação compatível com Git (DEC-28) | `definition.read` | RF-025 | ✔ |
 | `GET /flows/{id}/activations` | Histórico de versões ativas | `definition.read` | CA-027.5 | |
-| `PUT /flows/{id}/active-version` | Ativar uma versão, só em desenvolvimento. Em produção a ativação vem da promoção | `ide.use` | RF-027 | |
+| `PUT /flows/{id}/active-version` | Ativar uma versão, só em desenvolvimento. Em produção a ativação vem da promoção | `ide.use` | RF-027 | ✔ |
 | `GET, POST /step-types`; `GET /step-types/{id}` | Tipos de etapa (leitura: `definition.read`) | `ide.use` | RF-004 | |
 | `GET, POST /step-types/{id}/versions`; `GET /step-type-versions/{id}` | Publicar e ler versões de um tipo, com arquivos (`application/zip`) | `ide.use`; `definition.read` | RF-004, CA-024.2 | |
 | `GET /step-type-versions/{id}/files`, `/files/{path}` | Arquivos de uma versão | `definition.read` | RF-025 | |
@@ -209,9 +211,10 @@ O catálogo não tem rota de escrita. `POST`, `PUT`, `PATCH` e `DELETE` sob `/ca
 | `POST /runs/{id}/resume` | Retomar uma execução `failed` a partir da etapa que falhou | `run.control` | RF-009, CA-009.6 | ✔ |
 | `GET /runs/{id}/step-runs` | Etapas e tentativas; base do diagrama (DEC-44) | `history.view` | RF-015, DEC-59 | ✔ |
 | `GET /runs/{id}/result` | Resultado: estado final, mensagem de parada e saídas do fluxo | `data.view` | RF-010 | |
-| `GET /step-runs/{id}`; `GET /step-runs/{id}/inputs` | Uma etapa; as entradas capturadas | `history.view`; `data.view` | CA-025.4 | |
+| `GET /step-runs/{id}` | Uma etapa e suas tentativas | `history.view` | RF-015 | ✔ |
+| `GET /step-runs/{id}/inputs` | Entradas capturadas da etapa | `data.view` | CA-025.4 | |
 | `GET /step-runs/{id}/outputs`; `GET /step-runs/{id}/outputs/{name}/rows` | Saídas; as linhas de uma saída tabular, em páginas | `data.view` | RF-010, CA-010.3 | |
-| `GET /attempts/{id}` | Uma tentativa, com os resultados recusados | `history.view` | CA-015.7 | |
+| `GET /attempts/{id}` | Uma tentativa, com os resultados recusados | `history.view` | CA-015.7 | ✔ |
 | `GET /attempts/{id}/logs` | Linhas, filtro por nível e busca por texto | `data.view` | RF-015 | ✔ |
 | `GET /attempts/{id}/logs/stream` | Acompanhar ao vivo, retomado pela posição | `data.view` | ADR-009 | ✔ |
 | `GET /runs/{id}/artifacts`; `GET /artifacts/{id}` | Artefatos; metadados | `data.view` | RF-010 | |
@@ -308,7 +311,7 @@ As máquinas de estados são publicadas aqui por referência (CA-023.3): os diag
 ## 8. O que ainda falta especificar
 
 - Os esquemas do OpenAPI das rotas das seções 4.1 a 4.9 que não têm a marca ✔, e os esquemas das listas de tipos de etapa, catálogo, promoção, agentes e auditoria.
-- O formato das regras de recorrência das agendas (o esquema da regra do RF-007) e o do `X-CSRF-Token`.
+- O formato das regras de recorrência das agendas (o esquema da regra do RF-007). O CSRF do M3 está definido em [api-security.md](api-security.md).
 - O catálogo de códigos de erro, completo, e de ações de auditoria (`x-audit` no OpenAPI marca as que já existem).
 
 ## 9. Questões para os mantenedores

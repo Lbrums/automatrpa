@@ -10,13 +10,14 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | --- | --- | --- | --- |
 | Relatório de Descoberta | [`discovery-report.md`](discovery-report.md) | Problema, objetivos, público, escopo da v1, casos de uso, restrições, riscos | v1.0 |
 | Especificação de Requisitos | [`requirements/specification.md`](requirements/specification.md) | RF-001 a RF-029, RNF-001 a RNF-020, critérios de aceitação (CA-xxx.n), matriz de rastreabilidade | Aprovada |
-| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-110 e índice de ADRs | Vigente |
+| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-112 e índice de ADRs | Vigente |
 | ADRs | [`adr/`](adr/) | Decisões arquiteturais (ADR-nnn) | ADR-001 a 013 aceitas |
 | Arquitetura v0 e modelo de ameaças | [`architecture/architecture-v0.md`](architecture/architecture-v0.md) | Componentes, princípios AP-01 a AP-08, implantação, ameaças T-01 a T-15 | Proposta; princípios AP-01 a AP-08 aprovados (DEC-71) |
 | Modelo de dados | [`architecture/data-model.md`](architecture/data-model.md) e [`architecture/schema/`](architecture/schema/) | Armazenamentos, tabelas, restrições, máquinas de estados, consistência, retenção e capacidade | Aceito (DEC-79) |
 | Protocolo agente–core | [`architecture/agent-protocol.md`](architecture/agent-protocol.md) e o `.proto` em `src/AutomatRpa.Protocol` | Mensagens, campos e regras do protocolo v1 da ADR-007 | Aceito (DEC-88) |
 | Contrato de etapa | [`architecture/step-contract.md`](architecture/step-contract.md) e os esquemas em `schemas/` | Manifesto do tipo de etapa, codificação dos valores tipados e mensagens entre agente e etapa (RF-004, ADR-007 Parte 2) | Aceito (DEC-89) |
 | Especificação da API | [`architecture/api-specification.md`](architecture/api-specification.md) e [`api/openapi.yaml`](api/openapi.yaml) | Convenções, permissões por operação, catálogo de rotas, eventos; o OpenAPI é a parte legível por máquina | Aceita (DEC-80) |
+| Segurança da API M3 | [`architecture/api-security.md`](architecture/api-security.md) | Sessão, token, CSRF, limites, erros e auditoria (DEC-112 provisória) | Contrato; implementação pendente |
 | Estratégia de testes | [`quality/test-strategy.md`](quality/test-strategy.md) | Níveis de teste, ambientes, quando cada teste roda, cobertura mínima do RNF-009, rastreabilidade dos testes | Aceita (DEC-82) |
 | Plano de entregas (Etapa 6) | [`plan/delivery-plan.md`](plan/delivery-plan.md) | Marcos M0 a M8, protótipo (M3), requisitos por marco, pré-requisitos e riscos do plano | Aceito (DEC-83); equipe de duas pessoas (DEC-86) |
 | Relatório do marco M0 | [`plan/m0-report.md`](plan/m0-report.md) | Critério de saída, entregas, desvios, medições e revisão curta do M0 | Entregue em 04/11/2026 |

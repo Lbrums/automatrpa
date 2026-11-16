@@ -4,7 +4,7 @@
 Merges every Cobertura report given (all test projects, Linux and Windows): a line counts as covered when any
 report hit it, and a branch point counts as covered when any report covered it. Then it checks:
 
-1. changed lines: at least 80% of the coverable product lines (src/**/*.cs) that this PR adds or changes;
+1. changed lines: at least 88.2% of the coverable product lines (src/**/*.cs) that this PR adds or changes;
 2. module floors: lines and branches per project under src/, by kind (eng/modules.json):
    critical core modules 85% lines and 75% branches, other projects 70% lines, platform modules 60% lines.
    A project with no coverable line is skipped. A floor never goes down without maintainer approval.
@@ -30,7 +30,7 @@ from collections import defaultdict
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
-CHANGED_LINES_MIN = 80.0
+CHANGED_LINES_MIN = 88.2
 CRITICAL = {
     "AutomatRpa.Core.Orchestration", "AutomatRpa.Core.Scheduling", "AutomatRpa.Core.Vault",
     "AutomatRpa.Core.Identity", "AutomatRpa.Core.Promotion", "AutomatRpa.Core.Audit",
@@ -146,9 +146,9 @@ def main() -> int:
     covered = [k for k in coverable if hits[k] > 0]
     if coverable:
         rate = 100.0 * len(covered) / len(coverable)
-        print(f"changed lines: {len(covered)}/{len(coverable)} covered ({rate:.1f}%, minimum {CHANGED_LINES_MIN:.0f}%)")
+        print(f"changed lines: {len(covered)}/{len(coverable)} covered ({rate:.1f}%, minimum {CHANGED_LINES_MIN:.1f}%)")
         if rate < CHANGED_LINES_MIN:
-            failures.append(f"changed lines covered {rate:.1f}% < {CHANGED_LINES_MIN:.0f}%")
+            failures.append(f"changed lines covered {rate:.1f}% < {CHANGED_LINES_MIN:.1f}%")
             for p, n in sorted(set(coverable) - set(covered))[:50]:
                 print(f"  not covered: {p}:{n}")
     else:
