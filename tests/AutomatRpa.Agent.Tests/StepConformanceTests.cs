@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
+using AutomatRpa.Abstractions.Isolation;
 using AutomatRpa.Agent.Attempts;
 using AutomatRpa.Agent.Steps;
 using AutomatRpa.Protocol.Agent.V1;
@@ -35,8 +37,11 @@ public abstract class StepConformanceTests : IDisposable
     }
 
     /// <summary>On Windows the suite runs every step inside a Job Object, as the agent does (ADR-006).</summary>
-    private StepProcessLauncher Launcher() =>
-        new(new PythonFixture(StepFile), root, logs, TimeProvider.System, OperatingSystem.IsWindows() ? new AutomatRpa.Platform.Windows.JobObjectStepHost() : null);
+    private static IStepHost NativeHost() => OperatingSystem.IsWindows()
+        ? new AutomatRpa.Platform.Windows.JobObjectStepHost() : new PlainStepHost();
+
+    private StepProcessLauncher Launcher(IStepHost? host = null) =>
+        new(new PythonFixture(StepFile), root, logs, TimeProvider.System, host ?? NativeHost());
 
     private static Dispatch Dispatch(JsonObject inputs, uint timeoutMs = 120000, uint heartbeatTimeoutMs = 60000)
     {
@@ -163,8 +168,9 @@ public abstract class StepConformanceTests : IDisposable
     [Fact]
     public async Task CA_004_4_a_cancelled_step_gets_its_grace_period_and_is_then_ended()
     {
-        var graceful = await Launcher().StartAsync(Dispatch(new JsonObject { ["mode"] = "graceful" }), TestContext.Current.CancellationToken);
-        var stubborn = await Launcher().StartAsync(Dispatch(new JsonObject { ["mode"] = "busy" }), TestContext.Current.CancellationToken);
+        var observed = new ObservedHost(NativeHost());
+        var graceful = await Launcher(observed).StartAsync(Dispatch(new JsonObject { ["mode"] = "graceful" }), TestContext.Current.CancellationToken);
+        var stubborn = await Launcher(observed).StartAsync(Dispatch(new JsonObject { ["mode"] = "busy" }), TestContext.Current.CancellationToken);
         // Both steps must be running their code before the stop: the time measured is the stop, not the start of
         // a Python process, which can take seconds on a loaded Windows runner.
         for (var waited = 0; !(logs.All().Contains("running graceful", StringComparison.Ordinal) && logs.All().Contains("running busy", StringComparison.Ordinal)); waited += 50)
@@ -173,18 +179,58 @@ public abstract class StepConformanceTests : IDisposable
             await Task.Delay(50, TestContext.Current.CancellationToken);
         }
 
-        var started = DateTime.UtcNow;
-        await graceful.StopAsync(TimeSpan.FromSeconds(5));
-        var gracefulTook = DateTime.UtcNow - started;
-        started = DateTime.UtcNow;
-        await stubborn.StopAsync(TimeSpan.FromSeconds(1));
-        var stubbornTook = DateTime.UtcNow - started;
+        // Use the product's default ten-second grace (DEC-92) and observe the actual process action:
+        // wall-clock latency on a loaded Windows runner cannot prove whether a process was killed.
+        await graceful.StopAsync(TimeSpan.FromSeconds(10)).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        var started = Stopwatch.GetTimestamp();
+        await stubborn.StopAsync(TimeSpan.FromSeconds(1)).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        var stubbornTook = Stopwatch.GetElapsedTime(started);
 
         Assert.Equal(Outcome.Cancelled, (await graceful.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Outcome);
         Assert.Equal(Outcome.Cancelled, (await stubborn.Completion.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)).Outcome);
-        Assert.True(gracefulTook < TimeSpan.FromSeconds(4), $"the graceful step took {gracefulTook} to stop");
+        Assert.Equal(0, observed.Processes[0].KillCount);
+        Assert.Equal(0, observed.Processes[0].ExitCodeAtDispose);
+        Assert.True(observed.Processes[1].KillCount > 0, "the non-cooperative process was not ended by the agent");
         Assert.True(stubbornTook >= TimeSpan.FromSeconds(0.9), $"the stubborn step was ended after {stubbornTook}, before its grace");
     }
+    private sealed class ObservedHost(IStepHost inner) : IStepHost
+    {
+        public List<ObservedProcess> Processes { get; } = [];
+
+        public IHostedStep Start(StepStart start)
+        {
+            var process = new ObservedProcess(inner.Start(start));
+            Processes.Add(process);
+            return process;
+        }
+    }
+
+    private sealed class ObservedProcess(IHostedStep inner) : IHostedStep
+    {
+        private int kills;
+        public int KillCount => Volatile.Read(ref kills);
+        public int? ExitCodeAtDispose { get; private set; }
+        public StreamWriter Input => inner.Input;
+        public StreamReader Output => inner.Output;
+        public StreamReader ErrorOutput => inner.ErrorOutput;
+        public bool HasExited => inner.HasExited;
+        public int ExitCode => inner.ExitCode;
+        public string? LimitExceeded => inner.LimitExceeded;
+        public Task WaitForExitAsync(CancellationToken cancellation = default) => inner.WaitForExitAsync(cancellation);
+
+        public void Kill()
+        {
+            Interlocked.Increment(ref kills);
+            inner.Kill();
+        }
+
+        public void Dispose()
+        {
+            ExitCodeAtDispose = inner.HasExited ? inner.ExitCode : null;
+            inner.Dispose();
+        }
+    }
+
 }
 
 /// <summary>CA-004.1: the Python SDK passes the conformance suite.</summary>
