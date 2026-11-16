@@ -1,6 +1,6 @@
 # Documentação do AutomatRPA
 
-> Estado em 2026-11-12 · Etapas 1 a 4 e 6 concluídas; Etapa 5 em parte, completada marco a marco (DEC-83); Etapa 7: primeira rodada da revisão de coerência feita e respondida (DEC-84); marcos M0 e M1 entregues (relatórios dos marcos M0 e M1; o CI do marco M1 passou em 06/11/2026, DEC-90); marco M2 em fechamento (relatório do marco M2, com o CI do marco).
+> Estado em 2026-11-16 · Etapas 1 a 4 e 6 concluídas. Etapa 5 completada marco a marco (DEC-83). Primeira revisão de coerência da Etapa 7 respondida (DEC-84). M0, M1 e M2 entregues. M3 é o próximo marco.
 
 Este diretório é a **fonte de verdade** do projeto a partir da criação do repositório (RNF-018, documentação como código). As versões anteriores em Claude Docs passam a ser apenas histórico; qualquer mudança é feita aqui, por pull request.
 
@@ -21,7 +21,7 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | Plano de entregas (Etapa 6) | [`plan/delivery-plan.md`](plan/delivery-plan.md) | Marcos M0 a M8, protótipo (M3), requisitos por marco, pré-requisitos e riscos do plano | Aceito (DEC-83); equipe de duas pessoas (DEC-86) |
 | Relatório do marco M0 | [`plan/m0-report.md`](plan/m0-report.md) | Critério de saída, entregas, desvios, medições e revisão curta do M0 | Entregue em 04/11/2026 |
 | Relatório do marco M1 | [`plan/m1-report.md`](plan/m1-report.md) | Critério de saída, entregas, desvios, medições e revisão curta do M1 | Entregue em 06/11/2026, com o CI do marco (DEC-90) |
-| Relatório do marco M2 | [`plan/m2-report.md`](plan/m2-report.md) | Critério de saída, entregas, testes do cofre do PoC-08, desvios, medições e revisão curta do M2 | Em fechamento |
+| Relatório do marco M2 | [`plan/m2-report.md`](plan/m2-report.md) | Critério de saída, entregas, testes do cofre do PoC-08, desvios, medições e revisão curta do M2 | Entregue em 12/11/2026 (PR #98) |
 | Estado da execução autônoma | [`plan/autonomous-execution-state.md`](plan/autonomous-execution-state.md) | Auditoria, matriz da missão, propostas a confirmar, subagentes e próxima tarefa (em inglês) | Registro de trabalho, não fonte de verdade |
 | Revisão de coerência da Etapa 7 | [`plan/stage-7-coherence-review.md`](plan/stage-7-coherence-review.md) | Achados da rodada completa antes do M0, correções feitas e questões Q-R7 | Primeira rodada em 04/11/2026; questões respondidas (DEC-84) |
 | Avaliação DP-06 | [`evaluations/dp-06-build-vs-extend.md`](evaluations/dp-06-build-vs-extend.md) | Análise construir ou estender | Concluída (ADR-002) |
@@ -46,5 +46,5 @@ A DEC-15 determina documentação técnica em inglês. Estes documentos de conce
 
 - Modelo de dados e especificação da API aceitos (DEC-79, DEC-80). O cofre segue a ADR-012 (DEC-81) e o canal de administração local, a ADR-013 (DEC-85).
 - Estratégia de testes aceita (DEC-82).
-- Plano de entregas aceito (DEC-83), com equipe de duas pessoas (DEC-86). A rodada completa da revisão de coerência da Etapa 7 foi respondida (DEC-84). O M0 e o M1 foram entregues (relatórios dos marcos M0 e M1); o M2 está em fechamento (relatório do marco M2). A renomeação do repositório para `automatrpa` foi adiada pelos mantenedores. O protótipo é o marco M3.
+- Plano de entregas aceito (DEC-83), com equipe de duas pessoas (DEC-86). A rodada completa da revisão de coerência da Etapa 7 foi respondida (DEC-84). Os marcos M0 a M2 foram entregues. O repositório atual é `Lbrums/automatrpa`. O próximo marco é o protótipo M3.
 - R-11: nome alterado para AutomatRPA (DEC-72); falta a busca nos mercados-alvo e o pedido de registro da marca antes de tornar o repositório público.
