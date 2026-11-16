@@ -55,6 +55,28 @@ O protocolo da PoC era descartável (DEC-50). Estas são as diferenças, cada um
 
 - **Auditoria do canal local do agente (DEC-97, ADR-013 item 9).** Cada chamada do canal de administração local do agente (troca de senha de vaga, diagnóstico) gera um `AdminAudit`: quem chamou (o usuário do sistema operacional lido do pipe, nunca de um campo da chamada), a ação, a vaga, o resultado e o código. Nunca leva o conteúdo da chamada, e portanto nunca uma senha. O agente grava o registro numa caixa de saída durável na pasta de estado antes de enviá-lo, reenvia os pendentes em cada sessão nova e só o apaga com o `AdminAuditAck`. O core grava o registro uma vez por `record_id` (`actor_kind` `os_user`, `source` `agent`, o agente no detalhe) e confirma. Um registro malformado encerra a sessão com `BAD_MESSAGE`.
 
+### 4.1 Hash do conteúdo do tipo de etapa (DEC-108 provisória)
+
+`StepTypeRef.content_hash`, `StepTypeFiles.content_hash` e `step_type_versions.content_hash`
+usam o mesmo algoritmo de `StepTypeContent.Hash` (CA-024.4). Não há mudança de campos do protocolo.
+O agente confere o manifesto, a lista e os bytes dos arquivos antes de executar.
+
+O texto a resumir é UTF-8 sem BOM, sem normalização do JSON do manifesto, com LF (`0x0a`) ao fim
+**de toda linha**, inclusive a última:
+
+```text
+automatrpa-step-type-content-v1
+manifest<TAB><sha256 dos bytes UTF-8 do manifesto>
+<caminho><TAB><sha256 do arquivo><TAB><tamanho decimal em bytes>
+```
+
+`<TAB>` representa um único byte `0x09`, não os caracteres da legenda. Há uma linha por arquivo,
+ordenada pelo caminho com comparação ordinal, sensível a maiúsculas. Os hashes internos são 64
+algarismos hexadecimais minúsculos, sem prefixo. O tamanho é decimal invariante, sem separador.
+O resultado é `sha256:` seguido do SHA-256 desse texto em hexadecimal minúsculo. A versão textual
+permite introduzir outro formato explicitamente no futuro. Os caminhos obedecem à DEC-109 provisória;
+o catálogo recusa duplicatas sem distinguir maiúsculas antes do cálculo.
+
 ### Cadastro e renovação da credencial (DEC-94)
 
 O agente se identifica pelo certificado do TLS mútuo (T-01). A credencial nasce e se renova assim:

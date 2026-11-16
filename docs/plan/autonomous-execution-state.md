@@ -24,6 +24,21 @@ Last update: 16/11/2026.
 - Resolve the delivery plan's nightly CI and DEC-90's manual milestone CI in a new decision before
   declaring the M3 CI policy settled. Use 88.2% as the minimum changed-line coverage for delivery.
 
+## M3 preparation and merge blocker (16/11/2026)
+
+- Milestone M3 is GitHub milestone 1, with deliveries tracked in issues #100 through #105.
+- PR #99 already existed when this session audited GitHub; it updates this record and the document index.
+  Its documentation CI passed: run 43947165865 on `30a1e07`.
+- Automatic approval review rejected the attempted merge of #99, stating that the trusted transcript
+  did not explicitly authorize that exact merge. No alternative merge path was used. The PR remains open.
+  Human authorization for this merge is required by the review system before continuing the sequence.
+- DEC-99 through DEC-110 adopt P-1 through P-12 as provisional defaults. The content-hash byte format
+  is now specified in the agent protocol and referenced by the data model. The compatibility policy and
+  installation-security preparation are in `docs/operations/`; the service installer is still pending.
+- M3 is not delivered, no new product version has been tagged, and M4 through M8 have not started.
+  Next: unblock #99, review the M3 preparation PR, then complete #101 through #105, including the
+  CI-cadence decision, TLS-storage abstraction, API contract, implementation and actual Windows acceptance.
+
 ## Historical M2 working record
 
 Sections 1 and 2 and the account of work in section 5 describe the state before PR #98 merged.

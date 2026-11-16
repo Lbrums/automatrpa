@@ -45,7 +45,7 @@ message AttemptRef {
 message StepTypeRef {
   string name = 1;          // for example http.request
   string version = 2;       // exact semantic version (ADR-005)
-  string content_hash = 3;  // sha256 over the file list, as in step_type_versions (DEC-79)
+  string content_hash = 3;  // StepTypeContent.Hash: versioned manifest/file hash (DEC-108; agent-protocol.md section 4.1)
 }
 
 // ---------------------------------------------------------------------------------------------------------

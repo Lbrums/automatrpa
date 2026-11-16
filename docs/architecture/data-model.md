@@ -129,7 +129,7 @@ A Arquitetura v0 nomeava os módulos de orquestração, fila e agenda, cofre, ca
 
 ### 6.4 Tipos de etapa e catálogo (RF-004, RF-024)
 
-- `step_type_versions` guarda o manifesto, o contrato, a idempotência (padrão: não idempotente, Q-05), as capacidades e dois *hashes*: o do manifesto e o do conjunto de arquivos, calculado como no manifesto do pacote de promoção (ADR-010).
+- `step_type_versions` guarda o manifesto, o contrato, a idempotência (padrão: não idempotente, Q-05), as capacidades e dois *hashes*: o do manifesto e o do conjunto de arquivos, calculado com os bytes versionados definidos na [seção 4.1 do protocolo agente–core](agent-protocol.md#41-hash-do-conteúdo-do-tipo-de-etapa-dec-108-provisória), conforme DEC-108 provisória. O hash do manifesto usa os bytes UTF-8 do JSON armazenado, sem normalização; o hash de conteúdo inclui esse hash e a lista ordinal de arquivos, hashes e tamanhos. O prefixo do hash de conteúdo é `sha256:`. Não se altera o esquema SQL.
 - `step_type_files` lista os arquivos com SHA-256 e tamanho. Os bytes ficam no armazenamento endereçado por conteúdo, o que evita duplicar arquivos entre versões e permite que o core e o agente verifiquem o *hash* (CA-024.4) (Q-DM.8, DEC-79).
 - O catálogo é da instalação e não do ambiente, porque a produção valida contra o catálogo dela (RF-027). A tabela `catalog_dependencies` guarda o fecho resolvido de dependências (CA-024.7). Uma biblioteca de que um tipo de etapa publicado depende não pode ser removida: a chave estrangeira usa `RESTRICT`.
 - O catálogo cobre também interpretadores Python e navegadores (`kind`), porque o RF-024 os submete ao mesmo controle.

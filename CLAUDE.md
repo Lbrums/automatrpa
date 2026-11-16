@@ -9,7 +9,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 - v1 automation types: web UI automation (Playwright, headless only), API/integrations, data processing. Desktop automation is v2 (DEC-06).
 - Deployment: on-premises **Windows Server 2019, 2022, 2025**, internal network, one organization per installation (DEC-09, DEC-12, DEC-45).
 - Capacity target: 200 published flows and 20 concurrent runs on a single server (DEC-49, RNF-014).
-- Project stage: discovery, requirements, architecture decisions (ADR-001 to ADR-013), data model, API, test strategy, the Stage 6 delivery plan and the first full Stage 7 coherence review (DEC-84) are done. Team: two people (DEC-86). Milestones M0 (code and CI foundation, `docs/plan/m0-report.md`) and M1 (durable execution core, `docs/plan/m1-report.md`) are delivered; M2 (isolation and vault on Windows, `docs/plan/m2-report.md`) is closing, and the core host (`automatrpa-core run`), the initial setup and attempts under slot accounts now run as the product composes them. Next is M3, the prototype. The repository rename to `automatrpa` (DEC-84) is deferred by the maintainers. Product code goes into this single repository (DEC-83). The disposable proofs of concept (PoC-01 to PoC-09) stay on the `poc/*` branches and are never merged (DEC-50).
+- Project stage: discovery, requirements, architecture decisions (ADR-001 to ADR-013), data model, API, test strategy, the Stage 6 delivery plan and the first full Stage 7 coherence review (DEC-84) are done. Team: two people (DEC-86). Milestones M0 (code and CI foundation, `docs/plan/m0-report.md`) and M1 (durable execution core, `docs/plan/m1-report.md`) are delivered; M2 (isolation and vault on Windows, `docs/plan/m2-report.md`) is delivered through PR #98, and the core host (`automatrpa-core run`), the initial setup and attempts under slot accounts now run as the product composes them. Next is M3, the prototype. The repository is now `Lbrums/automatrpa` (DEC-84). Product code goes into this single repository (DEC-83). The disposable proofs of concept (PoC-01 to PoC-09) stay on the `poc/*` branches and are never merged (DEC-50).
 
 ## 2. Sources of truth — read before acting
 
@@ -17,7 +17,7 @@ AutomatRPA is an open-source (Apache-2.0) enterprise process automation platform
 | --- | --- |
 | Document map and maintenance rules | `docs/README.md` |
 | Requirements (RF-001…RF-029, RNF-001…RNF-020, acceptance criteria CA-xxx.n, traceability matrix) | `docs/requirements/specification.md` |
-| All decisions (DEC-01…DEC-98) and ADR index | `docs/decisions.md` |
+| All decisions (DEC-01…DEC-110) and ADR index | `docs/decisions.md` |
 | Architecture decision records | `docs/adr/ADR-nnn-*.md` |
 | Architecture v0, principles AP-01…AP-08, threat model T-01…T-15 | `docs/architecture/architecture-v0.md` |
 | Problem, scope, use cases, risks | `docs/discovery-report.md` |
