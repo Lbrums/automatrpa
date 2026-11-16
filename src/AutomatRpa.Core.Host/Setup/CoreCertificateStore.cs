@@ -9,7 +9,7 @@ namespace AutomatRpa.Core.Host.Setup;
 /// over the local administration channel (ADR-013) and never leaves this server again: on Windows the PKCS#12 is
 /// kept under DPAPI in the scope of the core's service account, so only that account opens it; on Linux, a
 /// development platform only (DEC-45), it is a file readable by the core's account alone.</summary>
-public sealed class CoreCertificateStore(string dataDirectory)
+public sealed class CoreCertificateStore(string dataDirectory) : ICoreCertificateStore
 {
     private const string Purpose = "automatrpa core tls certificate v1";
 
