@@ -5,7 +5,28 @@ what was done, what is in progress and the exact next task. A new session reads 
 against Git and GitHub; the repository wins when they differ. It is a working record, not a source of truth:
 requirements, decisions and criteria stay where `docs/README.md` says.
 
-Last update: 12/11/2026.
+Last update: 16/11/2026.
+
+## Current baseline (16/11/2026)
+
+- The default branch `main` was at `ba9eebe7a71f864201ab9b3ee155ded7ddf9b0d2`, the merge of PR #98.
+  GitHub reported zero open issues and zero open PRs before the continuity update.
+- M0, M1 and M2 are closed in `eng/milestones.json`. The [M2 report](m2-report.md) records green
+  milestone CI on Linux and Windows Server 2022 and 2025, with 890 .NET tests and 88.2% coverage
+  of changed lines (2,683 of 3,042). The M2 tables below describe the earlier working state.
+- M3 is next. Begin with the Stage 5 prerequisites and the API contract audit in section 4.1.
+  Track maintenance-mode HTTP 503 and migration of the N5 restart tests to the product core host in M3.
+- The 16/11/2026 maintainer directive selects P-1 through P-12 as provisional defaults. Record them
+  in the decision register before relying on them as contract. Keep the TLS key under user-scope
+  DPAPI on Windows behind an abstraction for the future machine CNG key (P-4). Document the P-10
+  content hash in both the agent protocol and data model. Keep `--python` until the M6 catalog
+  (P-12).
+- Resolve the delivery plan's nightly CI and DEC-90's manual milestone CI in a new decision before
+  declaring the M3 CI policy settled. Use 88.2% as the minimum changed-line coverage for delivery.
+
+## Historical M2 working record
+
+Sections 1 and 2 and the account of work in section 5 describe the state before PR #98 merged.
 
 ## 1. Audit of the real state (12/11/2026)
 
