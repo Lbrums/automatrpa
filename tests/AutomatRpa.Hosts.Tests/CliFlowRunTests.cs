@@ -194,6 +194,43 @@ public sealed class CliFlowRunTests : IAsyncDisposable
         Assert.Equal("flows?q=inv", requests[2].Path);
     }
 
+    [Fact]
+    public async Task CA_018_5_every_command_with_structured_output_prints_the_documented_json_with_format_json()
+    {
+        await Start((_, path) => path switch
+        {
+            var p when p.StartsWith("runs/", StringComparison.Ordinal) => Results.Json(Run),
+            var p when p.StartsWith("runs?", StringComparison.Ordinal) => Results.Json(new JsonObject { ["items"] = new JsonArray(Run.DeepClone()), ["page"] = new JsonObject(), ["position"] = "1-1" }),
+            "runs" => Results.Json(Run, statusCode: 201),
+            var p when p.StartsWith("flows/", StringComparison.Ordinal) => Results.Json(new JsonObject { ["id"] = "v", ["number"] = 4 }, statusCode: 201),
+            "flows" => Results.Json(new JsonObject { ["id"] = FlowId, ["key"] = "invoices", ["environment"] = "production" }, statusCode: 201),
+            _ => Results.Json(new JsonObject { ["items"] = new JsonArray(), ["page"] = new JsonObject() }),
+        });
+        var file = Path.Combine(directory, "invoices.flow.yaml");
+        await File.WriteAllTextAsync(file, "id: invoices\n", TestContext.Current.CancellationToken);
+
+        string[][] commands =
+        [
+            ["run", "show", RunId, "--format", "json"],
+            ["run", "list", "--format", "json"],
+            ["run", "trigger", "--flow", "invoices", "--format", "json"],
+            ["flow", "list", "--format", "json"],
+            ["flow", "publish", file, "--flow", FlowId, "--format", "json"],
+            ["flow", "publish", file, "--folder", FolderId, "--format", "json"],
+        ];
+        foreach (var command in commands)
+        {
+            var (code, output, error) = Cli(command);
+            Assert.True(code == 0, $"{string.Join(' ', command)}: {error}");
+            // One line of JSON, the API's own answer (documented in openapi.yaml), and nothing else.
+            var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Single(lines);
+            Assert.IsType<JsonObject>(JsonNode.Parse(lines[0]));
+        }
+
+        Assert.Equal(Run.ToJsonString(), Cli("run", "show", RunId, "--format", "json").Output.Trim());
+    }
+
     [Theory]
     [InlineData("flow", "publish", "x.flow.yaml")]
     [InlineData("flow", "publish", "x.flow.yaml", "--folder", FolderId, "--flow", FlowId)]

@@ -19,7 +19,8 @@ public static class FlowRunCommands
           automatrpa run trigger --flow <key> [--environment <name>] [--param <name>=<value>]... [--priority <p>]
           automatrpa run show <run id>
           automatrpa run list [--environment <name>] [--state <state>[,<state>]] [--limit <n>]
-          (after 'automatrpa login'; --idempotency-key <key> repeats a publication or a trigger safely)
+          (after 'automatrpa login'; --idempotency-key <key> repeats a publication or a trigger safely;
+           --format json prints the API's answer, as openapi.yaml documents it)
         """;
 
     /// <summary>Runs <paramref name="args"/> when it is a flow or run command; null otherwise.</summary>
@@ -33,6 +34,13 @@ public static class FlowRunCommands
             return null;
         }
 
+        var json = false;
+        if (Array.IndexOf(args, "--format") is var at and >= 2 && at + 1 < args.Length && args[at + 1] is "json" or "text")
+        {
+            json = args[at + 1] == "json";
+            args = [.. args[..at], .. args[(at + 2)..]];
+        }
+
         if (DomainCommands.Load(profile) is not { } login)
         {
             error.WriteLine("not logged in: run 'automatrpa login'");
@@ -40,16 +48,17 @@ public static class FlowRunCommands
         }
 
         using var client = DomainCommands.Client(login.Server, login.Pin, login.Token);
+        var shown = json ? new JsonWriter(output) : null;
         try
         {
             return (args[0], args[1], args[2..]) switch
             {
                 ("flow", "publish", [var file, .. var rest]) when !file.StartsWith("--", StringComparison.Ordinal) =>
-                    Publish(client, file, rest, output, error).GetAwaiter().GetResult(),
-                ("flow", "list", var rest) => ListFlows(client, rest, output, error).GetAwaiter().GetResult(),
-                ("run", "trigger", var rest) => Trigger(client, rest, output, error).GetAwaiter().GetResult(),
-                ("run", "show", [var id]) => ShowRun(client, id, output, error).GetAwaiter().GetResult(),
-                ("run", "list", var rest) => ListRuns(client, rest, output, error).GetAwaiter().GetResult(),
+                    Publish(client, file, rest, output, error, shown).GetAwaiter().GetResult(),
+                ("flow", "list", var rest) => ListFlows(client, rest, output, error, shown).GetAwaiter().GetResult(),
+                ("run", "trigger", var rest) => Trigger(client, rest, output, error, shown).GetAwaiter().GetResult(),
+                ("run", "show", [var id]) => ShowRun(client, id, output, error, shown).GetAwaiter().GetResult(),
+                ("run", "list", var rest) => ListRuns(client, rest, output, error, shown).GetAwaiter().GetResult(),
                 _ => Program.Usage,
             };
         }
@@ -60,7 +69,7 @@ public static class FlowRunCommands
         }
     }
 
-    private static async Task<int> Publish(HttpClient client, string file, string[] args, TextWriter output, TextWriter error)
+    private static async Task<int> Publish(HttpClient client, string file, string[] args, TextWriter output, TextWriter error, JsonWriter? shown)
     {
         if (Options(args, ["--folder", "--environment", "--flow", "--message", "--idempotency-key"]) is not { } options
             || (options.ContainsKey("--folder") == options.ContainsKey("--flow"))
@@ -118,6 +127,11 @@ public static class FlowRunCommands
         }
 
         var answer = await response.Content.ReadFromJsonAsync<JsonObject>().ConfigureAwait(false);
+        if (shown is not null)
+        {
+            return shown.Write(answer);
+        }
+
         if (path == "flows")
         {
             output.WriteLine($"flow {answer!["key"]} created ({answer["id"]}) in {answer["environment"]}, version 1");
@@ -132,7 +146,7 @@ public static class FlowRunCommands
         return Program.Ok;
     }
 
-    private static async Task<int> ListFlows(HttpClient client, string[] args, TextWriter output, TextWriter error)
+    private static async Task<int> ListFlows(HttpClient client, string[] args, TextWriter output, TextWriter error, JsonWriter? shown)
     {
         if (Options(args, ["--environment", "--key"]) is not { } options)
         {
@@ -147,6 +161,11 @@ public static class FlowRunCommands
         }
 
         var page = await response.Content.ReadFromJsonAsync<JsonObject>().ConfigureAwait(false);
+        if (shown is not null)
+        {
+            return shown.Write(page);
+        }
+
         foreach (var flow in page!["items"]!.AsArray())
         {
             var active = flow!["activeVersion"] is JsonObject version ? $"active v{version["number"]}" : "no active version";
@@ -156,7 +175,7 @@ public static class FlowRunCommands
         return Program.Ok;
     }
 
-    private static async Task<int> Trigger(HttpClient client, string[] args, TextWriter output, TextWriter error)
+    private static async Task<int> Trigger(HttpClient client, string[] args, TextWriter output, TextWriter error, JsonWriter? shown)
     {
         var parameters = new JsonObject();
         var rest = new List<string>();
@@ -202,12 +221,17 @@ public static class FlowRunCommands
         }
 
         var run = await response.Content.ReadFromJsonAsync<JsonObject>().ConfigureAwait(false);
+        if (shown is not null)
+        {
+            return shown.Write(run);
+        }
+
         output.WriteLine($"run {run!["id"]} {run["state"]} ({run["flow"]!["key"]} v{run["flowVersion"]!["number"]})"
             + ((int)response.StatusCode == 200 ? ", already triggered with this key" : string.Empty));
         return Program.Ok;
     }
 
-    private static async Task<int> ShowRun(HttpClient client, string id, TextWriter output, TextWriter error)
+    private static async Task<int> ShowRun(HttpClient client, string id, TextWriter output, TextWriter error, JsonWriter? shown)
     {
         if (!Guid.TryParse(id, out _))
         {
@@ -221,6 +245,11 @@ public static class FlowRunCommands
         }
 
         var run = await response.Content.ReadFromJsonAsync<JsonObject>().ConfigureAwait(false);
+        if (shown is not null)
+        {
+            return shown.Write(run);
+        }
+
         output.WriteLine($"run {run!["id"]}");
         output.WriteLine($"flow: {run["flow"]!["key"]} v{run["flowVersion"]!["number"]} in {run["environment"]}");
         output.WriteLine($"state: {run["state"]}");
@@ -233,7 +262,7 @@ public static class FlowRunCommands
         return Program.Ok;
     }
 
-    private static async Task<int> ListRuns(HttpClient client, string[] args, TextWriter output, TextWriter error)
+    private static async Task<int> ListRuns(HttpClient client, string[] args, TextWriter output, TextWriter error, JsonWriter? shown)
     {
         if (Options(args, ["--environment", "--state", "--limit"]) is not { } options
             || (options.TryGetValue("--limit", out var limit) && !int.TryParse(limit, NumberStyles.None, CultureInfo.InvariantCulture, out _)))
@@ -250,6 +279,11 @@ public static class FlowRunCommands
         }
 
         var page = await response.Content.ReadFromJsonAsync<JsonObject>().ConfigureAwait(false);
+        if (shown is not null)
+        {
+            return shown.Write(page);
+        }
+
         foreach (var run in page!["items"]!.AsArray())
         {
             output.WriteLine($"{run!["id"]}\t{run["state"]}\t{run["flow"]!["key"]} v{run["flowVersion"]!["number"]}\t{run["requestedAt"]}");
@@ -308,5 +342,15 @@ public static class FlowRunCommands
         }
 
         return text.ToString();
+    }
+
+    /// <summary>CA-018.5: the API's answer printed as one line of JSON, the shape openapi.yaml documents.</summary>
+    private sealed class JsonWriter(TextWriter output)
+    {
+        public int Write(JsonNode? answer)
+        {
+            output.WriteLine(answer?.ToJsonString() ?? "null");
+            return Program.Ok;
+        }
     }
 }

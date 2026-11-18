@@ -265,6 +265,39 @@ public sealed class FlowRoutesTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task CA_018_2_the_clis_domain_commands_get_the_same_answers_of_the_permission_matrix_as_the_api()
+    {
+        await Start();
+        var file = Path.Combine(directory, "cli_flow.flow.yaml");
+        await File.WriteAllTextAsync(file, Flow("cli_flow"), TestContext.Current.CancellationToken);
+
+        (int Code, string Output, string Error) As(string user, params string[] args)
+        {
+            var profile = Path.Combine(directory, "profile-" + user);
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            var code = CliHost::AutomatRpa.Cli.DomainCommands.TryRun(args, new StringReader(Password + "\n"), output, error, profile)
+                ?? CliHost::AutomatRpa.Cli.FlowRunCommands.TryRun(args, output, error, profile) ?? -1;
+            return (code, output.ToString(), error.ToString());
+        }
+
+        foreach (var user in new[] { "reader", "developer" })
+        {
+            var login = As(user, "login", "--server", new Uri(core!.ApiAddress!, "/").ToString(), "--user", user, "--pin", pinned!);
+            Assert.True(login.Code == 0, login.Error);
+        }
+
+        // ide.use: the reader is refused by the API and the CLI says so; the developer publishes.
+        var refused = As("reader", "flow", "publish", file, "--folder", folderA, "--environment", "development");
+        var allowed = As("developer", "flow", "publish", file, "--folder", folderA, "--environment", "development");
+        Assert.Equal(77, refused.Code);
+        Assert.Contains("(403)", refused.Error, StringComparison.Ordinal);
+        Assert.True(allowed.Code == 0, allowed.Error);
+        // history.view: both read the flows.
+        Assert.Contains("cli_flow", As("reader", "flow", "list", "--environment", "development").Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task DEC_117_get_folders_lists_the_default_folder_and_only_the_folders_the_caller_sees()
     {
         await Start();
