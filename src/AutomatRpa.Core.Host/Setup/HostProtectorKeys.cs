@@ -34,13 +34,17 @@ public sealed class HostProtectorKeys(string dataDirectory) : IProtectorKeys
                 }
             }
 
-            if (CngRsaKeys.Exists(keyName))
+            try
             {
-                throw new InvalidOperationException(
-                    $"the vault's machine key '{keyName}' exists but the core's account cannot open it: it was made for another account; install the core with another data folder");
+                return new ProtectorKey(CngRsaKeys.Kind, keyName, CngRsaKeys.Create(keyName));
             }
-
-            return new ProtectorKey(CngRsaKeys.Kind, keyName, CngRsaKeys.Create(keyName));
+            catch (CryptographicException e)
+            {
+                // A virtual service account may not create a machine key (DEC-118), and one made for another
+                // account cannot be opened here.
+                throw new InvalidOperationException(
+                    $"the vault's machine key '{keyName}' cannot be opened or created by the core's account: install the core with 'automatrpa install core', which creates it for the service ({e.Message})", e);
+            }
         }
 
         using var rsa = RSA.Create(DevelopmentKeySizeBits);

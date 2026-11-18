@@ -20,31 +20,25 @@ public static class CngRsaKeys
     private const string SecurityDescriptorProperty = "Security Descr";
     private const CngPropertyOptions DaclSecurityInformation = (CngPropertyOptions)0x4;
 
-    /// <summary>Whether the machine key <paramref name="name"/> exists, whoever may open it.</summary>
-    /// <remarks><see cref="CngKey.Exists(string, CngProvider, CngKeyOpenOptions)"/> answers false for a key this
-    /// account may not open, as the installer for the core's key; opening tells the two apart.</remarks>
-    public static bool Exists(string name)
+    // NTE_EXISTS: a key of that name is there, whoever may open it.
+    private const int NteExists = unchecked((int)0x8009000F);
+
+    /// <summary>Creates the key <paramref name="name"/> for <paramref name="account"/> as
+    /// <see cref="Create(string, SecurityIdentifier)"/> does, or leaves the key of that name as it is.</summary>
+    /// <returns>Whether the key was created. Whether a key exists cannot be asked of a key the caller may not
+    /// open (the provider then answers as if there were none), so creating it tells.</returns>
+    public static bool CreateUnlessExists(string name, SecurityIdentifier account)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         try
         {
-            using var key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey);
+            Create(name, account);
             return true;
         }
-        catch (CryptographicException e) when (e.HResult is NteBadKeyset or NteNotFound)
+        catch (CryptographicException e) when (e.HResult == NteExists)
         {
             return false;
         }
-        catch (CryptographicException)
-        {
-            // Access denied and the like: the key is there.
-            return true;
-        }
     }
-
-    // NTE_BAD_KEYSET and NTE_NOT_FOUND: no key of that name.
-    private const int NteBadKeyset = unchecked((int)0x80090016);
-    private const int NteNotFound = unchecked((int)0x80090011);
 
     /// <summary>Creates the key <paramref name="name"/> for the account this process runs as; it must not exist
     /// yet.</summary>
@@ -110,7 +104,8 @@ public static class CngRsaKeys
     /// <summary>Deletes the key; nothing happens when it does not exist.</summary>
     public static void Delete(string name)
     {
-        if (Exists(name))
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (CngKey.Exists(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey))
         {
             using var key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey);
             key.Delete();

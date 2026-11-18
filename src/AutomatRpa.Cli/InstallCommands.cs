@@ -372,12 +372,8 @@ public static class InstallCommands
             }
         }
 
-        public bool PrepareVaultKey(string keyName, string serviceSid)
-        {
-            if (!OperatingSystem.IsWindows() || CngRsaKeys.Exists(keyName))
-            {
-                return false;
-            }
+        public bool PrepareVaultKey(string keyName, string serviceSid) =>
+            OperatingSystem.IsWindows() && CngRsaKeys.CreateUnlessExists(keyName, new SecurityIdentifier(serviceSid));
 
             CngRsaKeys.Create(keyName, new SecurityIdentifier(serviceSid));
             return true;

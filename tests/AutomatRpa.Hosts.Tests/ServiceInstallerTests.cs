@@ -110,11 +110,13 @@ public sealed class ServiceInstallerTests : IDisposable
         // The vault's machine key of this data folder exists for the core's account and SYSTEM: the administrator
         // who installed it cannot open it (ADR-012 decision 2, DEC-118).
         var vaultKey = AutomatRpa.Abstractions.Keys.VaultKeyNames.Protector(data);
-        Assert.True(CngRsaKeys.Exists(vaultKey), $"the installer creates {vaultKey}");
+        Assert.Contains($"vault key {vaultKey} created for", output, StringComparison.Ordinal);
         using (var opened = CngRsaKeys.Open(vaultKey))
         {
             Assert.Null(opened);
         }
+
+        Assert.False(CngRsaKeys.CreateUnlessExists(vaultKey, sid), "the key is there: a second creation leaves it");
 
 
         // The core serves its local administration channel from the service's process (ADR-013, rule 5) and
