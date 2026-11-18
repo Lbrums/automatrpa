@@ -59,10 +59,10 @@ public sealed class AdminChannelTests : IAsyncDisposable
         Directory.Delete(directory, recursive: true);
     }
 
-    private async Task<LocalAdmin.LocalAdminClient> Start(IAdminCallerSource? callers = null, VaultStore? withVault = null, bool noVault = false)
+    private async Task<LocalAdmin.LocalAdminClient> Start(IAdminCallerSource? callers = null, VaultStore? withVault = null, bool noVault = false, Action<string>? log = null)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the Unix socket is the Linux development transport; the named pipe has its own tests on Windows Server");
-        var host = await AdminChannelHost.StartUnixSocketAsync(Socket, new LocalAdminContext("1.2.3-test", noVault ? null : withVault ?? vault),
+        var host = await AdminChannelHost.StartUnixSocketAsync(Socket, new LocalAdminContext("1.2.3-test", noVault ? null : withVault ?? vault) { Log = log },
             connection, trail, callers, TestContext.Current.CancellationToken);
         hosts.Add(host);
         return Client();
@@ -118,6 +118,29 @@ public sealed class AdminChannelTests : IAsyncDisposable
         {
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(Path.GetDirectoryName(Socket)!));
         }
+    }
+
+    [Fact]
+    public async Task RNF_006_an_unexpected_failure_of_a_call_is_written_to_the_cores_log_and_audited_as_failed()
+    {
+        // A vault already closed fails inside the method with an error that is not an answer of the channel.
+        var closed = VaultStore.Open(Path.Combine(directory, VaultStore.FileName), new Keys(protector), TimeProvider.System);
+        closed.Dispose();
+        var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var client = await Start(new FixedCallers(Caller()), withVault: closed, log: lines.Enqueue);
+
+        using var call = client.RotateMasterKey(new RotateMasterKeyRequest(), cancellationToken: TestContext.Current.CancellationToken);
+        var error = await Assert.ThrowsAsync<RpcException>(async () =>
+        {
+            while (await call.ResponseStream.MoveNext(TestContext.Current.CancellationToken))
+            {
+            }
+        });
+
+        Assert.Equal(StatusCode.Unknown, error.StatusCode);
+        var line = Assert.Single(lines);
+        Assert.StartsWith("admin.rotate_master_key failed on an unexpected error: System.ObjectDisposedException", line, StringComparison.Ordinal);
+        Assert.Equal(("admin.rotate_master_key", "failed"), Audit() is [.., var last] ? (last.Action, last.Result) : default);
     }
 
     [Theory]

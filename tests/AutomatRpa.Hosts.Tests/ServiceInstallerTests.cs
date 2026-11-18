@@ -210,13 +210,14 @@ public sealed class ServiceInstallerTests : IDisposable
         // The initial setup and the enrollment code over the core's local channel, as an elevated administrator,
         // once the service has opened that channel (a started service may still be opening its database).
         Assert.NotNull(WaitFor(() => File.Exists(@"\\.\pipe\" + AdminPipe.Name("setup")) ? "listening" : null));
-        var setup = Domain($"{password}\nfake demo passphrase 0001\n", "setup", "--name", "Demo Corp", "--mode", "development", "--admin", "demo.admin",
+        // The pipe is named: the fault-injection tests may run their own core on this runner at the same time.
+        var setup = CoreAdmin($"{password}\nfake demo passphrase 0001\n", "setup", "--name", "Demo Corp", "--mode", "development", "--admin", "demo.admin",
             "--tls-self-signed", "localhost,127.0.0.1", "--recovery-key-out", Path.Combine(root, "recovery.key"));
-        Assert.True(setup.Code == 0, $"setup: {setup.Output}\n{setup.Error}");
-        var status = WaitFor(() => Domain(null, "admin", "status") is { Code: 0 } s && s.Output.Contains("tls key fingerprint: ", StringComparison.Ordinal) ? s.Output : null);
+        Assert.True(setup.Code == 0, $"setup: {setup.Output}\n{setup.Error}\ncore log:\n{ReadShared(Path.Combine(root, "core data", "logs", "core.log"))}");
+        var status = WaitFor(() => CoreAdmin(null, "admin", "status") is { Code: 0 } s && s.Output.Contains("tls key fingerprint: ", StringComparison.Ordinal) ? s.Output : null);
         Assert.NotNull(status);
         var pin = status.Split('\n').Single(l => l.StartsWith("tls key fingerprint: ", StringComparison.Ordinal))["tls key fingerprint: ".Length..].Trim();
-        var code = Domain(null, "agent", "enrollment-code", "--environment", "development");
+        var code = CoreAdmin(null, "agent", "enrollment-code", "--environment", "development");
         Assert.True(code.Code == 0, code.Error);
 
         // The agent as a service with two slots, the demonstration's interpreter and only the local server allowed.
@@ -307,6 +308,10 @@ public sealed class ServiceInstallerTests : IDisposable
         Assert.Contains("script-src 'self';", policy, StringComparison.Ordinal);
         Assert.DoesNotContain("__CSP_NONCE__", await page.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
     }
+
+    /// <summary>A command of the core's local channel on the pipe the installed core serves until it restarts.</summary>
+    private static (int Code, string Output, string Error) CoreAdmin(string? input, params string[] args) =>
+        Domain(input, [.. args, "--admin-pipe", AdminPipe.Name("setup")]);
 
     private static (int Code, string Output, string Error) Domain(string? input, params string[] args)
     {

@@ -30,7 +30,7 @@ public sealed partial class StateMachinePublicationTests
     /// <summary>The transitions of each diagram of section 13, by entity kind, without the initial arrows.</summary>
     private static Dictionary<string, HashSet<(string From, string To)>> Documented()
     {
-        var text = File.ReadAllText(Path.Combine(Repository, "docs", "architecture", "data-model.md"));
+        var text = File.ReadAllText(Path.Combine(Repository, "docs", "architecture", "data-model.md")).ReplaceLineEndings("\n");
         var section = text[text.IndexOf("## 13. Máquinas de estados", StringComparison.Ordinal)..text.IndexOf("## 14.", StringComparison.Ordinal)];
         var kinds = new Dictionary<string, string>(StringComparer.Ordinal) { ["RUN"] = "run", ["STEP"] = "step_run", ["TRY"] = "attempt" };
         var result = new Dictionary<string, HashSet<(string, string)>>(StringComparer.Ordinal);
@@ -46,7 +46,8 @@ public sealed partial class StateMachinePublicationTests
 
     private static HashSet<string> ApiStates(string schema)
     {
-        var text = File.ReadAllText(Path.Combine(Repository, "docs", "api", "openapi.yaml"));
+        // A Windows checkout may carry CRLF line endings.
+        var text = File.ReadAllText(Path.Combine(Repository, "docs", "api", "openapi.yaml")).ReplaceLineEndings("\n");
         var match = Regex.Match(text, $@"\n    {schema}:\n      type: string\n      enum: \[([^\]]+)\]");
         Assert.True(match.Success, $"{schema} is not a string enum in openapi.yaml");
         return [.. match.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries)];
