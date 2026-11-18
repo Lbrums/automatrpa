@@ -238,9 +238,32 @@ public sealed class ServiceInstallerTests : IDisposable
         var enroll = Domain(code.Output.Trim() + "\n", "agent", "enroll", "--core", "https://localhost:7443", "--name", "demo-agent");
         Assert.True(enroll.Code == 0, $"enroll: {enroll.Output}\n{enroll.Error}\nagent log:\n{ReadShared(Path.Combine(root, "agent state", "logs", "agent.log"))}");
 
-        // The operator, from the CLI: login, the folder, three flows.
+        // The administrator signs in and makes a developer (RF-019: the administrator role does not publish).
         var login = WaitFor(() => Domain(password + "\n", "login", "--server", "https://localhost:8443", "--user", "demo.admin", "--pin", pin) is { Code: 0 } l ? l.Output : null);
         Assert.NotNull(login);
+        const string developerPassword = "fake-Demo-dev-pass-0002";
+        var adminLogin = CliHost::AutomatRpa.Cli.DomainCommands.Load()!;
+        using (var admin = CliHost::AutomatRpa.Cli.DomainCommands.Client(adminLogin.Server, adminLogin.Pin, adminLogin.Token))
+        {
+            using var created = await admin.PostAsync("users", Json(new System.Text.Json.Nodes.JsonObject
+            {
+                ["username"] = "demo.dev",
+                ["displayName"] = "Demo developer",
+                ["password"] = developerPassword,
+            }), ct);
+            Assert.True(created.StatusCode == System.Net.HttpStatusCode.Created, $"POST /users: {created.StatusCode} {await created.Content.ReadAsStringAsync(ct)}");
+            var developer = (string)System.Text.Json.Nodes.JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!["id"]!;
+            using var granted = await admin.PostAsync("role-grants", Json(new System.Text.Json.Nodes.JsonObject
+            {
+                ["userId"] = developer,
+                ["role"] = "developer",
+                ["environment"] = "development",
+            }), ct);
+            Assert.True(granted.StatusCode == System.Net.HttpStatusCode.Created, $"POST /role-grants: {granted.StatusCode} {await granted.Content.ReadAsStringAsync(ct)}");
+        }
+
+        // The developer, from the CLI: login, the folder, three flows.
+        Assert.Equal(0, Domain(developerPassword + "\n", "login", "--server", "https://localhost:8443", "--user", "demo.dev", "--pin", pin).Code);
         var stored = CliHost::AutomatRpa.Cli.DomainCommands.Load()!;
         using var api = CliHost::AutomatRpa.Cli.DomainCommands.Client(stored.Server, stored.Pin, stored.Token);
         var folders = System.Text.Json.Nodes.JsonNode.Parse(await api.GetStringAsync("folders?environment=development", ct))!;
@@ -319,6 +342,8 @@ public sealed class ServiceInstallerTests : IDisposable
         Assert.Contains("script-src 'self';", policy, StringComparison.Ordinal);
         Assert.DoesNotContain("__CSP_NONCE__", await page.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
     }
+
+    private static StringContent Json(System.Text.Json.Nodes.JsonObject body) => new(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
 
     /// <summary>A command of the core's local channel on the pipe the installed core serves until it restarts.</summary>
     private static (int Code, string Output, string Error) CoreAdmin(string? input, params string[] args) =>
