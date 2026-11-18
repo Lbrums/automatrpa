@@ -3,6 +3,8 @@ extern alias CliHost;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using AutomatRpa.Platform.Windows;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using InstallCommands = CliHost::AutomatRpa.Cli.InstallCommands;
 
 namespace AutomatRpa.Hosts.Tests;
@@ -27,6 +29,7 @@ public sealed class ServiceInstallerTests : IDisposable
         {
             using var sink = new StringWriter();
             InstallCommands.TryRun(["uninstall", "agent", "--remove-slots", "--slots", "1", "--slot-prefix", "arpi-"], sink, sink);
+            InstallCommands.TryRun(["uninstall", "agent", "--remove-slots", "--slots", "2", "--slot-prefix", "arpd-"], sink, sink);
             InstallCommands.TryRun(["uninstall", "core"], sink, sink);
         }
 
@@ -176,6 +179,239 @@ public sealed class ServiceInstallerTests : IDisposable
         Assert.Throws<IdentityNotMappedException>(() => new NTAccount(Environment.MachineName, "arpi-1").Translate(typeof(SecurityIdentifier)));
     }
 
+    /// <summary>The M3 demonstration (delivery plan, M3 exit: "o cenário de demonstração roda sozinho no CI manual
+    /// de fechamento no Windows Server 2022 e 2025", N4): on a server with nothing installed, the core and the agent
+    /// are installed as services, the installation is set up and the agent enrolled through the local channels,
+    /// then an operator signs in with the CLI, publishes three flows, one per v1 automation kind (API, data and a
+    /// page read by a headless browser, RF-013 part), triggers them, follows their state live on the event stream
+    /// (CA-015.1, CA-023.2) and reads their logs; the core serves the web UI with its CSP nonce (CA-016.4).</summary>
+    [Fact]
+    public async Task CA_013_1_the_demonstration_installs_publishes_triggers_and_follows_three_flows_on_installed_services()
+    {
+        if (!Enabled())
+        {
+            Assert.Skip("installs Windows services: Windows CI runners, or ARP_INSTALL_TESTS=required on a disposable Windows Server");
+            return;
+        }
+
+        var python = Environment.GetEnvironmentVariable("ARP_DEMO_PYTHON");
+        if (string.IsNullOrEmpty(python) || !File.Exists(python))
+        {
+            Assert.Fail("ARP_DEMO_PYTHON must name the interpreter with Playwright and its Chromium (the CI's demonstration step prepares it)");
+            return;
+        }
+
+        var ct = TestContext.Current.CancellationToken;
+        var bin = Install();
+        const string password = "fake-Demo-pass-0001";
+        var installCore = Cli("install", "core", "--binary", Path.Combine(bin, "AutomatRpa.Core.Host.exe"), "--data", Path.Combine(root, "core data"));
+        Assert.True(installCore.Code == 0, $"install core: {installCore.Output}\n{installCore.Error}");
+
+        // The initial setup and the enrollment code over the core's local channel, as an elevated administrator.
+        var setup = Domain($"{password}\nfake demo passphrase 0001\n", "setup", "--name", "Demo Corp", "--mode", "development", "--admin", "demo.admin",
+            "--tls-self-signed", "localhost,127.0.0.1", "--recovery-key-out", Path.Combine(root, "recovery.key"));
+        Assert.True(setup.Code == 0, $"setup: {setup.Output}\n{setup.Error}");
+        var status = WaitFor(() => Domain(null, "admin", "status") is { Code: 0 } s && s.Output.Contains("tls key fingerprint: ", StringComparison.Ordinal) ? s.Output : null);
+        Assert.NotNull(status);
+        var pin = status.Split('\n').Single(l => l.StartsWith("tls key fingerprint: ", StringComparison.Ordinal))["tls key fingerprint: ".Length..].Trim();
+        var code = Domain(null, "agent", "enrollment-code", "--environment", "development");
+        Assert.True(code.Code == 0, code.Error);
+
+        // The agent as a service with two slots, the demonstration's interpreter and only the local server allowed.
+        var installAgent = Cli("install", "agent", "--binary", Path.Combine(bin, "AutomatRpa.Agent.exe"), "--slots", "2", "--slot-prefix", "arpd-",
+            "--state", Path.Combine(root, "agent state"), "--python", python, "--allow", "127.0.0.1");
+        Assert.True(installAgent.Code == 0, $"install agent: {installAgent.Output}\n{installAgent.Error}");
+        var enroll = Domain(code.Output.Trim() + "\n", "agent", "enroll", "--core", "https://localhost:7443", "--name", "demo-agent");
+        Assert.True(enroll.Code == 0, $"enroll: {enroll.Output}\n{enroll.Error}");
+
+        // The operator, from the CLI: login, the folder, three flows.
+        var login = WaitFor(() => Domain(password + "\n", "login", "--server", "https://localhost:8443", "--user", "demo.admin", "--pin", pin) is { Code: 0 } l ? l.Output : null);
+        Assert.NotNull(login);
+        var stored = CliHost::AutomatRpa.Cli.DomainCommands.Load()!;
+        using var api = CliHost::AutomatRpa.Cli.DomainCommands.Client(stored.Server, stored.Pin, stored.Token);
+        var folders = System.Text.Json.Nodes.JsonNode.Parse(await api.GetStringAsync("folders?environment=development", ct))!;
+        var folder = (string)folders["items"]!.AsArray().Single(f => (string?)f!["name"] == "default")!["id"]!;
+
+        await using var site = await DemoSite.StartAsync(ct);
+        var flows = new Dictionary<string, (string Flow, string[] Params, string Log)>
+        {
+            ["demo_api"] = ("""
+                schema: automatrpa/flow/v1
+                id: demo_api
+                params:
+                  url: { type: string, required: true }
+                steps:
+                  - id: fetch
+                    uses: std.http.get_json@1.0.0
+                    with: { url: "${{ params.url }}", field: currency }
+                outputs:
+                  currency: ${{ steps.fetch.outputs.value }}
+                """, ["--param", $"url={site.Url}/rates"], "GET answered 200"),
+            ["demo_data"] = ("""
+                schema: automatrpa/flow/v1
+                id: demo_data
+                params:
+                  csv: { type: string, required: true }
+                steps:
+                  - id: total
+                    uses: std.data.csv_sum@1.0.0
+                    with: { csv: "${{ params.csv }}", column: amount }
+                outputs:
+                  total: ${{ steps.total.outputs.total }}
+                """, ["--param", "csv=item,amount\nfake a,10.10\nfake b,0.20\n"], "summed 2 rows"),
+            ["demo_web"] = ("""
+                schema: automatrpa/flow/v1
+                id: demo_web
+                params:
+                  url: { type: string, required: true }
+                steps:
+                  - id: read
+                    uses: std.web.page_title@1.0.0
+                    with: { url: "${{ params.url }}" }
+                outputs:
+                  title: ${{ steps.read.outputs.title }}
+                """, ["--param", $"url={site.Url}/page"], "page read"),
+        };
+
+        using var events = await EventLines.OpenAsync(api, ct);
+        var runs = new Dictionary<string, string>();
+        foreach (var (key, (flow, parameters, _)) in flows)
+        {
+            var file = Path.Combine(root, key + ".flow.yaml");
+            await File.WriteAllTextAsync(file, flow.ReplaceLineEndings("\n"), ct);
+            var published = Domain(null, "flow", "publish", file, "--folder", folder, "--environment", "development");
+            Assert.True(published.Code == 0, $"publish {key}: {published.Output}\n{published.Error}");
+            var triggered = Domain(null, ["run", "trigger", "--flow", key, "--environment", "development", .. parameters]);
+            Assert.True(triggered.Code == 0, $"trigger {key}: {triggered.Output}\n{triggered.Error}");
+            runs[key] = triggered.Output.Split(' ')[1];
+        }
+
+        foreach (var (key, run) in runs)
+        {
+            var shown = WaitFor<string>(() => Domain(null, "run", "show", run) is { Code: 0 } s && (s.Output.Contains("state: succeeded", StringComparison.Ordinal)
+                || s.Output.Contains("state: failed", StringComparison.Ordinal)) ? s.Output : null, seconds: 240);
+            var logs = await AttemptLogs(api, run, ct);
+            Assert.True(shown?.Contains("state: succeeded", StringComparison.Ordinal) == true,
+                $"{key}: {shown ?? "no final state"}\nlogs:\n{logs}\nagent log:\n{ReadShared(Path.Combine(root, "agent state", "logs", "agent.log"))}");
+            Assert.Contains(flows[key].Log, logs, StringComparison.Ordinal);
+            // The state reached the event stream (CA-023.2), the source of the live view (CA-015.1).
+            Assert.True(events.Seen($"\"id\":\"{run}\"", "\"to\":\"succeeded\""), $"{key}: no run.state succeeded on the event stream");
+        }
+
+        // The web UI on the same origin, with a fresh nonce in the page and the policy (CA-016.4).
+        using var page = await api.GetAsync(new Uri(stored.Server, "/runs"), ct);
+        Assert.Equal(System.Net.HttpStatusCode.OK, page.StatusCode);
+        var policy = page.Headers.GetValues("Content-Security-Policy").Single();
+        Assert.Contains("script-src 'self';", policy, StringComparison.Ordinal);
+        Assert.DoesNotContain("__CSP_NONCE__", await page.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+    }
+
+    private static (int Code, string Output, string Error) Domain(string? input, params string[] args)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var code = CliHost::AutomatRpa.Cli.Program.Run(args, input is null ? new StringReader(string.Empty) : new StringReader(input), output, error);
+        return (code, output.ToString(), error.ToString());
+    }
+
+    private static async Task<string> AttemptLogs(HttpClient api, string run, CancellationToken ct)
+    {
+        var text = new System.Text.StringBuilder();
+        var steps = System.Text.Json.Nodes.JsonNode.Parse(await api.GetStringAsync($"runs/{run}/step-runs", ct))!;
+        foreach (var step in steps["items"]!.AsArray())
+        {
+            foreach (var attempt in step!["attempts"]?.AsArray() ?? [])
+            {
+                var logs = System.Text.Json.Nodes.JsonNode.Parse(await api.GetStringAsync($"attempts/{attempt!["id"]}/logs?limit=200", ct))!;
+                foreach (var line in logs["items"]!.AsArray())
+                {
+                    text.AppendLine((string?)line!["message"]);
+                }
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>The lines of <c>GET /events</c>, read in the background.</summary>
+    private sealed class EventLines : IDisposable
+    {
+        private readonly List<string> lines = [];
+        private readonly CancellationTokenSource stop = new();
+        private HttpResponseMessage? response;
+
+        public static async Task<EventLines> OpenAsync(HttpClient api, CancellationToken ct)
+        {
+            var events = new EventLines();
+            var request = new HttpRequestMessage(HttpMethod.Get, "events");
+            request.Headers.Accept.ParseAdd("text/event-stream");
+            events.response = await api.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            events.response.EnsureSuccessStatusCode();
+            var stream = await events.response.Content.ReadAsStreamAsync(ct);
+            _ = Task.Run(async () =>
+            {
+                using var reader = new StreamReader(stream);
+                while (await reader.ReadLineAsync(events.stop.Token) is { } line)
+                {
+                    lock (events.lines)
+                    {
+                        events.lines.Add(line);
+                    }
+                }
+            }, CancellationToken.None);
+            return events;
+        }
+
+        public bool Seen(params string[] parts)
+        {
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (DateTime.UtcNow < until)
+            {
+                lock (lines)
+                {
+                    if (lines.Any(l => parts.All(p => l.Contains(p, StringComparison.Ordinal))))
+                    {
+                        return true;
+                    }
+                }
+
+                Thread.Sleep(200);
+            }
+
+            return false;
+        }
+
+        public void Dispose()
+        {
+            stop.Cancel();
+            response?.Dispose();
+            stop.Dispose();
+        }
+    }
+
+    /// <summary>The local site of the API and web scenarios: a JSON document and a page with a title.</summary>
+    private sealed class DemoSite : IAsyncDisposable
+    {
+        private readonly Microsoft.AspNetCore.Builder.WebApplication app;
+
+        private DemoSite(Microsoft.AspNetCore.Builder.WebApplication app) => this.app = app;
+
+        public string Url => app.Urls.First().TrimEnd('/');
+
+        public static async Task<DemoSite> StartAsync(CancellationToken ct)
+        {
+            var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            var app = builder.Build();
+            app.MapGet("/rates", () => Microsoft.AspNetCore.Http.Results.Json(new { currency = "BRL", rate = 5.25 }));
+            app.MapGet("/page", () => Microsoft.AspNetCore.Http.Results.Content("<!doctype html><title>AutomatRPA demo page</title><p>fake content</p>", "text/html"));
+            await app.StartAsync(ct);
+            return new DemoSite(app);
+        }
+
+        public ValueTask DisposeAsync() => app.DisposeAsync();
+    }
+
     private static (int Code, string Output, string Error) Cli2(params string[] args)
     {
         using var output = new StringWriter();
@@ -197,9 +433,9 @@ public sealed class ServiceInstallerTests : IDisposable
         }
     }
 
-    private static T? WaitFor<T>(Func<T?> probe)
+    private static T? WaitFor<T>(Func<T?> probe, int seconds = 60)
     {
-        var until = DateTime.UtcNow.AddSeconds(60);
+        var until = DateTime.UtcNow.AddSeconds(seconds);
         while (true)
         {
             if (probe() is { } value)
