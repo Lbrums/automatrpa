@@ -21,11 +21,30 @@ public static class CngRsaKeys
     private const CngPropertyOptions DaclSecurityInformation = (CngPropertyOptions)0x4;
 
     /// <summary>Whether the machine key <paramref name="name"/> exists, whoever may open it.</summary>
+    /// <remarks><see cref="CngKey.Exists(string, CngProvider, CngKeyOpenOptions)"/> answers false for a key this
+    /// account may not open, as the installer for the core's key; opening tells the two apart.</remarks>
     public static bool Exists(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return CngKey.Exists(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey);
+        try
+        {
+            using var key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey);
+            return true;
+        }
+        catch (CryptographicException e) when (e.HResult is NteBadKeyset or NteNotFound)
+        {
+            return false;
+        }
+        catch (CryptographicException)
+        {
+            // Access denied and the like: the key is there.
+            return true;
+        }
     }
+
+    // NTE_BAD_KEYSET and NTE_NOT_FOUND: no key of that name.
+    private const int NteBadKeyset = unchecked((int)0x80090016);
+    private const int NteNotFound = unchecked((int)0x80090011);
 
     /// <summary>Creates the key <paramref name="name"/> for the account this process runs as; it must not exist
     /// yet.</summary>

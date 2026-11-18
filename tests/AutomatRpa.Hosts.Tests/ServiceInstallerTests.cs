@@ -234,7 +234,7 @@ public sealed class ServiceInstallerTests : IDisposable
             "--state", Path.Combine(root, "agent state"), "--python", python, "--allow", "127.0.0.1");
         Assert.True(installAgent.Code == 0, $"install agent: {installAgent.Output}\n{installAgent.Error}");
         var enroll = Domain(code.Output.Trim() + "\n", "agent", "enroll", "--core", "https://localhost:7443", "--name", "demo-agent");
-        Assert.True(enroll.Code == 0, $"enroll: {enroll.Output}\n{enroll.Error}");
+        Assert.True(enroll.Code == 0, $"enroll: {enroll.Output}\n{enroll.Error}\nagent log:\n{ReadShared(Path.Combine(root, "agent state", "logs", "agent.log"))}");
 
         // The operator, from the CLI: login, the folder, three flows.
         var login = WaitFor(() => Domain(password + "\n", "login", "--server", "https://localhost:8443", "--user", "demo.admin", "--pin", pin) is { Code: 0 } l ? l.Output : null);

@@ -10,7 +10,7 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | --- | --- | --- | --- |
 | Relatório de Descoberta | [`discovery-report.md`](discovery-report.md) | Problema, objetivos, público, escopo da v1, casos de uso, restrições, riscos | v1.0 |
 | Especificação de Requisitos | [`requirements/specification.md`](requirements/specification.md) | RF-001 a RF-029, RNF-001 a RNF-020, critérios de aceitação (CA-xxx.n), matriz de rastreabilidade | Aprovada |
-| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-118 e índice de ADRs | Vigente |
+| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-119 e índice de ADRs | Vigente |
 | ADRs | [`adr/`](adr/) | Decisões arquiteturais (ADR-nnn) | ADR-001 a 013 aceitas |
 | Arquitetura v0 e modelo de ameaças | [`architecture/architecture-v0.md`](architecture/architecture-v0.md) | Componentes, princípios AP-01 a AP-08, implantação, ameaças T-01 a T-15 | Proposta; princípios AP-01 a AP-08 aprovados (DEC-71) |
 | Modelo de dados | [`architecture/data-model.md`](architecture/data-model.md) e [`architecture/schema/`](architecture/schema/) | Armazenamentos, tabelas, restrições, máquinas de estados, consistência, retenção e capacidade | Aceito (DEC-79) |
@@ -26,7 +26,7 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | Relatório do marco M3 | [`plan/m3-report.md`](plan/m3-report.md) | Critério de saída, entregas, demonstração, desvios, medições e revisão curta do M3 (protótipo, versão 0.1) | Entregue em 18/11/2026 |
 | Política de compatibilidade | [`operations/compatibility.md`](operations/compatibility.md) | Plataformas e contratos públicos, versões e descontinuação (RNF-011) | Publicada para o M3 |
 | Instalação segura e guarda da recuperação | [`operations/installation-security.md`](operations/installation-security.md) | Sequência mínima, endurecimento, custódia e limites do que foi validado | Regras do instalador do M3 |
-| Instalação da 0.1 | [`operations/installation.md`](operations/installation.md) | Comandos do instalador, configuração inicial, agente, uso e remoção (RNF-010, DEC-115 a DEC-118) | Escrita para o M3; validação por pessoa externa pendente |
+| Instalação da 0.1 | [`operations/installation.md`](operations/installation.md) | Comandos do instalador, configuração inicial, agente, uso e remoção (RNF-010, DEC-115 a DEC-119) | Escrita para o M3; validação por pessoa externa pendente |
 | Estado consolidado em 16/11 | [`plan/delivery-status-2026-11-16.md`](plan/delivery-status-2026-11-16.md) | Merges, PRs preparados, testes, decisões e orçamento do Actions bloqueando CI | M3 parcial, M8 não entregue |
 | Preparação do M3 | [`plan/m3-preparation-report.md`](plan/m3-preparation-report.md) | Verificações, entregas preparadas, bloqueio de merge e ações humanas | Preparação; M3 não encerrado |
 | Estado da execução autônoma | [`plan/autonomous-execution-state.md`](plan/autonomous-execution-state.md) | Auditoria, matriz da missão, propostas a confirmar, subagentes e próxima tarefa (em inglês) | Registro de trabalho, não fonte de verdade |

@@ -44,7 +44,9 @@ public sealed class LogAgentAdminAudit(TextWriter log, TimeProvider clock) : IAg
 /// <summary>Authorizes and audits every call of the agent's channel, as the core's channel does (ADR-013, rules 3
 /// and 4): the caller comes from the transport, a refused caller gets PERMISSION_DENIED before the method runs,
 /// and every call leaves one audit record.</summary>
-public sealed class AgentAdminAuthorization(IAgentAdminCallerSource callers, IAgentAdminAudit audit) : Interceptor
+/// <para>A failure that is not an answer of the method reaches the client only as "Exception was thrown by
+/// handler", so it goes to the agent's log with the action, never with the request (RNF-006, RF-011).</para>
+public sealed class AgentAdminAuthorization(IAgentAdminCallerSource callers, IAgentAdminAudit audit, AgentAdminOptions options) : Interceptor
 {
     /// <summary>The key under which the authorized caller is kept in the call's <c>HttpContext.Items</c>.</summary>
     public const string CallerKey = "automatrpa.agent_admin.caller";
@@ -81,6 +83,11 @@ public sealed class AgentAdminAuthorization(IAgentAdminCallerSource callers, IAg
         catch (Exception error)
         {
             audit.Record(new AgentAdminAuditRecord(caller, action, "failed", error is RpcException rpc ? rpc.StatusCode.ToString() : "internal", slot));
+            if (error is not RpcException)
+            {
+                options.Log?.Invoke($"{action} failed on an unexpected error: {error}");
+            }
+
             throw;
         }
     }
@@ -220,7 +227,11 @@ public sealed class AgentAdminService(AgentAdminOptions options) : AgentAdmin.Ag
 /// <param name="ProductVersion">The agent's version.</param>
 /// <param name="Passwords">The slot passwords.</param>
 /// <param name="Enrollment">Enrolls the agent from its own process (DEC-115), or null where the channel does not.</param>
-public sealed record AgentAdminOptions(string ProductVersion, ISlotPasswords Passwords, IAgentEnrollment? Enrollment = null);
+public sealed record AgentAdminOptions(string ProductVersion, ISlotPasswords Passwords, IAgentEnrollment? Enrollment = null)
+{
+    /// <summary>The agent's log, for a failure the channel cannot report in a response.</summary>
+    public Action<string>? Log { get; init; }
+}
 
 /// <summary>The enrollment the agent's channel runs inside the agent's process, so the key belongs to the
 /// agent service's account (DEC-94, DEC-115).</summary>

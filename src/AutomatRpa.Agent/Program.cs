@@ -299,7 +299,7 @@ public static class Program
         if (OperatingSystem.IsWindows())
         {
             passwords = new StoredSlotPasswords(new SlotPasswordStore(Path.Combine(state, "slots.json")), slotAccounts);
-            var options = new AgentAdminOptions(ProductVersion(), passwords, new ChannelEnrollment(credentials));
+            var options = new AgentAdminOptions(ProductVersion(), passwords, new ChannelEnrollment(credentials)) { Log = error.WriteLine };
             admin = AgentAdminHost.StartNamedPipeAsync(options, audit, cancellation: stop).GetAwaiter().GetResult();
         }
 
