@@ -38,4 +38,142 @@ public sealed class RoleGrants(SqliteConnection connection)
             return list;
         }
     }
+
+    /// <summary>The grant <paramref name="id"/> of a person, or null (a grant to a directory group is not one of
+    /// the M3 routes). The caller holds <c>PlatformDatabase.Gate</c>.</summary>
+    public RoleGrantRecord? Find(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return Read("WHERE id = @id AND user_id IS NOT NULL", ("@id", id)).SingleOrDefault();
+    }
+
+    /// <summary>Up to <paramref name="limit"/> grants to people in <paramref name="environmentIds"/>, oldest first,
+    /// after <paramref name="after"/>, of <paramref name="userId"/> when it is given.</summary>
+    public IReadOnlyList<RoleGrantRecord> List(IReadOnlyCollection<string> environmentIds, string? userId, RoleGrantListPosition? after, int limit)
+    {
+        ArgumentNullException.ThrowIfNull(environmentIds);
+        if (environmentIds.Count == 0)
+        {
+            return [];
+        }
+
+        var parameters = new List<(string, object)>();
+        var names = new List<string>();
+        foreach (var environment in environmentIds)
+        {
+            var name = "@e" + names.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            names.Add(name);
+            parameters.Add((name, environment));
+        }
+
+        var where = $"WHERE user_id IS NOT NULL AND environment_id IN ({string.Join(", ", names)})";
+        if (userId is not null)
+        {
+            where += " AND user_id = @user";
+            parameters.Add(("@user", userId));
+        }
+
+        if (after is not null)
+        {
+            where += " AND (granted_at > @at OR (granted_at = @at AND id > @id))";
+            parameters.Add(("@at", after.GrantedAt));
+            parameters.Add(("@id", after.Id));
+        }
+
+        return Read($"{where} ORDER BY granted_at, id LIMIT {limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}", [.. parameters]);
+    }
+
+    /// <summary>Whether <paramref name="userId"/> already holds <paramref name="role"/> in that environment and folder.</summary>
+    public bool Exists(string userId, string role, string environmentId, string? folderId) =>
+        Read("WHERE user_id = @user AND role = @role AND environment_id = @environment AND COALESCE(folder_id, '') = @folder",
+            ("@user", userId), ("@role", role), ("@environment", environmentId), ("@folder", folderId ?? string.Empty)).Count > 0;
+
+    /// <summary>Grants <paramref name="role"/> to a person, in the caller's shared transaction, which writes the
+    /// audit record and commits (RF-019, RF-020). The caller has checked the role, the environment, the folder,
+    /// the user and that the grant is new.</summary>
+    /// <exception cref="InvalidOperationException">No shared transaction is open.</exception>
+    public RoleGrantRecord Create(string userId, string role, string environmentId, string? folderId, string grantedBy, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(role);
+        ArgumentException.ThrowIfNullOrWhiteSpace(environmentId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(grantedBy);
+        var tx = PlatformDatabase.CurrentTransaction(connection) ?? throw new InvalidOperationException("a grant is created inside a shared transaction");
+        var id = Guid.CreateVersion7(at).ToString();
+        using var command = connection.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = """
+            INSERT INTO role_grants (id, user_id, role, environment_id, folder_id, granted_by, granted_at) VALUES (@id, @user, @role, @environment, @folder, @by, @at);
+            """;
+        command.Parameters.AddWithValue("@id", id);
+        command.Parameters.AddWithValue("@user", userId);
+        command.Parameters.AddWithValue("@role", role);
+        command.Parameters.AddWithValue("@environment", environmentId);
+        command.Parameters.AddWithValue("@folder", (object?)folderId ?? DBNull.Value);
+        command.Parameters.AddWithValue("@by", grantedBy);
+        command.Parameters.AddWithValue("@at", at.ToUnixTimeMilliseconds());
+        command.ExecuteNonQuery();
+        return Find(id)!;
+    }
+
+    /// <summary>Removes the grant <paramref name="id"/>, in the caller's shared transaction.</summary>
+    /// <exception cref="InvalidOperationException">No shared transaction is open.</exception>
+    public bool Delete(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        using var command = connection.CreateCommand();
+        command.Transaction = PlatformDatabase.CurrentTransaction(connection) ?? throw new InvalidOperationException("a grant is removed inside a shared transaction");
+        command.CommandText = "DELETE FROM role_grants WHERE id = @id AND user_id IS NOT NULL;";
+        command.Parameters.AddWithValue("@id", id);
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    /// <summary>How many grants of the Administrator role on the whole of <paramref name="environmentId"/> (no
+    /// folder) active people hold: the grants that keep the environment administrable.</summary>
+    public long EnvironmentAdministrators(string environmentId)
+    {
+        ArgumentNullException.ThrowIfNull(environmentId);
+        using var command = connection.CreateCommand();
+        command.Transaction = PlatformDatabase.CurrentTransaction(connection);
+        command.CommandText = """
+            SELECT COUNT(*) FROM role_grants g JOIN users u ON u.id = g.user_id
+            WHERE g.role = 'administrator' AND g.environment_id = @environment AND g.folder_id IS NULL AND u.status = 'active';
+            """;
+        command.Parameters.AddWithValue("@environment", environmentId);
+        return (long)command.ExecuteScalar()!;
+    }
+
+    private List<RoleGrantRecord> Read(string tail, params (string Name, object Value)[] parameters)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = PlatformDatabase.CurrentTransaction(connection);
+        command.CommandText = "SELECT id, user_id, role, environment_id, folder_id, granted_by, granted_at FROM role_grants " + tail + ";";
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        using var rows = command.ExecuteReader();
+        var list = new List<RoleGrantRecord>();
+        while (rows.Read())
+        {
+            list.Add(new RoleGrantRecord(rows.GetString(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.IsDBNull(4) ? null : rows.GetString(4),
+                rows.GetString(5), rows.GetInt64(6)));
+        }
+
+        return list;
+    }
 }
+
+/// <summary>A role grant to a person as the public API shows it (RF-019, DEC-37; Data model, <c>role_grants</c>).</summary>
+/// <param name="Id">The grant's id.</param>
+/// <param name="UserId">The person.</param>
+/// <param name="Role">One of <see cref="LocalUsers.Roles"/>.</param>
+/// <param name="EnvironmentId">The environment's id.</param>
+/// <param name="FolderId">The folder, or null for the whole environment.</param>
+/// <param name="GrantedBy">Who granted it: the granting user's id, or the operating-system user of the setup.</param>
+/// <param name="GrantedAt">When, in Unix milliseconds.</param>
+public sealed record RoleGrantRecord(string Id, string UserId, string Role, string EnvironmentId, string? FolderId, string GrantedBy, long GrantedAt);
+
+/// <summary>The keyset position of a grant list.</summary>
+public sealed record RoleGrantListPosition(long GrantedAt, string Id);

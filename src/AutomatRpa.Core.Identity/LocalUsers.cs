@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AutomatRpa.Abstractions.Audit;
@@ -5,6 +6,21 @@ using AutomatRpa.Core.Persistence;
 using Microsoft.Data.Sqlite;
 
 namespace AutomatRpa.Core.Identity;
+
+/// <summary>A user as the public API shows it (RF-019; Data model, <c>users</c>): never the password hash.</summary>
+/// <param name="Id">The user's id.</param>
+/// <param name="Username">The login name.</param>
+/// <param name="DisplayName">The person's name.</param>
+/// <param name="Kind"><c>local</c> or <c>directory</c>.</param>
+/// <param name="Status"><c>active</c> or <c>disabled</c>.</param>
+/// <param name="CreatedAt">When it was created, in Unix milliseconds.</param>
+/// <param name="LastLoginAt">The last successful login, in Unix milliseconds.</param>
+/// <param name="Version">The row version (ETag).</param>
+public sealed record UserRecord(string Id, string Username, string DisplayName, string Kind, string Status, long CreatedAt, long? LastLoginAt, long Version);
+
+/// <summary>The keyset position of a user list: after the user created at <paramref name="CreatedAt"/> with
+/// <paramref name="Id"/>.</summary>
+public sealed record UserListPosition(long CreatedAt, string Id);
 
 /// <summary>Local users (RF-019): <c>users</c> and <c>role_grants</c>. Every change joins the caller's shared
 /// transaction when one is open, and writes its audit record in it (RF-020).</summary>
@@ -94,6 +110,100 @@ public sealed partial class LocalUsers(SqliteConnection connection, IAuditTrail 
                 tx.Dispose();
             }
         }
+    }
+
+    /// <summary>Whether <paramref name="username"/> is a valid login name.</summary>
+    public static bool ValidUsername(string? username) => username is not null && UsernamePattern().IsMatch(username);
+
+    /// <summary>Why <paramref name="displayName"/> is not acceptable, or null.</summary>
+    public static string? DisplayNameProblem(string? displayName) =>
+        string.IsNullOrWhiteSpace(displayName) || displayName.Trim().Length > 200 ? "the display name has 1 to 200 characters" : null;
+
+    /// <summary>The user <paramref name="id"/>, or null. Reads in the caller's shared transaction when one is open;
+    /// the caller holds <c>PlatformDatabase.Gate</c>.</summary>
+    public UserRecord? Find(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return Read("WHERE id = @id", ("@id", id)).SingleOrDefault();
+    }
+
+    /// <summary>Whether a user named <paramref name="username"/> exists, in any letter case (<c>COLLATE NOCASE</c>).</summary>
+    public bool Exists(string username)
+    {
+        ArgumentNullException.ThrowIfNull(username);
+        return Read("WHERE username = @username", ("@username", username)).Count > 0;
+    }
+
+    /// <summary>Up to <paramref name="limit"/> users, oldest first, after <paramref name="after"/>.</summary>
+    public IReadOnlyList<UserRecord> List(UserListPosition? after, int limit)
+    {
+        var take = limit.ToString(CultureInfo.InvariantCulture);
+        return after is null
+            ? Read($"ORDER BY created_at, id LIMIT {take}")
+            : Read($"WHERE created_at > @at OR (created_at = @at AND id > @id) ORDER BY created_at, id LIMIT {take}", ("@at", after.CreatedAt), ("@id", after.Id));
+    }
+
+    /// <summary>Creates a local user without any role (RF-019: an Administrator creates users). Runs in the
+    /// caller's shared transaction, which also writes the audit record and commits; the caller holds
+    /// <c>PlatformDatabase.Gate</c> and has checked that the name is free.</summary>
+    /// <param name="username">The login name.</param>
+    /// <param name="displayName">The person's name.</param>
+    /// <param name="password">The password. The caller zeroes it.</param>
+    /// <returns>The new user.</returns>
+    /// <exception cref="ArgumentException">A bad user name, display name or password.</exception>
+    /// <exception cref="InvalidOperationException">No shared transaction is open.</exception>
+    public UserRecord CreateLocal(string username, string displayName, ReadOnlySpan<char> password)
+    {
+        if (!ValidUsername(username))
+        {
+            throw new ArgumentException("a user name has 2 to 64 letters, digits, '.', '_', '@' and '-', and starts with a letter or a digit", nameof(username));
+        }
+
+        if (DisplayNameProblem(displayName) is { } problem)
+        {
+            throw new ArgumentException(problem, nameof(displayName));
+        }
+
+        var tx = PlatformDatabase.CurrentTransaction(connection) ?? throw new InvalidOperationException("a user is created inside a shared transaction");
+        var hash = PasswordHasher.Hash(password);
+        var now = clock.GetUtcNow();
+        var id = Guid.CreateVersion7(now).ToString();
+        Execute(tx, """
+            INSERT INTO users (id, username, display_name, kind, password_hash, created_at) VALUES (@id, @username, @display, 'local', @hash, @at);
+            """, ("@id", id), ("@username", username), ("@display", displayName.Trim()), ("@hash", hash), ("@at", now.ToUnixTimeMilliseconds()));
+        return Find(id)!;
+    }
+
+    /// <summary>Whether <paramref name="password"/> is the password of the local user <paramref name="id"/>.</summary>
+    public bool HasPassword(string id, ReadOnlySpan<char> password)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        using var command = connection.CreateCommand();
+        command.Transaction = PlatformDatabase.CurrentTransaction(connection);
+        command.CommandText = "SELECT password_hash FROM users WHERE id = @id AND kind = 'local';";
+        command.Parameters.AddWithValue("@id", id);
+        return PasswordHasher.Verify(command.ExecuteScalar() as string, password);
+    }
+
+    private List<UserRecord> Read(string tail, params (string Name, object Value)[] parameters)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = PlatformDatabase.CurrentTransaction(connection);
+        command.CommandText = "SELECT id, username, display_name, kind, status, created_at, last_login_at, version FROM users " + tail + ";";
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        using var rows = command.ExecuteReader();
+        var list = new List<UserRecord>();
+        while (rows.Read())
+        {
+            list.Add(new UserRecord(rows.GetString(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetString(4), rows.GetInt64(5),
+                rows.IsDBNull(6) ? null : rows.GetInt64(6), rows.GetInt64(7)));
+        }
+
+        return list;
     }
 
     private void Execute(SqliteTransaction transaction, string sql, params (string Name, object Value)[] parameters)

@@ -27,6 +27,8 @@ servers:
 tags:
   - name: Session
     description: Login, logout and the identity of the caller (RF-019).
+  - name: Users
+    description: Local users and role grants per environment and folder (RF-019, DEC-37).
   - name: Installation
     description: Mode and environments of the installation (RF-026).
   - name: Flows
@@ -315,6 +317,187 @@ paths:
         '204': { description: Revoked. The next request with it is a 401. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      summary: List the users of the installation
+      description: |
+        Users belong to the installation, not to an environment: the caller needs `users.manage` on the whole of at
+        least one environment (provisional, M3). Oldest first. Never carries a password or its hash.
+      x-permission: users.manage
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of users.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    post:
+      tags: [Users]
+      operationId: createUser
+      summary: Create a local user, without any role
+      description: |
+        A local account with a password (RF-019). Roles come from `POST /role-grants`. A password outside the
+        policy answers 422 `auth.password_policy`; a name in use, in any letter case, answers 409
+        `resource.name_taken`. The password is never returned, audited or kept in the idempotency record: a repeat
+        with the same key and another password is a 422 `idempotency_key_reused`. Directory (AD) users and
+        `PATCH /users/{userId}` come later.
+      x-permission: users.manage
+      x-audit: user.create
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewUser' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '200':
+          description: A repeat of an earlier request with the same `Idempotency-Key` (`Idempotent-Replayed`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /users/{userId}:
+    get:
+      tags: [Users]
+      operationId: getUser
+      summary: One user
+      x-permission: users.manage
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: The user.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /role-grants:
+    get:
+      tags: [Users]
+      operationId: listRoleGrants
+      summary: Role grants to people in the environments the caller administers
+      description: |
+        The grants of the environments where the caller holds `users.manage` on the whole environment (provisional,
+        M3), oldest first. Naming an environment the caller does not administer answers 403.
+      x-permission: users.manage
+      parameters:
+        - name: userId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: environment
+          in: query
+          schema: { $ref: '#/components/schemas/EnvironmentName' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of grants.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleGrantList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    post:
+      tags: [Users]
+      operationId: createRoleGrant
+      summary: Grant a role to a person in an environment, optionally in one folder
+      description: |
+        RF-019, DEC-37. The caller needs `users.manage` on the whole of the grant's environment (provisional, M3).
+        The environment is required in mixed mode and implied otherwise. An unknown role or environment answers
+        422; an unknown user, or a folder that is not of the environment, 404; a grant that exists, 409
+        `role_grant.exists`. It takes effect at the person's next request: roles are read on every request, for
+        sessions and tokens alike.
+      x-permission: users.manage
+      x-audit: role_grant.create
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewRoleGrant' }
+      responses:
+        '201':
+          description: Granted.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleGrant' }
+        '200':
+          description: A repeat of an earlier request with the same `Idempotency-Key` (`Idempotent-Replayed`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleGrant' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /role-grants/{grantId}:
+    delete:
+      tags: [Users]
+      operationId: deleteRoleGrant
+      summary: Revoke a role grant, at the person's next request
+      description: |
+        A grant of an environment the caller does not administer answers 404. The last environment-wide
+        Administrator grant of an active person in an environment is never removed: 409
+        `role_grant.last_administrator` (provisional, M3).
+      x-permission: users.manage
+      x-audit: role_grant.delete
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/GrantId'
+      responses:
+        '204': { description: Revoked. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /installation:
     get:
@@ -1084,6 +1267,16 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    GrantId:
+      name: grantId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
 
   responses:
     Maintenance:
@@ -1602,6 +1795,75 @@ components:
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/FlowVersionSummary' } }
         page: { $ref: '#/components/schemas/PageInfo' }
+    Role:
+      type: string
+      enum: [administrator, developer, approver, operator, reader, auditor]
+    User:
+      type: object
+      description: A person's account (RF-019). There is no field that holds the password or its hash.
+      additionalProperties: false
+      required: [id, username, displayName, kind, status, createdAt, lastLoginAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string }
+        displayName: { type: string }
+        kind: { type: string, enum: [local, directory] }
+        status: { type: string, enum: [active, disabled] }
+        createdAt: { type: string, format: date-time }
+        lastLoginAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer, description: 'The `ETag` of the user.' }
+    UserList:
+      type: object
+      required: [items, page]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/User' } }
+        page: { $ref: '#/components/schemas/PageInfo' }
+    NewUser:
+      type: object
+      required: [username, displayName, password]
+      properties:
+        username:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._@-]{1,63}$'
+          description: Unique in any letter case.
+        displayName: { type: string, minLength: 1, maxLength: 200 }
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 12
+          maxLength: 256
+          description: Provisional policy (DEC-99, DEC-100); never returned or audited.
+    RoleGrant:
+      type: object
+      description: A role of a person in an environment and, optionally, one folder of it (RF-019, DEC-37).
+      required: [id, userId, role, environment, folderId, grantedBy, grantedAt]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        role: { $ref: '#/components/schemas/Role' }
+        environment: { $ref: '#/components/schemas/EnvironmentName' }
+        folderId: { type: [string, 'null'], format: uuid, description: 'Null: the whole environment.' }
+        grantedBy:
+          type: string
+          description: The id of the user who granted it, or the operating-system user of the initial setup.
+        grantedAt: { type: string, format: date-time }
+    RoleGrantList:
+      type: object
+      required: [items, page]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/RoleGrant' } }
+        page: { $ref: '#/components/schemas/PageInfo' }
+    NewRoleGrant:
+      type: object
+      required: [userId, role]
+      properties:
+        userId: { type: string, format: uuid }
+        role: { $ref: '#/components/schemas/Role' }
+        environment:
+          $ref: '#/components/schemas/EnvironmentName'
+          description: Required in mixed mode; implied otherwise.
+        folderId: { type: [string, 'null'], format: uuid, description: 'Omitted or null: the whole environment.' }
     RunPage:
       type: object
       required: [items, page, position]

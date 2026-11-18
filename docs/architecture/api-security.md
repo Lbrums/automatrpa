@@ -87,6 +87,9 @@ body as authentication entry points; this does not create anonymous access to pr
 | 403 | `permission.denied` | Visible resource but insufficient permission |
 | 404 | `resource.not_found` | Missing or invisible version, step, attempt or flow |
 | 409 | `flow.version_mismatch` | Active version belongs to another flow |
+| 409 | `resource.name_taken` | `POST /users` with a user name in use, in any letter case |
+| 409 | `role_grant.exists` | `POST /role-grants` for a grant the person already holds (provisional) |
+| 409 | `role_grant.last_administrator` | Removing the last environment-wide Administrator grant of an active person in an environment (provisional) |
 | 412 | `precondition.failed` | Stale If-Match |
 | 422 | `auth.password_policy` | New password outside provisional policy |
 | 428 | `precondition.required` | Missing required If-Match |
@@ -115,6 +118,11 @@ contain only an outcome code and non-secret subject identity when known, not the
 | `rate.denied` | Request or stream limit refusal; policy name and retry-after |
 | `flow.version.activate` | Flow and version ids, prior and new resource versions |
 | `flow.version.download` | Flow/version id downloaded, as required by RNF-016 |
+| `user.create` | Local user created by an Administrator, target the user and its name; never the password or its hash |
+| `role_grant.create` | Role granted, environment of the grant; user id, role, environment and folder in the detail |
+| `role_grant.delete` | Role grant revoked, with the same detail as its creation |
+
+`user.create_first_administrator` stays the action of the initial setup through the local CLI (CA-019.6).
 
 Read-only metadata routes do not need successful-action audits. They still audit authorization refusals.
 Existing `flow.create`, `flow.version.create`, `run.create`, `run.cancel` and other route actions retain

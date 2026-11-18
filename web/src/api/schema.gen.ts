@@ -310,6 +310,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/role-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Role grants to people in the environments the caller administers
+         * @description The grants of the environments where the caller holds `users.manage` on the whole environment (provisional,
+         *     M3), oldest first. Naming an environment the caller does not administer answers 403.
+         */
+        get: operations["listRoleGrants"];
+        put?: never;
+        /**
+         * Grant a role to a person in an environment, optionally in one folder
+         * @description RF-019, DEC-37. The caller needs `users.manage` on the whole of the grant's environment (provisional, M3).
+         *     The environment is required in mixed mode and implied otherwise. An unknown role or environment answers
+         *     422; an unknown user, or a folder that is not of the environment, 404; a grant that exists, 409
+         *     `role_grant.exists`. It takes effect at the person's next request: roles are read on every request, for
+         *     sessions and tokens alike.
+         */
+        post: operations["createRoleGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/role-grants/{grantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a role grant, at the person's next request
+         * @description A grant of an environment the caller does not administer answers 404. The last environment-wide
+         *     Administrator grant of an active person in an environment is never removed: 409
+         *     `role_grant.last_administrator` (provisional, M3).
+         */
+        delete: operations["deleteRoleGrant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs": {
         parameters: {
             query?: never;
@@ -580,6 +631,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the users of the installation
+         * @description Users belong to the installation, not to an environment: the caller needs `users.manage` on the whole of at
+         *     least one environment (provisional, M3). Oldest first. Never carries a password or its hash.
+         */
+        get: operations["listUsers"];
+        put?: never;
+        /**
+         * Create a local user, without any role
+         * @description A local account with a password (RF-019). Roles come from `POST /role-grants`. A password outside the
+         *     policy answers 422 `auth.password_policy`; a name in use, in any letter case, answers 409
+         *     `resource.name_taken`. The password is never returned, audited or kept in the idempotency record: a repeat
+         *     with the same key and another password is a 422 `idempotency_key_reused`. Directory (AD) users and
+         *     `PATCH /users/{userId}` come later.
+         */
+        post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One user */
+        get: operations["getUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -765,6 +862,28 @@ export interface components {
             /** @description `seq` of the last line returned; use it as `after`. */
             position: number;
         };
+        NewRoleGrant: {
+            /** @description Required in mixed mode; implied otherwise. */
+            environment?: components["schemas"]["EnvironmentName"];
+            /**
+             * Format: uuid
+             * @description Omitted or null: the whole environment.
+             */
+            folderId?: string | null;
+            role: components["schemas"]["Role"];
+            /** Format: uuid */
+            userId: string;
+        };
+        NewUser: {
+            displayName: string;
+            /**
+             * Format: password
+             * @description Provisional policy (DEC-99, DEC-100); never returned or audited.
+             */
+            password: string;
+            /** @description Unique in any letter case. */
+            username: string;
+        };
         PageInfo: {
             limit: number;
             nextCursor?: string | null;
@@ -800,6 +919,30 @@ export interface components {
             title: string;
             /** @description Stable URI-like identifier of the kind of problem. */
             type: string;
+        };
+        /** @enum {string} */
+        Role: "administrator" | "developer" | "approver" | "operator" | "reader" | "auditor";
+        /** @description A role of a person in an environment and, optionally, one folder of it (RF-019, DEC-37). */
+        RoleGrant: {
+            environment: components["schemas"]["EnvironmentName"];
+            /**
+             * Format: uuid
+             * @description Null: the whole environment.
+             */
+            folderId: string | null;
+            /** Format: date-time */
+            grantedAt: string;
+            /** @description The id of the user who granted it, or the operating-system user of the initial setup. */
+            grantedBy: string;
+            /** Format: uuid */
+            id: string;
+            role: components["schemas"]["Role"];
+            /** Format: uuid */
+            userId: string;
+        };
+        RoleGrantList: {
+            items: components["schemas"]["RoleGrant"][];
+            page: components["schemas"]["PageInfo"];
         };
         Run: {
             artifacts?: {
@@ -991,6 +1134,27 @@ export interface components {
         StepRunState: "pending" | "running" | "waiting_retry" | "succeeded" | "failed" | "skipped" | "cancelled";
         /** @enum {string} */
         TriggerKind: "manual" | "schedule" | "api" | "subflow" | "retry_run" | "ide";
+        /** @description A person's account (RF-019). There is no field that holds the password or its hash. */
+        User: {
+            /** Format: date-time */
+            createdAt: string;
+            displayName: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "local" | "directory";
+            /** Format: date-time */
+            lastLoginAt: string | null;
+            /** @enum {string} */
+            status: "active" | "disabled";
+            username: string;
+            /** @description The `ETag` of the user. */
+            version: number;
+        };
+        UserList: {
+            items: components["schemas"]["User"][];
+            page: components["schemas"]["PageInfo"];
+        };
         ValidationResult: {
             /** @description Hash the content would have as a version (CA-025.6). */
             contentHash?: string | null;
@@ -1121,6 +1285,7 @@ export interface components {
         /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
         Environment: "production" | "development";
         FlowId: string;
+        GrantId: string;
         /**
          * @description Repeats of the same request return the same result (CA-017.2). Kept for at least 24 hours (provisional,
          *     configurable). The same key with another body is a 422 `idempotency_key_reused`.
@@ -1132,6 +1297,7 @@ export interface components {
         RunId: string;
         SecretId: string;
         StepRunId: string;
+        UserId: string;
         VersionId: string;
     };
     requestBodies: never;
@@ -1700,6 +1866,125 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listRoleGrants: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                environment?: components["schemas"]["EnvironmentName"];
+                limit?: components["parameters"]["Limit"];
+                userId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of grants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleGrantList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createRoleGrant: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Repeats of the same request return the same result (CA-017.2). Kept for at least 24 hours (provisional,
+                 *     configurable). The same key with another body is a 422 `idempotency_key_reused`.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRoleGrant"];
+            };
+        };
+        responses: {
+            /** @description A repeat of an earlier request with the same `Idempotency-Key` (`Idempotent-Replayed`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleGrant"];
+                };
+            };
+            /** @description Granted. */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleGrant"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    deleteRoleGrant: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                grantId: components["parameters"]["GrantId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };
@@ -2274,6 +2559,117 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of users. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createUser: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Repeats of the same request return the same result (CA-017.2). Kept for at least 24 hours (provisional,
+                 *     configurable). The same key with another body is a 422 `idempotency_key_reused`.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewUser"];
+            };
+        };
+        responses: {
+            /** @description A repeat of an earlier request with the same `Idempotency-Key` (`Idempotent-Replayed`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Created. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
         };
     };
 }
