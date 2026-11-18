@@ -312,6 +312,15 @@ public sealed class CoreRuntime : IAsyncDisposable
                 agents = app;
                 AgentChannel = channel;
                 StepTypes = stepTypes;
+                if (Setup.Current() is { } withEnvironments)
+                {
+                    var folders = Identity.DefaultFolders.Ensure(catalogConnection, [.. withEnvironments.Environments.Select(e => e.Id)], clock);
+                    if (folders > 0)
+                    {
+                        options.Log.WriteLine($"created the folder '{Identity.DefaultFolders.Name}' in {folders} environment(s) without any (DEC-117)");
+                    }
+                }
+
                 if (options.CatalogRoot is { } catalog && Setup.Current() is { } installed)
                 {
                     var standard = InitialCatalog.Publish(catalog, stepTypes, [.. installed.Environments.Select(e => e.Id)], options.Log.WriteLine);

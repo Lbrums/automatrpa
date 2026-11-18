@@ -237,6 +237,16 @@
       "expression": "MIT",
       "reason": "Type-only dependency of the development tooling. Its package metadata declares \"(MIT OR CC0-1.0)\"; the check reads OR as AND, so the MIT option is elected here. Never shipped.",
       "metadata_license": "(MIT OR CC0-1.0)"
+    },
+    {
+      "ecosystem": "pypi",
+      "package": "greenlet",
+      "version": "3.5.6",
+      "license_file": "licenses/LICENSE",
+      "sha256": "769831d6e5dfaf2c20802faccff1fafb4c2025dd8f6253dfa47fcad59d4d0979",
+      "expression": "MIT AND PSF-2.0",
+      "scope": "development",
+      "reason": "Dependency of playwright in the interpreter of the M3 demonstration's web scenario (CI only, tests/AutomatRpa.Hosts.Tests/demo-requirements.txt). MIT for greenlet, PSF-2.0 for the few files derived from Stackless Python (licenses/LICENSE says which); both permissive, PSF-2.0 is not in the allowed list, so this test-only use is reviewed. Never shipped with the product; the homologated catalog of M6 reviews it again."
     }
   ]
 }

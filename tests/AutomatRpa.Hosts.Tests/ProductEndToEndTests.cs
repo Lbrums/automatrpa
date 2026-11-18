@@ -264,6 +264,9 @@ public sealed class ProductEndToEndTests : IAsyncDisposable
         Assert.Contains(http.Files, f => f.Path == "sdk/automatrpa/step.py");
         Assert.Equal("standard", Query("SELECT origin FROM step_types WHERE name = 'std.data.csv_sum';", r => r.GetString(0)).Single());
         Assert.NotNull(core.StepTypes.Listing(environmentId, "std.web.page_title", "1.0.0"));
+        // DEC-117: the environment has its default folder, created once.
+        Assert.Equal(["default"], Query($"SELECT name FROM folders WHERE environment_id = '{environmentId}';", r => r.GetString(0)));
+        Assert.Equal(0, AutomatRpa.Core.Identity.DefaultFolders.Ensure(PlatformDatabase.Open(Path.Combine(directory, "core", "platform.db")), [environmentId], TimeProvider.System));
         await StartAgent();
 
         // The API scenario reads a JSON document from a local server; the data scenario sums a column exactly.

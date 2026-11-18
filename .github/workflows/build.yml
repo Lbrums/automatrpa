@@ -42,6 +42,27 @@ jobs:
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: "3.12"
+      # The M3 demonstration (N4, DEC-111) installs the hosts as services and drives them like an operator: the
+      # core serves the built web UI, and the agent's interpreter has Playwright with its Chromium inside the
+      # package (PLAYWRIGHT_BROWSERS_PATH=0), where the slot accounts can read it (RF-013, part; DEC-116).
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        if: runner.os == 'Windows'
+        with:
+          node-version: "22"
+      - name: Build the web UI the core ships
+        if: runner.os == 'Windows'
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Interpreter of the demonstration's web scenario
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: "0"
+        run: |
+          python -m pip install --require-hashes --no-deps -r tests/AutomatRpa.Hosts.Tests/demo-requirements.txt
+          python eng/python_license_check.py tests/AutomatRpa.Hosts.Tests/demo-requirements.txt
+          python -m playwright install chromium
+          "ARP_DEMO_PYTHON=$((Get-Command python).Source)" >> $env:GITHUB_ENV
       - name: Restore (locked)
         run: dotnet restore AutomatRpa.slnx --locked-mode
       - name: Check formatting
