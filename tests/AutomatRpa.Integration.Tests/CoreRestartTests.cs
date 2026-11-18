@@ -81,8 +81,8 @@ public sealed class CoreRestartTests : IAsyncDisposable
         await Task.Yield();
         if (protectorCreated && OperatingSystem.IsWindows())
         {
-            // The setup made the vault's machine key under the product's name, where no installation had one.
-            CngRsaKeys.Delete(CoreSetup.ProtectorKeyName);
+            // The setup made the vault's machine key of this data folder (DEC-118).
+            CngRsaKeys.Delete(AutomatRpa.Abstractions.Keys.VaultKeyNames.Protector(data));
         }
 
         foreach (var dir in new[] { data, executions, agentState, attempts, adminFolder })
@@ -111,7 +111,7 @@ public sealed class CoreRestartTests : IAsyncDisposable
         AdminPipe = OperatingSystem.IsWindows() ? adminPipe : null,
     };
 
-    /// <summary>On Windows the setup creates the vault's CNG machine key under the product's fixed name (ADR-012),
+    /// <summary>On Windows the setup creates the vault's CNG machine key of the data folder (ADR-012, DEC-118),
     /// so the test runs only where no installation can own one: a CI runner, or a disposable server with
     /// ARP_INSTALL_TESTS=required, and never over an existing key. Linux keeps its development key in the data
     /// folder.</summary>
@@ -123,8 +123,8 @@ public sealed class CoreRestartTests : IAsyncDisposable
         }
 
         Assert.SkipWhen(Environment.GetEnvironmentVariable("ARP_INSTALL_TESTS") != "required" && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true",
-            "the setup creates the vault's machine key under the product's name: Windows CI runners, or ARP_INSTALL_TESTS=required on a disposable Windows Server");
-        using (var existing = CngRsaKeys.Open(CoreSetup.ProtectorKeyName))
+            "the setup creates a CNG machine key of the vault: Windows CI runners, or ARP_INSTALL_TESTS=required on a disposable Windows Server");
+        using (var existing = CngRsaKeys.Open(AutomatRpa.Abstractions.Keys.VaultKeyNames.Protector(data)))
         {
             Assert.SkipWhen(existing is not null, "this server has the vault key of an AutomatRPA installation: the test does not touch it");
         }

@@ -1,6 +1,7 @@
 extern alias CliHost;
 
 using System.Net;
+using AutomatRpa.Abstractions.Keys;
 using IServerInstaller = CliHost::AutomatRpa.Cli.IServerInstaller;
 using InstallCommands = CliHost::AutomatRpa.Cli.InstallCommands;
 
@@ -33,11 +34,26 @@ public sealed class CliInstallTests
             @"binary C:\Program Files\AutomatRPA\automatrpa-core.exe",
             @"service AutomatRpaCore C:\Program Files\AutomatRPA\automatrpa-core.exe | run --service --data D:\arp data --api-endpoint 0.0.0.0:9443 --agent-endpoint 0.0.0.0:9444",
             @"secure D:\arp data for S-1-5-80-AutomatRpaCore",
+            $"vault key {VaultKeyNames.Protector(@"D:\arp data")} for S-1-5-80-AutomatRpaCore",
             "inbound AutomatRPA core 9443,9444",
             "start AutomatRpaCore",
         ], server.Steps);
         Assert.Contains(@"running as NT SERVICE\AutomatRpaCore", output, StringComparison.Ordinal);
+        Assert.Contains($"vault key {VaultKeyNames.Protector(@"D:\arp data")} created for", output, StringComparison.Ordinal);
         Assert.Contains("next: automatrpa setup", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DEC_118_installing_the_core_again_keeps_the_vault_key_of_its_data_folder()
+    {
+        server.KeyExists = true;
+        var (code, output, _) = Cli("install", "core", "--binary", @"C:\arp\core.exe", "--data", @"D:\arp data");
+
+        Assert.Equal(0, code);
+        Assert.Contains($"vault key {VaultKeyNames.Protector(@"D:\arp data")} kept", output, StringComparison.Ordinal);
+        // One key per data folder, whatever the spelling of the same folder.
+        Assert.Equal(VaultKeyNames.Protector(@"D:\arp data"), VaultKeyNames.Protector(@"D:\ARP DATA" + Path.DirectorySeparatorChar));
+        Assert.NotEqual(VaultKeyNames.Protector(@"D:\arp data"), VaultKeyNames.Protector(@"D:\arp data 2"));
     }
 
     [Fact]
@@ -188,6 +204,14 @@ public sealed class CliInstallTests
         }
 
         public void SecureFolder(string path, string serviceSid) => Steps.Add($"secure {path} for {serviceSid}");
+
+        public bool KeyExists { get; set; }
+
+        public bool PrepareVaultKey(string keyName, string serviceSid)
+        {
+            Steps.Add($"vault key {keyName} for {serviceSid}");
+            return !KeyExists;
+        }
 
         public void GrantRights(string sid, IReadOnlyCollection<string> rights) => Steps.Add($"rights {sid} {string.Join(',', rights)}");
 

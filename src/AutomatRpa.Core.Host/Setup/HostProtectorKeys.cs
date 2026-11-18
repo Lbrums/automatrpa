@@ -17,12 +17,29 @@ public sealed class HostProtectorKeys(string dataDirectory) : IProtectorKeys
 
     private string DevelopmentFile(string keyName) => Path.Combine(dataDirectory, "dev-keys", keyName + ".pkcs8");
 
-    /// <summary>Creates a protector key named <paramref name="keyName"/>.</summary>
+    /// <summary>The protector key named <paramref name="keyName"/>. On Windows a key this account can open is
+    /// used as it is: the installer creates it for the core's virtual service account, which cannot create a
+    /// machine key itself (DEC-118); otherwise it is created, as when the core runs as an administrator.</summary>
+    /// <exception cref="InvalidOperationException">On Windows the key exists and this account cannot open it.</exception>
     public ProtectorKey Create(string keyName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(keyName);
         if (OperatingSystem.IsWindows())
         {
+            using (var existing = CngRsaKeys.Open(keyName))
+            {
+                if (existing is not null)
+                {
+                    return new ProtectorKey(CngRsaKeys.Kind, keyName, existing.ExportSubjectPublicKeyInfo());
+                }
+            }
+
+            if (CngRsaKeys.Exists(keyName))
+            {
+                throw new InvalidOperationException(
+                    $"the vault's machine key '{keyName}' exists but the core's account cannot open it: it was made for another account; install the core with another data folder");
+            }
+
             return new ProtectorKey(CngRsaKeys.Kind, keyName, CngRsaKeys.Create(keyName));
         }
 

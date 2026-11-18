@@ -34,8 +34,8 @@ public sealed record SetupResult(Installation Installation, string AdminUserId, 
 /// from the start, replacing the vault and the key the stopped one left (no secret can exist in them yet).</summary>
 public sealed class CoreSetup(string dataDirectory, SqliteConnection connection, IAuditTrail trail, ICoreCertificateStore certificates, HostProtectorKeys protectors, TimeProvider clock)
 {
-    /// <summary>The name of the vault's first protector key.</summary>
-    public const string ProtectorKeyName = "AutomatRpa-vault-protector-1";
+    /// <summary>The name of the vault's first protector key: one per data folder (DEC-118).</summary>
+    public string ProtectorKeyName { get; } = AutomatRpa.Abstractions.Keys.VaultKeyNames.Protector(dataDirectory);
 
     private readonly InstallationSetup installation = new(connection, trail, clock);
     private readonly LocalUsers users = new(connection, trail, clock);
@@ -106,7 +106,12 @@ public sealed class CoreSetup(string dataDirectory, SqliteConnection connection,
             File.Delete(VaultPath);
             File.Delete(VaultPath + "-wal");
             File.Delete(VaultPath + "-shm");
-            protectors.Delete(OperatingSystem.IsWindows() ? AutomatRpa.Platform.Windows.CngRsaKeys.Kind : HostProtectorKeys.DevelopmentKind, ProtectorKeyName);
+            // On Windows the key the installer prepared for the core's account is used (DEC-118); one a stopped
+            // setup left protects nothing yet and is used again. The Linux development key is made anew.
+            if (!OperatingSystem.IsWindows())
+            {
+                protectors.Delete(HostProtectorKeys.DevelopmentKind, ProtectorKeyName);
+            }
 
             var protector = protectors.Create(ProtectorKeyName);
             var vaultId = VaultStore.Create(VaultPath, protector, recovery.PublicKey, clock);

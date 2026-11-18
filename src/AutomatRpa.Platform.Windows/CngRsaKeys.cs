@@ -20,11 +20,31 @@ public static class CngRsaKeys
     private const string SecurityDescriptorProperty = "Security Descr";
     private const CngPropertyOptions DaclSecurityInformation = (CngPropertyOptions)0x4;
 
-    /// <summary>Creates the key <paramref name="name"/>; it must not exist yet.</summary>
+    /// <summary>Whether the machine key <paramref name="name"/> exists, whoever may open it.</summary>
+    public static bool Exists(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return CngKey.Exists(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey);
+    }
+
+    /// <summary>Creates the key <paramref name="name"/> for the account this process runs as; it must not exist
+    /// yet.</summary>
     /// <returns>Its public key, SubjectPublicKeyInfo (DER).</returns>
     public static byte[] Create(string name)
     {
+        using var identity = WindowsIdentity.GetCurrent();
+        return Create(name, identity.User!);
+    }
+
+    /// <summary>Creates the key <paramref name="name"/> with full control for SYSTEM and <paramref name="account"/>
+    /// only. The elevated installer creates the core's key this way for the core's virtual service account, which
+    /// may open a machine key but not create one (DEC-118, as the promotion key of ADR-010); the creator is not
+    /// in the DACL and cannot open the key afterwards.</summary>
+    /// <returns>Its public key, SubjectPublicKeyInfo (DER).</returns>
+    public static byte[] Create(string name, SecurityIdentifier account)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(account);
         var parameters = new CngKeyCreationParameters
         {
             Provider = CngProvider.MicrosoftSoftwareKeyStorageProvider,
@@ -36,7 +56,7 @@ public static class CngRsaKeys
         using var key = CngKey.Create(CngAlgorithm.Rsa, name, parameters);
         try
         {
-            key.SetProperty(new CngProperty(SecurityDescriptorProperty, Dacl(), DaclSecurityInformation));
+            key.SetProperty(new CngProperty(SecurityDescriptorProperty, Dacl(account), DaclSecurityInformation));
             using var rsa = new RSACng(key);
             return rsa.ExportSubjectPublicKeyInfo();
         }
@@ -71,19 +91,17 @@ public static class CngRsaKeys
     /// <summary>Deletes the key; nothing happens when it does not exist.</summary>
     public static void Delete(string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (CngKey.Exists(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey))
+        if (Exists(name))
         {
             using var key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey);
             key.Delete();
         }
     }
 
-    /// <summary>Protected DACL: full control for SYSTEM and for the account this process runs as.</summary>
-    private static byte[] Dacl()
+    /// <summary>Protected DACL: full control for SYSTEM and for <paramref name="account"/>.</summary>
+    private static byte[] Dacl(SecurityIdentifier account)
     {
-        using var identity = WindowsIdentity.GetCurrent();
-        var descriptor = new RawSecurityDescriptor($"D:P(A;;GA;;;SY)(A;;GA;;;{identity.User!.Value})");
+        var descriptor = new RawSecurityDescriptor($"D:P(A;;GA;;;SY)(A;;GA;;;{account.Value})");
         var bytes = new byte[descriptor.BinaryLength];
         descriptor.GetBinaryForm(bytes, 0);
         return bytes;

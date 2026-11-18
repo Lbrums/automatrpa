@@ -25,7 +25,9 @@ automatrpa setup --name "<installation name>" --mode production --admin <first a
 - `install core` registers the service `AutomatRpaCore` under the virtual account
   `NT SERVICE\AutomatRpaCore`, gives its data folder (default `C:\ProgramData\AutomatRpa\core`) to
   SYSTEM, Administrators and that account only, opens TCP 8443 (API and web UI) and 7443 (agents) for the
-  core's executable, and starts it. Other ports: `--api-port`, `--agent-port`.
+  core's executable, creates the vault's protector key (a non-exportable CNG machine key named after the
+  data folder, full control only for SYSTEM and the core's account, DEC-118) and starts it. Other ports:
+  `--api-port`, `--agent-port`.
 - `setup` asks for the administrator's password and the recovery passphrase. Move the recovery file off
   the server at once ([custody](installation-security.md#recovery-file-custody)).
 - `--tls-self-signed <names>` instead of `--tls-pfx` is for evaluation only; the CLI then needs `--pin`.
@@ -71,4 +73,5 @@ The folder ids come from `GET /api/v1/folders`; the web UI is at `https://<core>
 ## 5. Removal
 
 `automatrpa uninstall agent [--remove-slots --slots <n>]` and `automatrpa uninstall core` stop and delete the
-services, their firewall rules and the rights of their accounts. The data and state folders stay.
+services, their firewall rules and the rights of their accounts. The data and state folders stay, and so
+does the vault's protector key: the vault cannot be opened without it.

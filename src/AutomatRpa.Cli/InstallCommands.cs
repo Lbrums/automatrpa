@@ -26,6 +26,10 @@ public interface IServerInstaller
     /// <summary>Sets the folder's DACL for the service account.</summary>
     void SecureFolder(string path, string serviceSid);
 
+    /// <summary>Creates the vault's CNG machine key <paramref name="keyName"/> for the service account, or keeps it
+    /// when it exists (DEC-118). Returns whether it was created.</summary>
+    bool PrepareVaultKey(string keyName, string serviceSid);
+
     /// <summary>Grants Windows account rights.</summary>
     void GrantRights(string sid, IReadOnlyCollection<string> rights);
 
@@ -160,9 +164,14 @@ public static class InstallCommands
         var sid = installer.InstallService(CoreService, "AutomatRPA core", "AutomatRPA core: public API, web UI, agent channel and queue (RNF-010).",
             options.Binary, arguments);
         installer.SecureFolder(data, sid);
+        // The core's virtual account may open a machine key but not create one: the vault's protector key is
+        // made here, for that account and SYSTEM only (ADR-012 decision 2, DEC-118).
+        var vaultKey = AutomatRpa.Abstractions.Keys.VaultKeyNames.Protector(data);
+        var created = installer.PrepareVaultKey(vaultKey, sid);
         installer.AllowInbound(CoreRule, "AutomatRPA core: public API and agent channel (DEC-115).", options.Binary, [apiPort, agentPort]);
         installer.Start(CoreService);
         output.WriteLine($"service {CoreService} running as {ServiceAccount(CoreService)}, data in {data}");
+        output.WriteLine(created ? $"vault key {vaultKey} created for {ServiceAccount(CoreService)} and SYSTEM" : $"vault key {vaultKey} kept");
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"inbound TCP {apiPort} (API) and {agentPort} (agents) open for the core"));
         output.WriteLine("next: automatrpa setup --name <name> --mode <mode> --admin <user> (--tls-pfx <file> | --tls-self-signed <names>) --recovery-key-out <file>");
         return Program.Ok;
@@ -361,6 +370,17 @@ public static class InstallCommands
             {
                 InstallationFolders.Secure(path, new SecurityIdentifier(serviceSid));
             }
+        }
+
+        public bool PrepareVaultKey(string keyName, string serviceSid)
+        {
+            if (!OperatingSystem.IsWindows() || CngRsaKeys.Exists(keyName))
+            {
+                return false;
+            }
+
+            CngRsaKeys.Create(keyName, new SecurityIdentifier(serviceSid));
+            return true;
         }
 
         public void GrantRights(string sid, IReadOnlyCollection<string> rights)
