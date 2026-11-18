@@ -1,6 +1,6 @@
 # Documentação do AutomatRPA
 
-> Estado em 2026-11-16 · Etapas 1 a 4 e 6 concluídas. Etapa 5 completada marco a marco (DEC-83). Primeira revisão de coerência da Etapa 7 respondida (DEC-84). M0, M1 e M2 entregues. M3 é o próximo marco.
+> Estado em 2026-11-18 · Etapas 1 a 4 e 6 concluídas. Etapa 5 completada marco a marco (DEC-83). Primeira revisão de coerência da Etapa 7 respondida (DEC-84). M0 a M3 entregues; o M3 é o protótipo (versão 0.1). M4 é o próximo marco.
 
 Este diretório é a **fonte de verdade** do projeto a partir da criação do repositório (RNF-018, documentação como código). As versões anteriores em Claude Docs passam a ser apenas histórico; qualquer mudança é feita aqui, por pull request.
 
@@ -23,6 +23,7 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | Relatório do marco M0 | [`plan/m0-report.md`](plan/m0-report.md) | Critério de saída, entregas, desvios, medições e revisão curta do M0 | Entregue em 04/11/2026 |
 | Relatório do marco M1 | [`plan/m1-report.md`](plan/m1-report.md) | Critério de saída, entregas, desvios, medições e revisão curta do M1 | Entregue em 06/11/2026, com o CI do marco (DEC-90) |
 | Relatório do marco M2 | [`plan/m2-report.md`](plan/m2-report.md) | Critério de saída, entregas, testes do cofre do PoC-08, desvios, medições e revisão curta do M2 | Entregue em 12/11/2026 (PR #98) |
+| Relatório do marco M3 | [`plan/m3-report.md`](plan/m3-report.md) | Critério de saída, entregas, demonstração, desvios, medições e revisão curta do M3 (protótipo, versão 0.1) | Entregue em 18/11/2026 |
 | Política de compatibilidade | [`operations/compatibility.md`](operations/compatibility.md) | Plataformas e contratos públicos, versões e descontinuação (RNF-011) | Publicada para o M3 |
 | Instalação segura e guarda da recuperação | [`operations/installation-security.md`](operations/installation-security.md) | Sequência mínima, endurecimento, custódia e limites do que foi validado | Regras do instalador do M3 |
 | Instalação da 0.1 | [`operations/installation.md`](operations/installation.md) | Comandos do instalador, configuração inicial, agente, uso e remoção (RNF-010, DEC-115 a DEC-117) | Escrita para o M3; validação por pessoa externa pendente |
@@ -52,5 +53,5 @@ A DEC-15 determina documentação técnica em inglês. Estes documentos de conce
 
 - Modelo de dados e especificação da API aceitos (DEC-79, DEC-80). O cofre segue a ADR-012 (DEC-81) e o canal de administração local, a ADR-013 (DEC-85).
 - Estratégia de testes aceita (DEC-82).
-- Plano de entregas aceito (DEC-83), com equipe de duas pessoas (DEC-86). A rodada completa da revisão de coerência da Etapa 7 foi respondida (DEC-84). Os marcos M0 a M2 foram entregues. O repositório atual é `Lbrums/automatrpa`. O próximo marco é o protótipo M3.
+- Plano de entregas aceito (DEC-83), com equipe de duas pessoas (DEC-86). A rodada completa da revisão de coerência da Etapa 7 foi respondida (DEC-84). Os marcos M0 a M3 foram entregues; o M3 é o protótipo (versão 0.1). O repositório atual é `Lbrums/automatrpa`. O próximo marco é o M4.
 - R-11: nome alterado para AutomatRPA (DEC-72); falta a busca nos mercados-alvo e o pedido de registro da marca antes de tornar o repositório público.
