@@ -32,7 +32,7 @@ public sealed record SetupResult(Installation Installation, string AdminUserId, 
 /// vault with its protector and recovery key (ADR-012). The platform database is written last and in one
 /// transaction: until it commits the installation is not set up, and a setup that stopped half way is run again
 /// from the start, replacing the vault and the key the stopped one left (no secret can exist in them yet).</summary>
-public sealed class CoreSetup(string dataDirectory, SqliteConnection connection, IAuditTrail trail, CoreCertificateStore certificates, HostProtectorKeys protectors, TimeProvider clock)
+public sealed class CoreSetup(string dataDirectory, SqliteConnection connection, IAuditTrail trail, ICoreCertificateStore certificates, HostProtectorKeys protectors, TimeProvider clock)
 {
     /// <summary>The name of the vault's first protector key.</summary>
     public const string ProtectorKeyName = "AutomatRpa-vault-protector-1";

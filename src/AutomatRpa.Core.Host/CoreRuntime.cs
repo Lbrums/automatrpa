@@ -57,6 +57,11 @@ public sealed record CoreOptions(string DataDirectory, string ProductVersion)
     /// <summary>Overrides the caller source of the administration channel; tests only.</summary>
     public IAdminCallerSource? AdminCallers { get; init; }
 
+    /// <summary>The core TLS identity provider (provisional DEC-102). Null selects the default DPAPI store
+    /// on Windows or the development-only file store on Linux. The provider retains ownership of its storage;
+    /// the core owns and disposes each certificate it loads.</summary>
+    public ICoreCertificateStore? CertificateStore { get; init; }
+
     /// <summary>The interval of the scheduling loop.</summary>
     public TimeSpan SchedulingInterval { get; init; } = TimeSpan.FromMilliseconds(250);
 
@@ -82,6 +87,7 @@ public sealed class CoreRuntime : IAsyncDisposable
     private readonly AuditTrail adminTrail;
     private readonly SqliteConnection adminConnection;
     private readonly HostProtectorKeys protectors;
+    private readonly ICoreCertificateStore certificates;
     private WebApplication? admin;
     private WebApplication? agents;
     private Task? loop;
@@ -98,8 +104,9 @@ public sealed class CoreRuntime : IAsyncDisposable
         adminConnection = Open();
         adminTrail = new AuditTrail(adminConnection, clock);
         protectors = new HostProtectorKeys(options.DataDirectory);
+        certificates = options.CertificateStore ?? new CoreCertificateStore(options.DataDirectory);
         var setupConnection = Open();
-        Setup = new CoreSetup(options.DataDirectory, setupConnection, new AuditTrail(setupConnection, clock), new CoreCertificateStore(options.DataDirectory), protectors, clock);
+        Setup = new CoreSetup(options.DataDirectory, setupConnection, new AuditTrail(setupConnection, clock), certificates, protectors, clock);
         context = new LocalAdminContext(options.ProductVersion, null, options.Maintenance)
         {
             Setup = Setup,
@@ -225,7 +232,7 @@ public sealed class CoreRuntime : IAsyncDisposable
             WebApplication? app = null;
             try
             {
-                certificate = new CoreCertificateStore(options.DataDirectory).Load()
+                certificate = certificates.Load()
                     ?? throw new InvalidOperationException("the core has no TLS certificate: set one with 'automatrpa tls set-certificate'");
                 openedVault = VaultStore.Open(Setup.VaultPath, protectors, clock);
 

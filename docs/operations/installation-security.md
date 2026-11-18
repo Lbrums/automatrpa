@@ -44,8 +44,9 @@ support bundles, and restrict access to diagnostic files. Logs and output from s
 
 The TLS key's user-scope DPAPI protection is a provisional choice, distinct from the vault's non-exportable
 CNG protector (DEC-102, ADR-012). A server administrator can assume a service identity (T-14). Changing
-that identity or moving the data folder alone is not a supported TLS-key migration. The CNG storage
-abstraction and a tested migration remain implementation work; do not claim that migration exists.
+that identity or moving the data folder alone is not a supported TLS-key migration. The host and setup now use `ICoreCertificateStore`, so a future machine CNG provider can replace storage
+without changing their consumers. The actual CNG provider and a tested migration remain future work;
+do not claim that migration exists.
 
 ## Recovery-file custody
 

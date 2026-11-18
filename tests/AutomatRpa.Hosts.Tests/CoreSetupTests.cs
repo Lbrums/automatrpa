@@ -11,6 +11,7 @@ using AutomatRpa.Core.Persistence;
 using AutomatRpa.Core.Vault;
 using CoreHost::AutomatRpa.Core.Host;
 using CoreHost::AutomatRpa.Core.Host.Admin;
+using CoreHost::AutomatRpa.Core.Host.Setup;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Cli = CliHost::AutomatRpa.Cli.Program;
@@ -47,7 +48,7 @@ public sealed class CoreSetupTests : IAsyncDisposable
         Directory.Delete(directory, recursive: true);
     }
 
-    private async Task Start(bool maintenance = false, bool allowed = true, int agentPort = 0)
+    private async Task Start(bool maintenance = false, bool allowed = true, int agentPort = 0, ICoreCertificateStore? certificates = null)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the Unix socket is the Linux development transport; the named pipe has its own tests on Windows Server");
         if (core is not null)
@@ -58,10 +59,71 @@ public sealed class CoreSetupTests : IAsyncDisposable
         core = await CoreRuntime.StartAsync(new CoreOptions(Data, "1.2.3-test")
         {
             Maintenance = maintenance,
+            CertificateStore = certificates,
             AgentEndpoint = new IPEndPoint(IPAddress.Loopback, agentPort),
             AdminSocket = Socket,
             AdminCallers = new FixedCallers(new AdminCaller("FAKE\\admin", "S-1-5-21-1-2-3-500", "interactive", 77, 1, allowed, allowed, false, false)),
         }, cancellation: TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task DEC_102_setup_status_and_restart_share_the_selected_tls_storage_provider()
+    {
+        using var store = new MemoryCertificates();
+        await Start(certificates: store);
+        var setup = Setup("development");
+        Assert.Equal(0, setup.Code);
+        Assert.True(core!.Operating);
+        Assert.Equal(1, store.Saves);
+        Assert.True(store.Loads > 0);
+        Assert.False(Directory.Exists(Path.Combine(Data, "tls")));
+
+        var status = Run(null, "admin", "status");
+        Assert.Equal(0, status.Code);
+        Assert.True(store.PublicLoads > 0);
+        var previousLoads = store.Loads;
+        await Start(certificates: store);
+        Assert.True(core!.Operating);
+        Assert.True(store.Loads > previousLoads);
+        Assert.Equal(1, store.Saves);
+        Assert.False(Directory.Exists(Path.Combine(Data, "tls")));
+    }
+
+    private sealed class MemoryCertificates : ICoreCertificateStore, IDisposable
+    {
+        private byte[]? bytes;
+        public int Saves { get; private set; }
+        public int Loads { get; private set; }
+        public int PublicLoads { get; private set; }
+
+        public X509Certificate2? Load()
+        {
+            Loads++;
+            return bytes is null ? null : X509CertificateLoader.LoadPkcs12(bytes, null);
+        }
+
+        public X509Certificate2? LoadPublic()
+        {
+            PublicLoads++;
+            using var certificate = Load();
+            return certificate is null ? null : X509CertificateLoader.LoadCertificate(certificate.RawData);
+        }
+
+        public void Save(X509Certificate2 certificate)
+        {
+            Saves++;
+            Dispose();
+            bytes = certificate.Export(X509ContentType.Pkcs12);
+        }
+
+        public void Dispose()
+        {
+            if (bytes is not null)
+            {
+                CryptographicOperations.ZeroMemory(bytes);
+                bytes = null;
+            }
+        }
     }
 
     private (int Code, string Out, string Err) Run(string? input, params string[] args)
