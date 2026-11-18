@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using AutomatRpa.Abstractions.Environments;
+using AutomatRpa.Core.Persistence;
 using AutomatRpa.Flow;
 using AutomatRpa.Flow.Catalog;
 using AutomatRpa.Flow.Diagnostics;
@@ -31,8 +33,35 @@ public enum FlowOrigin
 /// <param name="Origin">Where it comes from.</param>
 /// <param name="CreatedBy">Label of the principal who publishes.</param>
 /// <param name="Message">Optional note of the version.</param>
+/// <param name="Target">Which flow the version may go to: any (by the key of the document), only a new flow
+/// (<c>POST /flows</c>) or only the flow <see cref="FlowId"/> (<c>POST /flows/{id}/versions</c>).</param>
+/// <param name="FlowId">The flow of <see cref="FlowPublishTarget.ExistingFlow"/>.</param>
 public sealed record FlowPublishRequest(
-    string EnvironmentId, string FolderId, string FileName, ReadOnlyMemory<byte> Content, FlowOrigin Origin, string CreatedBy, string? Message = null);
+    string EnvironmentId, string FolderId, string FileName, ReadOnlyMemory<byte> Content, FlowOrigin Origin, string CreatedBy, string? Message = null,
+    FlowPublishTarget Target = FlowPublishTarget.Any, string? FlowId = null);
+
+/// <summary>Which flow a publication may write to.</summary>
+public enum FlowPublishTarget
+{
+    /// <summary>The flow of the document's key, created when it does not exist.</summary>
+    Any,
+
+    /// <summary>Only a new flow: a key already used in the environment is refused.</summary>
+    NewFlow,
+
+    /// <summary>Only the given flow: a document with another key is refused.</summary>
+    ExistingFlow,
+}
+
+/// <summary>Why a valid document was not published.</summary>
+public enum FlowPublishRefusal
+{
+    /// <summary>A new flow was asked for and the key is taken in the environment.</summary>
+    KeyTaken,
+
+    /// <summary>The document's key is not the key of the target flow.</summary>
+    KeyMismatch,
+}
 
 /// <summary>What a publication did.</summary>
 /// <param name="Diagnostics">The validator's errors; when there is any, nothing was written.</param>
@@ -41,9 +70,11 @@ public sealed record FlowPublishRequest(
 /// <param name="VersionNumber">The <c>n</c> of <c>flow@n</c> (ADR-005).</param>
 /// <param name="ContentHash">The identity of the content.</param>
 /// <param name="Created">False when the content equals the latest version, which is returned instead (Q-DM.7).</param>
+/// <param name="Refusal">Set when a valid document was refused by its target; nothing was written.</param>
+/// <param name="FlowKey">The key of the document, when it was valid.</param>
 public sealed record FlowPublication(
     IReadOnlyList<FlowDiagnostic> Diagnostics, string? FlowId = null, string? VersionId = null, int? VersionNumber = null, string? ContentHash = null,
-    bool Created = false)
+    bool Created = false, FlowPublishRefusal? Refusal = null, string? FlowKey = null)
 {
     /// <summary>Whether the file was valid and the version exists.</summary>
     public bool IsPublished => VersionId is not null;
@@ -54,8 +85,12 @@ public sealed record FlowPublication(
 /// the normalized text with its hash (ADR-005, Data model D4). The version, its references and, for a first
 /// version, the flow itself are written in one transaction. Publishing the content of the latest version again
 /// creates nothing and returns that version, so a repeated save (network, SDK, IDE) is idempotent (Q-DM.7).</summary>
-/// <remarks>The step-type catalog belongs to the catalog module; the host passes its <see cref="IStepTypeCatalog"/>.</remarks>
-public sealed class FlowPublisher(SqliteConnection connection, IStepTypeCatalog catalog, TimeProvider clock)
+/// <remarks>The step-type catalog belongs to the catalog module; the host passes its <see cref="IStepTypeCatalog"/>.
+/// When the host also passes the environment kinds, a version created in a development environment becomes the
+/// active version of its flow, with a <c>publish</c> row in <c>flow_activations</c> (API specification,
+/// <c>publishFlowVersion</c>). The publication joins the caller's shared transaction when one is open
+/// (<c>PlatformDatabase.BeginShared</c>), so the API writes its idempotency key and audit record with it.</remarks>
+public sealed class FlowPublisher(SqliteConnection connection, IStepTypeCatalog catalog, TimeProvider clock, IEnvironmentKinds? environments = null)
 {
     private readonly FlowValidator validator = new(catalog);
 
@@ -77,9 +112,33 @@ public sealed class FlowPublisher(SqliteConnection connection, IStepTypeCatalog 
         var now = clock.GetUtcNow();
 
         // BeginTransaction takes the write lock at once: two publications of the same flow are serialized.
-        using var transaction = connection.BeginTransaction();
+        var shared = PlatformDatabase.CurrentTransaction(connection);
+        var own = shared is null ? connection.BeginTransaction() : null;
+        try
+        {
+            return Publish(shared ?? own!, own, request, result, document, key, now);
+        }
+        finally
+        {
+            own?.Dispose();
+        }
+    }
+
+    private FlowPublication Publish(
+        SqliteTransaction transaction, SqliteTransaction? own, FlowPublishRequest request, FlowValidationResult result, JsonObject document, string key, DateTimeOffset now)
+    {
         var flowId = Scalar<string>(transaction, "SELECT id FROM flows WHERE environment_id = @env AND flow_key = @key;",
             ("@env", request.EnvironmentId), ("@key", key));
+        if (request.Target == FlowPublishTarget.NewFlow && flowId is not null)
+        {
+            return new FlowPublication([], flowId, Refusal: FlowPublishRefusal.KeyTaken, FlowKey: key);
+        }
+
+        if (request.Target == FlowPublishTarget.ExistingFlow && (flowId is null || flowId != request.FlowId))
+        {
+            return new FlowPublication([], request.FlowId, Refusal: FlowPublishRefusal.KeyMismatch, FlowKey: key);
+        }
+
         if (flowId is null)
         {
             flowId = Guid.CreateVersion7(now).ToString();
@@ -98,7 +157,7 @@ public sealed class FlowPublisher(SqliteConnection connection, IStepTypeCatalog 
         {
             if (reader.Read() && reader.GetString(2) == result.ContentHash)
             {
-                return new FlowPublication([], flowId, reader.GetString(0), reader.GetInt32(1), result.ContentHash, Created: false);
+                return new FlowPublication([], flowId, reader.GetString(0), reader.GetInt32(1), result.ContentHash, Created: false, FlowKey: key);
             }
         }
 
@@ -117,8 +176,18 @@ public sealed class FlowPublisher(SqliteConnection connection, IStepTypeCatalog 
                 ("@id", versionId), ("@kind", kind), ("@name", name), ("@version", version));
         }
 
-        transaction.Commit();
-        return new FlowPublication([], flowId, versionId, number, result.ContentHash, Created: true);
+        if (environments?.IsDevelopment(request.EnvironmentId) == true)
+        {
+            Execute(transaction, "UPDATE flows SET active_version_id = @version, version = version + 1 WHERE id = @flow;", ("@version", versionId), ("@flow", flowId));
+            Execute(transaction, """
+                INSERT INTO flow_activations (id, flow_id, flow_version_id, reason, promotion_request_id, activated_by, activated_at)
+                VALUES (@id, @flow, @version, 'publish', NULL, @by, @at);
+                """,
+                ("@id", Guid.CreateVersion7(now).ToString()), ("@flow", flowId), ("@version", versionId), ("@by", request.CreatedBy), ("@at", now.ToUnixTimeMilliseconds()));
+        }
+
+        own?.Commit();
+        return new FlowPublication([], flowId, versionId, number, result.ContentHash, Created: true, FlowKey: key);
     }
 
     /// <summary>What the version uses, by name: step types with their exact version and the vault names of its

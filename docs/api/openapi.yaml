@@ -333,6 +333,29 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /folders:
+    get:
+      tags: [Flows]
+      operationId: listFolders
+      summary: Folders of an environment visible to the caller
+      description: |
+        The folders that hold flows and scope role grants (DEC-37), by name. Folder administration comes later; until
+        then every environment has at least the folder `default` (DEC-117, provisional). A caller without a role in
+        the environment gets an empty list.
+      x-permission: history.view
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+      responses:
+        '200':
+          description: The folders.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FolderList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /flows:
     get:
       tags: [Flows]
@@ -1555,6 +1578,18 @@ components:
       properties:
         status: { type: string, enum: [ok] }
 
+    Folder:
+      type: object
+      required: [id, environment, name]
+      properties:
+        id: { type: string, format: uuid }
+        environment: { $ref: '#/components/schemas/EnvironmentName' }
+        name: { type: string }
+    FolderList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Folder' } }
     FlowPage:
       type: object
       required: [items, page]

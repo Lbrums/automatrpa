@@ -10,6 +10,7 @@ using AutomatRpa.Core.Audit;
 using AutomatRpa.Core.Catalog;
 using AutomatRpa.Core.Configuration;
 using AutomatRpa.Core.Identity;
+using AutomatRpa.Core.Orchestration.Idempotency;
 using AutomatRpa.Core.Orchestration.Queue;
 using AutomatRpa.Core.Orchestration.Runs;
 using AutomatRpa.Core.Orchestration.StateMachines;

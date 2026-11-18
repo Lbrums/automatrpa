@@ -247,6 +247,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Folders of an environment visible to the caller
+         * @description The folders that hold flows and scope role grants (DEC-37), by name. Folder administration comes later; until
+         *     then every environment has at least the folder `default` (DEC-117, provisional). A caller without a role in
+         *     the environment gets an empty list.
+         */
+        get: operations["listFolders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -697,6 +719,15 @@ export interface components {
             number: number;
             /** @enum {string} */
             origin?: "ide" | "sdk" | "cli" | "api" | "promotion";
+        };
+        Folder: {
+            environment: components["schemas"]["EnvironmentName"];
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        FolderList: {
+            items: components["schemas"]["Folder"][];
         };
         Installation: {
             /** @example v1 */
@@ -1591,6 +1622,33 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listFolders: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The folders. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };

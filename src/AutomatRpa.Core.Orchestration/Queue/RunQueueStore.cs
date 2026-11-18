@@ -1,5 +1,6 @@
 using System.Globalization;
 using AutomatRpa.Abstractions.Runs;
+using AutomatRpa.Core.Orchestration.Idempotency;
 using AutomatRpa.Core.Orchestration.Runs;
 using AutomatRpa.Core.Orchestration.StateMachines;
 using AutomatRpa.Core.Persistence;
@@ -7,39 +8,10 @@ using Microsoft.Data.Sqlite;
 
 namespace AutomatRpa.Core.Orchestration.Queue;
 
-/// <summary>The idempotency key of a run request (CA-017.2; API specification, section 2.6).</summary>
-/// <param name="Scope">The principal and the route family: a key belongs to its caller.</param>
-/// <param name="Key">The <c>Idempotency-Key</c> header.</param>
-/// <param name="RequestHash">Hash of the request: the same key with another request is refused.</param>
-/// <param name="Lifetime">How long the key holds.</param>
-public sealed record IdempotencyClaim(string Scope, string Key, string RequestHash, TimeSpan Lifetime);
-
 /// <summary>A triggered run.</summary>
 /// <param name="RunId">The run.</param>
 /// <param name="Replayed">True when the idempotency key had already created it (CA-017.2).</param>
 public sealed record RunTrigger(string RunId, bool Replayed);
-
-/// <summary>The idempotency key was used before with another request (<c>idempotency_key_reused</c>).</summary>
-public sealed class IdempotencyKeyReusedException : InvalidOperationException
-{
-    /// <summary>Creates the exception.</summary>
-    public IdempotencyKeyReusedException()
-        : base("the idempotency key was used with another request")
-    {
-    }
-
-    /// <summary>Creates the exception.</summary>
-    public IdempotencyKeyReusedException(string message)
-        : base(message)
-    {
-    }
-
-    /// <summary>Creates the exception.</summary>
-    public IdempotencyKeyReusedException(string message, Exception inner)
-        : base(message, inner)
-    {
-    }
-}
 
 /// <summary>The run queue over the platform database (RF-008, CA-008.1). A run enters queued, with an arrival
 /// order taken from the <c>run_queue</c> sequence in the same transaction; it leaves through the state machine
@@ -53,6 +25,7 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
 {
     // The queue's connection is shared with the dispatcher's thread and the API's: one transaction at a time on it.
     private readonly Lock gate = PlatformDatabase.Gate(connection);
+    private readonly IdempotencyKeys keys = new(connection, clock);
 
     /// <inheritdoc />
     public string Enqueue(RunRequest request) => Trigger(request, null).RunId;
@@ -100,11 +73,6 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
             {
                 return raced;
             }
-
-            using var expired = Command(transaction, "DELETE FROM idempotency_keys WHERE scope = @scope AND key = @key;");
-            expired.Parameters.AddWithValue("@scope", claim.Scope);
-            expired.Parameters.AddWithValue("@key", claim.Key);
-            expired.ExecuteNonQuery();
         }
 
         using (var seq = Command(transaction, "UPDATE sequences SET value = value + 1 WHERE name = 'run_queue' RETURNING value;"))
@@ -133,17 +101,7 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
         transitions.RecordCreation(transaction, EntityKind.Run, id, "enqueued", request.TriggeredBy);
         if (claim is not null)
         {
-            using var key = Command(transaction, """
-                INSERT INTO idempotency_keys (scope, key, request_hash, resource_kind, resource_id, created_at, expires_at)
-                VALUES (@scope, @key, @hash, 'run', @id, @at, @expires);
-                """);
-            key.Parameters.AddWithValue("@scope", claim.Scope);
-            key.Parameters.AddWithValue("@key", claim.Key);
-            key.Parameters.AddWithValue("@hash", claim.RequestHash);
-            key.Parameters.AddWithValue("@id", id);
-            key.Parameters.AddWithValue("@at", now.ToUnixTimeMilliseconds());
-            key.Parameters.AddWithValue("@expires", (now + claim.Lifetime).ToUnixTimeMilliseconds());
-            key.ExecuteNonQuery();
+            keys.Record(claim, "run", id, transaction);
         }
 
         beforeCommit?.Invoke(id);
@@ -259,22 +217,8 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
 
     /// <summary>The run an unexpired claim already created, or null when the key is free.</summary>
     /// <exception cref="IdempotencyKeyReusedException">The key was used with another request.</exception>
-    private RunTrigger? Claimed(IdempotencyClaim claim, SqliteTransaction? transaction)
-    {
-        using var find = connection.CreateCommand();
-        find.Transaction = transaction;
-        find.CommandText = "SELECT request_hash, resource_id FROM idempotency_keys WHERE scope = @scope AND key = @key AND expires_at > @now;";
-        find.Parameters.AddWithValue("@scope", claim.Scope);
-        find.Parameters.AddWithValue("@key", claim.Key);
-        find.Parameters.AddWithValue("@now", clock.GetUtcNow().ToUnixTimeMilliseconds());
-        using var reader = find.ExecuteReader();
-        if (!reader.Read())
-        {
-            return null;
-        }
-
-        return reader.GetString(0) == claim.RequestHash ? new RunTrigger(reader.GetString(1), Replayed: true) : throw new IdempotencyKeyReusedException();
-    }
+    private RunTrigger? Claimed(IdempotencyClaim claim, SqliteTransaction? transaction) =>
+        keys.Claimed(claim, transaction) is { } runId ? new RunTrigger(runId, Replayed: true) : null;
 
     private void CreateRunStore(RunRequest request, string id, string storePath, DateTimeOffset now)
     {

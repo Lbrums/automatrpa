@@ -164,7 +164,7 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `GET, POST /service-accounts/{id}/tokens` | Tokens com escopo e validade; o valor aparece só na criação | `users.manage` | RF-017, CA-019.5 | |
 | `GET, POST /role-grants`; `DELETE /role-grants/{id}` | Concessões por ambiente e pasta, a pessoas ou a grupos do AD | `users.manage` | RF-019, DEC-37 | |
 | `GET /directory/groups` | Buscar grupos do AD para conceder papéis | `users.manage` | DEC-36 | |
-| `GET, POST /folders`; `PATCH, DELETE /folders/{id}` | Pastas (leitura: `history.view`) | `settings.manage` | DEC-37 | |
+| `GET, POST /folders`; `PATCH, DELETE /folders/{id}` | Pastas (leitura: `history.view`); no M3 só a leitura `GET /folders` (DEC-117) | `settings.manage` | DEC-37 | |
 
 ### 4.2 Instalação e configuração
 
