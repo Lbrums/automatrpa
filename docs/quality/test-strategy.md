@@ -24,14 +24,14 @@ A estratégia diz o que testar, em que nível, em que ambiente, quando cada test
 | N0. Verificações estáticas | Formatação, analisadores, tipos estritos (RNF-019), dependências entre módulos (RNF-020), vocabulário dos esquemas publicados (ADR-011), *lint* do OpenAPI, licenças, vulnerabilidades e segredos no código (RNF-012) | Linux | `dotnet format`, analisadores do .NET, `tsc --strict`, ESLint, Ruff e mypy (SDK), Redocly CLI, verificador de dependências entre módulos, varredura de licenças, de vulnerabilidades e de segredos |
 | N1. Unidade | Regras puras: expressões CEL e extensões (ADR-005), validador do fluxo, máquinas de estados, fila e prioridade, agendas e calendários com fusos (RNF-007), autorização, formato do cofre (ADR-012), manifesto e envelope da promoção (ADR-010), códigos de erro | Linux e Windows | xUnit; testes de propriedade para máquinas de estados, agendas e parsers; Vitest na interface; pytest no SDK |
 | N2. Componente | Um módulo com as dependências reais da máquina: SQLite real (ADR-004), API em processo com autenticação e autorização, canal de eventos (ADR-009), agente com etapas de teste em processo separado, suíte de conformidade do contrato de etapa (CA-004.1, CA-004.2) | Linux e Windows | xUnit com host da API em memória; etapas de teste em Python e numa segunda linguagem sem SDK |
-| N3. Plataforma Windows | Isolamento (suíte de contenção dos onze casos, ADR-006), contas de vaga, Job Objects, regras de firewall (RF-029), chaves CNG e TPM (ADR-010, ADR-012), serviços do Windows, IIS na frente (ADR-008, ADR-009) | Windows Server 2022 e 2025 por PR e na noturna | xUnit; scripts do PowerShell para preparar a máquina |
-| N4. Ponta a ponta | Instalador, core e agente como serviços, interface no navegador, CLI e SDK contra uma instalação real: casos de uso UC-01 a UC-09 | Windows Server, noturna | Playwright (interface, ADR-008), CLI, SDK |
-| N5. Falha e recuperação | Queda do core, do agente e da rede em cada ponto de injeção; reconciliação; retomada (RF-009, RNF-005, ADR-007) | Linux e Windows; subconjunto por PR, completo na noturna | Pontos de injeção nas compilações de teste e encerramento forçado de processos (Q-TS.4) |
-| N6. Carga e duração | RNF-014: 200 fluxos e 200 disparos no mesmo minuto, 20 execuções simultâneas, latências p95, 24 h de memória estável | Windows Server, noturna (curta) e semanal (24 h); servidor de referência antes da 1.0 (DEC-67) | Gerador de carga próprio, como na Trilha C da PoC-01 |
+| N3. Plataforma Windows | Isolamento (suíte de contenção dos onze casos, ADR-006), contas de vaga, Job Objects, regras de firewall (RF-029), chaves CNG e TPM (ADR-010, ADR-012), serviços do Windows, IIS na frente (ADR-008, ADR-009) | Windows Server 2022 e 2025 por PR e no fechamento manual (DEC-111) | xUnit; scripts do PowerShell para preparar a máquina |
+| N4. Ponta a ponta | Instalador, core e agente como serviços, interface no navegador, CLI e SDK contra uma instalação real: casos de uso UC-01 a UC-09 | Windows Server, fechamento manual e antes da versão (DEC-111) | Playwright (interface, ADR-008), CLI, SDK |
+| N5. Falha e recuperação | Queda do core, do agente e da rede em cada ponto de injeção; reconciliação; retomada (RF-009, RNF-005, ADR-007) | Linux e Windows; subconjunto por PR, completo no fechamento (DEC-111) | Pontos de injeção nas compilações de teste e encerramento forçado de processos (Q-TS.4) |
+| N6. Carga e duração | RNF-014: 200 fluxos e 200 disparos no mesmo minuto, 20 execuções simultâneas, latências p95, 24 h de memória estável | Windows Server, curta e 24 h no fechamento do M8 e antes da versão; servidor de referência antes da 1.0 (DEC-67, DEC-111) | Gerador de carga próprio, como na Trilha C da PoC-01 |
 | N7. Segurança | Matriz de permissões inteira pela API (CA-019.1), rotas sem credencial (RNF-002), vazamento de segredos (RNF-003, CA-011.1, CA-020.3), injeção na interface (T-09), adulteração de pacotes (CA-027.2), robustez de parsers (fuzzing), TLS antigo recusado | Linux e Windows; matriz e vazamento por PR | Testes gerados do OpenAPI; segredos canário; fuzzing; varredura de TLS |
-| N8. Atualização, migração e backup | Migração só para frente com backup antes (RNF-010), atualização com execuções em andamento, restauração num servidor limpo (CA-018.4, ADR-012), retenção e apagamento definitivo (CA-010.5) | Windows Server, noturna | Instalações das versões N-1 e N |
+| N8. Atualização, migração e backup | Migração só para frente com backup antes (RNF-010), atualização com execuções em andamento, restauração num servidor limpo (CA-018.4, ADR-012), retenção e apagamento definitivo (CA-010.5) | Windows Server, fechamento manual e antes da versão (DEC-111) | Instalações das versões N-1 e N |
 | N9. Compatibilidade | Versões do contrato de etapa e da API (RNF-011, CA-017.5); diferença incompatível no OpenAPI; codificações de arquivo (RNF-008) | Linux | Comparação do OpenAPI com a versão publicada; matriz de versões do contrato |
-| N10. Acessibilidade e i18n | Verificação automática sem erros críticos (RNF-013), nenhum texto fixo no código (CA-016.3, RNF-017) | Linux (navegador sem interface) e Windows (Edge e Firefox na noturna) | axe-core com Playwright; verificador de textos fixos |
+| N10. Acessibilidade e i18n | Verificação automática sem erros críticos (RNF-013), nenhum texto fixo no código (CA-016.3, RNF-017) | Linux (navegador sem interface) e Windows (Edge e Firefox no fechamento, DEC-111) | axe-core com Playwright; verificador de textos fixos |
 
 Algumas verificações precisam de uma pessoa:
 
@@ -73,10 +73,10 @@ As áreas abaixo têm testes específicos que vêm dos PoC e das ameaças. A col
 
 | Momento | Roda | Bloqueia |
 | --- | --- | --- |
-| Cada PR | Localmente, no Linux, pelo autor: formatação, *build*, N1, N2, o subconjunto rápido do N5, a cobertura e as licenças do N0, com a saída descrita no PR. Nada roda no GitHub Actions (DEC-90), exceto no M2: o CI é disparado à mão nos PRs que mudam código só do Windows (DEC-93) | Sim: o PR não é aberto com falha local |
-| Fechamento de cada marco | No GitHub Actions, disparado à mão: N0; N1 e N2 no Linux e no Windows Server 2022 e 2025; N3 no 2022 e no 2025; o subconjunto rápido do N5; a matriz de permissões e a varredura de segredos do N7; a cobertura das linhas alteradas desde o fechamento anterior | Sim: o marco não é declarado entregue enquanto houver falha (RNF-009, RNF-019) |
-| Noturna, na `main` | Tudo o que roda no PR, mais o N3 e o N4 no 2022 e no 2025, o N5 completo, o N6 curto (RNF-014), o N8, o N9, o fuzzing com orçamento de tempo e o N10 com Edge e Firefox | Uma falha abre um *issue* com prioridade e bloqueia a próxima versão até a correção |
-| Semanal | N6 de 24 h no Windows Server 2022 | Como na noturna |
+| Cada PR | Verificações locais do Linux e CI disparado manualmente para o conteúdo do PR; alterações somente de documentação executam docs. Código executa build, incluindo a matriz Windows. Registrar os resultados antes do merge (DEC-111) | Sim: sem merge com CI pendente ou falha |
+| Fechamento de cada marco | No GitHub Actions, disparado à mão: N0; N1 e N2 no Linux e no Windows Server 2022 e 2025; N3 no 2022 e no 2025; o N5 completo; N4 e as suítes N6/N8 já entregues; a matriz de permissões e a varredura de segredos do N7; a cobertura das linhas alteradas desde o fechamento anterior | Sim: o marco não é declarado entregue enquanto houver falha (RNF-009, RNF-019) |
+| Noturna | Substituída pela execução manual no fechamento e antes de cada versão (DEC-111); nenhuma suíte dispensada | Qualquer falha bloqueia o fechamento e a versão |
+| N6 de 24 h | Execução manual no fechamento do M8 e antes da versão no Windows Server 2022; sem agendamento semanal (DEC-111) | Sim |
 | Antes de cada versão | Tudo, mais a revisão manual de acessibilidade, o teste exploratório, a SBOM, a assinatura da versão e o *build* reproduzível (RNF-012) | Sim |
 | Antes da 1.0 | N6 no servidor de referência (DEC-67) | Sim |
 
@@ -84,7 +84,7 @@ As áreas abaixo têm testes específicos que vêm dos PoC e das ameaças. A col
 
 O RNF-009 pede uma cobertura mínima definida neste plano e verificada no CI. A regra aprovada (Q-TS.1, DEC-82) combina três regras:
 
-- **Linhas alteradas:** cada PR cobre ao menos 80% das linhas de código de produto que acrescenta ou muda.
+- **Linhas alteradas:** cada PR cobre ao menos 88,2% (DEC-111; piso do M2) das linhas de código de produto que acrescenta ou muda.
 - **Piso por módulo:**
   - 85% de linhas e 75% de ramos nos módulos de Orquestração, Fila e agenda, Cofre, Identidade e acesso, Promoção e Auditoria;
   - 70% de linhas nos demais módulos do core, no agente, na CLI e no SDK;
@@ -96,7 +96,7 @@ O RNF-009 pede uma cobertura mínima definida neste plano e verificada no CI. A 
   - toda operação do OpenAPI está na matriz de permissões;
   - todo critério de aceitação dos requisitos já implementados tem teste (seção 7).
 
-A medição usa as compilações de teste no Linux e no Windows, somadas. Código gerado (o cliente da API, as classes do Protocol Buffers) fica fora da conta. A cobertura de mutação no núcleo durável é recomendada como P1, na noturna, sem bloquear (Q-TS.5).
+A medição usa as compilações de teste no Linux e no Windows, somadas. Código gerado (o cliente da API, as classes do Protocol Buffers) fica fora da conta. A cobertura de mutação no núcleo durável é recomendada como P1, na execução manual do fechamento, sem bloquear (Q-TS.5, DEC-111).
 
 ## 7. Rastreabilidade dos testes
 
@@ -123,8 +123,8 @@ Dependências só de teste também seguem o RNF-012: licença compatível, vers�
 | Testes do .NET | xUnit v3 | Apache-2.0 | O PoC-01 usou xUnit 2 |
 | Cobertura do .NET | coverlet | MIT | Relatório em Cobertura, somado entre Linux e Windows |
 | Testes de propriedade do .NET | CsCheck | Apache-2.0 | Máquinas de estados, agendas e parsers |
-| Fuzzing do .NET | SharpFuzz com libFuzzer | MIT; Apache-2.0 com exceção LLVM | Parsers do fluxo, das linhas do protocolo de etapa e do pacote de promoção; na noturna, com orçamento de tempo |
-| Testes de mutação | Stryker.NET | Apache-2.0 | P1, noturna, núcleo durável |
+| Fuzzing do .NET | SharpFuzz com libFuzzer | MIT; Apache-2.0 com exceção LLVM | Parsers do fluxo, das linhas do protocolo de etapa e do pacote de promoção; no fechamento manual, com orçamento de tempo (DEC-111) |
+| Testes de mutação | Stryker.NET | Apache-2.0 | P1, fechamento manual, núcleo durável (DEC-111) |
 | SDK Python | pytest | MIT | Mais Ruff e mypy no N0 |
 | Interface | Vitest, Playwright, axe-core | MIT, Apache-2.0, MPL-2.0 | Já aprovados pela ADR-008 |
 | API | Redocly CLI (*lint*), oasdiff (mudança incompatível) | MIT, Apache-2.0 | O mecanismo do CA-017.1 é escolhido com a primeira rota implementada |

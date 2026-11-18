@@ -1,6 +1,6 @@
-# Build and test of the product code, run by hand when a milestone closes (DEC-90; RNF-009, RNF-019, Test strategy
+# Build and test of the product code, run by hand per code PR and when a milestone closes (DEC-111; RNF-009, RNF-019, Test strategy
 # section 5). Pull requests and pushes no longer start it, to save GitHub Actions minutes: the author runs the
-# same Linux steps locally before each PR (CLAUDE.md, section 8).
+# same Linux steps locally before each PR and manually dispatches CI (CLAUDE.md, section 8).
 # Linux runs formatting and the platform-independent tests; Windows Server 2022 and 2025 run the same build and
 # tests on the authoritative platform (RNF-001). Windows Server 2019 stays supported but has no automated tests
 # (DEC-87).
@@ -111,7 +111,7 @@ jobs:
 
   coverage:
     # Coverage gate (Test strategy, section 6; DEC-82): merges the reports of the three platforms, then checks
-    # 80% of the changed product lines and the per-module floors.
+    # 88.2% of the changed product lines and the per-module floors.
     needs: dotnet
     runs-on: ubuntu-24.04
     steps:
@@ -129,6 +129,8 @@ jobs:
             if [ -z "${!name}" ]; then echo "no coverage summary from $name" >&2; exit 1; fi
             printf '%s' "${!name}" > "coverage/$name.cov"
           done
+      - name: Test coverage gate boundaries
+        run: python3 eng/test_coverage_gate.py
       - name: Check changed lines and module floors
         env:
           BASE: ${{ inputs.base }}

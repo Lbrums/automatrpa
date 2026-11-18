@@ -98,7 +98,7 @@ O tamanho é uma ordem de grandeza para a equipe de duas pessoas em tempo integr
   - navegador do catálogo inicial (RF-013, parte).
 - **Pré-requisitos:** M2.
 - **Saída:**
-  - o cenário de demonstração roda sozinho na noturna no Windows Server 2022 e 2025 (N4);
+  - o cenário de demonstração roda sozinho no CI manual de fechamento no Windows Server 2022 e 2025 (N4, DEC-111);
   - a matriz de permissões passa para todas as rotas implementadas (CA-019.1, parcial);
   - nenhuma rota responde sem credencial, exceto a verificação de vida (RNF-002);
   - o estado muda na interface em até 5 s (CA-015.1);

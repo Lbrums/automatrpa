@@ -1,5 +1,5 @@
 # Documentation checks: Markdown style and relative links. Product code is built by build.yml. Run by hand when a
-# milestone closes (DEC-90).
+# documentation PR is ready and when a milestone closes (DEC-111).
 name: docs
 
 on:
