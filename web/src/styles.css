@@ -1,0 +1,326 @@
+/* External stylesheet only: style-src 'self' allows it without a nonce (ADR-008). No web fonts, no remote
+   resources; system fonts keep the bundle offline-ready (CA-024.5). */
+:root {
+  --bg: #ffffff;
+  --fg: #1a1a1a;
+  --muted: #555b66;
+  --border: #c9ced6;
+  --accent: #1d4ed8;
+  --accent-fg: #ffffff;
+  --focus: #b45309;
+  --row-alt: #f4f6f9;
+  --ok: #166534;
+  --ok-bg: #dcfce7;
+  --bad: #991b1b;
+  --bad-bg: #fee2e2;
+  --warn: #854d0e;
+  --warn-bg: #fef3c7;
+  --info: #1e3a8a;
+  --info-bg: #dbeafe;
+  color-scheme: light dark;
+  font-family: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c;
+    --fg: #e8eaed;
+    --muted: #a9b0bb;
+    --border: #3a414c;
+    --accent: #93b4ff;
+    --accent-fg: #0b1220;
+    --focus: #fbbf24;
+    --row-alt: #1c2027;
+    --ok: #86efac;
+    --ok-bg: #12351f;
+    --bad: #fca5a5;
+    --bad-bg: #3f1515;
+    --warn: #fde68a;
+    --warn-bg: #3a2c08;
+    --info: #bfdbfe;
+    --info-bg: #172554;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+a,
+.react-aria-Link {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+:focus-visible,
+[data-focus-visible] {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -10000px;
+}
+.skip-link:focus {
+  left: 1rem;
+  top: 0.5rem;
+  background: var(--bg);
+  padding: 0.5rem;
+  z-index: 10;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.app-header nav ul {
+  display: flex;
+  gap: 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.app-header [aria-current='page'] {
+  font-weight: 700;
+}
+.brand {
+  font-weight: 700;
+}
+.user {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+main {
+  padding: 1rem;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.login {
+  max-width: 24rem;
+  margin: 4rem auto;
+}
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.react-aria-TextField,
+.react-aria-SearchField,
+.react-aria-Select {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.react-aria-Input {
+  font: inherit;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.react-aria-Button,
+button {
+  font: inherit;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+.react-aria-Button.primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+}
+.react-aria-Button[data-disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.react-aria-Popover {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  min-width: var(--trigger-width);
+}
+.react-aria-ListBoxItem {
+  padding: 0.3rem 0.6rem;
+  cursor: pointer;
+}
+.react-aria-ListBoxItem[data-focused],
+.react-aria-ListBoxItem[data-selected] {
+  background: var(--row-alt);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.table tbody tr:nth-child(even) {
+  background: var(--row-alt);
+}
+
+.badge {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  background: var(--info-bg);
+  color: var(--info);
+}
+.badge[data-state='succeeded'] {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.badge[data-state='failed'],
+.badge[data-state='expired'],
+.badge[data-state='refused'] {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.badge[data-state='queued'],
+.badge[data-state='pending'],
+.badge[data-state='waiting_retry'],
+.badge[data-state='cancelled'] {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.live-status {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.live-status[data-mode='polling'] {
+  color: var(--warn);
+  background: var(--warn-bg);
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.notice {
+  background: var(--info-bg);
+  color: var(--info);
+  padding: 0.5rem;
+  border-radius: 4px;
+}
+.form-error,
+.error-view {
+  background: var(--bad-bg);
+  color: var(--bad);
+  padding: 0.5rem;
+  border-radius: 4px;
+}
+.muted {
+  color: var(--muted);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.5rem 1.5rem;
+}
+.fields dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.fields dd {
+  margin: 0;
+}
+
+.attempts {
+  margin: 0.25rem 0 0;
+  padding-left: 1rem;
+}
+.rejected {
+  margin: 0;
+  color: var(--bad);
+  font-size: 0.875rem;
+}
+
+.pager {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
+  font-size: 0.875rem;
+}
+.log-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  padding: 0.1rem 0.25rem;
+  border-bottom: 1px solid var(--row-alt);
+}
+.log-time,
+.log-source {
+  color: var(--muted);
+}
+.log-level {
+  font-weight: 700;
+  min-width: 6rem;
+}
+.log-line[data-level='error'] .log-level {
+  color: var(--bad);
+}
+.log-line[data-level='warning'] .log-level {
+  color: var(--warn);
+}
+.log-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  flex: 1 1 30rem;
+}
+.log-truncated,
+.log-fields {
+  color: var(--muted);
+}

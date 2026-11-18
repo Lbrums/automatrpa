@@ -29,4 +29,8 @@
     <None Include="..\..\catalog\**\*" Exclude="..\..\catalog\**\__pycache__\**;..\..\catalog\README.md" LinkBase="catalog" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\sdk\python\src\automatrpa\*.py;..\..\sdk\python\src\automatrpa\py.typed" LinkBase="catalog\_sdk\automatrpa" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup Condition="Exists('..\..\web\dist\index.html')">
+    <!-- The built web UI (ADR-008), served by the core on the API's origin; built with 'npm run build' in web/. -->
+    <None Include="..\..\web\dist\**\*" LinkBase="web" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

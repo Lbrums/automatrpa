@@ -1,0 +1,269 @@
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  Button,
+  Label,
+  Link,
+  ListBox,
+  ListBoxItem,
+  Popover,
+  RouterProvider,
+  Select,
+  SelectValue,
+} from 'react-aria-components';
+import { ApiError, unwrap, type ApiClient, type CsrfStore, type Schemas } from '../api/client';
+import { installationQuery, queryKeys, sessionQuery, type EnvironmentName } from '../api/queries';
+import { Loading, ErrorView } from '../components/common';
+import type { EventSourceFactory } from '../events/eventSource';
+import { I18nProvider, useT } from '../i18n/I18n';
+import { AttemptLogsPage } from '../pages/AttemptLogsPage';
+import { FlowsPage } from '../pages/FlowsPage';
+import { LoginPage } from '../pages/LoginPage';
+import { RunDetailPage } from '../pages/RunDetailPage';
+import { RunsPage } from '../pages/RunsPage';
+import {
+  EnvironmentContext,
+  ServicesContext,
+  SessionContext,
+  useEnvironment,
+  useServices,
+  useSession,
+  type AppServices,
+  type LoginReason,
+} from './context';
+import { matchRoute, navigate, paths, useLocation } from './router';
+
+export function createQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        // Client errors are answers, not glitches: only server and network failures are retried.
+        retry: (count, error) =>
+          count < 2 &&
+          (!(error instanceof ApiError) || error.status >= 500) &&
+          !(error instanceof SyntaxError),
+        refetchOnWindowFocus: false,
+        // Automatic refetches would go out unmarked and renew the session (ADR-009): the event layer reloads
+        // the screen after a gap instead (reset, degraded polling).
+        refetchOnReconnect: false,
+      },
+    },
+  });
+}
+
+export interface AppProps {
+  client: ApiClient;
+  csrf: CsrfStore;
+  queryClient: QueryClient;
+  /** Set by main.tsx; the API client calls it on any 401. */
+  bindUnauthorized?: (handler: () => void) => void;
+  createEventSource?: EventSourceFactory;
+}
+
+export function App(props: AppProps) {
+  return (
+    <I18nProvider>
+      <QueryClientProvider client={props.queryClient}>
+        <RouterProvider navigate={navigate}>
+          <Services {...props}>
+            <Shell />
+          </Services>
+        </RouterProvider>
+      </QueryClientProvider>
+    </I18nProvider>
+  );
+}
+
+function Services({
+  client,
+  csrf,
+  bindUnauthorized,
+  createEventSource,
+  children,
+}: AppProps & { children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const [loginReason, setLoginReason] = useState<LoginReason>(undefined);
+
+  const endSession = useCallback(
+    (reason: LoginReason) => {
+      csrf.set(undefined);
+      setLoginReason(reason);
+      // Nothing of the old session stays in memory.
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== queryKeys.session[0] });
+      queryClient.setQueryData(queryKeys.session, null);
+    },
+    [csrf, queryClient],
+  );
+
+  const expireSession = useCallback(() => {
+    if (queryClient.getQueryData(queryKeys.session)) endSession('expired');
+  }, [endSession, queryClient]);
+
+  useEffect(() => bindUnauthorized?.(expireSession), [bindUnauthorized, expireSession]);
+
+  const services = useMemo<AppServices>(
+    () => ({
+      client,
+      csrf,
+      createEventSource,
+      expireSession,
+      loginReason,
+      openSession: (session: Schemas['Session']) => {
+        csrf.set(session.csrfToken);
+        setLoginReason(undefined);
+        queryClient.setQueryData(queryKeys.session, session);
+      },
+      logout: async () => {
+        try {
+          unwrap(await client.DELETE('/session'));
+        } catch {
+          // The session may already be gone; the screen goes back to the login either way.
+        }
+        endSession('loggedOut');
+      },
+    }),
+    [client, csrf, createEventSource, endSession, expireSession, loginReason, queryClient],
+  );
+
+  return <ServicesContext.Provider value={services}>{children}</ServicesContext.Provider>;
+}
+
+function Shell() {
+  const { client, csrf } = useServices();
+  const session = useQuery(sessionQuery(client));
+  const t = useT();
+
+  useEffect(() => {
+    document.title = t('app.title');
+  }, [t]);
+
+  // Keep the CSRF token of the session the screen shows (GET /session, api-security.md). The login sets it
+  // directly (openSession); this covers a session found already open when the page loads.
+  const csrfToken = session.data?.csrfToken;
+  useEffect(() => {
+    if (csrfToken !== undefined) csrf.set(csrfToken);
+  }, [csrf, csrfToken]);
+
+  if (session.isPending) return <Loading />;
+  if (session.isError) return <ErrorView error={session.error} onRetry={() => void session.refetch()} />;
+  if (session.data === null) return <LoginPage />;
+  return (
+    <SessionContext.Provider value={session.data}>
+      <EnvironmentScope>
+        <Layout>
+          <Screen />
+        </Layout>
+      </EnvironmentScope>
+    </SessionContext.Provider>
+  );
+}
+
+function EnvironmentScope({ children }: { children: ReactNode }) {
+  const { client } = useServices();
+  const installation = useQuery(installationQuery(client));
+  const [chosen, setChosen] = useState<EnvironmentName | undefined>(undefined);
+  const value = useMemo(() => {
+    const environments = installation.data?.environments ?? [];
+    const mixed = installation.data?.mode === 'mixed';
+    const environment = mixed ? (chosen ?? environments[0]) : undefined;
+    return { environment, environments, mixed, setEnvironment: setChosen };
+  }, [installation.data, chosen]);
+  if (installation.isPending) return <Loading />;
+  if (installation.isError)
+    return <ErrorView error={installation.error} onRetry={() => void installation.refetch()} />;
+  return <EnvironmentContext.Provider value={value}>{children}</EnvironmentContext.Provider>;
+}
+
+function EnvironmentPicker() {
+  const t = useT();
+  const { environment, environments, mixed, setEnvironment } = useEnvironment();
+  if (!mixed) return null;
+  return (
+    <Select
+      className="env-select"
+      selectedKey={environment ?? null}
+      onSelectionChange={(key) => {
+        const next = environments.find((e) => e === key);
+        if (next) setEnvironment(next);
+      }}
+    >
+      <Label>{t('nav.environment')}</Label>
+      <Button>
+        <SelectValue />
+      </Button>
+      <Popover>
+        <ListBox>
+          {environments.map((e) => (
+            <ListBoxItem key={e} id={e}>
+              {t(`environment.${e}`)}
+            </ListBoxItem>
+          ))}
+        </ListBox>
+      </Popover>
+    </Select>
+  );
+}
+
+function Layout({ children }: { children: ReactNode }) {
+  const t = useT();
+  const session = useSession();
+  const { logout } = useServices();
+  const { pathname } = useLocation();
+  const current = (prefix: string) => (pathname.startsWith(prefix) ? 'page' : undefined);
+  return (
+    <>
+      <a className="skip-link" href="#main">
+        {t('app.skipToContent')}
+      </a>
+      <header className="app-header">
+        <span className="brand">{t('app.title')}</span>
+        <nav aria-label={t('nav.label')}>
+          <ul>
+            <li>
+              <Link href={paths.flows()} aria-current={current('/flows')}>
+                {t('nav.flows')}
+              </Link>
+            </li>
+            <li>
+              <Link
+                href={paths.runs()}
+                aria-current={current('/runs') ?? (pathname === '/' ? 'page' : undefined)}
+              >
+                {t('nav.runs')}
+              </Link>
+            </li>
+          </ul>
+        </nav>
+        <EnvironmentPicker />
+        <span className="user">{t('nav.user', { name: session.user.displayName })}</span>
+        <Button onPress={() => void logout()}>{t('nav.logout')}</Button>
+      </header>
+      <main id="main" tabIndex={-1}>
+        {children}
+      </main>
+    </>
+  );
+}
+
+function Screen() {
+  const t = useT();
+  const { pathname } = useLocation();
+  const route = matchRoute(pathname);
+  switch (route.name) {
+    case 'runs':
+      return <RunsPage />;
+    case 'flows':
+      return <FlowsPage />;
+    case 'run':
+      return <RunDetailPage key={route.runId} runId={route.runId} />;
+    case 'logs':
+      return <AttemptLogsPage key={route.attemptId} runId={route.runId} attemptId={route.attemptId} />;
+    case 'notFound':
+      return (
+        <>
+          <h1>{t('notFound.heading')}</h1>
+          <Link href={paths.runs()}>{t('notFound.home')}</Link>
+        </>
+      );
+  }
+}
