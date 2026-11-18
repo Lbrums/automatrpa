@@ -344,9 +344,10 @@ public sealed class RunEventHub : IAsyncDisposable
                 {
                 }
             }
-            catch (SqliteException)
+            catch (Exception e) when (e is SqliteException or InvalidOperationException or ObjectDisposedException)
             {
-                // A busy or failing read is tried again at the next tick; the history stays the source of truth.
+                // A busy or failing read (or a connection the core is closing) is tried again at the next tick;
+                // the history stays the source of truth, and the hub never fails its owner's disposal.
             }
         }
     }
