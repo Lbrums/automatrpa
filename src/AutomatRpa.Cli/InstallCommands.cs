@@ -375,10 +375,6 @@ public static class InstallCommands
         public bool PrepareVaultKey(string keyName, string serviceSid) =>
             OperatingSystem.IsWindows() && CngRsaKeys.CreateUnlessExists(keyName, new SecurityIdentifier(serviceSid));
 
-            CngRsaKeys.Create(keyName, new SecurityIdentifier(serviceSid));
-            return true;
-        }
-
         public void GrantRights(string sid, IReadOnlyCollection<string> rights)
         {
             if (OperatingSystem.IsWindows())
