@@ -1,0 +1,216 @@
+// AutomatRPA local administration channel, version 1 (ADR-013, DEC-85; RF-018).
+//
+// Public, versioned API (RNF-011): within v1 only compatible changes are allowed (new fields, new messages,
+// new enum values, new methods); field numbers are never reused. An incompatible change is a new package,
+// admin.v2.
+//
+// Transport: gRPC over HTTP/2 on a Windows named pipe served by the core's own service (a Unix socket on Linux,
+// for development only). The caller's identity is the operating-system token of the pipe client, read by the
+// core on every call: no message field says who the caller is. Every call, allowed or refused, is audited
+// with that identity and never with the message contents (CA-018.1, CA-020.5).
+//
+// Exclusive commands (a rotation, a restore, a backup) are refused with FAILED_PRECONDITION while another
+// exclusive command runs. Long commands stream their progress.
+syntax = "proto3";
+
+package automatrpa.admin.v1;
+
+option csharp_namespace = "AutomatRpa.Protocol.Admin.V1";
+
+service LocalAdmin {
+  // Diagnostic: the core's version and state, and the caller as the core sees it.
+  rpc GetStatus(GetStatusRequest) returns (Status);
+
+  // Rotates the vault's master key (ADR-012, decision 4): one transaction that re-wraps the data keys, with
+  // no downtime. Exclusive.
+  rpc RotateMasterKey(RotateMasterKeyRequest) returns (stream Progress);
+
+  // Creates a one-time enrollment code for an environment (DEC-94, rule 1; RF-012, T-01). NOT_FOUND when the
+  // environment does not exist.
+  rpc CreateEnrollmentCode(CreateEnrollmentCodeRequest) returns (EnrollmentCode);
+
+  // Revokes every credential of an agent, at once: its open session ends with CREDENTIAL_REVOKED and nothing more
+  // is dispatched to it (DEC-94, rule 6; CA-012.1). NOT_FOUND when the agent does not exist.
+  rpc RevokeAgent(RevokeAgentRequest) returns (RevokeAgentResponse);
+
+  // The initial setup of the installation (RF-018, UC-07), once: the installation's name and mode with its
+  // environments (RF-026, DEC-26), the first administrator (RF-019, CA-019.6), the core's TLS certificate
+  // (RNF-002) and the vault with its recovery key (ADR-012, decisions 2 and 3). All or nothing: the installation
+  // is recorded last, so a setup that stopped half way is simply run again. FAILED_PRECONDITION when the
+  // installation is already set up; INVALID_ARGUMENT says which value is wrong. Exclusive.
+  rpc InitialSetup(InitialSetupRequest) returns (InitialSetupResponse);
+
+  // Replaces the core's TLS certificate (RF-018, RNF-002). The new certificate serves new connections after the
+  // core restarts; enrolled agents pin the key, so a certificate with another key needs their enrollment again
+  // (DEC-94). FAILED_PRECONDITION before the initial setup.
+  rpc SetTlsCertificate(SetTlsCertificateRequest) returns (TlsCertificate);
+}
+
+message GetStatusRequest {}
+
+message Status {
+  string product_version = 1;
+  Caller caller = 2;
+  bool vault_open = 3;      // the vault store is open in this process
+  bool maintenance = 4;     // the core runs in maintenance mode (ADR-013, rule 7)
+  bool configured = 5;      // the initial setup was done
+  string installation_id = 6;
+  string installation_mode = 7;       // production, development or mixed (RF-026); empty before the setup
+  string tls_key_fingerprint = 8;     // "sha256:<hex>" of the core's TLS public key; empty before the setup
+}
+
+// The caller as the core read it from the transport (ADR-013, rule 3). Informational: the core never takes
+// identity from a message.
+message Caller {
+  string user = 1;          // DOMAIN\user on Windows, the user name on Linux
+  string sid = 2;           // the user's SID on Windows, the uid on Linux
+  string logon = 3;         // interactive, network, batch, service... (Windows); peer (Linux)
+  uint32 process_id = 4;
+  uint32 session_id = 5;    // Windows session of the client process; 0 on Linux
+}
+
+message RotateMasterKeyRequest {}
+
+// Progress of a long command. The last message has done set.
+message Progress {
+  string stage = 1;         // a stable code, such as rotating or done
+  uint32 percent = 2;       // 0 to 100
+  bool done = 3;
+  string result = 4;        // on the last message: a non-secret result, such as the new master key id
+}
+
+message CreateEnrollmentCodeRequest {
+  string environment = 1;   // the environment's name
+}
+
+// A new enrollment code. Shown once: the core keeps only its hash.
+message EnrollmentCode {
+  // Secret. What the administrator copies to the agent's server: the code and the fingerprint of the core's TLS
+  // key, "<code>@sha256:<hex>" (DEC-94, rule 1). The core never logs it.
+  string token = 1;
+  int64 expires_at_unix_ms = 2;
+}
+
+message RevokeAgentRequest {
+  string agent_id = 1;
+}
+
+message RevokeAgentResponse {}
+
+message InitialSetupRequest {
+  string installation_name = 1;
+  string mode = 2;                    // production, development or mixed (RF-026, DEC-26)
+  string admin_username = 3;
+  string admin_display_name = 4;
+  // Secret. The first administrator's password; the core keeps only its hash and never logs it.
+  string admin_password = 5;
+  TlsCertificateSource tls = 6;
+  // Secret. Protects the private recovery key in the file the response returns (ADR-012, decision 3): at least
+  // 16 characters. The core never stores or logs it.
+  string recovery_passphrase = 7;
+}
+
+// Where the core's TLS certificate comes from.
+message TlsCertificateSource {
+  oneof source {
+    Pkcs12 pkcs12 = 1;                // a certificate of the organization, with its private key
+    SelfSigned self_signed = 2;       // the core creates the key and a self-signed certificate
+  }
+}
+
+message Pkcs12 {
+  bytes data = 1;                     // Secret: holds the private key.
+  string password = 2;                // Secret. Empty when the file has none.
+}
+
+message SelfSigned {
+  repeated string names = 1;          // DNS names and IP addresses the clients use to reach the core
+}
+
+message TlsCertificate {
+  string key_fingerprint = 1;         // "sha256:<hex>" of the public key, what agents pin (DEC-94)
+  string subject = 2;
+  int64 not_after_unix_ms = 3;
+  bool self_signed = 4;
+}
+
+message InitialSetupResponse {
+  string installation_id = 1;
+  repeated string environments = 2;   // the names of the environments created
+  string admin_user_id = 3;
+  TlsCertificate tls = 4;
+  string vault_id = 5;
+  // The private recovery key as an encrypted PKCS#8 file (ADR-012, decision 3). Returned once: the core keeps
+  // only the public key. The administrator stores the file and the passphrase offline, apart from each other.
+  bytes recovery_key_file = 6;
+}
+
+message SetTlsCertificateRequest {
+  TlsCertificateSource tls = 1;
+}
+
+// The same channel served by the agent on its own server (ADR-013, item 9): a named pipe of its own
+// (automatrpa-agent-admin on Windows, a Unix socket on Linux for development), the same caller policy and an audit
+// record for every call. The slot password rotation of DEC-97 is three steps driven by the agent's CLI, run by an
+// administrator: StageSlotPassword, then the CLI sets the password on the Windows account, then
+// CommitSlotPassword.
+service AgentAdmin {
+  // Diagnostic: the agent's version, its slots and the caller as the agent sees it.
+  rpc GetAgentStatus(GetAgentStatusRequest) returns (AgentStatus);
+
+  // Stores a new password for a slot as its current one; the agent keeps the previous one until the commit, so a
+  // rotation stopped here still logs the slot on (DEC-97). NOT_FOUND when the slot is not one of the agent's.
+  rpc StageSlotPassword(StageSlotPasswordRequest) returns (StageSlotPasswordResponse);
+
+  // Logs the slot on with its current password and, when that works, forgets the previous one (DEC-97).
+  // FAILED_PRECONDITION when the account does not take the current password; NOT_FOUND for an unknown slot.
+  rpc CommitSlotPassword(CommitSlotPasswordRequest) returns (CommitSlotPasswordResponse);
+
+  // Enrolls the agent with the core (DEC-94, rules 1 to 3) inside the agent's own service, so its CNG key belongs
+  // to the service account (DEC-115). The agent service waits for it after the installer starts it.
+  // FAILED_PRECONDITION when the agent is already enrolled, or with the reason when the core refuses the code or
+  // does not answer; INVALID_ARGUMENT for an address that is not https; UNIMPLEMENTED where the agent cannot enroll.
+  rpc EnrollAgent(EnrollAgentRequest) returns (EnrollAgentResponse);
+}
+
+message GetAgentStatusRequest {}
+
+message AgentStatus {
+  string product_version = 1;
+  Caller caller = 2;
+  repeated SlotStatus slots = 3;
+}
+
+message SlotStatus {
+  string name = 1;             // the slot's local account
+  bool has_password = 2;       // the agent's store holds a password for it
+  bool rotation_pending = 3;   // a staged password is not committed yet
+}
+
+message StageSlotPasswordRequest {
+  string slot = 1;
+  // Secret. Generated by the CLI; the agent stores it with DPAPI in its own scope (ADR-006, rule 1) and never logs
+  // or returns it.
+  string password = 2;
+}
+
+message StageSlotPasswordResponse {}
+
+message CommitSlotPasswordRequest {
+  string slot = 1;
+}
+
+message CommitSlotPasswordResponse {}
+
+message EnrollAgentRequest {
+  string core_url = 1;         // https://host:port of the core's agent channel
+  string name = 2;             // the agent's name in the core
+  // Secret. The one-time enrollment code of CreateEnrollmentCode, read by the CLI from its standard input; the
+  // agent never logs or returns it.
+  string token = 3;
+}
+
+message EnrollAgentResponse {
+  string agent_id = 1;
+  string environment = 2;
+}

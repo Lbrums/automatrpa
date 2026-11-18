@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Flow.Tests</RootNamespace>
+    <Description>Tests of the flow validator's structural phase: restricted YAML, schema-guided typing, the flow/v1 schema, diagnostics with position, the published schema examples and the JSON Schema conformance suite (ADR-005, ADR-011, RF-001).</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="coverlet.MTP" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Flow\AutomatRpa.Flow.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Corpus\**\*;JsonSchemaTestSuite\**\*;Catalog\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,288 @@
+extern alias AgentHost;
+extern alias CliHost;
+
+using AgentHost::AutomatRpa.Agent.Admin;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using AgentAdminCommands = CliHost::AutomatRpa.Cli.AgentAdminCommands;
+using SlotCommandServices = CliHost::AutomatRpa.Cli.SlotCommandServices;
+
+namespace AutomatRpa.Hosts.Tests;
+
+/// <summary>The slot password rotation of DEC-97 (ADR-006 rule 1, Q-06.5; ADR-013 item 9; RF-018, RF-020): the
+/// CLI against the agent's real administration channel over its Linux development transport. The agent's store
+/// and the Windows account are fakes here (the real ones are Windows only and tested in
+/// <c>SlotPasswordStoreTests</c>); a fixed caller stands for the peer.</summary>
+public sealed class CliSlotPasswordTests : IAsyncDisposable
+{
+    private const string Slot = "arp-slot-1";
+
+    private readonly string directory = Directory.CreateTempSubdirectory("arp-cli-slot-").FullName;
+    private readonly List<string> steps = [];
+    private readonly List<AgentAdminAuditRecord> audit = [];
+    private readonly FakePasswords passwords;
+    private WebApplication? host;
+
+    public CliSlotPasswordTests() => passwords = new FakePasswords(steps, Slot, "arp-slot-2");
+
+    private string Socket => Path.Combine(directory, "agent", "admin.sock");
+
+    public async ValueTask DisposeAsync()
+    {
+        if (host is not null)
+        {
+            await host.DisposeAsync();
+        }
+
+        Directory.Delete(directory, recursive: true);
+    }
+
+    private static AgentAdminCaller Root(bool allowed = true) => new("root", "0", "peer", 42, 0, allowed, HighIntegrity: true, System: false, Remote: false);
+
+    private async Task<bool> Start(AgentAdminCaller? caller = null)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("the Unix socket transport is the Linux development channel; Windows uses the agent's pipe");
+            return false;
+        }
+
+        host = await AgentAdminHost.StartUnixSocketAsync(Socket, new AgentAdminOptions("9.8.7-test", passwords), new ListAudit(audit),
+            new FixedCallers(caller ?? Root()), TestContext.Current.CancellationToken);
+        return true;
+    }
+
+    private SlotCommandServices Services(string password = "Fake-Slot-Password-0123456789-abcdefghij", bool accountRefuses = false) => new(
+        () =>
+        {
+            steps.Add("generate");
+            return password.ToCharArray();
+        },
+        (slot, value) =>
+        {
+            steps.Add($"set {slot} {(value.SequenceEqual(passwords.Staged(slot)) ? "staged" : "other")}");
+            if (accountRefuses)
+            {
+                throw new System.ComponentModel.Win32Exception(5);
+            }
+        });
+
+    private (int Code, string Output, string Error) Cli(SlotCommandServices? services, params string[] args)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var code = AgentAdminCommands.TryRun([.. args, "--agent-socket", Socket], output, error, services) ?? -1;
+        return (code, output.ToString(), error.ToString());
+    }
+
+    [Fact]
+    public async Task DEC_97_a_rotation_stages_then_sets_the_account_then_commits_and_never_shows_the_password()
+    {
+        if (!await Start())
+        {
+            return;
+        }
+
+        passwords.Seed(Slot);
+        var (code, output, error) = Cli(Services(), "slot", "rotate-password", Slot);
+
+        Assert.Equal((0, string.Empty), (code, error));
+        Assert.Contains($"slot '{Slot}': password rotated", output, StringComparison.Ordinal);
+        // In order across the CLI and the agent: the account gets exactly the password the agent staged.
+        Assert.Equal(["generate", "stage arp-slot-1", $"set {Slot} staged", "commit arp-slot-1"], steps);
+        Assert.False(passwords.State(Slot).RotationPending);
+        Assert.DoesNotContain("Fake-Slot-Password", output + error, StringComparison.Ordinal);
+        // Every call audited with the caller and the slot, never the password (CA-020.5).
+        Assert.Equal(["agent_admin.stage_slot_password allowed", "agent_admin.commit_slot_password allowed"],
+            audit.Select(a => $"{a.Action} {a.Result}"));
+        Assert.All(audit, a => Assert.Equal((Slot, "root"), (a.Slot, a.Caller!.User)));
+        Assert.DoesNotContain(audit, a => a.ToString().Contains("Fake-Slot-Password", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task DEC_97_an_account_that_refuses_the_password_leaves_the_rotation_pending_and_the_previous_password_in_use()
+    {
+        if (!await Start())
+        {
+            return;
+        }
+
+        passwords.Seed(Slot);
+        var (code, _, error) = Cli(Services(accountRefuses: true), "slot", "rotate-password", Slot);
+
+        Assert.Equal(1, code);
+        Assert.Contains("keeps the previous one", error, StringComparison.Ordinal);
+        Assert.True(passwords.State(Slot).RotationPending);
+        Assert.DoesNotContain("commit arp-slot-1", steps);
+    }
+
+    [Fact]
+    public async Task DEC_97_a_commit_whose_test_logon_fails_is_refused()
+    {
+        if (!await Start())
+        {
+            return;
+        }
+
+        passwords.Seed(Slot);
+        passwords.LogonWorks = false;
+        var (code, _, error) = Cli(Services(), "slot", "rotate-password", Slot);
+
+        Assert.Equal(1, code);
+        Assert.Contains("does not take the staged password", error, StringComparison.Ordinal);
+        Assert.True(passwords.State(Slot).RotationPending);
+        Assert.Equal("agent_admin.commit_slot_password failed FailedPrecondition", $"{audit[^1].Action} {audit[^1].Result} {audit[^1].Code}");
+    }
+
+    [Fact]
+    public async Task DEC_97_an_unknown_slot_or_a_short_password_changes_nothing_and_never_touches_the_account()
+    {
+        if (!await Start())
+        {
+            return;
+        }
+
+        var (unknown, _, unknownError) = Cli(Services(), "slot", "rotate-password", "arp-not-a-slot");
+        var (shortCode, _, shortError) = Cli(Services("Fake-short-1"), "slot", "rotate-password", Slot);
+
+        Assert.Equal((1, 1), (unknown, shortCode));
+        Assert.Contains("no slot with that name", unknownError, StringComparison.Ordinal);
+        Assert.Contains("at least 20 characters", shortError, StringComparison.Ordinal);
+        Assert.DoesNotContain(steps, s => !s.Equals("generate", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CA_018_1_a_caller_the_agent_refuses_stages_nothing_and_is_audited()
+    {
+        if (!await Start(Root(allowed: false)))
+        {
+            return;
+        }
+
+        var (code, _, error) = Cli(Services(), "slot", "rotate-password", Slot);
+
+        Assert.Equal(77, code);
+        Assert.Contains("run the terminal as administrator", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(steps, s => !s.Equals("generate", StringComparison.Ordinal));
+        Assert.Equal("agent_admin.stage_slot_password denied arp-slot-1", $"{audit.Single().Action} {audit.Single().Result} {audit.Single().Slot}");
+    }
+
+    [Fact]
+    public async Task ADR_013_slot_status_lists_the_agents_slots_and_the_caller()
+    {
+        if (!await Start())
+        {
+            return;
+        }
+
+        passwords.Seed(Slot);
+        var (code, output, _) = Cli(null, "slot", "status");
+
+        Assert.Equal(0, code);
+        Assert.Contains("agent version: 9.8.7-test", output, StringComparison.Ordinal);
+        Assert.Contains("slot arp-slot-1: ok", output, StringComparison.Ordinal);
+        Assert.Contains("slot arp-slot-2: no password stored", output, StringComparison.Ordinal);
+        Assert.Contains("caller: root (0), logon peer, process 42", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DEC_97_rotating_off_windows_without_the_account_services_is_refused()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("on Windows the account services exist");
+            return;
+        }
+
+        var (code, _, error) = Cli(null, "slot", "rotate-password", Slot);
+
+        Assert.Equal(69, code);
+        Assert.Contains("Windows server only", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CA_018_1_the_peer_of_the_socket_is_the_caller_and_only_root_is_allowed()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Skip("SO_PEERCRED is Linux only");
+            return;
+        }
+
+        // The real caller source: this test process is the peer.
+        host = await AgentAdminHost.StartUnixSocketAsync(Socket, new AgentAdminOptions("9.8.7-test", passwords), new ListAudit(audit),
+            cancellation: TestContext.Current.CancellationToken);
+        var (code, output, _) = Cli(null, "slot", "status");
+
+        var root = Environment.UserName == "root";
+        Assert.Equal(root ? 0 : 77, code);
+        var caller = audit.Single().Caller!;
+        Assert.Equal(((uint)Environment.ProcessId, root, "peer"), (caller.ProcessId, caller.AdministratorsEnabled, caller.Logon));
+        if (root)
+        {
+            Assert.Contains("caller: 0 (0), logon peer", output, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ADR_013_the_audit_log_line_names_the_caller_and_the_slot()
+    {
+        using var log = new StringWriter();
+        new LogAgentAdminAudit(log, TimeProvider.System).Record(new AgentAdminAuditRecord(Root(), "agent_admin.stage_slot_password", "allowed", null, Slot));
+
+        Assert.Contains("audit agent_admin.stage_slot_password allowed slot arp-slot-1 by root (0), logon peer, process 42", log.ToString(), StringComparison.Ordinal);
+        Assert.Equal("agent_admin.commit_slot_password", AgentAdminAuthorization.Action("/automatrpa.admin.v1.AgentAdmin/CommitSlotPassword"));
+    }
+
+    private sealed class FixedCallers(AgentAdminCaller caller) : IAgentAdminCallerSource
+    {
+        public AgentAdminCaller? Read(HttpContext context) => caller;
+    }
+
+    private sealed class ListAudit(List<AgentAdminAuditRecord> records) : IAgentAdminAudit
+    {
+        public void Record(AgentAdminAuditRecord record)
+        {
+            lock (records)
+            {
+                records.Add(record);
+            }
+        }
+    }
+
+    /// <summary>The agent's store as a dictionary: current and previous per slot; the logon works or not.</summary>
+    private sealed class FakePasswords(List<string> calls, params string[] slots) : ISlotPasswords
+    {
+        private readonly Dictionary<string, (string Current, string? Previous)> store = new(StringComparer.OrdinalIgnoreCase);
+
+        public bool LogonWorks { get; set; } = true;
+
+        public IReadOnlyCollection<string> Slots => slots;
+
+        public void Seed(string slot) => store[slot] = ("Fake-old-password-0123456789", null);
+
+        public string Staged(string slot) => store[slot].Current;
+
+        public (bool HasPassword, bool RotationPending) State(string slot) =>
+            store.TryGetValue(slot, out var entry) ? (true, entry.Previous is not null) : (false, false);
+
+        public void Stage(string slot, ReadOnlySpan<char> password)
+        {
+            calls.Add("stage " + slot);
+            var previous = store.TryGetValue(slot, out var entry) ? entry.Previous ?? entry.Current : null;
+            store[slot] = (new string(password), previous);
+        }
+
+        public bool Commit(string slot)
+        {
+            calls.Add("commit " + slot);
+            if (!LogonWorks)
+            {
+                return false;
+            }
+
+            store[slot] = (store[slot].Current, null);
+            return true;
+        }
+    }
+}

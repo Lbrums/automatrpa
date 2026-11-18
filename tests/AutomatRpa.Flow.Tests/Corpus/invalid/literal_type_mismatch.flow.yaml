@@ -1,0 +1,9 @@
+# Expected diagnostics: Corpus/expected.json.
+#
+schema: automatrpa/flow/v1
+id: literal_type_mismatch
+steps:
+  - id: t
+    uses: helpdesk.create_ticket@1.3.0
+    credentials: { auth: helpdesk-api }
+    with: { title: x, priority: alta }

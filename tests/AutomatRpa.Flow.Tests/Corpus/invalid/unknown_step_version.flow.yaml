@@ -1,0 +1,8 @@
+# Expected diagnostics: Corpus/expected.json.
+#
+schema: automatrpa/flow/v1
+id: unknown_step_version
+steps:
+  - id: a
+    uses: http.request@2.0.0
+    with: { url: https://x.example }

@@ -1,0 +1,43 @@
+{
+  "$comment": "Packages whose license the automatic checks cannot accept on their own (RNF-012). NuGet: the nuspec ships the license as a file instead of an SPDX expression (eng/license_check.py). PyPI (\"ecosystem\": \"pypi\", eng/python_license_check.py): the metadata has no SPDX expression, or a development tool that is never shipped carries a license outside the allowed list (\"scope\": \"development\"). Each entry is one exact package version and the SHA-256 of its license file, read by a person who wrote the SPDX expression it amounts to. A new version or a changed file fails the check until it is reviewed again. Every entry needs maintainer approval in its PR.",
+  "reviews": [
+    {
+      "ecosystem": "nuget",
+      "package": "apache.avro",
+      "version": "1.12.1",
+      "license_file": "LICENSE",
+      "sha256": "798bbcb287c88bed7c526521e77274b8b8361a800af42a21ad9430be6c064faa",
+      "expression": "Apache-2.0 AND MIT",
+      "reason": "Dependency of Cel.NET (ADR-005, DEC-73). The file is the Apache License 2.0 followed by the notices of the binaries the Avro C# build bundles: Json.NET (MIT), Castle Core and log4net (Apache-2.0)."
+    },
+    {
+      "ecosystem": "pypi",
+      "package": "colorama",
+      "version": "0.4.6",
+      "license_file": "licenses/LICENSE.txt",
+      "sha256": "cac35c02686e5d04a5a7140bfb3b36e73aed496656e891102e428886d7930318",
+      "expression": "BSD-3-Clause",
+      "reason": "Dependency of pytest on Windows only (Test strategy, N1). Its metadata names the license only by classifier (\"BSD License\"); the file is the three-clause BSD license. Development tool, never shipped."
+    },
+    {
+      "ecosystem": "pypi",
+      "package": "pathspec",
+      "version": "1.1.1",
+      "license_file": "licenses/LICENSE",
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+      "expression": "MPL-2.0",
+      "scope": "development",
+      "reason": "Dependency of mypy, the SDK's type checker (Test strategy, N0). Runs only in CI and on developer machines and is never shipped with the product; MPL-2.0 is file-level copyleft and nothing of it is modified or distributed."
+    },
+    {
+      "ecosystem": "pypi",
+      "package": "typing-extensions",
+      "version": "4.16.0",
+      "license_file": "licenses/LICENSE",
+      "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+      "expression": "PSF-2.0",
+      "scope": "development",
+      "reason": "Dependency of mypy (Test strategy, N0). The PSF license is permissive; it is not in the allowed list, so this tool-only use is reviewed. Never shipped with the product."
+    }
+  ]
+}

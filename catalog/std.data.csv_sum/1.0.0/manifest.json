@@ -1,0 +1,5 @@
+{"manifest_version":1,"name":"std.data.csv_sum","version":"1.0.0","contract_version":1,
+ "description":"Sum one column of CSV text exactly, as decimals",
+ "runtime":{"language":"python","version":"3.12"},"entry_point":{"path":"main.py"},
+ "inputs":{"csv":{"type":"string","required":true},"column":{"type":"string","required":true}},
+ "outputs":{"rows":{"type":"int"},"total":{"type":"decimal"}}}

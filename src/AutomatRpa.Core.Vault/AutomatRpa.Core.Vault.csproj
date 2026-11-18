@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AutomatRpa.Core.Vault</RootNamespace>
+    <Description>Vault module: secret metadata and values under the envelope of ADR-012 (RF-011).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The vault schema (format arp-vault/1, ADR-012): the file in docs/ is the single source of truth. -->
+    <EmbeddedResource Include="..\..\docs\architecture\schema\vault.sql" LogicalName="AutomatRpa.Core.Vault.vault.sql" />
+    <InternalsVisibleTo Include="AutomatRpa.Core.Vault.Tests" />
+    <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Persistence\AutomatRpa.Core.Persistence.csproj" />
+  </ItemGroup>
+</Project>

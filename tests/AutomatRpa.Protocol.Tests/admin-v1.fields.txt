@@ -1,0 +1,69 @@
+# Released surface of automatrpa.admin.v1 (RNF-011, ADR-013). Never edit or remove a line; append new ones.
+field automatrpa.admin.v1.Caller.logon = 3 : string
+field automatrpa.admin.v1.Caller.process_id = 4 : uint32
+field automatrpa.admin.v1.Caller.session_id = 5 : uint32
+field automatrpa.admin.v1.Caller.sid = 2 : string
+field automatrpa.admin.v1.Caller.user = 1 : string
+field automatrpa.admin.v1.Progress.done = 3 : bool
+field automatrpa.admin.v1.Progress.percent = 2 : uint32
+field automatrpa.admin.v1.Progress.result = 4 : string
+field automatrpa.admin.v1.Progress.stage = 1 : string
+field automatrpa.admin.v1.Status.caller = 2 : automatrpa.admin.v1.Caller
+field automatrpa.admin.v1.Status.maintenance = 4 : bool
+field automatrpa.admin.v1.Status.product_version = 1 : string
+field automatrpa.admin.v1.Status.vault_open = 3 : bool
+rpc automatrpa.admin.v1.LocalAdmin.GetStatus (automatrpa.admin.v1.GetStatusRequest) returns (automatrpa.admin.v1.Status)
+rpc automatrpa.admin.v1.LocalAdmin.RotateMasterKey (automatrpa.admin.v1.RotateMasterKeyRequest) returns (stream automatrpa.admin.v1.Progress)
+field automatrpa.admin.v1.CreateEnrollmentCodeRequest.environment = 1 : string
+field automatrpa.admin.v1.EnrollmentCode.expires_at_unix_ms = 2 : int64
+field automatrpa.admin.v1.EnrollmentCode.token = 1 : string
+field automatrpa.admin.v1.RevokeAgentRequest.agent_id = 1 : string
+rpc automatrpa.admin.v1.LocalAdmin.CreateEnrollmentCode (automatrpa.admin.v1.CreateEnrollmentCodeRequest) returns (automatrpa.admin.v1.EnrollmentCode)
+rpc automatrpa.admin.v1.LocalAdmin.RevokeAgent (automatrpa.admin.v1.RevokeAgentRequest) returns (automatrpa.admin.v1.RevokeAgentResponse)
+field automatrpa.admin.v1.AgentStatus.product_version = 1 : string
+field automatrpa.admin.v1.AgentStatus.caller = 2 : automatrpa.admin.v1.Caller
+field automatrpa.admin.v1.AgentStatus.slots = 3 : repeated automatrpa.admin.v1.SlotStatus
+field automatrpa.admin.v1.SlotStatus.name = 1 : string
+field automatrpa.admin.v1.SlotStatus.has_password = 2 : bool
+field automatrpa.admin.v1.SlotStatus.rotation_pending = 3 : bool
+field automatrpa.admin.v1.StageSlotPasswordRequest.slot = 1 : string
+field automatrpa.admin.v1.StageSlotPasswordRequest.password = 2 : string
+field automatrpa.admin.v1.CommitSlotPasswordRequest.slot = 1 : string
+rpc automatrpa.admin.v1.AgentAdmin.GetAgentStatus (automatrpa.admin.v1.GetAgentStatusRequest) returns (automatrpa.admin.v1.AgentStatus)
+rpc automatrpa.admin.v1.AgentAdmin.StageSlotPassword (automatrpa.admin.v1.StageSlotPasswordRequest) returns (automatrpa.admin.v1.StageSlotPasswordResponse)
+rpc automatrpa.admin.v1.AgentAdmin.CommitSlotPassword (automatrpa.admin.v1.CommitSlotPasswordRequest) returns (automatrpa.admin.v1.CommitSlotPasswordResponse)
+field automatrpa.admin.v1.InitialSetupRequest.admin_display_name = 4 : string
+field automatrpa.admin.v1.InitialSetupRequest.admin_password = 5 : string
+field automatrpa.admin.v1.InitialSetupRequest.admin_username = 3 : string
+field automatrpa.admin.v1.InitialSetupRequest.installation_name = 1 : string
+field automatrpa.admin.v1.InitialSetupRequest.mode = 2 : string
+field automatrpa.admin.v1.InitialSetupRequest.recovery_passphrase = 7 : string
+field automatrpa.admin.v1.InitialSetupRequest.tls = 6 : automatrpa.admin.v1.TlsCertificateSource
+field automatrpa.admin.v1.InitialSetupResponse.admin_user_id = 3 : string
+field automatrpa.admin.v1.InitialSetupResponse.environments = 2 : repeated string
+field automatrpa.admin.v1.InitialSetupResponse.installation_id = 1 : string
+field automatrpa.admin.v1.InitialSetupResponse.recovery_key_file = 6 : bytes
+field automatrpa.admin.v1.InitialSetupResponse.tls = 4 : automatrpa.admin.v1.TlsCertificate
+field automatrpa.admin.v1.InitialSetupResponse.vault_id = 5 : string
+field automatrpa.admin.v1.Pkcs12.data = 1 : bytes
+field automatrpa.admin.v1.Pkcs12.password = 2 : string
+field automatrpa.admin.v1.SelfSigned.names = 1 : repeated string
+field automatrpa.admin.v1.SetTlsCertificateRequest.tls = 1 : automatrpa.admin.v1.TlsCertificateSource
+field automatrpa.admin.v1.Status.configured = 5 : bool
+field automatrpa.admin.v1.Status.installation_id = 6 : string
+field automatrpa.admin.v1.Status.installation_mode = 7 : string
+field automatrpa.admin.v1.Status.tls_key_fingerprint = 8 : string
+field automatrpa.admin.v1.TlsCertificate.key_fingerprint = 1 : string
+field automatrpa.admin.v1.TlsCertificate.not_after_unix_ms = 3 : int64
+field automatrpa.admin.v1.TlsCertificate.self_signed = 4 : bool
+field automatrpa.admin.v1.TlsCertificate.subject = 2 : string
+field automatrpa.admin.v1.TlsCertificateSource.pkcs12 = 1 : automatrpa.admin.v1.Pkcs12 oneof source
+field automatrpa.admin.v1.TlsCertificateSource.self_signed = 2 : automatrpa.admin.v1.SelfSigned oneof source
+rpc automatrpa.admin.v1.LocalAdmin.InitialSetup (automatrpa.admin.v1.InitialSetupRequest) returns (automatrpa.admin.v1.InitialSetupResponse)
+rpc automatrpa.admin.v1.LocalAdmin.SetTlsCertificate (automatrpa.admin.v1.SetTlsCertificateRequest) returns (automatrpa.admin.v1.TlsCertificate)
+field automatrpa.admin.v1.EnrollAgentRequest.core_url = 1 : string
+field automatrpa.admin.v1.EnrollAgentRequest.name = 2 : string
+field automatrpa.admin.v1.EnrollAgentRequest.token = 3 : string
+field automatrpa.admin.v1.EnrollAgentResponse.agent_id = 1 : string
+field automatrpa.admin.v1.EnrollAgentResponse.environment = 2 : string
+rpc automatrpa.admin.v1.AgentAdmin.EnrollAgent (automatrpa.admin.v1.EnrollAgentRequest) returns (automatrpa.admin.v1.EnrollAgentResponse)

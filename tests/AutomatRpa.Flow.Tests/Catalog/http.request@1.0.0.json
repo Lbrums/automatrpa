@@ -1,0 +1,47 @@
+{
+  "manifest_version": 1,
+  "name": "http.request",
+  "version": "1.0.0",
+  "description": "Test fixture (fake): calls an HTTP endpoint",
+  "contract_version": 1,
+  "runtime": {
+    "language": "python",
+    "version": "3.12"
+  },
+  "entry_point": {
+    "path": "src/http_request/main.py"
+  },
+  "inputs": {
+    "url": {
+      "type": "string",
+      "required": true
+    },
+    "method": {
+      "type": "string",
+      "default": "GET"
+    },
+    "query": {
+      "type": "object"
+    },
+    "body": {
+      "type": "object"
+    }
+  },
+  "outputs": {
+    "status": {
+      "type": "int"
+    },
+    "body": {
+      "type": "object"
+    }
+  },
+  "credentials": {
+    "auth": {
+      "kinds": [
+        "token",
+        "username_password"
+      ],
+      "required": false
+    }
+  }
+}

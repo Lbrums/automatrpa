@@ -1,0 +1,175 @@
+# Build and test of the product code, run by hand per code PR and when a milestone closes (DEC-111; RNF-009, RNF-019, Test strategy
+# section 5). Pull requests and pushes no longer start it, to save GitHub Actions minutes: the author runs the
+# same Linux steps locally before each PR and manually dispatches CI (CLAUDE.md, section 8).
+# Linux runs formatting and the platform-independent tests; Windows Server 2022 and 2025 run the same build and
+# tests on the authoritative platform (RNF-001). Windows Server 2019 stays supported but has no automated tests
+# (DEC-87).
+name: build
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "Commit the changed-line coverage and the secret scan compare against: the commit of the previous milestone close"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  CI: "true"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  dotnet:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+      # The agent tests run step fixtures, with and without the SDK, under this Python (CA-004.1, CA-004.2).
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.12"
+      - name: Restore (locked)
+        run: dotnet restore AutomatRpa.slnx --locked-mode
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: dotnet format AutomatRpa.slnx --verify-no-changes --no-restore
+      - name: Build (warnings are errors)
+        run: dotnet build AutomatRpa.slnx -c Release --no-restore
+      - name: Test with coverage
+        run: dotnet test --solution AutomatRpa.slnx -c Release --no-build --coverlet --coverlet-output-format cobertura --results-directory TestResults
+      # The tests that start attempts under slot accounts need the right to replace a process token, which SYSTEM
+      # holds and the runner's administrator does not (ADR-006, rule 2; F-2 of PoC-04): they run again as SYSTEM.
+      # The test application runs directly, with the xUnit runner: "dotnet test" under SYSTEM looks for packages in
+      # SYSTEM's own profile.
+      - name: Test the slot accounts as SYSTEM
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: >-
+          ./eng/windows/run-as-system.ps1 -Environment 'ARP_SLOT_TESTS=required'
+          -Command 'tests\AutomatRpa.Agent.Tests\bin\Release\net10.0\AutomatRpa.Agent.Tests.exe -class AutomatRpa.Agent.Tests.SlotStepHostTests -class AutomatRpa.Agent.Tests.SlotCompositionTests -class AutomatRpa.Agent.Tests.ContainmentSuiteTests'
+      # The coverage reports go to the coverage job as a compact summary in a job output, not as an artifact: an
+      # artifact needs the account's Actions storage quota, which can be full whatever this repository holds.
+      - name: Summarize coverage
+        id: coverage
+        shell: bash
+        run: |
+          python eng/coverage_gate.py --summarize coverage.cov $(find TestResults -name "coverage*.xml")
+          echo "summary=$(cat coverage.cov)" >> "$GITHUB_OUTPUT"
+    outputs:
+      # One output per platform: each leg sets only its own, so the three survive the matrix.
+      ubuntu-24-04: ${{ matrix.os == 'ubuntu-24.04' && steps.coverage.outputs.summary || '' }}
+      windows-2022: ${{ matrix.os == 'windows-2022' && steps.coverage.outputs.summary || '' }}
+      windows-2025: ${{ matrix.os == 'windows-2025' && steps.coverage.outputs.summary || '' }}
+
+  python-sdk:
+    # The Python step SDK (RF-004, DEC-13; Test strategy N0 and N1): format and lint (Ruff), strict types (mypy),
+    # unit tests (pytest) with the 70% line floor, and the licenses of the pinned development tools (RNF-012).
+    # The conformance suite that runs the SDK under the agent is part of the dotnet job (CA-004.1).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: sdk/python
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.12"
+      - name: Install the pinned tools (hashes required)
+        run: |
+          python -m venv ../../.venv-sdk
+          ../../.venv-sdk/${{ runner.os == 'Windows' && 'Scripts' || 'bin' }}/python -m pip install --require-hashes --no-deps -r requirements-dev.txt
+          echo "$GITHUB_WORKSPACE/.venv-sdk/${{ runner.os == 'Windows' && 'Scripts' || 'bin' }}" >> "$GITHUB_PATH"
+      - name: Licenses of the tools
+        run: python ../../eng/python_license_check.py requirements-dev.txt
+      - name: Format and lint
+        if: runner.os == 'Linux'
+        run: ruff format --check && ruff check
+      - name: Types (strict)
+        if: runner.os == 'Linux'
+        run: mypy
+      - name: Unit tests with coverage
+        run: coverage run --source=src -m pytest && coverage report --show-missing --fail-under=70
+
+  coverage:
+    # Coverage gate (Test strategy, section 6; DEC-82): merges the reports of the three platforms, then checks
+    # 88.2% of the changed product lines and the per-module floors.
+    needs: dotnet
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Collect the platforms' summaries
+        env:
+          UBUNTU: ${{ needs.dotnet.outputs.ubuntu-24-04 }}
+          WINDOWS_2022: ${{ needs.dotnet.outputs.windows-2022 }}
+          WINDOWS_2025: ${{ needs.dotnet.outputs.windows-2025 }}
+        run: |
+          mkdir coverage
+          for name in UBUNTU WINDOWS_2022 WINDOWS_2025; do
+            if [ -z "${!name}" ]; then echo "no coverage summary from $name" >&2; exit 1; fi
+            printf '%s' "${!name}" > "coverage/$name.cov"
+          done
+      - name: Test coverage gate boundaries
+        run: python3 eng/test_coverage_gate.py
+      - name: Check changed lines and module floors
+        env:
+          BASE: ${{ inputs.base }}
+        run: python3 eng/coverage_gate.py --base "$BASE" coverage/*.cov
+
+  supply-chain:
+    # N0 supply-chain checks (RNF-012, Test strategy section 2): licenses of every NuGet package, known
+    # vulnerabilities (the restore also fails on them, see Directory.Build.props), secrets in the change, and the
+    # OpenAPI lint (DEC-80).
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: "22"
+      - name: Restore (locked, with NuGet audit)
+        run: dotnet restore AutomatRpa.slnx --locked-mode
+      - name: Licenses
+        run: python3 eng/license_check.py
+      - name: Vulnerability report (all severities)
+        run: dotnet list AutomatRpa.slnx package --vulnerable --include-transitive
+      - name: Install gitleaks (pinned, checksum verified)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -fsSL -o /tmp/gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+      - name: Secrets in the change
+        env:
+          BASE: ${{ inputs.base }}
+        run: /tmp/gitleaks git --no-banner --redact --config .gitleaks.toml --log-opts="${BASE}..HEAD" .
+      - name: Secrets in the tree
+        run: /tmp/gitleaks dir --no-banner --redact --config .gitleaks.toml .
+      - name: OpenAPI lint
+        run: npx --yes @redocly/cli@2.3.0 lint docs/api/openapi.yaml

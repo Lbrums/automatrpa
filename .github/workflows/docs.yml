@@ -1,0 +1,27 @@
+# Documentation checks: Markdown style and relative links. Product code is built by build.yml. Run by hand when a
+# documentation PR is ready and when a milestone closes (DEC-111).
+name: docs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  markdown:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: "22"
+      - name: Lint Markdown
+        run: npx --yes markdownlint-cli2@0.14.0 "**/*.md"
+      - name: Check relative links
+        run: |
+          fail=0
+          for f in $(git ls-files '*.md'); do
+            npx --yes markdown-link-check@3.12.2 -q -c .github/markdown-link-check.json "$f" || fail=1
+          done
+          exit $fail

@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:automatrpa:schema:values:v1",
+  "title": "AutomatRPA typed values, version 1",
+  "description": "Type names and the JSON encoding of typed values shared by step-type manifests, the step protocol and the agent-core protocol (RF-004, ADR-005, ADR-007). See docs/architecture/step-contract.md.",
+  "$defs": {
+    "identifier": {
+      "description": "Name of an input, output, credential or table column: the identifier rule of the flow format (ADR-005).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "maxLength": 64
+    },
+    "typeName": {
+      "description": "The RF-004 types, with the names of the flow format (ADR-005): a scalar, object, table, artifact, or a list of one of them.",
+      "type": "string",
+      "pattern": "^(string|int|decimal|bool|datetime|object|table|artifact|list<(string|int|decimal|bool|datetime|object|table|artifact)>)$"
+    },
+    "scalarTypeName": {
+      "description": "Types allowed for a table column.",
+      "type": "string",
+      "enum": [
+        "string",
+        "int",
+        "decimal",
+        "bool",
+        "datetime"
+      ]
+    },
+    "string": {
+      "type": "string"
+    },
+    "int": {
+      "description": "A signed 64-bit integer.",
+      "type": "integer",
+      "minimum": -9223372036854775808,
+      "maximum": 9223372036854775807
+    },
+    "decimal": {
+      "description": "An exact decimal as text, never a JSON number (data model, section 4): optional minus sign, digits without leading zeros, optional fraction. Scale is kept as written (\"1000.00\"); the precision limit is checked by the platform, not by the schema.",
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+      "maxLength": 64
+    },
+    "bool": {
+      "type": "boolean"
+    },
+    "datetime": {
+      "description": "An instant in RFC 3339 with an explicit offset (or Z), optionally followed by the IANA time zone in brackets as in RFC 9557, for example 2026-11-04T09:00:00-03:00[America/Sao_Paulo] (RNF-007).",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})(\\[[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*\\])?$",
+      "maxLength": 96
+    },
+    "object": {
+      "type": "object"
+    },
+    "relativePath": {
+      "description": "A path inside the attempt directory: forward slashes, no leading slash, and every segment starts with a letter, digit, underscore or hyphen, so \".\", \"..\" and hidden names are impossible (ADR-007 Part 2, T-09).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$",
+      "maxLength": 512
+    },
+    "artifact": {
+      "description": "A file. Produced by a step: the path of the file it wrote in its attempt directory, with an optional name and media type. Given to a step: the same shape, plus the platform's artifact id.",
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "media_type": {
+          "type": "string",
+          "pattern": "^[a-z]+/[a-zA-Z0-9.+-]+$",
+          "maxLength": 127
+        },
+        "artifact_id": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "table": {
+      "description": "A table travels as a file of JSON lines in the attempt directory, one row per line, each row a JSON array in column order (RF-004, RF-010, DEC-39). The core loads it into the run store.",
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "row_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "tableColumns": {
+      "description": "Column names and scalar types of a table, in order.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/identifier"
+          },
+          "type": {
+            "$ref": "#/$defs/scalarTypeName"
+          }
+        }
+      }
+    }
+  }
+}

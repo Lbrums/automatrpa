@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Core.Host</RootNamespace>
+    <Description>The core service host: composes the core modules into one process (AP-02).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Kestrel and gRPC for the local administration channel (ADR-013): the packages of ADR-007, no new dependency. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Grpc.AspNetCore" />
+    <InternalsVisibleTo Include="AutomatRpa.Hosts.Tests" />
+    <ProjectReference Include="..\AutomatRpa.Protocol\AutomatRpa.Protocol.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Persistence\AutomatRpa.Core.Persistence.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Platform.Windows\AutomatRpa.Platform.Windows.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Identity\AutomatRpa.Core.Identity.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Configuration\AutomatRpa.Core.Configuration.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Orchestration\AutomatRpa.Core.Orchestration.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Scheduling\AutomatRpa.Core.Scheduling.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Catalog\AutomatRpa.Core.Catalog.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Vault\AutomatRpa.Core.Vault.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Promotion\AutomatRpa.Core.Promotion.csproj" />
+    <ProjectReference Include="..\AutomatRpa.Core.Audit\AutomatRpa.Core.Audit.csproj" />
+    <!-- The expression evaluator the run engine needs (ADR-005): the host composes it. -->
+    <ProjectReference Include="..\AutomatRpa.Flow\AutomatRpa.Flow.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The initial catalog (DEC-116) and the Python step SDK its steps carry, next to the executable. -->
+    <None Include="..\..\catalog\**\*" Exclude="..\..\catalog\**\__pycache__\**;..\..\catalog\README.md" LinkBase="catalog" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\sdk\python\src\automatrpa\*.py;..\..\sdk\python\src\automatrpa\py.typed" LinkBase="catalog\_sdk\automatrpa" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

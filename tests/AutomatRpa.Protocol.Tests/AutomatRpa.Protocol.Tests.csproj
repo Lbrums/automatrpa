@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Protocol.Tests</RootNamespace>
+    <Description>Contract tests of the agent-core protocol: wire compatibility inside v1 (RNF-011) and message round trips.</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="coverlet.MTP" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Protocol\AutomatRpa.Protocol.csproj" />
+    <None Include="agent-v1.fields.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="admin-v1.fields.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

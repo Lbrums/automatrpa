@@ -1,0 +1,4 @@
+{
+  "ignorePatterns": [{ "pattern": "^https?://" }],
+  "retryOn429": false
+}

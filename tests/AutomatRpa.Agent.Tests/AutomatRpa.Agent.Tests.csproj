@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Agent.Tests</RootNamespace>
+    <Description>Tests of the agent's attempts: outbox, dispatch registration, slots, cancel and lease (ADR-007 Part 1, RF-009).</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="coverlet.MTP" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Agent\AutomatRpa.Agent.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Steps\*.py" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The SDK as a step finds it next to sdk_step.py (CA-004.1). -->
+    <None Include="..\..\sdk\python\src\automatrpa\*.py" Link="Steps\sdk\automatrpa\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

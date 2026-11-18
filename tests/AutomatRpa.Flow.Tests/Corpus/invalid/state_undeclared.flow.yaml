@@ -1,0 +1,11 @@
+# Expected diagnostics: Corpus/expected.json.
+#
+# CA-028.1: a flow that declares no state has none.
+schema: automatrpa/flow/v1
+id: state_undeclared
+steps:
+  - id: a
+    uses: http.request@1.0.0
+    with: { url: https://x.example }
+outputs:
+  x: ${{ state.counter }}

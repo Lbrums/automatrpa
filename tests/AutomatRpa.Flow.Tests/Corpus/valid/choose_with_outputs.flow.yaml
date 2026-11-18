@@ -1,0 +1,37 @@
+# Condition with three branches; the otherwise branch declares outputs; later steps use the block's outputs.
+schema: automatrpa/flow/v1
+id: choose_with_outputs
+params:
+  amount: { type: decimal, required: true }
+steps:
+  - id: route
+    choose:
+      - when: ${{ params.amount > decimal("10000") }}
+        steps:
+          - id: big_ticket
+            uses: helpdesk.create_ticket@1.3.0
+            credentials: { auth: helpdesk-api }
+            with: { title: Valor alto, amount: "${{ params.amount }}", priority: 1 }
+        outputs:
+          ticket: ${{ steps.big_ticket.outputs.ticket_id }}
+      - when: ${{ params.amount > decimal("0") }}
+        steps:
+          - id: small_ticket
+            uses: helpdesk.create_ticket@1.3.0
+            credentials: { auth: helpdesk-api }
+            with: { title: Valor normal, priority: 3 }
+        outputs:
+          ticket: ${{ steps.small_ticket.outputs.ticket_id }}
+      - otherwise:
+          steps:
+            - id: no_ticket
+              uses: data.lookup@1.0.0
+              with: { keys: [none] }
+          outputs:
+            ticket: ${{ "none-" + string(size(steps.no_ticket.outputs.missing)) }}
+  - id: report
+    uses: email.send@1.0.0
+    credentials: { smtp: smtp-corp }
+    with:
+      to: financeiro@example.com
+      subject: Chamado ${{ steps.route.outputs.ticket }} (${{ steps.route.status }})
