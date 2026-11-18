@@ -53,7 +53,7 @@ public sealed class SecretServiceTests : IDisposable
         vault.Dispose();
         connection.Dispose();
         protector.Dispose();
-        SqliteConnection.ClearAllPools();
+        VaultPools.Clear(directory);
         Directory.Delete(directory, recursive: true);
     }
 

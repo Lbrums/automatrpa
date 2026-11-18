@@ -28,7 +28,7 @@ public sealed class VaultStoreTests : IDisposable
     public void Dispose()
     {
         keys.Dispose();
-        SqliteConnection.ClearAllPools();
+        VaultPools.Clear(directory);
         Directory.Delete(directory, recursive: true);
     }
 

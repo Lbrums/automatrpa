@@ -207,7 +207,9 @@ public sealed class ServiceInstallerTests : IDisposable
         var installCore = Cli("install", "core", "--binary", Path.Combine(bin, "AutomatRpa.Core.Host.exe"), "--data", Path.Combine(root, "core data"));
         Assert.True(installCore.Code == 0, $"install core: {installCore.Output}\n{installCore.Error}");
 
-        // The initial setup and the enrollment code over the core's local channel, as an elevated administrator.
+        // The initial setup and the enrollment code over the core's local channel, as an elevated administrator,
+        // once the service has opened that channel (a started service may still be opening its database).
+        Assert.NotNull(WaitFor(() => File.Exists(@"\\.\pipe\" + AdminPipe.Name("setup")) ? "listening" : null));
         var setup = Domain($"{password}\nfake demo passphrase 0001\n", "setup", "--name", "Demo Corp", "--mode", "development", "--admin", "demo.admin",
             "--tls-self-signed", "localhost,127.0.0.1", "--recovery-key-out", Path.Combine(root, "recovery.key"));
         Assert.True(setup.Code == 0, $"setup: {setup.Output}\n{setup.Error}");
