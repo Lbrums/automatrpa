@@ -115,9 +115,22 @@ public sealed partial class LocalUsers(SqliteConnection connection, IAuditTrail 
     /// <summary>Whether <paramref name="username"/> is a valid login name.</summary>
     public static bool ValidUsername(string? username) => username is not null && UsernamePattern().IsMatch(username);
 
-    /// <summary>Why <paramref name="displayName"/> is not acceptable, or null.</summary>
-    public static string? DisplayNameProblem(string? displayName) =>
-        string.IsNullOrWhiteSpace(displayName) || displayName.Trim().Length > 200 ? "the display name has 1 to 200 characters" : null;
+    /// <summary>Why <paramref name="displayName"/> is not acceptable, or null: at most 200 characters as given (the
+    /// <c>maxLength</c> of the OpenAPI schema), at least one once trimmed (the stored value is trimmed), none of them a
+    /// control character or a bidirectional embedding, override or isolate (U+202A to U+202E, U+2066 to U+2069), which
+    /// could make a name read differently on screen (T-09).</summary>
+    public static string? DisplayNameProblem(string? displayName)
+    {
+        var trimmed = displayName?.Trim();
+        if (string.IsNullOrEmpty(trimmed) || displayName!.Length > 200)
+        {
+            return "the display name has 1 to 200 characters, and not only spaces";
+        }
+
+        return trimmed.Any(c => char.IsControl(c) || c is >= '‪' and <= '‮' or >= '⁦' and <= '⁩')
+            ? "the display name has no control or bidirectional formatting characters"
+            : null;
+    }
 
     /// <summary>The user <paramref name="id"/>, or null. Reads in the caller's shared transaction when one is open;
     /// the caller holds <c>PlatformDatabase.Gate</c>.</summary>
@@ -134,13 +147,15 @@ public sealed partial class LocalUsers(SqliteConnection connection, IAuditTrail 
         return Read("WHERE username = @username", ("@username", username)).Count > 0;
     }
 
-    /// <summary>Up to <paramref name="limit"/> users, oldest first, after <paramref name="after"/>.</summary>
+    /// <summary>Up to <paramref name="limit"/> users, most recent first (API specification, section 2.9), after
+    /// <paramref name="after"/>.</summary>
     public IReadOnlyList<UserRecord> List(UserListPosition? after, int limit)
     {
         var take = limit.ToString(CultureInfo.InvariantCulture);
         return after is null
-            ? Read($"ORDER BY created_at, id LIMIT {take}")
-            : Read($"WHERE created_at > @at OR (created_at = @at AND id > @id) ORDER BY created_at, id LIMIT {take}", ("@at", after.CreatedAt), ("@id", after.Id));
+            ? Read($"ORDER BY created_at DESC, id DESC LIMIT {take}")
+            : Read($"WHERE created_at < @at OR (created_at = @at AND id < @id) ORDER BY created_at DESC, id DESC LIMIT {take}", ("@at", after.CreatedAt),
+                ("@id", after.Id));
     }
 
     /// <summary>Creates a local user without any role (RF-019: an Administrator creates users). Runs in the
@@ -148,12 +163,18 @@ public sealed partial class LocalUsers(SqliteConnection connection, IAuditTrail 
     /// <c>PlatformDatabase.Gate</c> and has checked that the name is free.</summary>
     /// <param name="username">The login name.</param>
     /// <param name="displayName">The person's name.</param>
-    /// <param name="password">The password. The caller zeroes it.</param>
+    /// <param name="passwordHash">The password's hash, from <see cref="PasswordHasher.Hash"/>, computed by the
+    /// caller before it takes the gate: PBKDF2 never runs inside the write transaction.</param>
     /// <returns>The new user.</returns>
-    /// <exception cref="ArgumentException">A bad user name, display name or password.</exception>
+    /// <exception cref="ArgumentException">A bad user name, display name or hash.</exception>
     /// <exception cref="InvalidOperationException">No shared transaction is open.</exception>
-    public UserRecord CreateLocal(string username, string displayName, ReadOnlySpan<char> password)
+    public UserRecord CreateLocal(string username, string displayName, string passwordHash)
     {
+        if (PasswordHasher.NeedsRehash(passwordHash))
+        {
+            throw new ArgumentException("the password hash is not one of this version", nameof(passwordHash));
+        }
+
         if (!ValidUsername(username))
         {
             throw new ArgumentException("a user name has 2 to 64 letters, digits, '.', '_', '@' and '-', and starts with a letter or a digit", nameof(username));
@@ -165,24 +186,24 @@ public sealed partial class LocalUsers(SqliteConnection connection, IAuditTrail 
         }
 
         var tx = PlatformDatabase.CurrentTransaction(connection) ?? throw new InvalidOperationException("a user is created inside a shared transaction");
-        var hash = PasswordHasher.Hash(password);
         var now = clock.GetUtcNow();
         var id = Guid.CreateVersion7(now).ToString();
         Execute(tx, """
             INSERT INTO users (id, username, display_name, kind, password_hash, created_at) VALUES (@id, @username, @display, 'local', @hash, @at);
-            """, ("@id", id), ("@username", username), ("@display", displayName.Trim()), ("@hash", hash), ("@at", now.ToUnixTimeMilliseconds()));
+            """, ("@id", id), ("@username", username), ("@display", displayName.Trim()), ("@hash", passwordHash), ("@at", now.ToUnixTimeMilliseconds()));
         return Find(id)!;
     }
 
-    /// <summary>Whether <paramref name="password"/> is the password of the local user <paramref name="id"/>.</summary>
-    public bool HasPassword(string id, ReadOnlySpan<char> password)
+    /// <summary>The stored password hash of the local user <paramref name="id"/>, or null, so that the caller
+    /// verifies a password with <see cref="PasswordHasher.Verify"/> outside the gate. It never leaves the core.</summary>
+    public string? LocalPasswordHash(string id)
     {
         ArgumentNullException.ThrowIfNull(id);
         using var command = connection.CreateCommand();
         command.Transaction = PlatformDatabase.CurrentTransaction(connection);
         command.CommandText = "SELECT password_hash FROM users WHERE id = @id AND kind = 'local';";
         command.Parameters.AddWithValue("@id", id);
-        return PasswordHasher.Verify(command.ExecuteScalar() as string, password);
+        return command.ExecuteScalar() as string;
     }
 
     private List<UserRecord> Read(string tail, params (string Name, object Value)[] parameters)

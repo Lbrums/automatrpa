@@ -126,7 +126,12 @@ public static class UserRoutes
             var caller = ApiCaller.Of(http)!;
             if (Managed(caller).Count == 0)
             {
-                return Denied(http, caller, "user.read", "user", userId, null);
+                return Denied(http, caller, "user.read", "user", IsId(userId) ? userId : null, null);
+            }
+
+            if (!IsId(userId))
+            {
+                return NotFound(http);
             }
 
             UserRecord? user;
@@ -183,52 +188,69 @@ public static class UserRoutes
                 return badKey;
             }
 
+            // The idempotency record never holds the password, not even hashed: the request hash leaves it out, and a
+            // replay is checked against the password hash of the user it created.
+            var claim = key is null ? null : new IdempotencyClaim($"user:{caller.UserId}:users.create", key, RequestHash("createUser", null, WithoutPassword(body)),
+                services.IdempotencyLifetime);
             var chars = password.ToCharArray();
             try
             {
-                lock (PlatformDatabase.Gate(connection))
+                // PBKDF2 (600 000 iterations) never runs under the platform database's gate or write transaction: the
+                // first pass only reads, the hash is computed outside, and the second pass writes.
+                string? hash = null;
+                while (true)
                 {
-                    using var transaction = PlatformDatabase.BeginShared(connection);
-                    // The idempotency record never holds the password, not even hashed: the request hash leaves it
-                    // out, and a replay is checked against the password hash of the user it created.
-                    var claim = key is null ? null : new IdempotencyClaim($"user:{caller.UserId}:users.create", key, RequestHash("createUser", null, WithoutPassword(body)),
-                        services.IdempotencyLifetime);
                     string? earlier;
-                    try
+                    UserRecord? replayed = null;
+                    string? storedHash = null;
+                    lock (PlatformDatabase.Gate(connection))
                     {
-                        earlier = claim is null ? null : keys.Claimed(claim, transaction);
-                    }
-                    catch (IdempotencyKeyReusedException)
-                    {
-                        return Reused(http);
+                        using var transaction = hash is null ? null : PlatformDatabase.BeginShared(connection);
+                        try
+                        {
+                            earlier = claim is null ? null : keys.Claimed(claim, transaction);
+                        }
+                        catch (IdempotencyKeyReusedException)
+                        {
+                            return Reused(http);
+                        }
+
+                        if (earlier is not null)
+                        {
+                            replayed = users.Find(earlier);
+                            storedHash = users.LocalPasswordHash(earlier);
+                        }
+                        else if (users.Exists(username))
+                        {
+                            return PublicApi.ProblemResult(http, 409, "resource.name_taken", "A user with this name exists", null);
+                        }
+                        else if (transaction is not null)
+                        {
+                            var created = users.CreateLocal(username, displayName, hash!);
+                            if (claim is not null)
+                            {
+                                keys.Record(claim, "user", created.Id, transaction);
+                            }
+
+                            Audit(http, caller, "user.create", "user", created.Id, created.Username, null, "allowed", new JsonObject { ["kind"] = created.Kind });
+                            transaction.Commit();
+                            http.Response.Headers.Location = $"{PublicApi.Prefix}/users/{created.Id}";
+                            http.Response.Headers.ETag = ETag(created.Version);
+                            return Json(UserJson(created), 201);
+                        }
                     }
 
                     if (earlier is not null)
                     {
-                        if (users.Find(earlier) is not { } replayed)
+                        if (replayed is null)
                         {
                             return NotFound(http);
                         }
 
-                        return users.HasPassword(earlier, chars) ? Replay(http, UserJson(replayed), replayed.Version) : Reused(http);
+                        return PasswordHasher.Verify(storedHash, chars) ? Replay(http, UserJson(replayed), replayed.Version) : Reused(http);
                     }
 
-                    if (users.Exists(username))
-                    {
-                        return PublicApi.ProblemResult(http, 409, "resource.name_taken", "A user with this name exists", null);
-                    }
-
-                    var created = users.CreateLocal(username, displayName, chars);
-                    if (claim is not null)
-                    {
-                        keys.Record(claim, "user", created.Id, transaction);
-                    }
-
-                    Audit(http, caller, "user.create", "user", created.Id, created.Username, null, "allowed", new JsonObject { ["kind"] = created.Kind });
-                    transaction.Commit();
-                    http.Response.Headers.Location = $"{PublicApi.Prefix}/users/{created.Id}";
-                    http.Response.Headers.ETag = ETag(created.Version);
-                    return Json(UserJson(created), 201);
+                    hash = PasswordHasher.Hash(chars);
                 }
             }
             finally
@@ -280,6 +302,11 @@ public static class UserRoutes
             }
 
             var userId = query["userId"].ToString() is { Length: > 0 } user ? user : null;
+            if (userId is not null && !IsId(userId))
+            {
+                return Invalid(http, "userId is a user id");
+            }
+
             IReadOnlyList<RoleGrantRecord> rows;
             lock (PlatformDatabase.Gate(connection))
             {
@@ -303,9 +330,21 @@ public static class UserRoutes
                 return Malformed(http);
             }
 
+            // As for user creation: a caller without users.manage anywhere is refused, and audited, before the content is
+            // judged, so it learns nothing of the roles, folders or environment names.
+            if (Managed(caller).Count == 0)
+            {
+                return Denied(http, caller, "role_grant.create", null, null, null);
+            }
+
             if (Text(body, "userId") is not { } userId || Text(body, "role") is not { } role)
             {
                 return Invalid(http, "userId and role are required");
+            }
+
+            if (!IsId(userId))
+            {
+                return Invalid(http, "userId is a user id");
             }
 
             if (!LocalUsers.Roles.Contains(role, StringComparer.Ordinal))
@@ -316,7 +355,7 @@ public static class UserRoutes
             string? folderId = null;
             if (body["folderId"] is not null)
             {
-                if (Text(body, "folderId") is not { } given)
+                if (Text(body, "folderId") is not { } given || !IsId(given))
                 {
                     return Invalid(http, "folderId is a folder id or null");
                 }
@@ -393,18 +432,24 @@ public static class UserRoutes
             var managed = Managed(caller);
             if (managed.Count == 0)
             {
-                return Denied(http, caller, "role_grant.delete", "role_grant", grantId, null);
+                return Denied(http, caller, "role_grant.delete", "role_grant", IsId(grantId) ? grantId : null, null);
+            }
+
+            if (!IsId(grantId))
+            {
+                return NotFound(http);
             }
 
             lock (PlatformDatabase.Gate(connection))
             {
+                // Read, check and delete in one write transaction: a concurrent removal is a 404, never a second success.
+                using var transaction = PlatformDatabase.BeginShared(connection);
                 var grant = grants.Find(grantId);
                 if (grant is null || !managed.Any(e => e.Id == grant.EnvironmentId))
                 {
                     return NotFound(http);
                 }
 
-                using var transaction = PlatformDatabase.BeginShared(connection);
                 var user = users.Find(grant.UserId);
                 if (grant is { Role: "administrator", FolderId: null } && user is { Status: "active" } && grants.EnvironmentAdministrators(grant.EnvironmentId) <= 1)
                 {
@@ -412,13 +457,21 @@ public static class UserRoutes
                         "The last Administrator of the environment cannot lose the role", null);
                 }
 
-                grants.Delete(grant.Id);
+                if (!grants.Delete(grant.Id))
+                {
+                    return NotFound(http);
+                }
+
                 Audit(http, caller, "role_grant.delete", "role_grant", grant.Id, $"{user?.Username ?? grant.UserId}:{grant.Role}", grant.EnvironmentId, "allowed",
                     GrantDetail(grant));
                 transaction.Commit();
                 return Results.NoContent();
             }
         }
+
+        /// <summary>Whether <paramref name="text"/> is an id of the API: a UUID in its 36-character form (API
+        /// specification, section 2.1). Anything else is refused before it reaches a query or the audit trail.</summary>
+        private static bool IsId(string? text) => text is { Length: 36 } && Guid.TryParseExact(text, "D", out _);
 
         /// <summary>The environments where the caller holds <c>users.manage</c> on the whole environment.</summary>
         private List<InstallationEnvironment> Managed(ApiPrincipal caller) =>

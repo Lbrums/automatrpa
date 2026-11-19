@@ -63,9 +63,9 @@ public sealed class UserRoutesTests : IAsyncDisposable
         Directory.Delete(directory, recursive: true);
     }
 
-    /// <summary>Starts a mixed installation with the product's routes: the first administrator <c>root.admin</c>
-    /// (Administrator in both environments, by the initial setup) and a folder in each environment.</summary>
-    private async Task Start()
+    /// <summary>Starts an installation, mixed by default, with the product's routes: the first administrator
+    /// <c>root.admin</c> (Administrator in every environment, by the initial setup) and a folder in each environment.</summary>
+    private async Task Start(string mode = "mixed")
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the Unix socket is the Linux development transport of the administration channel");
         core = await CoreRuntime.StartAsync(new CoreOptions(Data, "1.2.3-test")
@@ -78,23 +78,32 @@ public sealed class UserRoutesTests : IAsyncDisposable
         using (var output = new StringWriter())
         using (var error = new StringWriter())
         {
-            var code = Cli.Run(["setup", "--name", "Fake Corp", "--mode", "mixed", "--admin", "root.admin", "--tls-self-signed", "localhost,127.0.0.1",
+            var code = Cli.Run(["setup", "--name", "Fake Corp", "--mode", mode, "--admin", "root.admin", "--tls-self-signed", "localhost,127.0.0.1",
                 "--recovery-key-out", Path.Combine(directory, "recovery.key"), "--admin-socket", Socket], new StringReader($"{Password}\nfake recovery passphrase 0001\n"), output, error);
             Assert.True(code == Cli.Ok, error.ToString());
         }
 
         pinned = core.Setup.TlsKeyFingerprint();
         var environments = core.Setup.Current()!.Environments;
-        development = environments.Single(e => e.Kind == "development").Id;
-        production = environments.Single(e => e.Kind == "production").Id;
-        foreach (var manifest in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Catalog"), "*.json").Order(StringComparer.Ordinal).Select(File.ReadAllText))
+        development = environments.SingleOrDefault(e => e.Kind == "development")?.Id ?? string.Empty;
+        production = environments.SingleOrDefault(e => e.Kind == "production")?.Id ?? string.Empty;
+        if (development.Length > 0)
         {
-            var entry = (string)JsonNode.Parse(manifest)!["entry_point"]!["path"]!;
-            core.StepTypes!.Publish(development, manifest, new Dictionary<string, byte[]> { [entry] = Encoding.UTF8.GetBytes("# fake step\n") }, "custom",
-                new AutomatRpa.Abstractions.Audit.AuditActor("system", null, "tester", "system"));
+            foreach (var manifest in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Catalog"), "*.json").Order(StringComparer.Ordinal).Select(File.ReadAllText))
+            {
+                var entry = (string)JsonNode.Parse(manifest)!["entry_point"]!["path"]!;
+                core.StepTypes!.Publish(development, manifest, new Dictionary<string, byte[]> { [entry] = Encoding.UTF8.GetBytes("# fake step\n") }, "custom",
+                    new AutomatRpa.Abstractions.Audit.AuditActor("system", null, "tester", "system"));
+            }
+
+            Sql($"INSERT INTO folders (id, environment_id, name, created_at) VALUES ('{folderA}', '{development}', 'a', 0);");
         }
 
-        Sql($"INSERT INTO folders (id, environment_id, name, created_at) VALUES ('{folderA}', '{development}', 'a', 0), ('{folderP}', '{production}', 'p', 0);");
+        if (production.Length > 0)
+        {
+            Sql($"INSERT INTO folders (id, environment_id, name, created_at) VALUES ('{folderP}', '{production}', 'p', 0);");
+        }
+
         callers["root.admin"] = await Login("root.admin");
     }
 
@@ -136,6 +145,16 @@ public sealed class UserRoutesTests : IAsyncDisposable
 
     private async Task<Caller> Login(string username, string password = Password)
     {
+        var client = NewClient();
+        var response = await client.PostAsJsonAsync("session", new { username, password }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var session = JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!;
+        return new Caller(client, (string)session["csrfToken"]!);
+    }
+
+    /// <summary>A client of the API that trusts the core's pinned certificate and keeps cookies.</summary>
+    private HttpClient NewClient()
+    {
         var handler = new SocketsHttpHandler
         {
             UseCookies = true,
@@ -146,11 +165,7 @@ public sealed class UserRoutesTests : IAsyncDisposable
                     certificate is not null && CertificateFingerprints.Of(new System.Security.Cryptography.X509Certificates.X509Certificate2(certificate)) == pinned,
             },
         };
-        var client = new HttpClient(handler) { BaseAddress = new Uri(core!.ApiAddress!, "/api/v1/") };
-        var response = await client.PostAsJsonAsync("session", new { username, password }, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var session = JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!;
-        return new Caller(client, (string)session["csrfToken"]!);
+        return new HttpClient(handler) { BaseAddress = new Uri(core!.ApiAddress!, "/api/v1/") };
     }
 
     private async Task<Caller> As(string username) => callers.TryGetValue(username, out var caller) ? caller : callers[username] = await Login(username);
@@ -563,7 +578,8 @@ public sealed class UserRoutesTests : IAsyncDisposable
         }
         while (cursor is not null);
 
-        Assert.Equal(["root.admin", "page.one", "page.two", "page.three"], names);
+        // Most recent first (API specification, section 2.9).
+        Assert.Equal(["page.three", "page.two", "page.one", "root.admin"], names);
 
         var target = await UserId("page.one");
         foreach (var role in new[] { "reader", "operator", "auditor" })
@@ -601,6 +617,137 @@ public sealed class UserRoutesTests : IAsyncDisposable
         Assert.Equal(specified.Keys.Order(StringComparer.Ordinal), mapped);
         Assert.Equal(specified.OrderBy(p => p.Key, StringComparer.Ordinal), UserRoutes.Permissions.OrderBy(p => p.Key, StringComparer.Ordinal));
         Assert.All(UserRoutes.Permissions.Values, p => Assert.Contains(p, Permissions.ByRole["administrator"]));
+    }
+
+    [Fact]
+    public async Task RF_020_a_refused_caller_is_audited_before_the_body_is_judged_and_never_with_an_unbounded_id()
+    {
+        await Start();
+        AddUser("reader", ("reader", development, null), ("reader", production, null));
+        var reader = await As("reader");
+        var huge = new string('x', 100_000);
+        var long4k = new string('y', 4_000);
+
+        var replies = new[]
+        {
+            await Send(reader, HttpMethod.Post, "role-grants", new { userId = huge, role = "reader", environment = "development" }),
+            // An invalid body (unknown role, environment and folder) is refused like a valid one: no 422 tells the
+            // reader which roles or environment names exist.
+            await Send(reader, HttpMethod.Post, "role-grants", new { userId = "bad", role = "superuser", environment = "staging", folderId = 5 }),
+            await Send(reader, HttpMethod.Get, $"users/{long4k}"),
+            await Send(reader, HttpMethod.Delete, $"role-grants/{long4k}"),
+        };
+
+        Assert.All(replies, r => Assert.Equal((HttpStatusCode.Forbidden, "permission.denied"), (r.Status, (string?)r.Body!["code"])));
+        var denied = Audit("authorization.denied");
+        Assert.Equal(4, denied.Count);
+        Assert.All(denied, a => Assert.Null(a.Target));
+        Assert.True(int.Parse(Scalar("SELECT MAX(length(COALESCE(target_id, '')) + length(COALESCE(target_label, '')) + length(detail)) FROM audit_events;"),
+            System.Globalization.CultureInfo.InvariantCulture) < 2_000);
+        Assert.DoesNotContain("xxxx", Dump("audit_events"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RF_019_ids_that_are_not_uuids_are_refused_before_any_lookup()
+    {
+        await Start();
+        var admin = await As("root.admin");
+        var target = AddUser("target.user");
+        var cases = new[]
+        {
+            (await Send(admin, HttpMethod.Post, "role-grants", new { userId = new string('x', 100_000), role = "reader", environment = "development" }),
+                HttpStatusCode.UnprocessableEntity),
+            (await Send(admin, HttpMethod.Post, "role-grants", new { userId = target, role = "reader", environment = "development", folderId = "not-a-folder-id" }),
+                HttpStatusCode.UnprocessableEntity),
+            (await Send(admin, HttpMethod.Get, "role-grants?userId=not-a-user-id"), HttpStatusCode.UnprocessableEntity),
+            (await Send(admin, HttpMethod.Get, "users/not-a-user-id"), HttpStatusCode.NotFound),
+            (await Send(admin, HttpMethod.Delete, "role-grants/not-a-grant-id"), HttpStatusCode.NotFound),
+        };
+
+        Assert.Equal(cases.Select(c => c.Item2), cases.Select(c => c.Item1.Status));
+        Assert.Equal("0", Scalar($"SELECT COUNT(*) FROM role_grants WHERE user_id = '{target}';"));
+        Assert.Empty(Audit("authorization.denied"));
+    }
+
+    [Fact]
+    public async Task RF_019_a_display_name_without_control_or_bidirectional_characters_and_within_its_length()
+    {
+        await Start();
+        var admin = await As("root.admin");
+        var names = new[] { "Bell\u0007Ringer", "Line\nBreak", "Evil‮man", "Isolate⁦x⁩", new string('a', 199) + "  " };
+        foreach (var name in names)
+        {
+            var reply = await Send(admin, HttpMethod.Post, "users", new { username = "odd.name", displayName = name, password = NewPassword });
+            Assert.Equal((HttpStatusCode.UnprocessableEntity, "validation.failed"), (reply.Status, (string?)reply.Body!["code"]));
+        }
+
+        var trimmed = await Send(admin, HttpMethod.Post, "users", new { username = "odd.name", displayName = " " + new string('a', 198) + " ", password = NewPassword });
+        Assert.Equal(HttpStatusCode.Created, trimmed.Status);
+        Assert.Equal(198, ((string)trimmed.Body!["displayName"]!).Length);
+    }
+
+    [Fact]
+    public async Task RF_019_two_concurrent_removals_of_the_last_two_environment_administrator_grants_leave_one()
+    {
+        await Start();
+        var second = AddUser("second.admin", ("administrator", development, null));
+        var root = await As("root.admin");
+        var other = await As("second.admin");
+        var rootGrant = (string)(await Grants(root, $"?userId={await UserId("root.admin")}&environment=development")).Single()["id"]!;
+        var otherGrant = (string)(await Grants(root, $"?userId={second}")).Single()["id"]!;
+
+        var both = await Task.WhenAll(Send(root, HttpMethod.Delete, $"role-grants/{rootGrant}"), Send(other, HttpMethod.Delete, $"role-grants/{otherGrant}"));
+
+        Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.Conflict], both.Select(r => r.Status).Order());
+        Assert.Equal("1", Scalar($"SELECT COUNT(*) FROM role_grants WHERE environment_id = '{development}' AND role = 'administrator' AND folder_id IS NULL;"));
+        Assert.Single(Audit("role_grant.delete"));
+    }
+
+    [Fact]
+    public async Task RF_019_a_person_token_creates_users_and_grants_without_csrf()
+    {
+        await Start();
+        using var client = NewClient();
+        var issued = await client.PostAsJsonAsync("tokens", new { username = "root.admin", password = Password }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+        var token = (string)JsonNode.Parse(await issued.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!["token"]!;
+
+        async Task<HttpResponseMessage> Bearer(HttpMethod method, string path, object? body)
+        {
+            using var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            return await client.SendAsync(request, TestContext.Current.CancellationToken);
+        }
+
+        var user = await Bearer(HttpMethod.Post, "users", new { username = "token.made", displayName = "Token", password = NewPassword });
+        Assert.Equal(HttpStatusCode.Created, user.StatusCode);
+        var userId = (string)JsonNode.Parse(await user.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!["id"]!;
+        var grant = await Bearer(HttpMethod.Post, "role-grants", new { userId, role = "operator", environment = "production" });
+        Assert.Equal(HttpStatusCode.Created, grant.StatusCode);
+        var grantId = (string)JsonNode.Parse(await grant.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!["id"]!;
+        Assert.Equal(HttpStatusCode.NoContent, (await Bearer(HttpMethod.Delete, $"role-grants/{grantId}", null)).StatusCode);
+        Assert.Equal("root.admin", Audit("user.create").Single().Actor);
+    }
+
+    [Fact]
+    public async Task RF_019_in_development_mode_the_environment_of_a_grant_is_implied()
+    {
+        await Start(mode: "development");
+        var admin = await As("root.admin");
+        var created = await Send(admin, HttpMethod.Post, "users", new { username = "solo.dev", displayName = "Solo", password = NewPassword });
+        var userId = (string)created.Body!["id"]!;
+
+        var grant = await Send(admin, HttpMethod.Post, "role-grants", new { userId, role = "developer" });
+        var elsewhere = await Send(admin, HttpMethod.Post, "role-grants", new { userId, role = "reader", environment = "production" });
+
+        Assert.Equal((HttpStatusCode.Created, "development"), (grant.Status, (string?)grant.Body!["environment"]));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, elsewhere.Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(admin, HttpMethod.Get, "role-grants?environment=production")).Status);
+        Assert.All(await Grants(admin), g => Assert.Equal("development", (string?)g["environment"]));
+        // The new developer publishes at once (RF-019, RF-026).
+        var developer = await Login("solo.dev", NewPassword);
+        callers["solo.dev"] = developer;
+        Assert.Equal(HttpStatusCode.Created, (await Send(developer, HttpMethod.Post, "flows", new { folderId = folderA, content = Flow("solo_flow") })).Status);
     }
 
     private sealed record Operation(string Method, string Path, HashSet<string> Tags, string Permission);

@@ -134,7 +134,8 @@ public sealed class FlowRoutesTests : IAsyncDisposable
         command.ExecuteNonQuery();
     }
 
-    /// <summary>A local user with the given grants, inserted directly (the user routes are not delivered yet).</summary>
+    /// <summary>A local user with the given grants, inserted straight into the database, outside the routes under
+    /// test (the user and role grant routes have their own tests, UserRoutesTests).</summary>
     private void AddUser(string username, params (string Role, string Environment, string? Folder)[] grants)
     {
         var id = Guid.CreateVersion7().ToString();

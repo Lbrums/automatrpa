@@ -47,7 +47,7 @@ public sealed class RoleGrants(SqliteConnection connection)
         return Read("WHERE id = @id AND user_id IS NOT NULL", ("@id", id)).SingleOrDefault();
     }
 
-    /// <summary>Up to <paramref name="limit"/> grants to people in <paramref name="environmentIds"/>, oldest first,
+    /// <summary>Up to <paramref name="limit"/> grants to people in <paramref name="environmentIds"/>, most recent first,
     /// after <paramref name="after"/>, of <paramref name="userId"/> when it is given.</summary>
     public IReadOnlyList<RoleGrantRecord> List(IReadOnlyCollection<string> environmentIds, string? userId, RoleGrantListPosition? after, int limit)
     {
@@ -75,12 +75,12 @@ public sealed class RoleGrants(SqliteConnection connection)
 
         if (after is not null)
         {
-            where += " AND (granted_at > @at OR (granted_at = @at AND id > @id))";
+            where += " AND (granted_at < @at OR (granted_at = @at AND id < @id))";
             parameters.Add(("@at", after.GrantedAt));
             parameters.Add(("@id", after.Id));
         }
 
-        return Read($"{where} ORDER BY granted_at, id LIMIT {limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}", [.. parameters]);
+        return Read($"{where} ORDER BY granted_at DESC, id DESC LIMIT {limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}", [.. parameters]);
     }
 
     /// <summary>Whether <paramref name="userId"/> already holds <paramref name="role"/> in that environment and folder.</summary>

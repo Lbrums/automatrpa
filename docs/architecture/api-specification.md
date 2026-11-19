@@ -172,6 +172,8 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 - `GET /role-grants` lista só as concessões dos ambientes que o chamador administra; uma concessão de outro ambiente responde 404 no `DELETE`.
 - A última concessão de Administrador no ambiente inteiro, de pessoa ativa, de um ambiente não é removida (409 `role_grant.last_administrator`), para que nenhum ambiente perca a administração.
 - Nome de usuário repetido, sem distinguir maiúsculas, é 409 `resource.name_taken`; concessão repetida, 409 `role_grant.exists`; senha fora da política, 422 `auth.password_policy`.
+- Quem não tem `users.manage` em nenhum ambiente recebe 403 (auditado) antes de o corpo ser avaliado. Identificadores (`userId`, `folderId`, ids no caminho) são UUID; outro texto é 422, ou 404 no caminho, e nunca entra na auditoria.
+- O nome de exibição é guardado sem espaços nas pontas, tem até 200 caracteres e recusa caracteres de controle e de formatação bidirecional (U+202A a U+202E, U+2066 a U+2069). Campos desconhecidos no corpo são ignorados, como nas demais rotas de criação. As duas listas seguem a ordem padrão da seção 2.9, a mais recente primeiro.
 
 ### 4.2 Instalação e configuração
 

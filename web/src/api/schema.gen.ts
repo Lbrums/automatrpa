@@ -320,7 +320,7 @@ export interface paths {
         /**
          * Role grants to people in the environments the caller administers
          * @description The grants of the environments where the caller holds `users.manage` on the whole environment (provisional,
-         *     M3), oldest first. Naming an environment the caller does not administer answers 403.
+         *     M3), most recent first. Naming an environment the caller does not administer answers 403.
          */
         get: operations["listRoleGrants"];
         put?: never;
@@ -641,7 +641,7 @@ export interface paths {
         /**
          * List the users of the installation
          * @description Users belong to the installation, not to an environment: the caller needs `users.manage` on the whole of at
-         *     least one environment (provisional, M3). Oldest first. Never carries a password or its hash.
+         *     least one environment (provisional, M3). Most recent first. Never carries a password or its hash.
          */
         get: operations["listUsers"];
         put?: never;
@@ -875,6 +875,10 @@ export interface components {
             userId: string;
         };
         NewUser: {
+            /**
+             * @description Stored trimmed of leading and trailing white space; it must not be only white space. Control characters and
+             *     bidirectional embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069) are refused (422).
+             */
             displayName: string;
             /**
              * Format: password
