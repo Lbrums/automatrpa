@@ -534,7 +534,15 @@ public sealed class FlowRoutesTests : IAsyncDisposable
     {
         await Start();
         var reader = await As("reader");
-        var seeded = Enumerable.Range(1, 5).Select(i => Seed(development, i % 2 == 0 ? folderA : folderB, $"page_{i}").FlowId!).ToList();
+        var seeded = new List<string>();
+        for (var i = 1; i <= 5; i++)
+        {
+            seeded.Add(Seed(development, i % 2 == 0 ? folderA : folderB, $"page_{i}").FlowId!);
+            // Flows created in the same millisecond come in id order, which a version 7 UUID does not keep
+            // within a millisecond: each one in a millisecond of its own, so "newest first" is defined.
+            await Task.Delay(3, TestContext.Current.CancellationToken);
+        }
+
         var flowId = seeded[0];
         for (var i = 0; i < 4; i++)
         {
