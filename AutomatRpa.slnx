@@ -26,7 +26,6 @@
     <Project Path="tests/AutomatRpa.Core.Vault.Tests/AutomatRpa.Core.Vault.Tests.csproj" />
     <Project Path="tests/AutomatRpa.Core.Scheduling.Tests/AutomatRpa.Core.Scheduling.Tests.csproj" />
     <Project Path="tests/AutomatRpa.Hosts.Tests/AutomatRpa.Hosts.Tests.csproj" />
-    <Project Path="tests/AutomatRpa.Integration.CoreProcess/AutomatRpa.Integration.CoreProcess.csproj" />
     <Project Path="tests/AutomatRpa.Integration.Tests/AutomatRpa.Integration.Tests.csproj" />
     <Project Path="tests/AutomatRpa.Protocol.Tests/AutomatRpa.Protocol.Tests.csproj" />
   </Folder>

@@ -63,7 +63,7 @@ Formato RFC 9457 (`application/problem+json`), com os campos `type`, `title`, `s
 | 403 | `permission.denied`, `csrf.invalid`, `run.environment_not_allowed` (IDE em instalação de Produção, CA-026.3), `promotion.self_approval_disabled` |
 | 404 | `resource.not_found` |
 | 405 | `catalog.local_only`, `mode.local_only`, `credentials.local_only` (administração local, seção 1) |
-| 409 | `resource.name_taken`, `run.not_cancellable`, `run.not_resumable`, `run.dropped_by_overlap_policy`, `promotion.validation_failed` |
+| 409 | `resource.name_taken`, `run.not_cancellable`, `run.not_resumable`, `run.dropped_by_overlap_policy`, `promotion.validation_failed`, `role_grant.exists`, `role_grant.last_administrator` |
 | 410 | `run.data_purged` (dados além da retenção, CA-010.5) |
 | 412 | `concurrency.stale` |
 | 422 | `validation.failed`, `flow.invalid`, `params.invalid` (CA-010.1), `idempotency_key_reused` |
@@ -158,13 +158,22 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `POST /session/password` | Trocar a própria senha | nenhuma | RF-019 | ✔ |
 | `POST /tokens` | Entrar pela CLI: usuário, senha e código; devolve um token de pessoa | nenhuma | RF-018 | ✔ |
 | `DELETE /tokens/{id}` | Revogar um token (efeito imediato) | `users.manage`; o dono, o próprio | CA-019.4 | |
-| `GET, POST /users`; `GET, PATCH /users/{id}` | Contas locais e do AD | `users.manage` | RF-019 | |
+| `GET, POST /users`; `GET, PATCH /users/{id}` | Contas locais e do AD. No M3 só `GET, POST /users` e `GET /users/{id}`, de contas locais; `PATCH` e as contas do AD vêm depois (nota abaixo) | `users.manage` | RF-019 | ✔ (M3) |
 | `POST /users/{id}/unlock`, `/password-reset` | Desbloquear conta; redefinir senha | `users.manage` | CA-019.3 | |
 | `GET, POST /service-accounts`; `GET, PATCH, DELETE /service-accounts/{id}` | Contas de serviço | `users.manage` | RF-019 | |
 | `GET, POST /service-accounts/{id}/tokens` | Tokens com escopo e validade; o valor aparece só na criação | `users.manage` | RF-017, CA-019.5 | |
-| `GET, POST /role-grants`; `DELETE /role-grants/{id}` | Concessões por ambiente e pasta, a pessoas ou a grupos do AD | `users.manage` | RF-019, DEC-37 | |
+| `GET, POST /role-grants`; `DELETE /role-grants/{id}` | Concessões por ambiente e pasta, a pessoas ou a grupos do AD. No M3 só a pessoas (nota abaixo) | `users.manage` | RF-019, DEC-37 | ✔ (M3) |
 | `GET /directory/groups` | Buscar grupos do AD para conceder papéis | `users.manage` | DEC-36 | |
-| `GET, POST /folders`; `PATCH, DELETE /folders/{id}` | Pastas (leitura: `history.view`) | `settings.manage` | DEC-37 | |
+| `GET, POST /folders`; `PATCH, DELETE /folders/{id}` | Pastas (leitura: `history.view`); no M3 só a leitura `GET /folders` (DEC-117) | `settings.manage` | DEC-37 | |
+
+**Usuários e concessões no M3** (Plano de entrega, M3: "usuários locais com senha" e "papéis por ambiente"). O core serve `GET, POST /users`, `GET /users/{id}`, `GET, POST /role-grants` e `DELETE /role-grants/{id}`, com auditoria `user.create`, `role_grant.create` e `role_grant.delete` e recusas em `authorization.denied`. A senha nunca aparece numa resposta, na auditoria nem no registro de idempotência. Os papéis são lidos a cada requisição, então uma concessão ou revogação vale na requisição seguinte da pessoa, por sessão ou por token. Regras **provisórias**, a confirmar pelos mantenedores:
+
+- A regra do RF-019 (DEC-80) — Administrador em algum ambiente cria usuários; conceder papel num ambiente exige ser Administrador nele — é lida como `users.manage` no ambiente inteiro. Uma concessão de Administrador limitada a uma pasta não administra usuários nem concessões.
+- `GET /role-grants` lista só as concessões dos ambientes que o chamador administra; uma concessão de outro ambiente responde 404 no `DELETE`.
+- A última concessão de Administrador no ambiente inteiro, de pessoa ativa, de um ambiente não é removida (409 `role_grant.last_administrator`), para que nenhum ambiente perca a administração.
+- Nome de usuário repetido, sem distinguir maiúsculas, é 409 `resource.name_taken`; concessão repetida, 409 `role_grant.exists`; senha fora da política, 422 `auth.password_policy`.
+- Quem não tem `users.manage` em nenhum ambiente recebe 403 (auditado) antes de o corpo ser avaliado. Identificadores (`userId`, `folderId`, ids no caminho) são UUID; outro texto é 422, ou 404 no caminho, e nunca entra na auditoria.
+- O nome de exibição é guardado sem espaços nas pontas, tem até 200 caracteres e recusa caracteres de controle e de formatação bidirecional (U+202A a U+202E, U+2066 a U+2069). Campos desconhecidos no corpo são ignorados, como nas demais rotas de criação. As duas listas seguem a ordem padrão da seção 2.9, a mais recente primeiro.
 
 ### 4.2 Instalação e configuração
 

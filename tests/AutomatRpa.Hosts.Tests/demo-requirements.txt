@@ -1,0 +1,11 @@
+# The Python packages of the M3 demonstration's web scenario (RF-013, part; DEC-116), installed by CI into the
+# interpreter the demonstration agent runs steps with (DEC-110: --python until the homologated catalog of M6).
+# Windows x64, CPython 3.12; installed with: python -m pip install --require-hashes --no-deps -r demo-requirements.txt
+playwright==1.64.1 \
+    --hash=sha256:5e240a79464434c9260957b9ef59a5808e02e96e3fcabdc717fd7485260b9730
+greenlet==3.5.6 \
+    --hash=sha256:7ac4abb3877c43af320392c664774eef6fa2cc063c79a55fc02d844a3cbe7395
+pyee==13.0.1 \
+    --hash=sha256:af2f8fede4171ef667dfded53f96e2ed0d6e6bd7ee3bb46437f77e3b57689228
+typing-extensions==4.16.0 \
+    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8

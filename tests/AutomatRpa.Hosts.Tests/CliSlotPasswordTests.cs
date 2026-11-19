@@ -39,7 +39,7 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
 
     private static AgentAdminCaller Root(bool allowed = true) => new("root", "0", "peer", 42, 0, allowed, HighIntegrity: true, System: false, Remote: false);
 
-    private async Task<bool> Start(AgentAdminCaller? caller = null)
+    private async Task<bool> Start(AgentAdminCaller? caller = null, Action<string>? log = null)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -47,7 +47,7 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
             return false;
         }
 
-        host = await AgentAdminHost.StartUnixSocketAsync(Socket, new AgentAdminOptions("9.8.7-test", passwords), new ListAudit(audit),
+        host = await AgentAdminHost.StartUnixSocketAsync(Socket, new AgentAdminOptions("9.8.7-test", passwords) { Log = log }, new ListAudit(audit),
             new FixedCallers(caller ?? Root()), TestContext.Current.CancellationToken);
         return true;
     }
@@ -186,6 +186,24 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task RNF_006_an_unexpected_failure_of_the_agents_channel_is_written_to_the_agents_log_and_audited_as_failed()
+    {
+        var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        if (!await Start(log: lines.Enqueue))
+        {
+            return;
+        }
+
+        passwords.Breaks = true;
+        var (code, _, _) = Cli(null, "slot", "status");
+
+        Assert.NotEqual(0, code);
+        var line = Assert.Single(lines);
+        Assert.StartsWith("agent_admin.get_agent_status failed on an unexpected error: System.InvalidOperationException: fake store failure", line, StringComparison.Ordinal);
+        Assert.Contains(audit, r => r.Action == "agent_admin.get_agent_status" && r.Result == "failed");
+    }
+
+    [Fact]
     public void DEC_97_rotating_off_windows_without_the_account_services_is_refused()
     {
         if (OperatingSystem.IsWindows())
@@ -257,6 +275,8 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
 
         public bool LogonWorks { get; set; } = true;
 
+        public bool Breaks { get; set; }
+
         public IReadOnlyCollection<string> Slots => slots;
 
         public void Seed(string slot) => store[slot] = ("Fake-old-password-0123456789", null);
@@ -264,7 +284,8 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
         public string Staged(string slot) => store[slot].Current;
 
         public (bool HasPassword, bool RotationPending) State(string slot) =>
-            store.TryGetValue(slot, out var entry) ? (true, entry.Previous is not null) : (false, false);
+            Breaks ? throw new InvalidOperationException("fake store failure")
+            : store.TryGetValue(slot, out var entry) ? (true, entry.Previous is not null) : (false, false);
 
         public void Stage(string slot, ReadOnlySpan<char> password)
         {

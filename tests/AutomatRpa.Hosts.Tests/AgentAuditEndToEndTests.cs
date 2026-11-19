@@ -122,6 +122,7 @@ public sealed class AgentAuditEndToEndTests : IAsyncDisposable
         core = await CoreRuntime.StartAsync(new CoreOptions(Path.Combine(directory, "core"), "1.2.3-test")
         {
             AgentEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
+            ApiEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
             AdminSocket = CoreSocket,
             AdminCallers = new CoreCallers(new AdminCaller("FAKE\\core-admin", "S-1-5-21-1-2-3-500", "interactive", 70, 1, true, true, false, false)),
             Sessions = new AutomatRpa.Core.Scheduling.Agents.AgentSessionOptions { HeartbeatIntervalMs = 200, LeaseMs = 5000, LostAfterMs = 8000 },
@@ -168,6 +169,7 @@ public sealed class AgentAuditEndToEndTests : IAsyncDisposable
         var options = new CoreOptions(Path.Combine(directory, "core"), "1.2.3-test")
         {
             AgentEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
+            ApiEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
             AdminSocket = CoreSocket,
             AdminCallers = new CoreCallers(new AdminCaller("FAKE\\core-admin", "S-1-5-21-1-2-3-500", "interactive", 70, 1, true, true, false, false)),
             Sessions = new AutomatRpa.Core.Scheduling.Agents.AgentSessionOptions { HeartbeatIntervalMs = 200, LeaseMs = 5000, LostAfterMs = 8000 },

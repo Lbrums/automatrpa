@@ -1,0 +1,2679 @@
+/* eslint-disable */
+// GENERATED FILE - DO NOT EDIT.
+// Source: docs/api/openapi.yaml, by openapi-typescript (npm run generate:api).
+// npm run check:api fails when this file is out of date.
+
+export interface paths {
+    "/artifacts/{artifactId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download an artifact
+         * @description Always an attachment with `X-Content-Type-Options: nosniff` and a sandboxing `Content-Security-Policy`,
+         *     because the content is untrusted (T-09). Screenshots of the IDE (CA-025.5) are the only type served
+         *     inline, after the core checked the bytes. Every download is audited (RNF-016).
+         */
+        get: operations["downloadArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attempts/{attemptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read an attempt, including refused late results */
+        get: operations["getAttempt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attempts/{attemptId}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Log lines of an attempt
+         * @description Lines are untrusted text: render them as text only (T-09). Filter by level and search by text (RF-015).
+         *     `position` is the `seq` of the last line read; ask again with `after`.
+         */
+        get: operations["listAttemptLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attempts/{attemptId}/logs/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow the log of an attempt live (Server-Sent Events)
+         * @description Resumed by position, not by the event buffer: `after` is the `seq` of the last line the client has
+         *     (ADR-009). Each `data` is one JSON on one line (T-09). The stream ends when the attempt ends.
+         */
+        get: operations["streamAttemptLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Real-time notices (Server-Sent Events)
+         * @description Notices, not data: the API stays the source of truth (ADR-009). Ids are `<epoch>-<sequence>`. Start from
+         *     the `position` of the snapshot you read (`lastEventId`); a browser reconnects with the `Last-Event-ID`
+         *     header. After a restart or a long gap the server sends `reset`: reload what the screen shows.
+         *     The stream does not renew the session; when it expires the server sends `session-expired` and closes.
+         *     Each event is authorized against the caller's folders and token scope (CA-015.4, CA-017.4).
+         */
+        get: operations["streamEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow-versions/{versionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read an immutable flow version */
+        get: operations["getFlowVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow-versions/{versionId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the normalized UTF-8 flow source */
+        get: operations["downloadFlowVersionContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List flows visible to the caller */
+        get: operations["listFlows"];
+        put?: never;
+        /**
+         * Create a flow with its first version
+         * @description The flow key is the `id` of the YAML document. The content goes through the same validator as everywhere
+         *     (CA-001.3); a refused document answers 422 with the diagnostics.
+         */
+        post: operations["createFlow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/{flowId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A flow, its active version and its runtime settings */
+        get: operations["getFlow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/{flowId}/active-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Activate an existing version of this flow
+         * @description Only in development; production activation requires promotion. The version must belong to
+         *     this flow and environment. If-Match is required; existing runs
+         *     keep their pinned version. No version content is modified. Cookie authentication needs CSRF.
+         */
+        put: operations["setActiveFlowVersion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/{flowId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Versions of a flow, newest first */
+        get: operations["listFlowVersions"];
+        put?: never;
+        /**
+         * Save a new version of a flow
+         * @description Versions are immutable (CA-001.1). Content identical to the latest version creates no new version: the
+         *     latest one is returned with 200. In the development environment the new version becomes the active one.
+         */
+        post: operations["publishFlowVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate a flow document without publishing
+         * @description The editor and the CLI use this route: the diagnostics are exactly those of the publication
+         *     (CA-025.2). Nothing is stored. Valid or not, the answer is 200; `valid` says which.
+         */
+        post: operations["validateFlow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Folders of an environment visible to the caller
+         * @description The folders that hold flows and scope role grants (DEC-37), by name. Folder administration comes later; until
+         *     then every environment has at least the folder `default` (DEC-117, provisional). A caller without a role in
+         *     the environment gets an empty list.
+         */
+        get: operations["listFolders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The core is running
+         * @description The only route without authentication, and it answers nothing but status. RNF-002 allows this single
+         *     exception (Q-AP.8, DEC-80).
+         */
+        get: operations["getLiveness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mode, environments, API and product versions
+         * @description Tells the client whether the environment parameter is required (mixed mode).
+         */
+        get: operations["getInstallation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/role-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Role grants to people in the environments the caller administers
+         * @description The grants of the environments where the caller holds `users.manage` on the whole environment (provisional,
+         *     M3), most recent first. Naming an environment the caller does not administer answers 403.
+         */
+        get: operations["listRoleGrants"];
+        put?: never;
+        /**
+         * Grant a role to a person in an environment, optionally in one folder
+         * @description RF-019, DEC-37. The caller needs `users.manage` on the whole of the grant's environment (provisional, M3).
+         *     The environment is required in mixed mode and implied otherwise. An unknown role or environment answers
+         *     422; an unknown user, or a folder that is not of the environment, 404; a grant that exists, 409
+         *     `role_grant.exists`. It takes effect at the person's next request: roles are read on every request, for
+         *     sessions and tokens alike.
+         */
+        post: operations["createRoleGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/role-grants/{grantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a role grant, at the person's next request
+         * @description A grant of an environment the caller does not administer answers 404. The last environment-wide
+         *     Administrator grant of an active person in an environment is never removed: 409
+         *     `role_grant.last_administrator` (provisional, M3).
+         */
+        delete: operations["deleteRoleGrant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run history and queue
+         * @description Filters of the history (CA-015.3). A queued run carries its position and the reason it waits
+         *     (CA-015.2). The answer carries `position`, the id of the last event read before the query, for the event
+         *     stream to start from (ADR-009). A request marked as background does not renew the session.
+         */
+        get: operations["listRuns"];
+        put?: never;
+        /**
+         * Trigger a run
+         * @description Parameters are validated against the declared types before the run is queued (CA-010.1). The same
+         *     `Idempotency-Key` with the same body returns the run already created (CA-017.2). A token restricted to one
+         *     flow can trigger only that flow (CA-017.4). Triggering in a production-only installation from the IDE is
+         *     refused (CA-026.3).
+         */
+        post: operations["createRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A run */
+        get: operations["getRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{runId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request the cancellation of a queued or running run
+         * @description A queued run becomes `cancelled` at once. A running run stays `running` with `cancelRequestedAt` set until
+         *     its attempts end. Cancelling a run in a final state is a conflict. A developer holds `run.control` only for
+         *     the runs they triggered in development (Q-AP.3).
+         */
+        post: operations["cancelRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{runId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a failed run from the step that failed
+         * @description The run keeps its id and goes back to `running`, reusing the outputs of the finished steps while they are
+         *     inside the retention (CA-009.6). Only a `failed` run can be resumed.
+         */
+        post: operations["resumeRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{runId}/step-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Step runs of a run, with the attempts
+         * @description The read-only diagram of the run detail is built from these and the flow version (DEC-44).
+         */
+        get: operations["listStepRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Next fire times of a recurrence rule
+         * @description Lets the interface show the next runs before saving a schedule (CA-007.1, CA-007.2).
+         */
+        post: operations["previewSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metadata of the secrets
+         * @description Names, types, dates and usage. No route ever returns a value (CA-011.1).
+         */
+        get: operations["listSecrets"];
+        put?: never;
+        /** Create a secret (the value is write-only) */
+        post: operations["createSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secrets/{secretId}/value": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the value of a secret
+         * @description Flows do not change; the next delivery uses the new revision. Audited without the value.
+         */
+        put: operations["replaceSecretValue"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Identity, roles and the CSRF token of the current session */
+        get: operations["getSession"];
+        put?: never;
+        /**
+         * Log in and open a browser session
+         * @description Sets the session cookie. Repeated failures lock the account (CA-019.3). The first administrator cannot be
+         *     created here (CA-019.6).
+         */
+        post: operations["createSession"];
+        /** Log out */
+        delete: operations["deleteSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/session/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the authenticated local user's password
+         * @description Requires the current password, a local identity and CSRF for cookie authentication.
+         *     Commits the password change and revocation of all sessions and person tokens of the user
+         *     together. The caller must log in again. Never logs either password.
+         */
+        post: operations["changeOwnPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/step-runs/{stepRunId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a step run and its attempts */
+        get: operations["getStepRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Authenticate the CLI and issue a person token once
+         * @description Uses the same credentials, lockout and login limits as POST /session. The token expires after
+         *     12 hours and is never returned again. Bearer requests do not require CSRF.
+         */
+        post: operations["createPersonToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tokens/{tokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke one of the caller's tokens, at once */
+        delete: operations["deleteToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the users of the installation
+         * @description Users belong to the installation, not to an environment: the caller needs `users.manage` on the whole of at
+         *     least one environment (provisional, M3). Most recent first. Never carries a password or its hash.
+         */
+        get: operations["listUsers"];
+        put?: never;
+        /**
+         * Create a local user, without any role
+         * @description A local account with a password (RF-019). Roles come from `POST /role-grants`. A password outside the
+         *     policy answers 422 `auth.password_policy`; a name in use, in any letter case, answers 409
+         *     `resource.name_taken`. The password is never returned, audited or kept in the idempotency record: a repeat
+         *     with the same key and another password is a 422 `idempotency_key_reused`. Directory (AD) users and
+         *     `PATCH /users/{userId}` come later.
+         */
+        post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One user */
+        get: operations["getUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        Attempt: {
+            /** @description Agent name. */
+            agent?: string;
+            /** Format: date-time */
+            dispatchedAt?: string;
+            failureCategory?: components["schemas"]["FailureCategory"] | null;
+            /** Format: date-time */
+            finishedAt?: string | null;
+            /** Format: uuid */
+            id: string;
+            number?: number | null;
+            /** @description Results that arrived after the attempt was reassigned (DEC-59, CA-015.7). */
+            rejectedResults?: {
+                /** @enum {string} */
+                reason: "obsolete" | "wrong_agent" | "wrong_state";
+                /** Format: date-time */
+                receivedAt: string;
+            }[];
+            /** Format: date-time */
+            startedAt?: string | null;
+            state: components["schemas"]["AttemptState"];
+            version: number;
+        };
+        /** @enum {string} */
+        AttemptState: "dispatched" | "running" | "succeeded" | "failed" | "cancelled" | "refused";
+        /**
+         * @description A validation error with its place (CA-001.2). The message comes from the platform catalog in the language
+         *     of the caller, never from a library (ADR-011).
+         */
+        Diagnostic: {
+            /** @description For example S002 (structure) or V004 (types). */
+            code: string;
+            column?: number;
+            file?: string;
+            line?: number;
+            message: string;
+            /** @description For example steps[0].retry.max. */
+            path?: string;
+        };
+        /** @enum {string} */
+        EnvironmentName: "production" | "development";
+        /**
+         * @description A small notice. It never carries outputs, parameters, variable values or secrets (ADR-009). Apply it to
+         *     the cache only when `version` is greater than the cached one; the state itself comes from the API.
+         */
+        EventNotice: {
+            /** Format: date-time */
+            at: string;
+            environment?: components["schemas"]["EnvironmentName"];
+            /** Format: uuid */
+            flowId?: string | null;
+            /** Format: uuid */
+            folderId?: string | null;
+            /** @description Previous state (CA-023.2). */
+            from?: string | null;
+            /**
+             * Format: uuid
+             * @description Id of the resource.
+             */
+            id?: string;
+            /** Format: uuid */
+            runId?: string | null;
+            /** @description New state. */
+            to?: string;
+            type: components["schemas"]["EventType"];
+            /** @description Version of the resource after the change. */
+            version?: number;
+        };
+        /** @enum {string} */
+        EventType: "run.state" | "step.state" | "attempt.state" | "queue.changed" | "agent.state" | "reset" | "session-expired";
+        /** @enum {string} */
+        FailureCategory: "transient" | "timeout" | "permanent" | "interrupted" | "internal";
+        Flow: {
+            activeVersion?: components["schemas"]["FlowVersionSummary"] | null;
+            /** Format: date-time */
+            archivedAt?: string | null;
+            description?: string | null;
+            environment: components["schemas"]["EnvironmentName"];
+            /** Format: uuid */
+            folderId: string;
+            /** Format: uuid */
+            id: string;
+            key: string;
+            settings?: components["schemas"]["FlowSettings"];
+            /** @description Resource version, also the ETag. */
+            version: number;
+        };
+        FlowCreate: {
+            content: string;
+            environment?: components["schemas"]["EnvironmentName"];
+            /** Format: uuid */
+            folderId: string;
+            message?: string;
+        };
+        FlowPage: {
+            items: components["schemas"]["Flow"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        FlowSettings: {
+            defaultPriority?: components["schemas"]["Priority"];
+            maxConcurrentRuns?: number | null;
+            maxQueueWaitMs?: number | null;
+            /** @enum {string} */
+            overlapPolicy?: "allow" | "queue" | "drop";
+        };
+        FlowValidate: {
+            content: string;
+            environment?: components["schemas"]["EnvironmentName"];
+            fileName?: string;
+        };
+        FlowVersion: components["schemas"]["FlowVersionSummary"] & {
+            /** @description Normalized text of the flow file (UTF-8, LF). Omitted in lists. */
+            content?: string;
+            /** Format: uuid */
+            flowId?: string;
+            message?: string | null;
+        };
+        FlowVersionCreate: {
+            content: string;
+            message?: string;
+        };
+        FlowVersionPage: {
+            items: components["schemas"]["FlowVersionSummary"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        FlowVersionSummary: {
+            contentHash: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy?: string;
+            /** Format: uuid */
+            id: string;
+            number: number;
+            /** @enum {string} */
+            origin?: "ide" | "sdk" | "cli" | "api" | "promotion";
+        };
+        Folder: {
+            environment: components["schemas"]["EnvironmentName"];
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        FolderList: {
+            items: components["schemas"]["Folder"][];
+        };
+        Installation: {
+            /** @example v1 */
+            apiVersion: string;
+            environments: components["schemas"]["EnvironmentName"][];
+            /** @example pt-BR */
+            locale?: string;
+            /** @enum {string} */
+            mode: "production" | "development" | "mixed";
+            name?: string;
+            productVersion: string;
+        };
+        Liveness: {
+            /** @enum {string} */
+            status: "ok";
+        };
+        /** @enum {string} */
+        LogLevel: "debug" | "info" | "warning" | "error";
+        LogLine: {
+            /** Format: date-time */
+            at: string;
+            fields?: {
+                [key: string]: unknown;
+            } | null;
+            level: components["schemas"]["LogLevel"];
+            /** @description Untrusted text. Render as text only. */
+            message: string;
+            seq: number;
+            /** @enum {string} */
+            source: "step" | "stdout" | "stderr" | "agent" | "core";
+            truncated?: boolean;
+        };
+        LogPage: {
+            items: components["schemas"]["LogLine"][];
+            /** @description `seq` of the last line returned; use it as `after`. */
+            position: number;
+        };
+        NewRoleGrant: {
+            /** @description Required in mixed mode; implied otherwise. */
+            environment?: components["schemas"]["EnvironmentName"];
+            /**
+             * Format: uuid
+             * @description Omitted or null: the whole environment.
+             */
+            folderId?: string | null;
+            role: components["schemas"]["Role"];
+            /** Format: uuid */
+            userId: string;
+        };
+        NewUser: {
+            /**
+             * @description Stored trimmed of leading and trailing white space; it must not be only white space. Control characters and
+             *     bidirectional embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069) are refused (422).
+             */
+            displayName: string;
+            /**
+             * Format: password
+             * @description Provisional policy (DEC-99, DEC-100); never returned or audited.
+             */
+            password: string;
+            /** @description Unique in any letter case. */
+            username: string;
+        };
+        PageInfo: {
+            limit: number;
+            nextCursor?: string | null;
+        };
+        PasswordChange: {
+            /** Format: password */
+            currentPassword: string;
+            /** Format: password */
+            newPassword: string;
+        };
+        PersonToken: {
+            /** Format: date-time */
+            expiresAt: string;
+            /**
+             * Format: uuid
+             * @description The token id, for DELETE /tokens/{tokenId}.
+             */
+            id: string;
+            /** @description Random 8-byte lookup prefix and 32-byte secret. Shown once; only a hash is stored. */
+            token: string;
+        };
+        /** @enum {string} */
+        Priority: "high" | "normal" | "low";
+        /** @description RFC 9457 problem details. Never carries a stack trace or an internal path (CA-017.3). */
+        Problem: {
+            /** @description Stable machine code, for example `run.not_resumable`. */
+            code: string;
+            correlationId: string;
+            detail?: string;
+            /** @description Diagnostics of a refused document, or the fields of a refused parameter. */
+            errors?: components["schemas"]["Diagnostic"][];
+            status: number;
+            title: string;
+            /** @description Stable URI-like identifier of the kind of problem. */
+            type: string;
+        };
+        /** @enum {string} */
+        Role: "administrator" | "developer" | "approver" | "operator" | "reader" | "auditor";
+        /** @description A role of a person in an environment and, optionally, one folder of it (RF-019, DEC-37). */
+        RoleGrant: {
+            environment: components["schemas"]["EnvironmentName"];
+            /**
+             * Format: uuid
+             * @description Null: the whole environment.
+             */
+            folderId: string | null;
+            /** Format: date-time */
+            grantedAt: string;
+            /** @description The id of the user who granted it, or the operating-system user of the initial setup. */
+            grantedBy: string;
+            /** Format: uuid */
+            id: string;
+            role: components["schemas"]["Role"];
+            /** Format: uuid */
+            userId: string;
+        };
+        RoleGrantList: {
+            items: components["schemas"]["RoleGrant"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        Run: {
+            artifacts?: {
+                bytes?: number;
+                count?: number;
+            };
+            /** Format: date-time */
+            cancelRequestedAt?: string | null;
+            /** Format: date-time */
+            dataExpiresAt?: string | null;
+            dataPurged?: boolean;
+            environment: components["schemas"]["EnvironmentName"];
+            failureCategory?: components["schemas"]["FailureCategory"] | null;
+            /** Format: date-time */
+            finishedAt?: string | null;
+            flow: {
+                /** Format: uuid */
+                id: string;
+                key: string;
+            };
+            flowVersion: {
+                /** Format: uuid */
+                id: string;
+                number: number;
+            };
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            parentStepRunId?: string | null;
+            priority: components["schemas"]["Priority"];
+            /** @description Present while the run is queued (CA-015.2). */
+            queue?: null | {
+                position: number;
+                /** @enum {string} */
+                reason: "waiting_global_limit" | "waiting_flow_limit" | "waiting_slot" | "missing_capability" | "no_agent";
+            };
+            /** Format: date-time */
+            requestedAt: string;
+            resumeCount?: number;
+            /** Format: uuid */
+            retryOfRunId?: string | null;
+            /** Format: uuid */
+            scheduleId?: string | null;
+            /** Format: date-time */
+            startedAt?: string | null;
+            state: components["schemas"]["RunState"];
+            /** @description Label of who or what triggered the run. */
+            triggeredBy?: string;
+            triggerKind: components["schemas"]["TriggerKind"];
+            version: number;
+        };
+        RunCreate: {
+            /** @description The flow by id, or by key in an environment. */
+            flow: {
+                environment?: components["schemas"]["EnvironmentName"];
+                /** Format: uuid */
+                id?: string;
+                key?: string;
+            };
+            parameters?: {
+                [key: string]: unknown;
+            };
+            priority?: components["schemas"]["Priority"];
+            /** @description A specific version. Allowed only in the development environment; elsewhere the active version runs. */
+            version?: number;
+        };
+        RunPage: {
+            items: components["schemas"]["Run"][];
+            page: components["schemas"]["PageInfo"];
+            /** @description Id of the last event read before this query (ADR-009). */
+            position: string;
+        };
+        /** @enum {string} */
+        RunState: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "expired";
+        SchedulePreview: {
+            fires: {
+                /** Format: date-time */
+                at: string;
+                /** @description Local time with the offset of the schedule time zone. */
+                local: string;
+            }[];
+        };
+        SchedulePreviewRequest: {
+            /** Format: uuid */
+            calendarId?: string | null;
+            /** @default 10 */
+            count: number;
+            /** @enum {string|null} */
+            nonBusinessDayPolicy?: "skip" | "previous" | "next" | null;
+            /** @description Typed recurrence rule of RF-007. */
+            recurrence: {
+                [key: string]: unknown;
+            };
+            /** @example America/Sao_Paulo */
+            timeZone: string;
+        };
+        /** @description Metadata only. There is no field that holds the value (CA-011.1). */
+        Secret: {
+            allFlowsAllowed?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+            description?: string | null;
+            environment?: components["schemas"]["EnvironmentName"];
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            replacedAt?: string | null;
+            revision: number;
+            /** @enum {string} */
+            type: "username_password" | "token" | "certificate" | "ssh_key" | "oauth_client" | "generic";
+        };
+        SecretCreate: {
+            description?: string;
+            environment?: components["schemas"]["EnvironmentName"];
+            name: string;
+            /** @enum {string} */
+            type: "username_password" | "token" | "certificate" | "ssh_key" | "oauth_client" | "generic";
+            value: components["schemas"]["SecretValue"];
+        };
+        SecretPage: {
+            items: components["schemas"]["Secret"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        /** @description Write-only. The fields depend on the secret type. */
+        SecretValue: {
+            [key: string]: unknown;
+        };
+        Session: {
+            csrfToken: string;
+            /** Format: date-time */
+            expiresAt: string;
+            roles: {
+                environment: components["schemas"]["EnvironmentName"];
+                /** Format: uuid */
+                folderId?: string | null;
+                /** @enum {string} */
+                role: "administrator" | "developer" | "approver" | "operator" | "reader" | "auditor";
+            }[];
+            user: {
+                displayName: string;
+                /** Format: uuid */
+                id: string;
+                username: string;
+            };
+        };
+        SessionLogin: {
+            /** @description Time-based code when the second factor is on. */
+            otp?: string;
+            /** Format: password */
+            password: string;
+            username: string;
+        };
+        StepRun: {
+            attempts?: components["schemas"]["Attempt"][];
+            attemptsUsed?: number;
+            /** Format: uuid */
+            childRunId?: string | null;
+            failureCategory?: components["schemas"]["FailureCategory"] | null;
+            /** Format: date-time */
+            finishedAt?: string | null;
+            /** Format: uuid */
+            id: string;
+            iterationPath?: string;
+            /** @enum {string} */
+            kind: "step" | "choose" | "parallel" | "foreach" | "try" | "stop" | "subflow" | "finally";
+            maxAttempts?: number;
+            /** Format: date-time */
+            nextAttemptAt?: string | null;
+            nodeId: string;
+            /** Format: uuid */
+            parentStepRunId?: string | null;
+            /** @enum {string|null} */
+            pendingReason?: "waiting_dependencies" | "waiting_slot" | "missing_capability" | null;
+            /** Format: date-time */
+            startedAt?: string | null;
+            state: components["schemas"]["StepRunState"];
+            stepType?: null | {
+                name?: string;
+                version?: string;
+            };
+            version: number;
+        };
+        StepRunList: {
+            items: components["schemas"]["StepRun"][];
+            position?: string;
+        };
+        /** @enum {string} */
+        StepRunState: "pending" | "running" | "waiting_retry" | "succeeded" | "failed" | "skipped" | "cancelled";
+        /** @enum {string} */
+        TriggerKind: "manual" | "schedule" | "api" | "subflow" | "retry_run" | "ide";
+        /** @description A person's account (RF-019). There is no field that holds the password or its hash. */
+        User: {
+            /** Format: date-time */
+            createdAt: string;
+            displayName: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "local" | "directory";
+            /** Format: date-time */
+            lastLoginAt: string | null;
+            /** @enum {string} */
+            status: "active" | "disabled";
+            username: string;
+            /** @description The `ETag` of the user. */
+            version: number;
+        };
+        UserList: {
+            items: components["schemas"]["User"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        ValidationResult: {
+            /** @description Hash the content would have as a version (CA-025.6). */
+            contentHash?: string | null;
+            diagnostics: components["schemas"]["Diagnostic"][];
+            valid: boolean;
+        };
+    };
+    responses: {
+        /** @description The state of the resource does not allow the operation, or the name is taken. */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description Authenticated but not allowed on this resource (RF-019). A resource outside the caller's folders answers
+         *     404, not 403, so its existence is not revealed (CA-019.7). Every refusal is audited.
+         */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Parameters or content refused, with the diagnostics (CA-001.2, CA-010.1). */
+        Invalid: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Account locked after failed attempts (CA-019.3). */
+        Locked: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Maintenance mode; no operation is dispatched. Code installation.maintenance. */
+        Maintenance: {
+            headers: {
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description No such resource, or not visible to the caller. */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The `If-Match` version is stale. */
+        PreconditionFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Required If-Match header missing; precondition.required. */
+        PreconditionRequired: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The data of the run is past its retention and was erased (CA-010.5). */
+        Purged: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Too many requests or open streams for this identity (RF-017, P1). */
+        RateLimited: {
+            headers: {
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description No valid credential. The token may be expired or revoked (CA-019.4). */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+    };
+    parameters: {
+        ArtifactId: string;
+        AttemptId: string;
+        /** @description Marks a refetch caused by an event notice. It does not renew the idle timeout of the session (ADR-009). */
+        Background: "1";
+        /**
+         * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+         *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+         *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+         *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+         */
+        CsrfToken: string;
+        /** @description Opaque keyset cursor from `page.nextCursor`. */
+        Cursor: string;
+        /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+        Environment: "production" | "development";
+        FlowId: string;
+        GrantId: string;
+        /**
+         * @description Repeats of the same request return the same result (CA-017.2). Kept for at least 24 hours (provisional,
+         *     configurable). The same key with another body is a 422 `idempotency_key_reused`.
+         */
+        IdempotencyKey: string;
+        /** @description ETag of the resource the change is based on. A stale one is a 412. */
+        IfMatch: string;
+        Limit: number;
+        RunId: string;
+        SecretId: string;
+        StepRunId: string;
+        UserId: string;
+        VersionId: string;
+    };
+    requestBodies: never;
+    headers: {
+        /** @description Version of the resource (`version` column). Send it back in `If-Match` to change the resource. */
+        ETag: string;
+    };
+    pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+    downloadArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifactId: components["parameters"]["ArtifactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bytes of the artifact. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            410: components["responses"]["Purged"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Attempt detail (DEC-59); secrets are never returned. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attempt"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listAttemptLogs: {
+        parameters: {
+            query?: {
+                /** @description Return lines with `seq` greater than this. */
+                after?: number;
+                level?: components["schemas"]["LogLevel"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Full-text search in the message. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            410: components["responses"]["Purged"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    streamAttemptLogs: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-Sent Events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    streamEvents: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+                flow?: string;
+                folder?: string;
+                /** @description Where to start; the first connection of a browser cannot send the header. */
+                lastEventId?: string;
+                run?: string;
+            };
+            header?: {
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-Sent Events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getFlowVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versionId: components["parameters"]["VersionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Version and content visible to the caller. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowVersion"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    downloadFlowVersionContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versionId: components["parameters"]["VersionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description UTF-8 YAML with LF line endings; rendered as text, never HTML. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    "X-Content-Type-Options"?: "nosniff";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/yaml": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listFlows: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+                folder?: string;
+                limit?: components["parameters"]["Limit"];
+                /** @description Substring of the flow key. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of flows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createFlow: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Repeats of the same request return the same result (CA-017.2). Kept for at least 24 hours (provisional,
+                 *     configurable). The same key with another body is a 422 `idempotency_key_reused`.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowCreate"];
+            };
+        };
+        responses: {
+            /** @description Flow and version 1 created. */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Flow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getFlow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The flow. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Flow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    setActiveFlowVersion: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    versionId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Flow with the active version and updated resource version. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Flow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            428: components["responses"]["PreconditionRequired"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listFlowVersions: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of versions, without the content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowVersionPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    publishFlowVersion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Repeats of the same request return the same result (CA-017.2). Kept for at least 24 hours (provisional,
+                 *     configurable). The same key with another body is a 422 `idempotency_key_reused`.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowVersionCreate"];
+            };
+        };
+        responses: {
+            /** @description The content equals the latest version; nothing was created. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowVersion"];
+                };
+            };
+            /** @description Version created. */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowVersion"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    validateFlow: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowValidate"];
+            };
+        };
+        responses: {
+            /** @description Result of the validation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listFolders: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The folders. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getLiveness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alive. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Liveness"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description Not alive. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getInstallation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The installation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Installation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listRoleGrants: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                environment?: components["schemas"]["EnvironmentName"];
+                limit?: components["parameters"]["Limit"];
+                userId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of grants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleGrantList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createRoleGrant: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Repeats of the same request return the same result (CA-017.2). Kept for at least 24 hours (provisional,
+                 *     configurable). The same key with another body is a 422 `idempotency_key_reused`.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRoleGrant"];
+            };
+        };
+        responses: {
+            /** @description A repeat of an earlier request with the same `Idempotency-Key` (`Idempotent-Replayed`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleGrant"];
+                };
+            };
+            /** @description Granted. */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleGrant"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    deleteRoleGrant: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                grantId: components["parameters"]["GrantId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listRuns: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+                flow?: string;
+                folder?: string;
+                limit?: components["parameters"]["Limit"];
+                requestedFrom?: string;
+                requestedTo?: string;
+                /** @description `-requestedAt` (default) or `queue` (dispatch order of the queued runs). */
+                sort?: "-requestedAt" | "queue";
+                state?: components["schemas"]["RunState"][];
+                trigger?: components["schemas"]["TriggerKind"];
+            };
+            header?: {
+                /** @description Marks a refetch caused by an event notice. It does not renew the idle timeout of the session (ADR-009). */
+                "X-Arp-Background"?: components["parameters"]["Background"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createRun: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Repeats of the same request return the same result (CA-017.2). Kept for at least 24 hours (provisional,
+                 *     configurable). The same key with another body is a 422 `idempotency_key_reused`.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCreate"];
+            };
+        };
+        responses: {
+            /** @description The idempotency key was already used with this body; the original run is returned. */
+            200: {
+                headers: {
+                    "Idempotent-Replayed"?: boolean;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Run created in state `queued`. */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getRun: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Marks a refetch caused by an event notice. It does not renew the idle timeout of the session (ADR-009). */
+                "X-Arp-Background"?: components["parameters"]["Background"];
+            };
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    cancelRun: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancellation requested. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    resumeRun: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumed. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            410: components["responses"]["Purged"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listStepRuns: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Marks a refetch caused by an event notice. It does not renew the idle timeout of the session (ADR-009). */
+                "X-Arp-Background"?: components["parameters"]["Background"];
+            };
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All step runs of the run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepRunList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    previewSchedule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The next fire times, in UTC and in the schedule time zone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePreview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listSecrets: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of secret metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createSecret: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretCreate"];
+            };
+        };
+        responses: {
+            /** @description Created. The value is not in the answer. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Secret"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    replaceSecretValue: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                secretId: components["parameters"]["SecretId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretValue"];
+            };
+        };
+        responses: {
+            /** @description Replaced. The answer carries the new revision, never the value. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Secret"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionLogin"];
+            };
+        };
+        responses: {
+            /** @description Session open. The cookie is HttpOnly, Secure and SameSite=Strict. */
+            200: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            423: components["responses"]["Locked"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    deleteSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session closed. Open event streams of the session are closed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    changeOwnPassword: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
+            };
+        };
+        responses: {
+            /** @description Password changed; all sessions and person tokens revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getStepRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stepRunId: components["parameters"]["StepRunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Step detail; data outputs require data.view separately. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepRun"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createPersonToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionLogin"];
+            };
+        };
+        responses: {
+            /** @description Token issued once. Response carries Cache-Control no-store. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonToken"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            423: components["responses"]["Locked"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    deleteToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tokenId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. The next request with it is a 401. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of users. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createUser: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Repeats of the same request return the same result (CA-017.2). Kept for at least 24 hours (provisional,
+                 *     configurable). The same key with another body is a 422 `idempotency_key_reused`.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewUser"];
+            };
+        };
+        responses: {
+            /** @description A repeat of an earlier request with the same `Idempotency-Key` (`Idempotent-Replayed`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Created. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+}

@@ -52,4 +52,26 @@ public class HostEntryPointTests
         Assert.Equal(64, code);
         Assert.Contains("usage", error, StringComparison.Ordinal);
     }
+
+    public static TheoryData<string> Services => ["core", "agent"];
+
+    /// <summary>RNF-010, the minimal installer of M3: <c>run --service</c> runs only under the Windows service
+    /// control manager. From a console it stops at once with the reason, on Windows (the dispatcher refuses a
+    /// process the manager did not start) and elsewhere (no service manager), and never starts the host.</summary>
+    [Theory]
+    [MemberData(nameof(Services))]
+    public void RNF_010_run_as_a_service_refuses_a_process_the_service_manager_did_not_start(string host)
+    {
+        var (code, _, error) = Run(EntryPoint(host), "run", "--service");
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(1, code);
+            Assert.Contains("service control manager", error, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal(64, code);
+            Assert.Contains("only under the Windows service control manager", error, StringComparison.Ordinal);
+        }
+    }
 }

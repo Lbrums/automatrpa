@@ -1,0 +1,395 @@
+using System.Net;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using AutomatRpa.Core.Configuration;
+using AutomatRpa.Core.Identity;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace AutomatRpa.Core.Host.Api;
+
+/// <summary>What the public API works on, given by the host.</summary>
+/// <param name="ProductVersion">The core's version.</param>
+/// <param name="Authentication">Local login, browser sessions and person tokens (RF-019, DEC-112).</param>
+/// <param name="Roles">The role grants of a person, read on every request.</param>
+/// <param name="Installation">Reads the installation and its environments (RF-026).</param>
+/// <param name="Maintenance">The core runs in maintenance mode: every route but the liveness answers 503
+/// (ADR-013, rule 7).</param>
+/// <param name="WebRoot">The folder of the built web UI (<c>web/dist</c>), served on the same origin (ADR-008);
+/// null serves none.</param>
+public sealed record PublicApiContext(string ProductVersion, LocalAuthentication Authentication, RoleGrants Roles, Func<Installation?> Installation, bool Maintenance,
+    string? WebRoot = null);
+
+/// <summary>The authenticated caller of a request: the person, its roles now, and the CSRF token of a browser
+/// session (null for a bearer token).</summary>
+/// <param name="UserId">The user's id.</param>
+/// <param name="Username">The login name.</param>
+/// <param name="DisplayName">The person's name.</param>
+/// <param name="Roles">The role grants, read for this request.</param>
+/// <param name="CsrfToken">The session's CSRF token; null for a bearer token.</param>
+/// <param name="ExpiresAt">When the credential ends.</param>
+public sealed record ApiPrincipal(string UserId, string Username, string DisplayName, IReadOnlyList<RoleGrant> Roles, string? CsrfToken, DateTimeOffset ExpiresAt);
+
+/// <summary>Marks an endpoint that answers without a credential: only the liveness and the login (API
+/// specification, section 2.3; RNF-002).</summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false)]
+public sealed class AnonymousApiAttribute : Attribute;
+
+/// <summary>The caller of a request, once authenticated.</summary>
+public static class ApiCaller
+{
+    private const string Key = "arp.caller";
+
+    /// <summary>The session of the request; null on an anonymous endpoint.</summary>
+    public static ApiPrincipal? Of(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.Items.TryGetValue(Key, out var value) ? value as ApiPrincipal : null;
+    }
+
+    internal static void Set(HttpContext context, ApiPrincipal principal) => context.Items[Key] = principal;
+}
+
+/// <summary>The public HTTP API, version 1 (RF-017, DEC-80; API specification, section 2), on a Kestrel host of
+/// its own in the core's process, over TLS 1.2 or later with the core's certificate (RNF-002). Conventions applied
+/// to every route:
+/// <list type="bullet">
+/// <item>every route needs a credential, except the liveness and the login: without one it answers 401, also for
+/// a path that does not exist, so the API's surface is not discoverable anonymously (RNF-002, CA-017.3);</item>
+/// <item>a browser session sends unsafe methods with <c>X-CSRF-Token</c>; otherwise 403 <c>csrf.invalid</c>;</item>
+/// <item>errors are RFC 9457 problems with a stable code and the correlation id, never a stack trace or an internal
+/// path (CA-017.3);</item>
+/// <item>every response carries <c>X-Correlation-Id</c>; a client may send its own;</item>
+/// <item>in maintenance mode every route but the liveness answers 503 <c>core.maintenance</c> (ADR-013, rule 7).</item>
+/// </list></summary>
+public static partial class PublicApi
+{
+    /// <summary>The session cookie (API specification, section 2.3): host-only, Secure, HttpOnly, SameSite=Strict.</summary>
+    public const string CookieName = "__Host-arp_session";
+
+    /// <summary>The CSRF header.</summary>
+    public const string CsrfHeader = "X-CSRF-Token";
+
+    /// <summary>The correlation header.</summary>
+    public const string CorrelationHeader = "X-Correlation-Id";
+
+    /// <summary>The header of a refetch caused by an event notice: it does not renew the session (ADR-009).</summary>
+    public const string BackgroundHeader = "X-Arp-Background";
+
+    /// <summary>The prefix of every route.</summary>
+    public const string Prefix = "/api/v1";
+
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$", RegexOptions.CultureInvariant)]
+    private static partial Regex CorrelationPattern();
+
+    /// <summary>Starts the API on <paramref name="endpoint"/> with <paramref name="certificate"/>.</summary>
+    /// <param name="endpoint">Where it listens.</param>
+    /// <param name="certificate">The core's TLS certificate, with its private key.</param>
+    /// <param name="context">What the routes work on.</param>
+    /// <param name="routes">Adds the routes of the other resources (flows, runs, logs, events).</param>
+    /// <param name="cancellation">Cancels the start.</param>
+    /// <returns>The started server; dispose it to stop.</returns>
+    public static async Task<WebApplication> StartAsync(
+        IPEndPoint endpoint, X509Certificate2 certificate, PublicApiContext context, Action<RouteGroupBuilder>? routes = null, CancellationToken cancellation = default)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        ArgumentNullException.ThrowIfNull(certificate);
+        ArgumentNullException.ThrowIfNull(context);
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseShutdownTimeout(TimeSpan.FromSeconds(5));
+        builder.WebHost.ConfigureKestrel(kestrel =>
+        {
+            kestrel.AddServerHeader = false;
+            kestrel.Limits.MaxRequestBodySize = 8 * 1024 * 1024;
+            kestrel.Listen(endpoint, listen =>
+            {
+                listen.Protocols = HttpProtocols.Http1AndHttp2;
+                listen.UseHttps(https =>
+                {
+                    https.ServerCertificate = certificate;
+                    https.SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13;
+                });
+            });
+        });
+        builder.Services.AddSingleton(context);
+        var app = builder.Build();
+        Build(app, context, routes);
+        await app.StartAsync(cancellation).ConfigureAwait(false);
+        return app;
+    }
+
+    /// <summary>The middleware and the routes, on <paramref name="app"/>; the tests use it on an in-memory host.</summary>
+    public static void Build(WebApplication app, PublicApiContext context, Action<RouteGroupBuilder>? routes = null)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(context);
+        app.Use(async (http, next) =>
+        {
+            var given = http.Request.Headers[CorrelationHeader].ToString();
+            var correlation = CorrelationPattern().IsMatch(given) ? given : Guid.CreateVersion7().ToString();
+            http.TraceIdentifier = correlation;
+            http.Response.Headers[CorrelationHeader] = correlation;
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                await next(http).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is not OperationCanceledException && !http.Response.HasStarted)
+            {
+                // Nothing of the exception leaves the core (CA-017.3).
+                await Problem(http, 500, "internal", "Internal error", null).ConfigureAwait(false);
+            }
+        });
+        app.UseRouting();
+        app.Use(async (http, next) =>
+        {
+            if (!http.Request.Path.StartsWithSegments(Prefix, StringComparison.Ordinal))
+            {
+                await next(http).ConfigureAwait(false);
+                return;
+            }
+
+            var anonymous = http.GetEndpoint()?.Metadata.GetMetadata<AnonymousApiAttribute>() is not null;
+            if (context.Maintenance && !http.Request.Path.Equals(Prefix + "/health/live", StringComparison.Ordinal))
+            {
+                http.Response.Headers.RetryAfter = "60";
+                await Problem(http, 503, "core.maintenance", "The core is in maintenance mode", null).ConfigureAwait(false);
+                return;
+            }
+
+            if (!anonymous)
+            {
+                var authorization = http.Request.Headers.Authorization.ToString();
+                if (authorization.StartsWith("Bearer ", StringComparison.Ordinal))
+                {
+                    // CLI and external systems: no cookie, so no CSRF (Q-AP.12).
+                    if (context.Authentication.PersonToken(authorization["Bearer ".Length..].Trim()) is not { } bearer)
+                    {
+                        await Problem(http, 401, "auth.invalid_credentials", "Authentication required", null).ConfigureAwait(false);
+                        return;
+                    }
+
+                    ApiCaller.Set(http, Principal(bearer, context));
+                }
+                else
+                {
+                    var cookie = http.Request.Cookies[CookieName];
+                    var renew = http.Request.Headers[BackgroundHeader] != "1"
+                        && !http.Request.Headers.Accept.ToString().Contains("text/event-stream", StringComparison.Ordinal);
+                    if (cookie is null || context.Authentication.Session(cookie, renew) is not { } principal)
+                    {
+                        await Problem(http, 401, cookie is null ? "auth.required" : "auth.session_expired", "Authentication required", null).ConfigureAwait(false);
+                        return;
+                    }
+
+                    if (!HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) && !HttpMethods.IsOptions(http.Request.Method)
+                        && !LocalAuthentication.ValidCsrf(cookie, http.Request.Headers[CsrfHeader].ToString()))
+                    {
+                        await Problem(http, 403, "csrf.invalid", "The CSRF token is missing or wrong", null).ConfigureAwait(false);
+                        return;
+                    }
+
+                    ApiCaller.Set(http, Principal(principal, context));
+                }
+            }
+
+            if (http.GetEndpoint() is null)
+            {
+                await Problem(http, 404, "resource.not_found", "Not found", null).ConfigureAwait(false);
+                return;
+            }
+
+            await next(http).ConfigureAwait(false);
+        });
+
+        var api = app.MapGroup(Prefix);
+        api.MapGet("/health/live", () => Results.Json(new { status = "live" }, Json)).WithMetadata(new AnonymousApiAttribute());
+        api.MapPost("/session", Task<IResult> (HttpContext http) => Login(http, context)).WithMetadata(new AnonymousApiAttribute());
+        api.MapGet("/session", (HttpContext http) => Results.Json(SessionBody(ApiCaller.Of(http)!), Json));
+        api.MapDelete("/session", (HttpContext http) =>
+        {
+            if (http.Request.Cookies[CookieName] is { } cookie)
+            {
+                context.Authentication.Logout(cookie);
+            }
+
+            http.Response.Cookies.Delete(CookieName, CookieOptions(DateTimeOffset.UnixEpoch));
+            return Results.NoContent();
+        });
+        api.MapPost("/tokens", Task<IResult> (HttpContext http) => IssueToken(http, context)).WithMetadata(new AnonymousApiAttribute());
+        api.MapDelete("/tokens/{tokenId}", (HttpContext http, string tokenId) =>
+            context.Authentication.RevokePersonToken(ApiCaller.Of(http)!.UserId, tokenId)
+                ? Results.NoContent()
+                : ProblemResult(http, 404, "resource.not_found", "Not found", null));
+        api.MapGet("/installation", () =>
+        {
+            var installation = context.Installation();
+            return Results.Json(new
+            {
+                name = installation?.Name,
+                mode = installation?.Mode,
+                environments = installation?.Environments.Select(e => e.Name).ToArray() ?? [],
+                apiVersion = "v1",
+                productVersion = context.ProductVersion,
+            }, Json);
+        });
+        routes?.Invoke(api);
+        WebUi.Map(app, context.WebRoot);
+    }
+
+    private static async Task<IResult> Login(HttpContext http, PublicApiContext context)
+    {
+        var (username, password) = await Credentials(http).ConfigureAwait(false);
+        if (username is null || password is null)
+        {
+            return ProblemResult(http, 422, "validation.failed", "username and password are required", null);
+        }
+
+        var chars = password.ToCharArray();
+        LoginResult result;
+        try
+        {
+            result = context.Authentication.Login(username, chars);
+        }
+        finally
+        {
+            Array.Clear(chars);
+        }
+
+        if (result.User is null)
+        {
+            return result.Error == "auth.account_locked"
+                ? ProblemResult(http, 423, "auth.account_locked", "The account is locked", null)
+                : ProblemResult(http, 401, "auth.invalid_credentials", "Invalid user name or password", null);
+        }
+
+        http.Response.Cookies.Append(CookieName, result.Credential!, CookieOptions(null));
+        return Results.Json(SessionBody(new ApiPrincipal(result.User.Id, result.User.Username, result.User.DisplayName, context.Roles.Of(result.User.Id),
+            result.CsrfToken, result.ExpiresAt!.Value)), Json);
+    }
+
+    /// <summary><c>POST /tokens</c>: the CLI logs in (API specification, section 2.3; Q-AP.5).</summary>
+    private static async Task<IResult> IssueToken(HttpContext http, PublicApiContext context)
+    {
+        var (username, password) = await Credentials(http).ConfigureAwait(false);
+        if (username is null || password is null)
+        {
+            return ProblemResult(http, 422, "validation.failed", "username and password are required", null);
+        }
+
+        var chars = password.ToCharArray();
+        LoginResult result;
+        try
+        {
+            result = context.Authentication.Login(username, chars, personToken: true);
+        }
+        finally
+        {
+            Array.Clear(chars);
+        }
+
+        if (result.User is null)
+        {
+            return result.Error == "auth.account_locked"
+                ? ProblemResult(http, 423, "auth.account_locked", "The account is locked", null)
+                : ProblemResult(http, 401, "auth.invalid_credentials", "Invalid user name or password", null);
+        }
+
+        return Results.Json(new
+        {
+            id = context.Authentication.PersonTokenId(result.Credential!),
+            token = result.Credential,
+            expiresAt = result.ExpiresAt!.Value.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+        }, Json);
+    }
+
+    private static async Task<(string? Username, string? Password)> Credentials(HttpContext http)
+    {
+        JsonObject? body;
+        try
+        {
+            body = await JsonNode.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted).ConfigureAwait(false) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            body = null;
+        }
+
+        var username = body?["username"] is JsonValue u && u.TryGetValue<string>(out var name) ? name : null;
+        var password = body?["password"] is JsonValue p && p.TryGetValue<string>(out var text) ? text : null;
+        return username is null || password is null || username.Length > 64 || password.Length > PasswordHasher.MaximumLength
+            ? (null, null)
+            : (username, password);
+    }
+
+    private static CookieOptions CookieOptions(DateTimeOffset? expires) => new()
+    {
+        HttpOnly = true,
+        Secure = true,
+        SameSite = SameSiteMode.Strict,
+        Path = "/",
+        IsEssential = true,
+        Expires = expires,
+    };
+
+    private static ApiPrincipal Principal(AuthenticatedCredential credential, PublicApiContext context) => new(
+        credential.User.Id, credential.User.Username, credential.User.DisplayName, context.Roles.Of(credential.User.Id), credential.CsrfToken, credential.ExpiresAt);
+
+    private static object SessionBody(ApiPrincipal principal) => new
+    {
+        user = new { id = principal.UserId, username = principal.Username, displayName = principal.DisplayName },
+        roles = principal.Roles.Select(r => new { role = r.Role, environment = r.Environment, folderId = r.FolderId }).ToArray(),
+        csrfToken = principal.CsrfToken,
+        expiresAt = principal.ExpiresAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    /// <summary>An RFC 9457 problem as a result.</summary>
+    public static IResult ProblemResult(HttpContext http, int status, string code, string title, string? detail, JsonArray? errors = null)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        return Results.Content(ProblemJson(http, status, code, title, detail, errors), "application/problem+json", null, status);
+    }
+
+    /// <summary>Writes an RFC 9457 problem.</summary>
+    public static Task Problem(HttpContext http, int status, string code, string title, string? detail)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        http.Response.StatusCode = status;
+        http.Response.ContentType = "application/problem+json";
+        return http.Response.WriteAsync(ProblemJson(http, status, code, title, detail, null), http.RequestAborted);
+    }
+
+    private static string ProblemJson(HttpContext http, int status, string code, string title, string? detail, JsonArray? errors)
+    {
+        var problem = new JsonObject
+        {
+            ["type"] = "urn:automatrpa:problem:" + code,
+            ["title"] = title,
+            ["status"] = status,
+            ["code"] = code,
+            ["correlationId"] = http.TraceIdentifier,
+        };
+        if (detail is not null)
+        {
+            problem["detail"] = detail;
+        }
+
+        if (errors is not null)
+        {
+            problem["errors"] = errors;
+        }
+
+        return problem.ToJsonString();
+    }
+}

@@ -17,13 +17,34 @@ public sealed class HostProtectorKeys(string dataDirectory) : IProtectorKeys
 
     private string DevelopmentFile(string keyName) => Path.Combine(dataDirectory, "dev-keys", keyName + ".pkcs8");
 
-    /// <summary>Creates a protector key named <paramref name="keyName"/>.</summary>
+    /// <summary>The protector key named <paramref name="keyName"/>. On Windows a key this account can open is
+    /// used as it is: the installer creates it for the core's virtual service account, which cannot create a
+    /// machine key itself (DEC-118); otherwise it is created, as when the core runs as an administrator.</summary>
+    /// <exception cref="InvalidOperationException">On Windows the key exists and this account cannot open it.</exception>
     public ProtectorKey Create(string keyName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(keyName);
         if (OperatingSystem.IsWindows())
         {
-            return new ProtectorKey(CngRsaKeys.Kind, keyName, CngRsaKeys.Create(keyName));
+            using (var existing = CngRsaKeys.Open(keyName))
+            {
+                if (existing is not null)
+                {
+                    return new ProtectorKey(CngRsaKeys.Kind, keyName, existing.ExportSubjectPublicKeyInfo());
+                }
+            }
+
+            try
+            {
+                return new ProtectorKey(CngRsaKeys.Kind, keyName, CngRsaKeys.Create(keyName));
+            }
+            catch (CryptographicException e)
+            {
+                // A virtual service account may not create a machine key (DEC-118), and one made for another
+                // account cannot be opened here.
+                throw new InvalidOperationException(
+                    $"the vault's machine key '{keyName}' cannot be opened or created by the core's account: install the core with 'automatrpa install core', which creates it for the service ({e.Message})", e);
+            }
         }
 
         using var rsa = RSA.Create(DevelopmentKeySizeBits);

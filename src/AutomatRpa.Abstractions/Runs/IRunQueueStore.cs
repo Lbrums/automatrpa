@@ -45,9 +45,11 @@ public enum TriggerKind
 /// <param name="ParametersHash">Hash of the parameters; the values live in the run store.</param>
 /// <param name="Parameters">The parameters as validated at the trigger, written to the run store before the run
 /// is committed (CA-010.1, Data model D3). Null means none.</param>
+/// <param name="TriggeredByUserId">The person who triggered the run, when a person did
+/// (<c>runs.triggered_by_user_id</c>): a Developer controls only the runs they triggered (Q-AP.3).</param>
 public sealed record RunRequest(
     string EnvironmentId, string FlowId, string FlowVersionId, RunPriority Priority, TriggerKind Trigger, string TriggeredBy, string ParametersHash,
-    IReadOnlyList<RunParameterValue>? Parameters = null);
+    IReadOnlyList<RunParameterValue>? Parameters = null, string? TriggeredByUserId = null);
 
 /// <summary>A run parameter: its name, its declared type and its value in the value encoding (DEC-89).</summary>
 public sealed record RunParameterValue(string Name, string Type, string ValueJson);

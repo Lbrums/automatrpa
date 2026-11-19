@@ -20,11 +20,49 @@ public static class CngRsaKeys
     private const string SecurityDescriptorProperty = "Security Descr";
     private const CngPropertyOptions DaclSecurityInformation = (CngPropertyOptions)0x4;
 
-    /// <summary>Creates the key <paramref name="name"/>; it must not exist yet.</summary>
+    // NTE_EXISTS, or access denied for a key of that name made for another account (what the provider answers an
+    // administrator on Windows Server 2022 and 2025 when the core's key is there).
+    private const int NteExists = unchecked((int)0x8009000F);
+    private const int AccessDenied = unchecked((int)0x80070005);
+    private const int NtePermission = unchecked((int)0x80090010);
+
+    /// <summary>Creates the key <paramref name="name"/> for <paramref name="account"/> as
+    /// <see cref="Create(string, SecurityIdentifier)"/> does, or leaves the key of that name as it is.</summary>
+    /// <returns>Whether the key was created. Whether a key exists cannot be asked of a key the caller may not
+    /// open (the provider then answers as if there were none), so creating it tells: the provider refuses a key of
+    /// that name, as existing or with access denied. The installer runs elevated, so access denied means the
+    /// key of another account is there.</returns>
+    public static bool CreateUnlessExists(string name, SecurityIdentifier account)
+    {
+        try
+        {
+            Create(name, account);
+            return true;
+        }
+        catch (CryptographicException e) when (e.HResult is NteExists or AccessDenied or NtePermission)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Creates the key <paramref name="name"/> for the account this process runs as; it must not exist
+    /// yet.</summary>
     /// <returns>Its public key, SubjectPublicKeyInfo (DER).</returns>
     public static byte[] Create(string name)
     {
+        using var identity = WindowsIdentity.GetCurrent();
+        return Create(name, identity.User!);
+    }
+
+    /// <summary>Creates the key <paramref name="name"/> with full control for SYSTEM and <paramref name="account"/>
+    /// only. The elevated installer creates the core's key this way for the core's virtual service account, which
+    /// may open a machine key but not create one (DEC-118, as the promotion key of ADR-010); the creator is not
+    /// in the DACL and cannot open the key afterwards.</summary>
+    /// <returns>Its public key, SubjectPublicKeyInfo (DER).</returns>
+    public static byte[] Create(string name, SecurityIdentifier account)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(account);
         var parameters = new CngKeyCreationParameters
         {
             Provider = CngProvider.MicrosoftSoftwareKeyStorageProvider,
@@ -36,7 +74,7 @@ public static class CngRsaKeys
         using var key = CngKey.Create(CngAlgorithm.Rsa, name, parameters);
         try
         {
-            key.SetProperty(new CngProperty(SecurityDescriptorProperty, Dacl(), DaclSecurityInformation));
+            key.SetProperty(new CngProperty(SecurityDescriptorProperty, Dacl(account), DaclSecurityInformation));
             using var rsa = new RSACng(key);
             return rsa.ExportSubjectPublicKeyInfo();
         }
@@ -79,11 +117,10 @@ public static class CngRsaKeys
         }
     }
 
-    /// <summary>Protected DACL: full control for SYSTEM and for the account this process runs as.</summary>
-    private static byte[] Dacl()
+    /// <summary>Protected DACL: full control for SYSTEM and for <paramref name="account"/>.</summary>
+    private static byte[] Dacl(SecurityIdentifier account)
     {
-        using var identity = WindowsIdentity.GetCurrent();
-        var descriptor = new RawSecurityDescriptor($"D:P(A;;GA;;;SY)(A;;GA;;;{identity.User!.Value})");
+        var descriptor = new RawSecurityDescriptor($"D:P(A;;GA;;;SY)(A;;GA;;;{account.Value})");
         var bytes = new byte[descriptor.BinaryLength];
         descriptor.GetBinaryForm(bytes, 0);
         return bytes;

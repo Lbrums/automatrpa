@@ -367,9 +367,20 @@ public static class SlotProvisioning
         }
 
         var sid = (SecurityIdentifier)new NTAccount(Environment.MachineName, name).Translate(typeof(SecurityIdentifier));
+        GrantRights(sid, Rights);
+        return sid;
+    }
+
+    /// <summary>Grants <paramref name="rights"/> (Windows names, such as <c>SeBatchLogonRight</c>) to
+    /// <paramref name="sid"/>; the installer gives the agent's account those of <see cref="SlotProcessRights"/>.</summary>
+    /// <exception cref="Win32Exception">Windows refused (the caller is not an administrator, for example).</exception>
+    public static void GrantRights(SecurityIdentifier sid, IReadOnlyCollection<string> rights)
+    {
+        ArgumentNullException.ThrowIfNull(sid);
+        ArgumentNullException.ThrowIfNull(rights);
         WithPolicy(sid, (policy, account) =>
         {
-            var strings = Rights.Select(LsaString.Create).ToArray();
+            var strings = rights.Select(LsaString.Create).ToArray();
             try
             {
                 return LsaAddAccountRights(policy, account, [.. strings.Select(s => s.Value)], strings.Length);
@@ -382,7 +393,6 @@ public static class SlotProvisioning
                 }
             }
         });
-        return sid;
     }
 
     /// <summary>Sets the password of the existing slot <paramref name="name"/> (the rotation of DEC-97); unlike
@@ -399,6 +409,41 @@ public static class SlotProvisioning
         {
             throw new Win32Exception(status);
         }
+    }
+
+    /// <summary>Creates the slot <paramref name="name"/> with a throwaway password when it does not exist, and
+    /// grants its rights; an existing account keeps its password, the one the agent holds (DEC-97: the installer
+    /// sets the real one by a rotation right after). Returns its SID.</summary>
+    /// <exception cref="Win32Exception">Windows refused (the caller is not an administrator, for example).</exception>
+    public static SecurityIdentifier Ensure(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        try
+        {
+            var sid = (SecurityIdentifier)new NTAccount(Environment.MachineName, name).Translate(typeof(SecurityIdentifier));
+            GrantRights(sid, Rights);
+            return sid;
+        }
+        catch (IdentityNotMappedException)
+        {
+            var password = NewPassword();
+            try
+            {
+                return Provision(name, password);
+            }
+            finally
+            {
+                Array.Clear(password);
+            }
+        }
+    }
+
+    /// <summary>Removes every right granted to <paramref name="sid"/>; nothing happens when it holds none (the
+    /// uninstaller, for the agent's service account, whose SID comes back with a service of the same name).</summary>
+    public static void RevokeAllRights(SecurityIdentifier sid)
+    {
+        ArgumentNullException.ThrowIfNull(sid);
+        WithPolicy(sid, (policy, account) => LsaRemoveAccountRights(policy, account, allRights: true, null, 0));
     }
 
     /// <summary>Removes the slot's rights and the account; nothing happens when it does not exist.</summary>

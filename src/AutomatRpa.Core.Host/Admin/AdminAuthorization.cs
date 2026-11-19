@@ -7,7 +7,10 @@ namespace AutomatRpa.Core.Host.Admin;
 /// <summary>Authorizes and audits every call of the administration channel (ADR-013, rules 3 and 4): the caller
 /// comes from the transport, never from the message; a caller the policy refuses gets PERMISSION_DENIED before
 /// the method runs; every call leaves one audit record with its outcome (CA-018.1, CA-020.5).</summary>
-public sealed class AdminAuthorization(IAdminCallerSource callers, AdminAudit audit) : Interceptor
+/// <para>A failure that is not an answer of the method (not an <see cref="RpcException"/>) reaches the client only as
+/// "Exception was thrown by handler", so it goes to the core's log with the action, never with the request, which
+/// can hold secrets (RF-011, RNF-006).</para>
+public sealed class AdminAuthorization(IAdminCallerSource callers, AdminAudit audit, LocalAdminContext core) : Interceptor
 {
     /// <summary>The key under which the authorized caller is kept in the call's <c>HttpContext.Items</c>.</summary>
     public const string CallerKey = "automatrpa.admin.caller";
@@ -27,6 +30,7 @@ public sealed class AdminAuthorization(IAdminCallerSource callers, AdminAudit au
         catch (Exception error)
         {
             audit.Record(caller, action, "failed", Code(error));
+            Unexpected(action, error);
             throw;
         }
     }
@@ -45,6 +49,7 @@ public sealed class AdminAuthorization(IAdminCallerSource callers, AdminAudit au
         catch (Exception error)
         {
             audit.Record(caller, action, "failed", Code(error));
+            Unexpected(action, error);
             throw;
         }
     }
@@ -83,6 +88,14 @@ public sealed class AdminAuthorization(IAdminCallerSource callers, AdminAudit au
 
         http.Items[CallerKey] = caller;
         return (caller, action);
+    }
+
+    private void Unexpected(string action, Exception error)
+    {
+        if (error is not RpcException)
+        {
+            core.Log?.Invoke($"{action} failed on an unexpected error: {error}");
+        }
     }
 
     private static string Code(Exception error) => error is RpcException rpc ? rpc.StatusCode.ToString() : "internal";

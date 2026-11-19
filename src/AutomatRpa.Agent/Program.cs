@@ -34,8 +34,10 @@ public static class Program
           automatrpa-agent --version
           automatrpa-agent enroll --core <https://host:port> --name <agent name> [--state <folder>]
             (the enrollment token is read from the standard input, never from the command line)
-          automatrpa-agent run [--state <folder>] [--slots <n>] [--slot-account <name>]... [--python <interpreter>]
-            (connects to the core it enrolled with, renews its credential and runs the attempts the core
+          automatrpa-agent run [--state <folder>] [--slots <n>] [--slot-account <name>]... [--python <interpreter>] [--admin-pipe <name>] [--service]
+            (--admin-pipe: the name of the agent's local channel pipe, for a second agent on one server in
+             development and tests; --service: started by the Windows service control manager as the service AutomatRpaAgent;
+             connects to the core it enrolled with, renews its credential and runs the attempts the core
              dispatches, each under a slot account; --python names the interpreter of python step types;
              stops on Ctrl+C or SIGTERM)
         """;
@@ -197,18 +199,75 @@ public static class Program
     /// account in its Job Object (ADR-006), and none starts while the slot firewall rule is not in place (DEC-96,
     /// DEC-98). On Windows without slot accounts every dispatch is refused before any process starts (ADR-007
     /// rule 9): an attempt never runs under the agent's own account there.</summary>
+    /// <summary>The log of a service: <paramref name="file"/> in <paramref name="folder"/>, appended, safe to share
+    /// between threads.</summary>
+    public static TextWriter ServiceLog(string folder, string file)
+    {
+        Directory.CreateDirectory(folder);
+        var stream = new FileStream(Path.Combine(folder, file), FileMode.Append, FileAccess.Write, FileShare.Read);
+        return TextWriter.Synchronized(new StreamWriter(stream, new System.Text.UTF8Encoding(false)) { AutoFlush = true });
+    }
+
+    /// <summary>Name of the agent's Windows service (the minimal installer of M3).</summary>
+    public const string ServiceName = "AutomatRpaAgent";
+
     private static int RunAgent(string[] args, TextWriter error, IMachineKeyStore? keys, TimeProvider clock, CancellationToken stop)
+    {
+        if (!args.Contains("--service"))
+        {
+            return Serve(args, error, keys, clock, asService: false, stop);
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            error.WriteLine("--service runs only under the Windows service control manager");
+            return Usage;
+        }
+
+        var rest = args.Where(a => a != "--service").ToArray();
+        try
+        {
+            return AutomatRpa.Platform.Windows.WindowsService.Run(ServiceName, token =>
+            {
+                using var both = CancellationTokenSource.CreateLinkedTokenSource(token, stop);
+                // Under the service manager the standard error goes nowhere: the log is a file of the state folder (RNF-006).
+                var stateIndex = Array.IndexOf(rest, "--state");
+                var stateFolder = stateIndex >= 0 && stateIndex + 1 < rest.Length ? rest[stateIndex + 1] : DefaultStateDirectory();
+                using var log = ServiceLog(Path.Combine(stateFolder, "logs"), "agent.log");
+                try
+                {
+                    return Task.FromResult(Serve(rest, log, keys, clock, asService: true, both.Token));
+                }
+                catch (Exception e)
+                {
+                    log.WriteLine($"the agent stopped on an unexpected error: {e}");
+                    throw;
+                }
+            });
+        }
+        catch (InvalidOperationException e)
+        {
+            error.WriteLine(e.Message);
+            return Failed;
+        }
+    }
+
+    private static int Serve(string[] args, TextWriter error, IMachineKeyStore? keys, TimeProvider clock, bool asService, CancellationToken stop)
     {
         var state = DefaultStateDirectory();
         uint slots = 1;
         var slotAccounts = new List<string>();
         string? python = null;
+        var adminPipe = AgentAdminHost.PipeName;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
             {
                 case "--state" when i + 1 < args.Length:
                     state = args[++i];
+                    break;
+                case "--admin-pipe" when i + 1 < args.Length && !string.IsNullOrWhiteSpace(args[i + 1]):
+                    adminPipe = args[++i];
                     break;
                 case "--python" when i + 1 < args.Length:
                     python = args[++i];
@@ -227,7 +286,7 @@ public static class Program
 
         if (keys is null)
         {
-            error.WriteLine("the agent needs Windows: its key is a CNG machine key (DEC-94)");
+            error.WriteLine("the agent needs Windows: its key is a non-exportable CNG key (DEC-94, DEC-119)");
             return Unavailable;
         }
 
@@ -239,25 +298,82 @@ public static class Program
         // The agent's local administration channel (ADR-013 item 9): slot password rotation (DEC-97), each call
         // audited to the core over the agent protocol.
         var audit = new CoreAgentAdminAudit(state, clock, error);
+        var credentials = new AgentCredentialManager(state, keys, clock);
         Microsoft.AspNetCore.Builder.WebApplication? admin = null;
+        StoredSlotPasswords? passwords = null;
         if (OperatingSystem.IsWindows())
         {
-            var passwords = new StoredSlotPasswords(new SlotPasswordStore(Path.Combine(state, "slots.json")), slotAccounts);
-            admin = AgentAdminHost.StartNamedPipeAsync(new AgentAdminOptions(ProductVersion(), passwords), audit, cancellation: stop).GetAwaiter().GetResult();
+            passwords = new StoredSlotPasswords(new SlotPasswordStore(Path.Combine(state, "slots.json")), slotAccounts);
+            var options = new AgentAdminOptions(ProductVersion(), passwords, new ChannelEnrollment(credentials)) { Log = error.WriteLine };
+            admin = AgentAdminHost.StartNamedPipeAsync(options, audit, adminPipe, stop).GetAwaiter().GetResult();
         }
 
-        var credentials = new AgentCredentialManager(state, keys, clock);
-        using var logs = new AttemptLogShipper(clock);
-        IAgentWork attempts;
-        try
+        // As a service, the agent is enrolled and gets its slot passwords through its own channel (DEC-115,
+        // DEC-97): it waits for both, serving the channel, instead of stopping, and so it does when the slots do not
+        // log on yet (a rotation pending). No attempt runs meanwhile (fail closed).
+        string? unready = null;
+        bool Ready()
         {
-            attempts = Attempts(state, slots, slotAccounts, python, credentials, logs, clock, error);
+            string? reason;
+            try
+            {
+                reason = credentials.State is null ? "the agent is not enrolled: run 'automatrpa agent enroll' on this server"
+                    : passwords?.Slots.FirstOrDefault(slot => !passwords.State(slot).HasPassword) is { } missing
+                        ? $"the slot {missing} has no password: run 'automatrpa slot rotate-password {missing}' on this server"
+                        : null;
+            }
+            catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or IOException or UnauthorizedAccessException or CredentialException)
+            {
+                reason = $"the agent's state cannot be read ({e.GetType().Name}: {e.Message})";
+            }
+
+            if (reason is not null && reason != unready)
+            {
+                error.WriteLine($"{reason}; the agent waits and runs no attempt");
+            }
+
+            unready = reason;
+            return reason is null;
         }
-        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
+
+        using var logs = new AttemptLogShipper(clock);
+        IAgentWork? attempts = null;
+        while (attempts is null)
         {
-            error.WriteLine($"the agent cannot run attempts: {e.Message}");
-            admin?.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            return Failed;
+            if (asService)
+            {
+                while (!Ready() && !stop.WaitHandle.WaitOne(TimeSpan.FromSeconds(2)))
+                {
+                }
+
+                if (stop.IsCancellationRequested)
+                {
+                    admin?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                    return Ok;
+                }
+            }
+
+            try
+            {
+                attempts = Attempts(state, slots, slotAccounts, python, credentials, logs, clock, error);
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException
+                or System.Security.Cryptography.CryptographicException)
+            {
+                error.WriteLine($"the agent cannot run attempts: {e.Message}");
+                if (!asService)
+                {
+                    admin?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                    return Failed;
+                }
+
+                // Keep serving the channel, so an administrator can fix the slots, and try again.
+                if (stop.WaitHandle.WaitOne(TimeSpan.FromSeconds(10)))
+                {
+                    admin?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                    return Ok;
+                }
+            }
         }
 
         using var flushing = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -278,6 +394,18 @@ public static class Program
             flushing.Cancel();
             flush.GetAwaiter().GetResult();
             admin?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
+    /// <summary>The enrollment of the agent's channel (DEC-115), with this process's credential manager.</summary>
+    private sealed class ChannelEnrollment(AgentCredentialManager credentials) : IAgentEnrollment
+    {
+        public bool Enrolled => credentials.State is not null;
+
+        public async Task<(string AgentId, string Environment)> EnrollAsync(Uri core, string token, string name, CancellationToken cancellation)
+        {
+            var enrolled = await credentials.EnrollAsync(core, token, name, ProductVersion(), cancellation).ConfigureAwait(false);
+            return (enrolled.AgentId, enrolled.Environment);
         }
     }
 }

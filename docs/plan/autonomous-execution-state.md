@@ -5,9 +5,94 @@ what was done, what is in progress and the exact next task. A new session reads 
 against Git and GitHub; the repository wins when they differ. It is a working record, not a source of truth:
 requirements, decisions and criteria stay where `docs/README.md` says.
 
-Last update: 16/11/2026.
+Last update: 19/11/2026.
 
-## Current baseline (16/11/2026)
+## Current state (19/11/2026)
+
+- **The M3 demonstration passes on Windows Server 2022 and 2025** (run 121 of `build`, `9e64117`): core and
+  agent installed as services, setup and enrollment over the local channels, a developer created through the
+  API, three flows (API, data, headless Chromium under a slot account) published, triggered and followed.
+- What the demonstration found on Windows and how it was fixed (each in its own commit):
+  - a virtual service account cannot create a CNG machine key: the installer creates the vault's protector
+    key for the core's account (**DEC-118**, key named per data folder) and the agent keeps its credential key
+    in its own account's key store (**DEC-119**); both provisional;
+  - the admin channels of the core and the agent now log unexpected failures (never the request);
+  - no route created users or granted roles: `/users` and `/role-grants` (M3 part) added by a subagent,
+    reviewed independently (no blockers; four should-fix items fixed in `0e02bf8`);
+  - the Python SDK writes UTF-8 whatever the console code page; the web step uses the Chromium inside the
+    playwright package; test isolation fixes (vault pools, pipe names, CRLF, same-millisecond ordering).
+- Next: the closing CI on the M3 head, the measurements of `docs/plan/m3-report.md`, the PR to main, closing
+  #100 to #105 and the milestone, the 0.1 pre-release tag; then M4.
+
+## Current state (18/11/2026)
+
+- **The Actions budget is released** (run 111 of `build`, 18/11 00:16 UTC, ran every job). Its three
+  failures were all in the new installer tests and are fixed in `651e235`; run 112 checks them.
+  On Windows Server 2022 and 2025 the core and the agent **ran as services** under their virtual accounts.
+- Delivered on the branch since 17/11 (each with Linux build, format and tests; Windows only where CI ran):
+  - `affded6`, `8499761`, `651e235`: `run --service` (Win32 service API in the platform module), the
+    minimal installer `automatrpa install|uninstall core|agent` (#102) and the agent's self-enrollment
+    over its local channel (`AgentAdmin.EnrollAgent`, **DEC-115**, provisional, needs maintainer
+    confirmation because it changes how DEC-94 enrollment is carried out).
+  - `907029b`: the core serves `web/dist` with a per-response CSP nonce (ADR-008, CA-016.4).
+  - `f94d3c9`: CLI `flow publish|list`, `run trigger|show|list` (#104).
+  - `8b71491`: run, step-run, attempt, log and event routes with SSE (#103, ADR-009).
+- Multi-agent work (directive 10.4), all in `.claude/worktrees/agent-*`, uncommitted until integrated:
+  - backend A (flow and version routes): resumed 18/11 to rebase on `8b71491` and unify idempotency;
+  - backend B (run, log and event routes): delivered and integrated as `8b71491`;
+  - frontend (`web/`): delivered 18/11; an independent review found 2 blockers (B1 the live view never
+    recovers after a core outage; B2 web checks not in CI nor in the traceability check) and should-fix
+    items; fixes in progress by the same agent; the traceability test already scans `web/` tests;
+  - independent reviewers: the installer (2 blockers, 11 should-fix: fixed in `651e235` except below)
+    and the web UI.
+- **Open, not fixed (recorded, not hidden):**
+  - ADR-006 rule 3 (F-10): no window station/desktop access is granted to the slot logon session.
+    Under the virtual-account service, processes that load user32 (Chromium for certain) are expected
+    to fail with 0xC0000142. No attempt has been run under the installed service yet. Must be solved
+    and tested on Windows before web automation (M5) and before the M3 demo uses a browser step.
+  - No Windows test enrolls the agent service through the pipe against a real core (CNG key by a
+    virtual account, its DPAPI profile); planned as part of the M3 demonstration test.
+  - Proposals from backend B that no document fixes: event hub poll 100 ms; session revalidation on
+    streams every 2 s (contract: at most 5 s); `Retry-After: 5` on `stream.limit`; queue reason always
+    `waiting_global_limit`; parameter error codes; log `level` filter is an exact match. Not done in
+    #103 and planned: cancel of a running run (409 until the engine can stop one), resume (M4), refusal
+    audit aggregation and the 120/min rate limit (common middleware), token scope (CA-017.4).
+  - Web UI gaps in `openapi.yaml` for the maintainer: `X-Arp-Background` not declared on `/flows` and
+    the log routes; `Run` and `FlowPage` have no `position`; folders have no route; the hand-rolled
+    router and `openapi-fetch` are outside the ADR-008 stack table; 22 dev-only npm license reviews.
+- Next: integrate the flow routes and the web UI, add the `web` CI job, the three-scenario demonstration
+  on Windows (installed services, setup, enrollment, publish, trigger, live view), the N5 tests on the
+  product host, the M3 report and the PRs.
+
+## Current state (17/11/2026)
+
+- Goal set by the maintainer on 17/11/2026: deliver M3 to M8 autonomously; conservative choices are
+  recorded as DECs; no merge without green CI; human-dependent items go to "Ações humanas pendentes".
+- The two parallel lines of M3 converge on branch `claude/automatrpa-v1-delivery-e59o5g` (DEC-114):
+  main (#99, #106), #108 (TLS abstraction) and #109 (identity, containing #107's contract) are merged
+  into it; the branch adds the API host, the permission matrix, `DELETE /tokens/{tokenId}` and the CLI
+  domain commands `login`, `whoami`, `logout`. Local Linux: 942 tests, 0 failed; changed lines 94.7%
+  (minimum 88.2%).
+- **Blocker: the GitHub Actions budget of the account.** Jobs are refused before their first step,
+  including the scheduled artifact-cleanup of 17/11 at 12:00 UTC. Every merge waits for it.
+- Interrupted subagent worktrees (rate limit, 13/11): `web/` (frontend), flow routes and run routes,
+  uncommitted in `.claude/worktrees/agent-*`; resumed on the converged branch.
+- Next: the flow and version routes, run, log and event routes (SSE, ADR-009), the web interface, the
+  CLI publish/trigger/query commands, the minimal Windows service installer, the N5 tests on the product
+  host and the three-scenario demonstration, then the M3 report.
+
+## Continuation and blocker (16/11/2026)
+
+PRs #99 and #106 merged, in that order, after explicit user authorization. Current main is `aa25ae1`.
+PRs #107 (API contract), #108 (TLS abstraction/conformance check) and #109 (local authentication) are open.
+Required GitHub Actions jobs now fail before starting with the annotation "The job was not started because
+an Actions budget is preventing further use." This is a confirmed account-budget blocker, not a passing CI
+or an unresolved request for merge permission. No further dispatch or merge should bypass it.
+The [consolidated report](delivery-status-2026-11-16.md) records exact runs, tests, branch-only decisions,
+remaining scope and human actions. Next: release the Actions budget and finish the required CI before
+merging these PRs or closing M3. M4–M8 are not started and no version was tagged.
+
+## Starting baseline (16/11/2026)
 
 - The default branch `main` was at `ba9eebe7a71f864201ab9b3ee155ded7ddf9b0d2`, the merge of PR #98.
   GitHub reported zero open issues and zero open PRs before the continuity update.
@@ -38,6 +123,20 @@ Last update: 16/11/2026.
   Next: complete #101 through #105, including the
   TLS-storage abstraction, implementation and actual Windows acceptance. The API-contract branch records
   DEC-111 (manual CI on each PR and milestone closure) and DEC-112 (provisional security defaults).
+
+## Local identity implementation in progress
+
+The local-authentication branch adds the identity component for #103, not the HTTP host. It preserves
+migration 1 and adds migration 2 for rolling login failure windows, with a backup-preservation test.
+Local verification: 905 tests, 857 passed, 48 skipped, zero failed; the focused host suite was rerun after
+credential-result redaction (187 tests, 174 passed, 13 skipped). Windows Server 2022/2025 jobs subsequently passed in run 43959722820. Required Linux/supply-chain
+checks were refused by the Actions budget and combined-platform coverage remains unverified, so there
+is no merge authorization through CI. DEC-113 records exact foreground activity renewal; SSE/background never renew.
+The TLS abstraction is PR #108, whose first Windows Server 2022 CI found an existing brittle cancellation
+timing check. The follow-up checks natural zero exit/no Kill and forced Kill directly, using the DEC-92
+default ten-second grace. The initial failure remains in CI history. Follow-up Linux and Windows 2022/2025 jobs passed, but the
+combined coverage job could not start because of the Actions budget.
+PR #107 specifies the API contract; its docs CI passed, while the build could not complete under the budget.
 
 ## Historical M2 working record
 
@@ -73,8 +172,8 @@ State: done, partial, pending. Updated at each delivery.
 | M2-3 | Maintenance mode of the core (ADR-013, rule 7) | Partial: `run --maintenance` serves only the local channel and dispatches nothing. The API answering 503 comes with the API (M3); restore and migrations use it in M8 | `CoreSetupTests.ADR_013_rule_7_*` | M3: 503 on the API |
 | M2-4 | Attempts under slot accounts in `automatrpa-agent run`, with the DEC-98 check | Done on Linux (composition, step type files over the agent channel with the content hash, logs to the core); the slot host and the firewall check are Windows only | `ProductEndToEndTests` (5 cases); commit `df4a98a` | Windows CI of `df4a98a` |
 | M2-5 | End-to-end test of the agent channel's audit with a real core and agent | Done on Linux | `AgentAuditEndToEndTests` (2 cases); Windows CI run 43272267574 green on `d5929ea` | — |
-| M2-6 | PoC-08 vault tests as permanent tests | To verify against `FINDINGS.md` of `poc/poc-08-vault` | `tests/AutomatRpa.Core.Vault.Tests` exists (3 files) | Compare the PoC-08 cases with the permanent tests |
-| M2-7 | Closing CI on Linux, Windows Server 2022 and 2025; `m2-report.md`; `eng/milestones.json` | Pending | — | After M2-4 to M2-6 |
+| M2-6 | PoC-08 vault tests as permanent tests | Done | `m2-report.md`, section 4; `3922461` | — |
+| M2-7 | Closing CI on Linux, Windows Server 2022 and 2025; `m2-report.md`; `eng/milestones.json` | Done: build run 105 and docs run 99 green; #98 merged (`ba9eebe`) | `m2-report.md` | — |
 | M3 to M8 | See the Delivery plan | Pending | — | After M2 |
 
 ## 3. Decisions taken inside the approved architecture (to confirm by the maintainers)
@@ -95,6 +194,8 @@ the maintainers confirm them, and each is isolated so that changing it is local.
 | P-9 | Before the setup the Windows pipe is `automatrpa-admin-setup` (no installation id exists yet) | `CoreRuntime` | ADR-013 rule 1 names the pipe after the installation id |
 | P-10 | Definition of the step type content hash (`step_type_versions.content_hash`): SHA-256 over a versioned text of the manifest's hash and the sorted `path, sha256, size` lines | `StepTypeContent.Hash` | The data model says "over the file list, as in the promotion manifest" without a byte format; both core and agent need the same one (CA-024.4) |
 | P-11 | Step type file paths: relative, forward slashes, no `.`/`..`, no Windows device names or reserved characters, 240 characters at most, unique ignoring case | `StepTypeContent.PathProblem` | The protocol says "validated by the core at publication" without the rule |
+| P-13 | Browser sessions: 30 min idle, 12 h absolute; lockout after 5 failed logins in a row, for 15 min; a CSRF token derived by HMAC from the cookie | `SessionOptions`, `Sessions.Csrf` | RF-019 and the API specification name the mechanisms without values; the CSRF format is pending in the specification, section 8 |
+| P-14 | Default port of the public API and the interface: 8443 | `CoreOptions.ApiEndpoint` | No document fixes a port |
 | P-12 | Until the library catalog reaches the agent (RF-024, M6), `automatrpa-agent run --python <interpreter>` names the interpreter of python step types, run with `-I` | `StepTypeCache` | M2 needs attempts to run before the catalog distribution exists |
 
 ## 4. Subagents (orchestration directive of 12/11/2026)
@@ -104,7 +205,8 @@ the maintainers confirm them, and each is isolated so that changing it is local.
 | Reviewer (general-purpose, read-only) | Independent security, correctness and architecture review | Diff `30c1c33..df4a98a` (setup, host, maintenance, step type files, logs) | 2 blockers (recovery key lost when the core could not start right after setup; a new setup deleting a vault with secrets), 5 should-fix (log shipper ordering, release and bound; partial start; TLS key protection without a decision), 4 nits | Fixed in `6816a93` with tests, except the TLS key protection (P-4, to the maintainers) and one TLS channel per step type file (kept, M6) |
 | Explorer (read-only) | Verification | PoC-08 suite cases against the permanent vault tests (M2 exit criterion) | No case missing; V3c, V4b, V5d, V6 and V9 partial; V5a and V10 are N6 measurements | Mapping in `m2-report.md`, section 4 |
 | Explorer (read-only) | API audit | M3 routes in `api-specification.md` and `openapi.yaml` | See section 4.1 | Input of the M3 plan |
-| Technical writer (general-purpose, own worktree) | Documentation | Compatibility policy (RNF-011) and minimal install procedure (ADR-012, T-14), as proposals | Pending | — |
+| Technical writer (general-purpose, own worktree) | Documentation | Compatibility policy (RNF-011) and minimal install procedure (ADR-012, T-14), as proposals | Two documents, proposals P-C1 to P-C11 and P-I1 to P-I4, lint clean | Cherry-picked on the M3 branch |
+| Frontend engineer (general-purpose, own worktree) | Web interface of M3 (ADR-008) | `web/`: login, flows, runs, live state, logs, against `openapi.yaml` | Pending | — |
 | Test engineer (general-purpose, own worktree) | Tests | Close V3c, V4b, V5d and V9 in `VaultStoreTests.cs` | 61 of 61 vault tests pass; no product defect | Cherry-picked as `3922461` |
 
 ### 4.1 OpenAPI audit for M3 (12/11/2026)
@@ -125,18 +227,19 @@ the maintainers confirm them, and each is isolated so that changing it is local.
 
 ## 5. Work in progress and next task
 
-- Branch: `claude/automatrpa-v1-delivery-e59o5g`.
-- Commits on the branch since `30c1c33`: `b62b1a3` (setup, host, maintenance), `d5929ea` (audit end to end,
-  Windows protector tests), `df4a98a` (agent runs attempts), `7b0246b` and `189e8c0` (Windows slot composition
-  test; a worktree folder committed by mistake and removed), `3922461` (PoC-08 gaps), `6816a93` (review fixes),
-  then the closing docs.
-- CI on the branch: run 103 (`d5929ea`) and run 104 (`df4a98a`) green on Linux, Windows Server 2022 and 2025.
-- Watched: `ProductEndToEndTests.ADR_009_the_log_lines_...` failed once in a full local run before the log
-  shipper fix and passed in 31 runs after it (6 parallel rounds of the class and two full suites).
-- **Next task, exactly:** milestone CI (`build` with base `91f4b0a`, and `docs`) on the branch head; on green,
-  fill sections 5 and 9 of `m2-report.md`, open the PR (template in `.github/pull_request_template.md`), merge
-  it, and start M3 from its prerequisites (Delivery plan, section 6: minimal install procedure, compatibility
-  policy, OpenAPI of the M3 routes).
+- **M2 delivered** on 12/11/2026: #98 merged (`ba9eebe`), milestone CI build run 105 and docs run 99.
+- M3 in progress on the same branch, restarted from `main`:
+  - prerequisites: `docs/architecture/compatibility-policy.md` and `docs/operations/install-minimal.md`
+    (proposals); the OpenAPI audit in section 4.1;
+  - public API foundation (`src/AutomatRpa.Core.Host/Api/PublicApi.cs`, `Core.Identity/Sessions.cs`):
+    session login, logout and CSRF, lockout (CA-019.3), 401 on every route but the liveness, RFC 9457
+    problems, correlation ids, 503 in maintenance (ADR-013, rule 7). Proposals P-13 (session 30 min idle,
+    12 h absolute; lockout after 5 failures for 15 min) and P-14 (API port 8443);
+  - web interface: frontend engineer agent, own worktree.
+- **Next task, exactly:** commit the API foundation; then the M3 routes of flows, versions, runs, logs and
+  events with the permission matrix (CA-019.1, part), audit of the routes, CSRF on every unsafe method,
+  `POST /tokens` for the CLI (to add to `openapi.yaml`), the domain CLI, serving `web/` with the CSP nonce,
+  the minimal installer and the nightly demo scenario.
 
 ## 6. Environment notes
 

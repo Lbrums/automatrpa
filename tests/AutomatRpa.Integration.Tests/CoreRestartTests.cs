@@ -1,27 +1,34 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using AutomatRpa.Abstractions;
+using AutomatRpa.Abstractions.Audit;
 using AutomatRpa.Abstractions.Runs;
 using AutomatRpa.Agent.Attempts;
 using AutomatRpa.Agent.Connection;
 using AutomatRpa.Agent.Steps;
+using AutomatRpa.Core.Audit;
+using AutomatRpa.Core.Host;
+using AutomatRpa.Core.Host.Setup;
 using AutomatRpa.Core.Orchestration.Flows;
-using AutomatRpa.Core.Orchestration.Queue;
-using AutomatRpa.Core.Orchestration.Runs;
-using AutomatRpa.Core.Orchestration.StateMachines;
 using AutomatRpa.Core.Persistence;
-using AutomatRpa.Core.Persistence.Migrations;
-using AutomatRpa.Flow.Catalog;
+using AutomatRpa.Core.Scheduling.Agents;
+using AutomatRpa.Platform.Windows;
+using AutomatRpa.Protocol.Agent.V1;
+using Grpc.Net.Client;
 using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AutomatRpa.Integration.Tests;
 
-/// <summary>Fault injection (N5, Q-TS.4): the core runs as a process of its own and is killed from outside in the
-/// middle of runs, then started again on the same data folder, while the agent and its step processes keep going
-/// (RF-009, RNF-005, R-15, ADR-007).</summary>
+/// <summary>Fault injection (N5, Q-TS.4): the product's core host, <c>automatrpa-core run</c> as the product composes
+/// it (M3), runs as a process of its own and is killed from outside in the middle of runs, then started again on
+/// the same data folder, while the agent and its step processes keep going (RF-009, RNF-005, R-15, ADR-007). The
+/// core keeps the product's protocol timings (DEC-69): every restart must reconnect the agent before its lease runs
+/// out, or its steps would stop and run again.</summary>
 public sealed class CoreRestartTests : IAsyncDisposable
 {
     private const string Slow = """
@@ -52,11 +59,19 @@ public sealed class CoreRestartTests : IAsyncDisposable
           n: ${{ steps.third.outputs.n }}
         """.ReplaceLineEndings("\n");
 
+    private static readonly AuditActor Tester = new("os_user", "S-1-5-21-1-2-3-500", "FAKE\\core-admin", "cli");
+
     private readonly string data = Directory.CreateTempSubdirectory("arp-n5-core-").FullName;
     private readonly string executions = Directory.CreateTempSubdirectory("arp-n5-executions-").FullName;
     private readonly string agentState = Directory.CreateTempSubdirectory("arp-n5-agent-").FullName;
     private readonly string attempts = Directory.CreateTempSubdirectory("arp-n5-attempts-").FullName;
+    private readonly string adminFolder = Directory.CreateTempSubdirectory("arp-n5-admin-").FullName;
+
+    // The local administration channel of each core this test starts: a pipe of its own on Windows, a socket out
+    // of the data folder on Linux. The test never calls it: the setup runs in process (see Prepare).
+    private readonly string adminPipe = "automatrpa-admin-n5-" + Guid.NewGuid().ToString("N");
     private readonly StringBuilder coreErrors = new();
+    private bool protectorCreated;
     private Process? core;
 
     public async ValueTask DisposeAsync()
@@ -64,7 +79,13 @@ public sealed class CoreRestartTests : IAsyncDisposable
         Kill();
         SqliteConnection.ClearAllPools();
         await Task.Yield();
-        foreach (var dir in new[] { data, executions, agentState, attempts })
+        if (protectorCreated && OperatingSystem.IsWindows())
+        {
+            // The setup made the vault's machine key of this data folder (DEC-118).
+            CngRsaKeys.Delete(AutomatRpa.Abstractions.Keys.VaultKeyNames.Protector(data));
+        }
+
+        foreach (var dir in new[] { data, executions, agentState, attempts, adminFolder })
         {
             try
             {
@@ -79,69 +100,159 @@ public sealed class CoreRestartTests : IAsyncDisposable
 
     private string DatabasePath => Path.Combine(data, "platform.db");
 
-    /// <summary>A migrated platform database with one environment, one agent, the step type and the published
-    /// flow, and <paramref name="runs"/> queued runs; the server certificate next to it.</summary>
-    private List<string> Prepare(int runs, int workMs)
+    private string AdminSocket => Path.Combine(adminFolder, "admin.sock");
+
+    /// <summary>The options of a core on the data folder, in this process.</summary>
+    private CoreOptions InProcess() => new(data, "1.0.0-n5")
     {
-        new Migrator(TimeProvider.System).Migrate(DatabasePath, PlatformMigrations.All);
-        File.WriteAllBytes(Path.Combine(data, "server.pfx"), CoreServer.ServerCertificate.Export(X509ContentType.Pkcs12));
-        using var connection = PlatformDatabase.Open(DatabasePath);
-        using (var seed = connection.CreateCommand())
+        AgentEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
+        ApiEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
+        AdminSocket = OperatingSystem.IsWindows() ? null : AdminSocket,
+        AdminPipe = OperatingSystem.IsWindows() ? adminPipe : null,
+    };
+
+    /// <summary>On Windows the setup creates the vault's CNG machine key of the data folder (ADR-012, DEC-118),
+    /// so the test runs only where no installation can own one: a CI runner, or a disposable server with
+    /// ARP_INSTALL_TESTS=required, and never over an existing key. Linux keeps its development key in the data
+    /// folder.</summary>
+    private void SkipUnlessSetupIsSafe()
+    {
+        if (!OperatingSystem.IsWindows())
         {
-            seed.CommandText = $"""
-                INSERT INTO environments (id, kind, name) VALUES ('env-dev', 'development', 'dev');
-                INSERT INTO folders (id, environment_id, name, created_at) VALUES ('folder', 'env-dev', 'f', 0);
-                INSERT INTO step_types (id, environment_id, name, origin, created_at) VALUES ('st-slow', 'env-dev', 'test.slow', 'custom', 0);
-                INSERT INTO step_type_versions (id, step_type_id, version, manifest, manifest_hash, content_hash, contract_version, idempotent, created_by, created_at)
-                  VALUES ('stv-slow', 'st-slow', '1.0.0', '{Slow}', 'h', 'h', '1', 0, 't', 0);
-                INSERT INTO agents (id, environment_id, name, created_at) VALUES ('agent-a', 'env-dev', 'a', 0);
-                INSERT INTO agent_credentials (id, agent_id, fingerprint, issued_by_os_user, issued_at, expires_at)
-                  VALUES ('cred-a', 'agent-a', '{CertificateFingerprints.Of(CoreServer.AgentA)}', 'admin', 0, 9999999999999);
-                """;
-            seed.ExecuteNonQuery();
+            return;
         }
 
-        var clock = TimeProvider.System;
-        var published = new FlowPublisher(connection, new InMemoryStepTypeCatalog([StepTypeManifest.Parse(Slow)]), clock)
-            .Publish(new FlowPublishRequest("env-dev", "folder", "chain.flow.yaml", Encoding.UTF8.GetBytes(Flow), FlowOrigin.Cli, "tester"));
-        Assert.True(published.IsPublished);
-        var queue = new RunQueueStore(connection, new StateTransitions(clock, NullLogger<StateTransitions>.Instance), clock, new RunDataRoot(data));
-        return [.. Enumerable.Range(0, runs).Select(_ => queue.Enqueue(new RunRequest(
-            "env-dev", published.FlowId!, published.VersionId!, RunPriority.Normal, TriggerKind.Api, "tester", "sha256:00",
-            [new RunParameterValue("work_ms", "int", workMs.ToString(CultureInfo.InvariantCulture))])))];
+        Assert.SkipWhen(Environment.GetEnvironmentVariable("ARP_INSTALL_TESTS") != "required" && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true",
+            "the setup creates a CNG machine key of the vault: Windows CI runners, or ARP_INSTALL_TESTS=required on a disposable Windows Server");
+        using (var existing = CngRsaKeys.Open(AutomatRpa.Abstractions.Keys.VaultKeyNames.Protector(data)))
+        {
+            Assert.SkipWhen(existing is not null, "this server has the vault key of an AutomatRPA installation: the test does not touch it");
+        }
+
+        protectorCreated = true;
     }
 
-    /// <summary>Starts the core process on <paramref name="port"/> (0 for a free one) and returns the port it
-    /// listens on. A port just released by a killed process can take a moment to be free again.</summary>
-    private async Task<int> StartCore(int port)
+    /// <summary>An installation set up on the data folder as the product does it, by a core in this process: the
+    /// initial setup with a TLS certificate (RF-018), the step type published into the catalog with its file
+    /// (RF-024), an agent enrolled with a code over the agent channel (DEC-94), the flow published by the single
+    /// validator (ADR-005) and <paramref name="runs"/> runs queued. The setup is called in process rather than
+    /// over the administration channel, whose transports take the caller from the operating system (ADR-013): a
+    /// non-root user on Linux, or a process that is not the core service on Windows, is refused. Returns the run
+    /// ids, the agent's certificate and the fingerprint of the core's key.</summary>
+    private async Task<(List<string> RunIds, X509Certificate2 Agent, string CoreKey)> Prepare(int runs, int workMs)
     {
-        var program = Path.Combine(AppContext.BaseDirectory, "AutomatRpa.Integration.CoreProcess.dll");
+        SkipUnlessSetupIsSafe();
+        string environmentId;
+        string coreKey;
+        await using (var setup = await CoreRuntime.StartAsync(InProcess(), cancellation: TestContext.Current.CancellationToken))
+        {
+            var certificate = TestCertificates.Create("core-n5.test", server: true);
+            coreKey = CertificateFingerprints.Of(certificate);
+            var result = setup.Setup.Run(new SetupInput("Fake Corp N5", "development", "root.admin", "Root Admin", "fake-Admin-pass-0001".ToCharArray(),
+                "fake recovery passphrase n5 0001".ToCharArray(), certificate), Tester);
+            environmentId = result.Installation.Environments.Single().Id;
+        }
+
+        // Set up: the next start operates, as the service does after the setup.
+        await using var core = await CoreRuntime.StartAsync(InProcess(), cancellation: TestContext.Current.CancellationToken);
+        Assert.True(core.Operating, "the core operates once the installation is set up");
+        var step = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Steps", "flow_step.py"), TestContext.Current.CancellationToken);
+        core.StepTypes!.Publish(environmentId, Slow, new Dictionary<string, byte[]> { ["main.py"] = step }, "custom", Tester);
+
+        var agent = TestCertificates.Create("agent-n5.test", server: false);
+        using (var connection = PlatformDatabase.Open(DatabasePath))
+        {
+            var code = new AgentCredentials(connection, new AuditTrail(connection, TimeProvider.System), TimeProvider.System).CreateEnrollment(environmentId, Tester);
+            using var folder = connection.CreateCommand();
+            folder.CommandText = "INSERT INTO folders (id, environment_id, name, created_at) VALUES ('folder', @environment, 'f', 0);";
+            folder.Parameters.AddWithValue("@environment", environmentId);
+            folder.ExecuteNonQuery();
+            var enrolled = await Enroll(core.AgentAddress!, agent, coreKey, code.Code);
+            Assert.Equal("development", enrolled.Environment);
+        }
+
+        var published = core.PublishFlow(new FlowPublishRequest(environmentId, "folder", "chain.flow.yaml", Encoding.UTF8.GetBytes(Flow), FlowOrigin.Cli, "tester"));
+        Assert.True(published.IsPublished, string.Join("; ", published.Diagnostics.Select(d => d.Code)));
+        List<string> runIds = [.. Enumerable.Range(0, runs).Select(_ => core.Queue!.Enqueue(new RunRequest(
+            environmentId, published.FlowId!, published.VersionId!, RunPriority.Normal, TriggerKind.Api, "tester", "sha256:00",
+            [new RunParameterValue("work_ms", "int", workMs.ToString(CultureInfo.InvariantCulture))])))];
+        return (runIds, agent, coreKey);
+    }
+
+    /// <summary>Enrolls <paramref name="agent"/> with <paramref name="code"/> over the agent channel, pinning the
+    /// core's key (DEC-94).</summary>
+    private static async Task<EnrollResponse> Enroll(Uri address, X509Certificate2 agent, string coreKey, string code)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            SslOptions = new SslClientAuthenticationOptions
+            {
+                ClientCertificates = [agent],
+                RemoteCertificateValidationCallback = (_, server, _, _) => server is X509Certificate2 x && CertificateFingerprints.Of(x) == coreKey,
+            },
+        };
+        using var channel = GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = true });
+        return await new AgentChannel.AgentChannelClient(channel).EnrollAsync(
+            new EnrollRequest { Code = code, Name = "agent-n5", AgentVersion = "1.0.0" }, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>A loopback port free now, for the agent channel of every start of the core.</summary>
+    private static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    /// <summary>Starts the product's core host, <c>automatrpa-core run</c>, as a process of its own on the data
+    /// folder, with its agent channel on <paramref name="port"/>, and waits until it operates (its log line
+    /// "agent channel on ..."). A port just released by a killed process can take a moment to be free again.</summary>
+    private async Task StartCore(int port)
+    {
+        var program = Path.Combine(AppContext.BaseDirectory, "AutomatRpa.Core.Host.dll");
+        string[] admin = OperatingSystem.IsWindows() ? ["--admin-pipe", adminPipe] : ["--admin-socket", AdminSocket];
         for (var tries = 1; ; tries++)
         {
-            var info = new ProcessStartInfo(DotnetHost(), [program, data, port.ToString(CultureInfo.InvariantCulture)])
+            var info = new ProcessStartInfo(DotnetHost(),
+                [program, "run", "--data", data, "--agent-endpoint", string.Create(CultureInfo.InvariantCulture, $"127.0.0.1:{port}"), "--api-endpoint", "127.0.0.1:0", .. admin])
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
             };
-            core = Process.Start(info)!;
-            core.ErrorDataReceived += (_, e) =>
+            var operating = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var started = Process.Start(info)!;
+            started.ErrorDataReceived += (_, e) =>
             {
+                if (e.Data is null)
+                {
+                    return;
+                }
+
                 lock (coreErrors)
                 {
                     coreErrors.AppendLine(e.Data);
                 }
+
+                if (e.Data.StartsWith("agent channel on ", StringComparison.Ordinal))
+                {
+                    operating.TrySetResult();
+                }
             };
-            core.BeginErrorReadLine();
-            var line = await core.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken).AsTask()
-                .WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
-            if (line is not null && line.StartsWith("listening ", StringComparison.Ordinal))
+            started.OutputDataReceived += (_, _) => { };
+            started.BeginErrorReadLine();
+            started.BeginOutputReadLine();
+            core = started;
+            var exited = started.WaitForExitAsync(TestContext.Current.CancellationToken);
+            var first = await Task.WhenAny(operating.Task, exited).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+            if (first == operating.Task)
             {
-                return int.Parse(line["listening ".Length..], CultureInfo.InvariantCulture);
+                return;
             }
 
-            await core.WaitForExitAsync(TestContext.Current.CancellationToken);
             Assert.True(tries < 20, $"the core did not start: {CoreErrors()}");
+            started.Dispose();
+            core = null;
             await Task.Delay(250, TestContext.Current.CancellationToken);
         }
     }
@@ -167,7 +278,7 @@ public sealed class CoreRestartTests : IAsyncDisposable
         }
     }
 
-    /// <summary>The dotnet host running this test, to run the core process the same way.</summary>
+    /// <summary>The dotnet host running this test, to run the core host the same way.</summary>
     private static string DotnetHost()
     {
         var root = Environment.GetEnvironmentVariable("DOTNET_ROOT");
@@ -247,12 +358,14 @@ public sealed class CoreRestartTests : IAsyncDisposable
     public async Task CA_009_1_after_the_core_is_killed_in_the_middle_of_runs_no_completed_step_runs_again()
     {
         const int Runs = 6;
-        var runIds = Prepare(Runs, workMs: 400);
-        var port = await StartCore(0);
+        var (runIds, agentCertificate, coreKey) = await Prepare(Runs, workMs: 400);
+        using var agentKey = agentCertificate;
+        var port = FreePort();
+        await StartCore(port);
         var launcher = new StepProcessLauncher(new RunEndToEndTests.FlowSteps(executions), attempts, new RunEndToEndTests.NoLogs(), TimeProvider.System);
         var runner = new AttemptRunner(launcher, new AgentStateStore(agentState), 3, TimeProvider.System);
-        var agent = new AgentConnection(new AgentConnectionOptions(new Uri($"https://127.0.0.1:{port}"), CoreServer.AgentA,
-            CertificateFingerprints.Of(CoreServer.ServerCertificate), "1.0.0", 3, ["python-3.12"])
+        var agent = new AgentConnection(new AgentConnectionOptions(new Uri($"https://127.0.0.1:{port}"), agentKey,
+            coreKey, "1.0.0", 3, ["python-3.12"])
         {
             ReconnectDelay = TimeSpan.FromMilliseconds(100),
             MaxReconnectDelay = TimeSpan.FromMilliseconds(200),

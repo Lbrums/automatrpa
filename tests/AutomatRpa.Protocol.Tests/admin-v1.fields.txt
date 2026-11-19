@@ -61,3 +61,9 @@ field automatrpa.admin.v1.TlsCertificateSource.pkcs12 = 1 : automatrpa.admin.v1.
 field automatrpa.admin.v1.TlsCertificateSource.self_signed = 2 : automatrpa.admin.v1.SelfSigned oneof source
 rpc automatrpa.admin.v1.LocalAdmin.InitialSetup (automatrpa.admin.v1.InitialSetupRequest) returns (automatrpa.admin.v1.InitialSetupResponse)
 rpc automatrpa.admin.v1.LocalAdmin.SetTlsCertificate (automatrpa.admin.v1.SetTlsCertificateRequest) returns (automatrpa.admin.v1.TlsCertificate)
+field automatrpa.admin.v1.EnrollAgentRequest.core_url = 1 : string
+field automatrpa.admin.v1.EnrollAgentRequest.name = 2 : string
+field automatrpa.admin.v1.EnrollAgentRequest.token = 3 : string
+field automatrpa.admin.v1.EnrollAgentResponse.agent_id = 1 : string
+field automatrpa.admin.v1.EnrollAgentResponse.environment = 2 : string
+rpc automatrpa.admin.v1.AgentAdmin.EnrollAgent (automatrpa.admin.v1.EnrollAgentRequest) returns (automatrpa.admin.v1.EnrollAgentResponse)

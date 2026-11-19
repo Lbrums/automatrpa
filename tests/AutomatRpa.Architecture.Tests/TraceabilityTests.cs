@@ -60,15 +60,28 @@ public partial class TraceabilityTests
         return set;
     }
 
-    /// <summary>Criteria cited by test names (CLAUDE.md rule 3: CA_009_4_...) in every test project.</summary>
+    private static readonly string[] WebTestFolders = ["src", "tests", "e2e"];
+
+    /// <summary>Criteria cited by test names (CLAUDE.md rule 3: CA_009_4_...) in every test project, and in the
+    /// web UI's tests (Vitest and Playwright, ADR-008), which name their tests the same way.</summary>
     private static Dictionary<string, List<string>> TestedCriteria()
     {
         var result = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var testsDir = Path.Combine(RepositoryLayout.Root, "tests");
-        foreach (var file in Directory.EnumerateFiles(testsDir, "*.cs", SearchOption.AllDirectories))
+        var files = Directory.EnumerateFiles(testsDir, "*.cs", SearchOption.AllDirectories);
+        var web = Path.Combine(RepositoryLayout.Root, "web");
+        if (Directory.Exists(web))
+        {
+            files = files.Concat(WebTestFolders.Select(f => Path.Combine(web, f)).Where(Directory.Exists)
+                .SelectMany(f => Directory.EnumerateFiles(f, "*.*", SearchOption.AllDirectories))
+                .Where(f => f.EndsWith(".test.ts", StringComparison.Ordinal) || f.EndsWith(".test.tsx", StringComparison.Ordinal) || f.EndsWith(".spec.ts", StringComparison.Ordinal)));
+        }
+
+        foreach (var file in files)
         {
             if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                || file.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             {
                 continue;
             }

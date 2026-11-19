@@ -288,6 +288,32 @@
           "AutomatRpa.Core.Persistence": "[1.0.0, )"
         }
       },
+      "automatrpa.core.host": {
+        "type": "Project",
+        "dependencies": {
+          "AutomatRpa.Abstractions": "[1.0.0, )",
+          "AutomatRpa.Core.Audit": "[1.0.0, )",
+          "AutomatRpa.Core.Catalog": "[1.0.0, )",
+          "AutomatRpa.Core.Configuration": "[1.0.0, )",
+          "AutomatRpa.Core.Identity": "[1.0.0, )",
+          "AutomatRpa.Core.Orchestration": "[1.0.0, )",
+          "AutomatRpa.Core.Persistence": "[1.0.0, )",
+          "AutomatRpa.Core.Promotion": "[1.0.0, )",
+          "AutomatRpa.Core.Scheduling": "[1.0.0, )",
+          "AutomatRpa.Core.Vault": "[1.0.0, )",
+          "AutomatRpa.Flow": "[1.0.0, )",
+          "AutomatRpa.Platform.Windows": "[1.0.0, )",
+          "AutomatRpa.Protocol": "[1.0.0, )",
+          "Grpc.AspNetCore": "[2.84.0, )"
+        }
+      },
+      "automatrpa.core.identity": {
+        "type": "Project",
+        "dependencies": {
+          "AutomatRpa.Abstractions": "[1.0.0, )",
+          "AutomatRpa.Core.Persistence": "[1.0.0, )"
+        }
+      },
       "automatrpa.core.orchestration": {
         "type": "Project",
         "dependencies": {
@@ -302,6 +328,13 @@
         "dependencies": {
           "AutomatRpa.Abstractions": "[1.0.0, )",
           "Microsoft.Data.Sqlite": "[10.0.12, )"
+        }
+      },
+      "automatrpa.core.promotion": {
+        "type": "Project",
+        "dependencies": {
+          "AutomatRpa.Abstractions": "[1.0.0, )",
+          "AutomatRpa.Core.Persistence": "[1.0.0, )"
         }
       },
       "automatrpa.core.scheduling": {
@@ -325,15 +358,6 @@
           "Cel.NET": "[2.3.1, )",
           "Corvus.Text.Json.Validator": "[5.7.9, )",
           "YamlDotNet": "[18.1.0, )"
-        }
-      },
-      "automatrpa.integration.coreprocess": {
-        "type": "Project",
-        "dependencies": {
-          "AutomatRpa.Core.Catalog": "[1.0.0, )",
-          "AutomatRpa.Core.Orchestration": "[1.0.0, )",
-          "AutomatRpa.Core.Scheduling": "[1.0.0, )",
-          "Grpc.AspNetCore": "[2.84.0, )"
         }
       },
       "automatrpa.platform.windows": {

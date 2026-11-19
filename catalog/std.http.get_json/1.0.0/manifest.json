@@ -1,0 +1,5 @@
+{"manifest_version":1,"name":"std.http.get_json","version":"1.0.0","contract_version":1,
+ "description":"GET a JSON document over HTTP or HTTPS and return one field of it",
+ "runtime":{"language":"python","version":"3.12"},"entry_point":{"path":"main.py"},
+ "inputs":{"url":{"type":"string","required":true},"field":{"type":"string","required":true},"timeout_ms":{"type":"int","required":false,"default":10000}},
+ "outputs":{"status":{"type":"int"},"value":{"type":"string"}}}

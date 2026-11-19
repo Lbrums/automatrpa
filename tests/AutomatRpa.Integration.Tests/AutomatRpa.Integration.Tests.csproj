@@ -18,8 +18,8 @@
     <ProjectReference Include="..\..\src\AutomatRpa.Core.Vault\AutomatRpa.Core.Vault.csproj" />
     <ProjectReference Include="..\..\src\AutomatRpa.Core.Audit\AutomatRpa.Core.Audit.csproj" />
     <ProjectReference Include="..\..\src\AutomatRpa.Core.Configuration\AutomatRpa.Core.Configuration.csproj" />
-    <!-- The core process the fault-injection tests kill and start again (CA-009.1). -->
-    <ProjectReference Include="..\AutomatRpa.Integration.CoreProcess\AutomatRpa.Integration.CoreProcess.csproj" />
+    <!-- The product's core host, which the fault-injection tests set up, kill and start again (CA-009.1). -->
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Host\AutomatRpa.Core.Host.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Steps\*.py" CopyToOutputDirectory="PreserveNewest" />

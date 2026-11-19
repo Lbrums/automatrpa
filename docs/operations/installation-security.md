@@ -1,10 +1,9 @@
 # Installation security and recovery custody
 
-Status: M3 preparation, not a validated service installation guide (RNF-010, RNF-018, ADR-006, ADR-012,
-ADR-013). The M2 product has setup, agent enrollment and slot-password rotation. Automated service
-installation, slot creation and firewall provisioning remain tracked in issue #102. A clean-server
-installation cannot be declared accepted until that issue and the M3 demonstration pass on Windows
-Server 2022 and 2025. Do not register the current console hosts as services without the service integration.
+Status: the security rules behind the M3 installer (RNF-010, RNF-018, ADR-006, ADR-012, ADR-013,
+DEC-115). The commands are in [installation.md](installation.md); the M3 demonstration runs them on clean
+Windows Server 2022 and 2025 CI runners. An installation by a person outside the team on a reference server
+is still pending.
 
 ## Minimum installation sequence
 

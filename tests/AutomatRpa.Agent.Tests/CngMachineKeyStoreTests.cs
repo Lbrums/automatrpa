@@ -7,17 +7,17 @@ using AutomatRpa.Platform.Windows;
 
 namespace AutomatRpa.Agent.Tests;
 
-/// <summary>The agent's credential key on Windows (DEC-94, rule 2; T-01; AP-08): a CNG machine key that cannot be
-/// exported, whose DACL gives full control only to SYSTEM and the account the agent runs as, bound again to its
+/// <summary>The agent's credential key on Windows (DEC-94, rule 2; T-01; AP-08; DEC-119): a CNG key of the agent's
+/// own account that cannot be exported, whose DACL gives full control only to SYSTEM and the account the agent runs as, bound again to its
 /// certificate after a restart and deleted when retired. Runs on Windows Server with an elevated account (CI).</summary>
 public sealed class CngMachineKeyStoreTests
 {
     [Fact]
-    public void DEC_94_the_agent_key_is_a_machine_key_that_cannot_be_exported_and_signs()
+    public void DEC_94_the_agent_key_is_a_key_of_its_account_that_cannot_be_exported_and_signs()
     {
         if (!OperatingSystem.IsWindows())
         {
-            Assert.Skip("CNG machine keys exist only on Windows");
+            Assert.Skip("CNG keys exist only on Windows");
             return;
         }
 
@@ -28,9 +28,9 @@ public sealed class CngMachineKeyStoreTests
             using var certificate = store.Create(name, "agent-test");
             Assert.True(certificate.HasPrivateKey);
             Assert.Equal("agent-test", certificate.GetNameInfo(X509NameType.SimpleName, false));
-            using (var key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey))
+            using (var key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.UserKey))
             {
-                Assert.True(key.IsMachineKey);
+                Assert.False(key.IsMachineKey);
                 Assert.Equal(CngExportPolicies.None, key.ExportPolicy);
                 Assert.ThrowsAny<CryptographicException>(() => key.Export(CngKeyBlobFormat.Pkcs8PrivateBlob));
                 var dacl = new RawSecurityDescriptor(key.GetProperty("Security Descr", (CngPropertyOptions)0x4).GetValue()!, 0).DiscretionaryAcl!;

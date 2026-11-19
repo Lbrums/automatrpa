@@ -47,8 +47,24 @@ public sealed record CoreOptions(string DataDirectory, string ProductVersion)
     /// <summary>Where the agent channel listens (ADR-007: gRPC over HTTP/2 with mutual TLS).</summary>
     public IPEndPoint AgentEndpoint { get; init; } = new(IPAddress.Any, DefaultAgentPort);
 
+    /// <summary>The default port of the public API and the interface (ADR-008: same origin).</summary>
+    public const int DefaultApiPort = 8443;
+
+    /// <summary>Where the public API listens, over TLS with the core's certificate (RNF-002).</summary>
+    public IPEndPoint ApiEndpoint { get; init; } = new(IPAddress.Any, DefaultApiPort);
+
+    /// <summary>The limits of the browser sessions and the login (RF-019).</summary>
+    public Identity.AuthenticationPolicy SessionLimits { get; init; } = new();
+
     /// <summary>On Linux, for development: the Unix socket of the local administration channel.</summary>
     public string? AdminSocket { get; init; }
+
+    /// <summary>The initial catalog published into every environment (DEC-116), next to the core's executable by
+    /// default; null publishes none.</summary>
+    public string? CatalogRoot { get; init; } = Path.Combine(AppContext.BaseDirectory, "catalog");
+
+    /// <summary>The folder of the built web UI, next to the core's executable by default (ADR-008).</summary>
+    public string? WebRoot { get; init; } = Path.Combine(AppContext.BaseDirectory, "web");
 
     /// <summary>On Windows: overrides the pipe name of the local administration channel, which otherwise comes
     /// from the installation id (ADR-013, rule 1).</summary>
@@ -90,6 +106,7 @@ public sealed class CoreRuntime : IAsyncDisposable
     private readonly ICoreCertificateStore certificates;
     private WebApplication? admin;
     private WebApplication? agents;
+    private WebApplication? api;
     private Task? loop;
     private VaultStore? vault;
     private SqliteConnection? flowConnection;
@@ -165,7 +182,8 @@ public sealed class CoreRuntime : IAsyncDisposable
             }
             else if (options.Maintenance)
             {
-                options.Log.WriteLine("maintenance mode: only the local administration channel answers and nothing is dispatched");
+                await runtime.StartApiAsync().ConfigureAwait(false);
+                options.Log.WriteLine("maintenance mode: only the local administration channel answers, the API answers 503 and nothing is dispatched");
             }
             else
             {
@@ -294,6 +312,24 @@ public sealed class CoreRuntime : IAsyncDisposable
                 agents = app;
                 AgentChannel = channel;
                 StepTypes = stepTypes;
+                if (Setup.Current() is { } withEnvironments)
+                {
+                    var folders = Identity.DefaultFolders.Ensure(catalogConnection, [.. withEnvironments.Environments.Select(e => e.Id)], clock);
+                    if (folders > 0)
+                    {
+                        options.Log.WriteLine($"created the folder '{Identity.DefaultFolders.Name}' in {folders} environment(s) without any (DEC-117)");
+                    }
+                }
+
+                if (options.CatalogRoot is { } catalog && Setup.Current() is { } installed)
+                {
+                    var standard = InitialCatalog.Publish(catalog, stepTypes, [.. installed.Environments.Select(e => e.Id)], options.Log.WriteLine);
+                    if (standard.Count > 0)
+                    {
+                        options.Log.WriteLine($"initial catalog: {string.Join(", ", standard)}");
+                    }
+                }
+
                 Queue = queue;
                 flowConnection = flows;
                 AgentAddress = new Uri(listening.Replace("0.0.0.0", "localhost", StringComparison.Ordinal).Replace("[::]", "localhost", StringComparison.Ordinal));
@@ -301,6 +337,7 @@ public sealed class CoreRuntime : IAsyncDisposable
                 serverCertificates.Add(certificate);
                 loop = Task.Run(() => scheduling.RunAsync(options.SchedulingInterval, stopping.Token));
                 options.Log.WriteLine($"agent channel on {AgentAddress}; the core is operating");
+                await StartApiAsync().ConfigureAwait(false);
             }
             catch
             {
@@ -325,6 +362,67 @@ public sealed class CoreRuntime : IAsyncDisposable
         }
     }
 
+    /// <summary>The address of the public API while it runs; null otherwise.</summary>
+    public Uri? ApiAddress { get; private set; }
+
+    /// <summary>Starts the public API (RF-017) once the installation has its certificate: operating, or in
+    /// maintenance mode, where every route but the liveness answers 503 (ADR-013, rule 7). A failure to bind
+    /// is logged; the core keeps its other channels.</summary>
+    private async Task StartApiAsync()
+    {
+        if (api is not null)
+        {
+            return;
+        }
+
+        var certificate = new CoreCertificateStore(options.DataDirectory).Load();
+        if (certificate is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var connection = Open();
+            var authentication = new Identity.LocalAuthentication(connection, new AuditTrail(connection, clock), clock, options.SessionLimits);
+            var context = new Api.PublicApiContext(options.ProductVersion, authentication, new Identity.RoleGrants(connection), Setup.Current, options.Maintenance,
+                options.WebRoot);
+            api = await Api.PublicApi.StartAsync(options.ApiEndpoint, certificate, context, ApiRoutes ?? ProductRoutes()).ConfigureAwait(false);
+            serverCertificates.Add(certificate);
+            var listening = api.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            ApiAddress = new Uri(listening.Replace("0.0.0.0", "localhost", StringComparison.Ordinal).Replace("[::]", "localhost", StringComparison.Ordinal));
+            options.Log.WriteLine($"public API on {ApiAddress}");
+        }
+        catch (IOException bind)
+        {
+            certificate.Dispose();
+            options.Log.WriteLine($"the public API could not start: {bind.Message}");
+        }
+    }
+
+    /// <summary>Replaces the routes of the resources beyond the session; tests only. Null serves the product's
+    /// routes (<see cref="ProductRoutes"/>).</summary>
+    public Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder>? ApiRoutes { get; set; }
+
+    private Api.RunEventHub? events;
+
+    /// <summary>The product's resource routes (RF-017): flows and flow versions, runs, step runs, attempts, logs,
+    /// the event stream (ADR-009), local users and role grants (RF-019), each with its own connection; the hub of events lives as long as the core.</summary>
+    private Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder> ProductRoutes()
+    {
+        events ??= Api.RunEventHub.Start(DatabasePath, Setup.Current, clock);
+        var runs = new Api.RunRouteServices(Open(), options.DataDirectory, events, clock);
+        // Diagnostics fall back to pt-BR, the language v1 ships (RNF-017), when the caller names none the catalog has.
+        var flows = new Api.FlowRouteServices(Open(), Setup.Current, clock, System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+        var users = new Api.UserRouteServices(Open(), Setup.Current, clock);
+        return group =>
+        {
+            Api.RunRoutes.Map(group, runs);
+            Api.FlowRoutes.Map(group, flows);
+            Api.UserRoutes.Map(group, users);
+        };
+    }
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
@@ -338,6 +436,16 @@ public sealed class CoreRuntime : IAsyncDisposable
             catch (OperationCanceledException)
             {
             }
+        }
+
+        if (api is not null)
+        {
+            await api.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (events is not null)
+        {
+            await events.DisposeAsync().ConfigureAwait(false);
         }
 
         if (agents is not null)

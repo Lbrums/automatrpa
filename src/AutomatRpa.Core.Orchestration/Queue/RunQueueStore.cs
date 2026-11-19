@@ -1,11 +1,17 @@
 using System.Globalization;
 using AutomatRpa.Abstractions.Runs;
+using AutomatRpa.Core.Orchestration.Idempotency;
 using AutomatRpa.Core.Orchestration.Runs;
 using AutomatRpa.Core.Orchestration.StateMachines;
 using AutomatRpa.Core.Persistence;
 using Microsoft.Data.Sqlite;
 
 namespace AutomatRpa.Core.Orchestration.Queue;
+
+/// <summary>A triggered run.</summary>
+/// <param name="RunId">The run.</param>
+/// <param name="Replayed">True when the idempotency key had already created it (CA-017.2).</param>
+public sealed record RunTrigger(string RunId, bool Replayed);
 
 /// <summary>The run queue over the platform database (RF-008, CA-008.1). A run enters queued, with an arrival
 /// order taken from the <c>run_queue</c> sequence in the same transaction; it leaves through the state machine
@@ -17,8 +23,30 @@ namespace AutomatRpa.Core.Orchestration.Queue;
 /// removing such directories at start (Data model, section 8.2) comes with the core's recovery.</para>
 public sealed class RunQueueStore(SqliteConnection connection, StateTransitions transitions, TimeProvider clock, RunDataRoot data) : IRunQueueStore
 {
+    // The queue's connection is shared with the dispatcher's thread and the API's: one transaction at a time on it.
+    private readonly Lock gate = PlatformDatabase.Gate(connection);
+    private readonly IdempotencyKeys keys = new(connection, clock);
+
     /// <inheritdoc />
-    public string Enqueue(RunRequest request)
+    public string Enqueue(RunRequest request) => Trigger(request, null).RunId;
+
+    /// <summary>Records a new queued run, as <see cref="Enqueue"/>, and with <paramref name="claim"/> its
+    /// idempotency key in the same transaction (CA-017.2; Data model, section 6.5): a repeat of the same key with
+    /// the same request returns the run the first one created and creates nothing.</summary>
+    /// <param name="request">The run.</param>
+    /// <param name="claim">The idempotency key of the request, or null.</param>
+    /// <param name="beforeCommit">Called inside the transaction with the new run's id, so that the caller's
+    /// audit record joins it (<c>PlatformDatabase.BeginShared</c>, RF-020); not called on a replay.</param>
+    /// <exception cref="IdempotencyKeyReusedException">The key was used with another request.</exception>
+    public RunTrigger Trigger(RunRequest request, IdempotencyClaim? claim, Action<string>? beforeCommit = null)
+    {
+        lock (gate)
+        {
+            return TriggerLocked(request, claim, beforeCommit);
+        }
+    }
+
+    private RunTrigger TriggerLocked(RunRequest request, IdempotencyClaim? claim, Action<string>? beforeCommit)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.EnvironmentId);
@@ -27,16 +55,31 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
         ArgumentException.ThrowIfNullOrWhiteSpace(request.TriggeredBy);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ParametersHash);
 
+        if (claim is not null && Claimed(claim, null) is { } earlier)
+        {
+            return earlier;
+        }
+
         var now = clock.GetUtcNow();
         var id = Guid.CreateVersion7(now).ToString();
         var storePath = string.Create(CultureInfo.InvariantCulture, $"runs/{now:yyyy}/{now:MM}/{id}");
         CreateRunStore(request, id, storePath, now);
-        using var transaction = connection.BeginTransaction();
+        using var transaction = PlatformDatabase.BeginShared(connection);
+        if (claim is not null)
+        {
+            // Read again under the write lock: a request with the same key may have committed in between. The
+            // run directory created above is then left without a run, which the recovery removes (section 8.2).
+            if (Claimed(claim, transaction) is { } raced)
+            {
+                return raced;
+            }
+        }
+
         using (var seq = Command(transaction, "UPDATE sequences SET value = value + 1 WHERE name = 'run_queue' RETURNING value;"))
         using (var insert = Command(transaction, """
             INSERT INTO runs (id, environment_id, flow_id, flow_version_id, state, priority, queue_seq, trigger_kind,
-                              triggered_by, parameters_hash, requested_at, store_path)
-            VALUES (@id, @environment, @flow, @version, 'queued', @priority, @seq, @trigger, @by, @hash, @at, @path);
+                              triggered_by, triggered_by_user_id, parameters_hash, requested_at, store_path)
+            VALUES (@id, @environment, @flow, @version, 'queued', @priority, @seq, @trigger, @by, @user, @hash, @at, @path);
             """))
         {
             var queueSeq = (long)seq.ExecuteScalar()!;
@@ -48,6 +91,7 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
             insert.Parameters.AddWithValue("@seq", queueSeq);
             insert.Parameters.AddWithValue("@trigger", Trigger(request.Trigger));
             insert.Parameters.AddWithValue("@by", request.TriggeredBy);
+            insert.Parameters.AddWithValue("@user", (object?)request.TriggeredByUserId ?? DBNull.Value);
             insert.Parameters.AddWithValue("@hash", request.ParametersHash);
             insert.Parameters.AddWithValue("@at", now.ToUnixTimeMilliseconds());
             insert.Parameters.AddWithValue("@path", storePath);
@@ -55,12 +99,82 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
         }
 
         transitions.RecordCreation(transaction, EntityKind.Run, id, "enqueued", request.TriggeredBy);
+        if (claim is not null)
+        {
+            keys.Record(claim, "run", id, transaction);
+        }
+
+        beforeCommit?.Invoke(id);
         transaction.Commit();
-        return id;
+        return new RunTrigger(id, Replayed: false);
+    }
+
+    /// <summary>Cancels a queued run at once (RF-008; API specification, section 4.4): <c>queued → cancelled</c>
+    /// with the requester recorded and the result in the run store first (Data model D3), in one transaction.</summary>
+    /// <param name="runId">The run.</param>
+    /// <param name="requestedBy">Label of the principal who asked.</param>
+    /// <param name="beforeCommit">Called inside the transaction, so that the caller's audit record joins it.</param>
+    /// <returns>False when the run is not queued (anymore): nothing changed.</returns>
+    public bool CancelQueued(string runId, string requestedBy, Action? beforeCommit = null)
+    {
+        lock (gate)
+        {
+            return CancelQueuedLocked(runId, requestedBy, beforeCommit);
+        }
+    }
+
+    private bool CancelQueuedLocked(string runId, string requestedBy, Action? beforeCommit)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(requestedBy);
+        using var transaction = PlatformDatabase.BeginShared(connection);
+        string? storePath;
+        using (var read = Command(transaction, "SELECT store_path FROM runs WHERE id = @id AND state = 'queued';"))
+        {
+            read.Parameters.AddWithValue("@id", runId);
+            storePath = read.ExecuteScalar() as string;
+        }
+
+        if (storePath is null)
+        {
+            return false;
+        }
+
+        var now = clock.GetUtcNow();
+        try
+        {
+            using var store = RunStore.Open(data.RunDirectory(storePath));
+            store.WriteResult("cancelled", """{"code":"cancelled"}""", "{}", now);
+        }
+        catch (FileNotFoundException)
+        {
+            // A run without its store still leaves the queue; there is no result to keep.
+        }
+
+        transitions.Apply(transaction, new StateChange(EntityKind.Run, runId, "queued", "cancelled", "cancel_requested", requestedBy));
+        using (var update = Command(transaction, "UPDATE runs SET cancel_requested_at = @at, cancel_requested_by = @by, finished_at = @at WHERE id = @id;"))
+        {
+            update.Parameters.AddWithValue("@at", now.ToUnixTimeMilliseconds());
+            update.Parameters.AddWithValue("@by", requestedBy);
+            update.Parameters.AddWithValue("@id", runId);
+            update.ExecuteNonQuery();
+        }
+
+        beforeCommit?.Invoke();
+        transaction.Commit();
+        return true;
     }
 
     /// <inheritdoc />
     public DispatchedRun? StartNext(int globalLimit)
+    {
+        lock (gate)
+        {
+            return StartNextLocked(globalLimit);
+        }
+    }
+
+    private DispatchedRun? StartNextLocked(int globalLimit)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(globalLimit, 1);
 
@@ -100,6 +214,11 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
         transaction.Commit();
         return new DispatchedRun(id, Priority(priority), queueSeq);
     }
+
+    /// <summary>The run an unexpired claim already created, or null when the key is free.</summary>
+    /// <exception cref="IdempotencyKeyReusedException">The key was used with another request.</exception>
+    private RunTrigger? Claimed(IdempotencyClaim claim, SqliteTransaction? transaction) =>
+        keys.Claimed(claim, transaction) is { } runId ? new RunTrigger(runId, Replayed: true) : null;
 
     private void CreateRunStore(RunRequest request, string id, string storePath, DateTimeOffset now)
     {

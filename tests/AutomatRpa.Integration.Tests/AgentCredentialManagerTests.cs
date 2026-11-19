@@ -17,6 +17,9 @@ public sealed class AgentCredentialManagerTests : IDisposable
 {
     private static readonly AuditActor Admin = new("os_user", null, "FAKE\\admin", "cli");
 
+    // A pipe of its own: an installed agent service on this server (the demonstration on CI) serves the default one.
+    private static readonly string TestPipe = "automatrpa-agent-admin-test-" + Guid.NewGuid().ToString("N");
+
     private readonly string state = Directory.CreateTempSubdirectory("arp-agent-cred-").FullName;
     private readonly MemoryKeys keys = new();
 
@@ -257,7 +260,7 @@ public sealed class AgentCredentialManagerTests : IDisposable
         using var log = new StringWriter();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
-        var running = Task.Run(() => AutomatRpa.Agent.Program.Run(["run", "--state", state, "--slots", "2"], new StringReader(string.Empty), TextWriter.Null, log, keys, TimeProvider.System, stop.Token),
+        var running = Task.Run(() => AutomatRpa.Agent.Program.Run(["run", "--state", state, "--slots", "2", "--admin-pipe", TestPipe], new StringReader(string.Empty), TextWriter.Null, log, keys, TimeProvider.System, stop.Token),
             TestContext.Current.CancellationToken);
 
         await Until(() => core.Scalar($"SELECT status || ' ' || slots_total FROM agents WHERE id = '{enrolled.AgentId}'") is "connected 2", "the agent connects with two slots");
@@ -271,7 +274,7 @@ public sealed class AgentCredentialManagerTests : IDisposable
     {
         using var error = new StringWriter();
 
-        Assert.Equal(AutomatRpa.Agent.Program.Failed, AutomatRpa.Agent.Program.Run(["run", "--state", state], new StringReader(string.Empty), TextWriter.Null, error, keys, TimeProvider.System, TestContext.Current.CancellationToken));
+        Assert.Equal(AutomatRpa.Agent.Program.Failed, AutomatRpa.Agent.Program.Run(["run", "--state", state, "--admin-pipe", TestPipe], new StringReader(string.Empty), TextWriter.Null, error, keys, TimeProvider.System, TestContext.Current.CancellationToken));
         Assert.Contains("not enrolled", error.ToString(), StringComparison.Ordinal);
         Assert.Equal(AutomatRpa.Agent.Program.Unavailable, AutomatRpa.Agent.Program.Run(["run"], new StringReader(string.Empty), TextWriter.Null, error, null, TimeProvider.System, TestContext.Current.CancellationToken));
     }

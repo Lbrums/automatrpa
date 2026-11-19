@@ -443,3 +443,20 @@ stateDiagram-v2
 | RNF-010, RNF-015 | `schema_migrations`, ordem de backup (seção 8.3) |
 | RNF-016 | D1, retenção em níveis, mascaramento |
 | RNF-020 | Tabelas por módulo (seção 5) |
+
+## Complemento do M3: janelas de falha de login
+
+A migração 1 (`platform.sql`) permanece imutável. A migração 2,
+[`0002-login-windows.sql`](schema/0002-login-windows.sql), acrescenta `auth_login_failures`
+(user_id, at, id) para a janela móvel durável da DEC-112 provisória. Conserva usuários, sessões e tokens
+existentes; o migrador faz backup antes de atualizar uma instalação M2. O teste de atualização verifica
+os dados preservados e as chaves estrangeiras. Cada login falho remove tentativas anteriores à janela,
+grava a falha e atualiza `users.failed_attempts`/`locked_until` na mesma transação que a auditoria.
+O sucesso apaga as falhas acumuladas. Tentativas durante o bloqueio não estendem o prazo nem acrescentam
+linhas. O número de linhas recentes por conta é limitado pelo limiar de bloqueio configurado.
+
+A DEC-113 provisória define renovação exata por requisição de primeiro plano no M3: `last_activity_at`
+e `expires_at` mudam juntos. A anotação da migração inicial sobre gravar no máximo uma vez por minuto
+fica como histórico do desenho, sem alterar os bytes dessa migração já publicada. Eventos e recargas
+marcadas de fundo não escrevem atividade nem prorrogam a sessão (ADR-009). O N6 medirá o custo antes
+de qualquer coalescência que possa mudar a semântica de expiração.

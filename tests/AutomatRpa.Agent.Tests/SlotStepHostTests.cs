@@ -233,6 +233,40 @@ public sealed class SlotStepHostTests(SlotAccountsFixture slots) : IClassFixture
     }
 
     [Fact]
+    public async Task ADR_006_an_attempt_under_its_slot_can_load_user32_once_the_agent_shares_its_window_station()
+    {
+        if (CannotStart() || !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // Rule 3 (F-10 of PoC-04): what a browser needs to start under a slot.
+        SlotWindowStation.Grant([slots.Slots[0].Sid]);
+        var outcome = await Run(new JobObjectStepHost([slots.Slots[0]]), new JsonObject { ["mode"] = "user32" });
+
+        Assert.Equal(Outcome.Succeeded, outcome.Outcome);
+        Assert.Equal("window", (string?)JsonNode.Parse(outcome.OutputsJson)!["user32"]);
+        Assert.Contains(slots.Slots[0].Sid, SlotWindowStation.Allowed(desktop: false, SlotWindowStation.WindowStationRights));
+        Assert.Contains(slots.Slots[0].Sid, SlotWindowStation.Allowed(desktop: true, SlotWindowStation.DesktopRights));
+        // Granting again adds nothing.
+        var sid = slots.Slots[0].Sid.Value;
+        var before = Entries(sid);
+        SlotWindowStation.Grant([slots.Slots[0].Sid]);
+        Assert.Equal(before, Entries(sid));
+
+        static int Entries(string sid)
+        {
+            var count = 0;
+            foreach (var allowed in SlotWindowStation.Allowed(desktop: false, SlotWindowStation.WindowStationRights))
+            {
+                count += allowed.Value == sid ? 1 : 0;
+            }
+
+            return count;
+        }
+    }
+
+    [Fact]
     public async Task ADR_006_a_slot_runs_one_attempt_at_a_time_and_its_directory_carries_rule_5()
     {
         if (CannotStart() || !OperatingSystem.IsWindows())

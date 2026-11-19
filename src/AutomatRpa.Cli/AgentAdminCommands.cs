@@ -39,17 +39,19 @@ public static class AgentAdminCommands
     public const string Help = """
           automatrpa slot status
           automatrpa slot rotate-password <slot>
+          automatrpa agent enroll --core <https://host:port> --name <agent name>
+            (the one-time enrollment code is read from the standard input; the agent service enrolls itself)
           (the agent's channel; on Windows: [--agent-pipe <name>] [--agent-service <name>], an elevated terminal;
            on Linux, for development: [--agent-socket <path>])
         """;
 
     /// <summary>Runs <paramref name="args"/> when it is a slot command; null otherwise.</summary>
-    public static int? TryRun(string[] args, TextWriter output, TextWriter error, SlotCommandServices? services = null)
+    public static int? TryRun(string[] args, TextWriter output, TextWriter error, SlotCommandServices? services = null, TextReader? input = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
-        if (args is not ["slot", ..])
+        if (args is not ["slot", ..] and not ["agent", "enroll", ..])
         {
             return null;
         }
@@ -81,6 +83,8 @@ public static class AgentAdminCommands
         Func<AgentAdmin.AgentAdminClient, Task<int>>? command = rest.ToArray() switch
         {
             ["slot", "status"] => client => Status(client, output),
+            ["agent", "enroll", "--core", var core, "--name", var name] => client => Enroll(client, core, name, input ?? Console.In, output, error),
+            ["agent", "enroll", "--name", var name, "--core", var core] => client => Enroll(client, core, name, input ?? Console.In, output, error),
             ["slot", "rotate-password", var slot] when !slot.StartsWith("--", StringComparison.Ordinal) && services is not null =>
                 client => Rotate(client, slot, services, output, error),
             _ => null,
@@ -127,6 +131,22 @@ public static class AgentAdminCommands
 
         await client.CommitSlotPasswordAsync(new CommitSlotPasswordRequest { Slot = slot }, Deadline()).ConfigureAwait(false);
         output.WriteLine($"slot '{slot}': password rotated");
+        return Program.Ok;
+    }
+
+    /// <summary>DEC-115: the agent service enrolls itself with the code read here, so its key belongs to the
+    /// service's account. The code travels only over the local pipe.</summary>
+    private static async Task<int> Enroll(AgentAdmin.AgentAdminClient client, string core, string name, TextReader input, TextWriter output, TextWriter error)
+    {
+        var code = DomainCommands.ReadSecret(input, error, "one-time enrollment code");
+        if (code.Length == 0)
+        {
+            error.WriteLine("no enrollment code was given on the standard input");
+            return Program.Usage;
+        }
+
+        var enrolled = await client.EnrollAgentAsync(new EnrollAgentRequest { CoreUrl = core, Name = name, Token = code }, new CallOptions(deadline: DateTime.UtcNow.AddSeconds(90))).ConfigureAwait(false);
+        output.WriteLine($"enrolled as {enrolled.AgentId} in the {enrolled.Environment} environment");
         return Program.Ok;
     }
 

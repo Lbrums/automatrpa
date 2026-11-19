@@ -6,10 +6,12 @@ using AutomatRpa.Abstractions.Keys;
 
 namespace AutomatRpa.Platform.Windows;
 
-/// <summary>The agent's credential key as a CNG machine key (DEC-94, rule 2; T-01): ECDSA P-256 in the Microsoft
-/// Software Key Storage Provider, not exportable, and with a DACL that gives full control only to the account the
-/// process runs as (the agent's service account) and SYSTEM, as ADR-010 and ADR-012 do for the core's keys. An
-/// administrator is not in the DACL; one can still take ownership, which only the audit of the server shows.</summary>
+/// <summary>The agent's credential key as a CNG key of this server (DEC-94, rule 2; T-01): ECDSA P-256 in the
+/// Microsoft Software Key Storage Provider, not exportable, and with a DACL that gives full control only to the
+/// account the process runs as (the agent's service account) and SYSTEM, as ADR-010 and ADR-012 do for the core's
+/// keys. The key is in that account's own key store, not the machine's (DEC-119): a virtual service account may
+/// not create machine keys, and the agent makes a new key in the service at every renewal. An administrator is not
+/// in the DACL; one can still take over the account's profile, which only the audit of the server shows.</summary>
 public sealed class CngMachineKeyStore : IMachineKeyStore
 {
     // NCRYPT_SECURITY_DESCR_PROPERTY with DACL_SECURITY_INFORMATION.
@@ -28,7 +30,7 @@ public sealed class CngMachineKeyStore : IMachineKeyStore
         using var key = CngKey.Create(CngAlgorithm.ECDsaP256, name, new CngKeyCreationParameters
         {
             Provider = CngProvider.MicrosoftSoftwareKeyStorageProvider,
-            KeyCreationOptions = CngKeyCreationOptions.MachineKey,
+            KeyCreationOptions = CngKeyCreationOptions.None,
             ExportPolicy = CngExportPolicies.None,
             KeyUsage = CngKeyUsages.Signing,
         });
@@ -54,12 +56,12 @@ public sealed class CngMachineKeyStore : IMachineKeyStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(certificate);
-        if (!CngKey.Exists(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey))
+        if (!CngKey.Exists(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.UserKey))
         {
             return null;
         }
 
-        using var key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey);
+        using var key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.UserKey);
         using var ecdsa = new ECDsaCng(key);
         using var publicOnly = X509CertificateLoader.LoadCertificate(certificate);
         try
@@ -76,9 +78,9 @@ public sealed class CngMachineKeyStore : IMachineKeyStore
     public void Delete(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (CngKey.Exists(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey))
+        if (CngKey.Exists(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.UserKey))
         {
-            using var key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey);
+            using var key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.UserKey);
             key.Delete();
         }
     }

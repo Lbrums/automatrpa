@@ -6,6 +6,8 @@ namespace AutomatRpa.Core.Persistence.Tests;
 
 public partial class MigratorTests
 {
+    private static int Current => PlatformMigrations.All[^1].Version;
+
     private static readonly DateTimeOffset Now = new(2026, 11, 4, 12, 0, 0, TimeSpan.Zero);
 
     [GeneratedRegex(@"^CREATE\s+(?:VIRTUAL\s+)?TABLE\s+(\w+)", RegexOptions.Multiline)]
@@ -24,9 +26,9 @@ public partial class MigratorTests
         using var db = new TempDatabase();
         var result = new Migrator(new FixedClock(Now)).Migrate(db.Path, PlatformMigrations.All);
 
-        Assert.Equal(new MigrationResult(0, 1, null), result);
+        Assert.Equal(new MigrationResult(0, Current, null), result);
         using var c = PlatformDatabase.Open(db.Path);
-        var expected = CreateTable().Matches(PlatformMigrations.All[0].Sql).Select(m => m.Groups[1].Value).ToHashSet();
+        var expected = PlatformMigrations.All.SelectMany(m => CreateTable().Matches(m.Sql)).Select(m => m.Groups[1].Value).ToHashSet();
         foreach (var table in expected)
         {
             Assert.Equal(1, Scalar(c, $"SELECT count(*) FROM sqlite_schema WHERE name = '{table}'"));
@@ -54,13 +56,37 @@ public partial class MigratorTests
     }
 
     [Fact]
+    public void RF_019_upgrading_the_M2_schema_preserves_users_and_adds_durable_login_windows()
+    {
+        using var db = new TempDatabase();
+        var migrator = new Migrator(new FixedClock(Now));
+        migrator.Migrate(db.Path, [PlatformMigrations.All[0]]);
+        using (var initial = PlatformDatabase.Open(db.Path))
+        using (var insert = initial.CreateCommand())
+        {
+            insert.CommandText = "INSERT INTO users (id, username, display_name, kind, password_hash, created_at) VALUES ('fake-id', 'fake-user', 'Fake User', 'local', 'fake-hash', 0)";
+            insert.ExecuteNonQuery();
+        }
+
+        var result = migrator.Migrate(db.Path, PlatformMigrations.All);
+        Assert.Equal(1, result.FromVersion);
+        Assert.Equal(Current, result.ToVersion);
+        Assert.NotNull(result.BackupFile);
+        Assert.True(File.Exists(result.BackupFile));
+        using var upgraded = PlatformDatabase.Open(db.Path);
+        Assert.Equal(1, Scalar(upgraded, "SELECT COUNT(*) FROM users WHERE id = 'fake-id' AND password_hash = 'fake-hash'"));
+        Assert.Equal(0, Scalar(upgraded, "SELECT COUNT(*) FROM auth_login_failures"));
+        Assert.Equal(0, Scalar(upgraded, "SELECT COUNT(*) FROM pragma_foreign_key_check"));
+    }
+
+    [Fact]
     public void RNF_010_running_again_changes_nothing()
     {
         using var db = new TempDatabase();
         var migrator = new Migrator(new FixedClock(Now));
         migrator.Migrate(db.Path, PlatformMigrations.All);
         var again = migrator.Migrate(db.Path, PlatformMigrations.All);
-        Assert.Equal(new MigrationResult(1, 1, null), again);
+        Assert.Equal(new MigrationResult(Current, Current, null), again);
     }
 
     [Fact]
@@ -69,25 +95,25 @@ public partial class MigratorTests
         using var db = new TempDatabase();
         var migrator = new Migrator(new FixedClock(Now));
         migrator.Migrate(db.Path, PlatformMigrations.All);
-        Migration[] withNext = [.. PlatformMigrations.All, new(2, "test step", "CREATE TABLE test_next (id TEXT PRIMARY KEY) STRICT;")];
+        Migration[] withNext = [.. PlatformMigrations.All, new(Current + 1, "test step", "CREATE TABLE test_next (id TEXT PRIMARY KEY) STRICT;")];
 
         var result = migrator.Migrate(db.Path, withNext);
 
-        Assert.Equal(1, result.FromVersion);
-        Assert.Equal(2, result.ToVersion);
+        Assert.Equal(Current, result.FromVersion);
+        Assert.Equal(Current + 1, result.ToVersion);
         Assert.NotNull(result.BackupFile);
         Assert.True(File.Exists(result.BackupFile));
         using (var backup = new SqliteConnection($"Data Source={result.BackupFile};Pooling=False"))
         {
             backup.Open();
-            Assert.Equal(1, Scalar(backup, "SELECT max(version) FROM schema_migrations"));
+            Assert.Equal(Current, Scalar(backup, "SELECT max(version) FROM schema_migrations"));
             Assert.Equal(0, Scalar(backup, "SELECT count(*) FROM sqlite_schema WHERE name = 'test_next'"));
         }
 
         using var c = PlatformDatabase.Open(db.Path);
-        Assert.Equal(2, Migrator.CurrentVersion(c));
+        Assert.Equal(Current + 1, Migrator.CurrentVersion(c));
         using var recorded = c.CreateCommand();
-        recorded.CommandText = "SELECT backup_file FROM schema_migrations WHERE version = 2";
+        recorded.CommandText = $"SELECT backup_file FROM schema_migrations WHERE version = {Current + 1}";
         Assert.Equal(result.BackupFile, recorded.ExecuteScalar());
     }
 
@@ -97,12 +123,12 @@ public partial class MigratorTests
         using var db = new TempDatabase();
         var migrator = new Migrator(new FixedClock(Now));
         migrator.Migrate(db.Path, PlatformMigrations.All);
-        Migration[] broken = [.. PlatformMigrations.All, new(2, "broken", "CREATE TABLE half_done (id TEXT) STRICT; THIS IS NOT SQL;")];
+        Migration[] broken = [.. PlatformMigrations.All, new(Current + 1, "broken", "CREATE TABLE half_done (id TEXT) STRICT; THIS IS NOT SQL;")];
 
         Assert.Throws<SqliteException>(() => migrator.Migrate(db.Path, broken));
 
         using var c = PlatformDatabase.Open(db.Path);
-        Assert.Equal(1, Migrator.CurrentVersion(c));
+        Assert.Equal(Current, Migrator.CurrentVersion(c));
         Assert.Equal(0, Scalar(c, "SELECT count(*) FROM sqlite_schema WHERE name = 'half_done'"));
     }
 
@@ -111,7 +137,7 @@ public partial class MigratorTests
     {
         using var db = new TempDatabase();
         var migrator = new Migrator(new FixedClock(Now));
-        migrator.Migrate(db.Path, [.. PlatformMigrations.All, new(2, "future", "SELECT 1;")]);
+        migrator.Migrate(db.Path, [.. PlatformMigrations.All, new(Current + 1, "future", "SELECT 1;")]);
 
         var error = Assert.Throws<InvalidOperationException>(() => migrator.Migrate(db.Path, PlatformMigrations.All));
         Assert.Contains("newer than this version", error.Message, StringComparison.Ordinal);
@@ -121,7 +147,7 @@ public partial class MigratorTests
     public void RNF_010_migrations_must_be_numbered_without_gaps()
     {
         using var db = new TempDatabase();
-        Migration[] gap = [.. PlatformMigrations.All, new(3, "gap", "SELECT 1;")];
+        Migration[] gap = [.. PlatformMigrations.All, new(Current + 2, "gap", "SELECT 1;")];
         Assert.Throws<InvalidOperationException>(() => new Migrator(new FixedClock(Now)).Migrate(db.Path, gap));
     }
 }

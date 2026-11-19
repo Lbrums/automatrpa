@@ -1,6 +1,6 @@
 # Relatório do marco M2 — Isolamento e cofre no Windows
 
-**Estado:** critério de saída cumprido em 12/11/2026. O CI do marco (DEC-90) passou na branch de fechamento em `a0b13e6`, com base no fechamento do M1 (`91f4b0a`): `build` ([execução 105](https://github.com/Lbrums/automatrpa/actions/runs/43326126852)), com Linux, Windows Server 2022 e 2025, SDK Python, testes das vagas como SYSTEM, cadeia de suprimentos e cobertura combinada, e `docs` ([execução 99](https://github.com/Lbrums/automatrpa/actions/runs/43326131719)). O marco fica entregue com o merge do PR de fechamento (seção 9).
+**Estado:** Entregue em 12/11/2026 (#98, merge `ba9eebe`). O CI do marco (DEC-90) passou na branch de fechamento em `a0b13e6`, com base no fechamento do M1 (`91f4b0a`): `build` ([execução 105](https://github.com/Lbrums/automatrpa/actions/runs/43326126852)), com Linux, Windows Server 2022 e 2025, SDK Python, testes das vagas como SYSTEM, cadeia de suprimentos e cobertura combinada, e `docs` ([execução 99](https://github.com/Lbrums/automatrpa/actions/runs/43326131719)).
 
 **PRs do marco:**
 
@@ -100,4 +100,4 @@ Também no fechamento, porque o critério de saída e as pendências do marco de
 
 ## 9. Conclusão
 
-O critério de saída do M2 está cumprido e comprovado pelo CI do marco (seção 1 e 5), e o M2 está em `eng/milestones.json`. O marco fica entregue com o merge do PR de fechamento. Continuam com os mantenedores: a proteção da chave TLS do core (proposta P-4, apontada pela revisão) e as demais propostas P-1 a P-12 de `docs/plan/autonomous-execution-state.md`.
+O critério de saída do M2 está cumprido e comprovado pelo CI do marco (seção 1 e 5), e o M2 está em `eng/milestones.json`. O PR de fechamento é o #98. Continuam com os mantenedores: a proteção da chave TLS do core (proposta P-4, apontada pela revisão) e as demais propostas P-1 a P-12 de `docs/plan/autonomous-execution-state.md`.

@@ -14,6 +14,7 @@ public static class PlatformMigrations
     private static List<Migration> Load() =>
     [
         new(1, "initial schema", Resource("0001_initial_schema.sql")),
+        new(2, "durable local login failure windows", Resource("0002-login-windows.sql")),
     ];
 
     private static string Resource(string name)

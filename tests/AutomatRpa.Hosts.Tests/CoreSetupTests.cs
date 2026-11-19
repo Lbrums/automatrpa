@@ -61,6 +61,7 @@ public sealed class CoreSetupTests : IAsyncDisposable
             Maintenance = maintenance,
             CertificateStore = certificates,
             AgentEndpoint = new IPEndPoint(IPAddress.Loopback, agentPort),
+            ApiEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
             AdminSocket = Socket,
             AdminCallers = new FixedCallers(new AdminCaller("FAKE\\admin", "S-1-5-21-1-2-3-500", "interactive", 77, 1, allowed, allowed, false, false)),
         }, cancellation: TestContext.Current.CancellationToken);
@@ -310,7 +311,9 @@ public sealed class CoreSetupTests : IAsyncDisposable
         Assert.Equal(Cli.Ok, Setup().Code);
 
         var audit = Query("SELECT actor_kind, actor_label, actor_id, action, result, source, detail FROM audit_events ORDER BY id;",
-            r => (Kind: r.GetString(0), Label: r.GetString(1), Sid: r.GetString(2), Action: r.GetString(3), Result: r.GetString(4), Source: r.GetString(5), Detail: r.GetString(6)));
+            // The core's own records (the initial catalog, DEC-116) have no actor id.
+            r => (Kind: r.GetString(0), Label: r.GetString(1), Sid: r.IsDBNull(2) ? null : r.GetString(2), Action: r.GetString(3), Result: r.GetString(4), Source: r.GetString(5),
+                Detail: r.IsDBNull(6) ? string.Empty : r.GetString(6)));
         foreach (var action in new[] { "installation.setup", "user.create_first_administrator", "tls.set_certificate", "vault.create", "admin.initial_setup" })
         {
             var record = Assert.Single(audit, a => a.Action == action);

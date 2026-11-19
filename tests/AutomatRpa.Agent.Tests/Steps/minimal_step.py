@@ -133,6 +133,21 @@ def main() -> int:
         shown = subprocess.run(["whoami", "/user", "/groups", "/fo", "csv", "/nh"], capture_output=True, text=True, check=False)
         send({"type": "result", "outputs": {"whoami": shown.stdout, "code": shown.returncode}})
         return 0
+    if mode == "user32":
+        # Loading user32 connects the process to the window station and desktop it inherits, as a browser does
+        # (ADR-006 rule 3, F-10 of PoC-04); without access its initialisation fails.
+        import ctypes
+
+        try:
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            window = user32.CreateWindowExW(0, "STATIC", "probe", 0, 0, 0, 1, 1, None, None, None, None)
+            result = "window" if window else f"no window:{ctypes.get_last_error()}"
+            if window:
+                user32.DestroyWindow(window)
+        except OSError as error:
+            result = f"{type(error).__name__}:{getattr(error, 'winerror', None)}"
+        send({"type": "result", "outputs": {"user32": result}})
+        return 0
     if mode == "probe":
         # Tries to write a file in each folder it is given and in its own directory (ADR-006, rules 2 and 5).
         written = {}

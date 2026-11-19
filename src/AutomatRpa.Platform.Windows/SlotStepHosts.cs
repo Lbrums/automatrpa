@@ -21,6 +21,8 @@ public static class SlotStepHosts
         var accounts = slotAccounts.Select(store.LogOn).ToList();
         var sids = accounts.Select(a => a.Sid).ToList();
         SlotReadAccess.Grant(readableFolder, sids);
+        // ADR-006 rule 3 (F-10): the attempts inherit this process's window station and desktop.
+        SlotWindowStation.Grant(sids);
         return (new JobObjectStepHost(accounts), () => SlotFirewall.Verify(sids));
     }
 }

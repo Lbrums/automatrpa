@@ -20,6 +20,7 @@ stdin closing means stop now. Inputs and credentials arrive only on stdin (RF-01
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import os
 import sys
@@ -283,6 +284,15 @@ def _outputs(returned: object) -> dict[str, Any]:
     return outputs
 
 
+def _utf8(stream: object) -> None:
+    """The contract's lines are UTF-8 on every platform: a process's own streams follow the console code page on
+    Windows (cp1252 on most servers), which cannot write every character and garbles what it reads. stderr gets
+    replacement characters rather than an error, so a log line never fails the step."""
+    if isinstance(stream, io.TextIOWrapper) and stream.encoding.replace("-", "").lower() != "utf8":
+        with contextlib.suppress(OSError, ValueError):
+            stream.reconfigure(encoding="utf-8", errors="replace" if stream is sys.stderr else "strict")
+
+
 def run(
     handler: Handler,
     *,
@@ -295,6 +305,9 @@ def run(
 
     The streams default to the process's own; tests pass others. ``stop_now`` ends the process when stdin
     closes while the handler runs ("stop now", ADR-007 Part 2)."""
+    if stdin is None and stdout is None and stderr is None:
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            _utf8(stream)
     stdin = stdin if stdin is not None else sys.stdin
     stdout = stdout if stdout is not None else sys.stdout
     stderr = stderr if stderr is not None else sys.stderr

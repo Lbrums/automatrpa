@@ -42,6 +42,27 @@ jobs:
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: "3.12"
+      # The M3 demonstration (N4, DEC-111) installs the hosts as services and drives them like an operator: the
+      # core serves the built web UI, and the agent's interpreter has Playwright with its Chromium inside the
+      # package (PLAYWRIGHT_BROWSERS_PATH=0), where the slot accounts can read it (RF-013, part; DEC-116).
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        if: runner.os == 'Windows'
+        with:
+          node-version: "22"
+      - name: Build the web UI the core ships
+        if: runner.os == 'Windows'
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Interpreter of the demonstration's web scenario
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: "0"
+        run: |
+          python -m pip install --require-hashes --no-deps -r tests/AutomatRpa.Hosts.Tests/demo-requirements.txt
+          python eng/python_license_check.py tests/AutomatRpa.Hosts.Tests/demo-requirements.txt
+          python -m playwright install chromium
+          "ARP_DEMO_PYTHON=$((Get-Command python).Source)" >> $env:GITHUB_ENV
       - name: Restore (locked)
         run: dotnet restore AutomatRpa.slnx --locked-mode
       - name: Check formatting
@@ -109,6 +130,37 @@ jobs:
       - name: Unit tests with coverage
         run: coverage run --source=src -m pytest && coverage report --show-missing --fail-under=70
 
+  web:
+    # The web UI (ADR-008, DEC-74; RF-015, RF-016): strict types, lint and the no-literal-text and no-raw-HTML
+    # rules, the client in step with the OpenAPI document, the unit and screen tests (Vitest with axe-core), the
+    # build with its CSP and size checks, and the browser tests (Playwright, headless Chromium: CA-015.1,
+    # CA-016.4, CA-016.5). Install scripts are off (web/.npmrc).
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: "22"
+      - name: Install (locked)
+        run: npm ci --no-audit --no-fund
+      - name: Types
+        run: npm run typecheck
+      - name: Lint and format
+        run: npm run lint
+      - name: Client generated from the OpenAPI document
+        run: npm run check:api
+      - name: Unit and screen tests
+        run: npm run test
+      - name: Build with the CSP and size checks
+        run: npm run build
+      - name: Browser for the end-to-end tests
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests (headless Chromium)
+        run: npm run test:e2e
+
   coverage:
     # Coverage gate (Test strategy, section 6; DEC-82): merges the reports of the three platforms, then checks
     # 88.2% of the changed product lines and the per-module floors.
@@ -157,6 +209,13 @@ jobs:
         run: python3 eng/license_check.py
       - name: Vulnerability report (all severities)
         run: dotnet list AutomatRpa.slnx package --vulnerable --include-transitive
+      # The web UI's npm packages (ADR-008): every license allowed or reviewed by its lockfile integrity, and no
+      # known vulnerability in what ships (the development tools' advisories are reported, not gating).
+      - name: Licenses of the web UI's npm packages
+        run: python3 eng/npm_license_check.py
+      - name: npm audit of the shipped web UI packages
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=low
       - name: Install gitleaks (pinned, checksum verified)
         env:
           GITLEAKS_VERSION: 8.30.1

@@ -25,7 +25,6 @@ public sealed class AuditTrailTests : IDisposable
     public void Dispose()
     {
         connection.Dispose();
-        SqliteConnection.ClearAllPools();
         Directory.Delete(directory, recursive: true);
     }
 

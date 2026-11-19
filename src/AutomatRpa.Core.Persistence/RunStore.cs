@@ -255,6 +255,36 @@ public sealed class RunStore : IDisposable
         return found;
     });
 
+    /// <summary>A page of the log lines of an attempt from a position (RF-015): at most <paramref name="limit"/>
+    /// lines, of one level when <paramref name="level"/> is given, and containing <paramref name="text"/> as a
+    /// phrase of the full-text index when it is given. The text is a quoted phrase, never FTS syntax.</summary>
+    public IReadOnlyList<RunLogLine> Logs(string attemptId, long afterSeq, string? level, string? text, int limit) => ReadOnly(tx =>
+    {
+        var sql = "SELECT l.seq, l.at, l.level, l.source, l.message, l.truncated FROM logs l WHERE l.attempt_id = @id AND l.seq > @after";
+        if (level is not null)
+        {
+            sql += " AND l.level = @level";
+        }
+
+        if (!string.IsNullOrEmpty(text))
+        {
+            sql += " AND l.rowid IN (SELECT rowid FROM logs_fts WHERE logs_fts MATCH @text)";
+        }
+
+        sql += " ORDER BY l.seq LIMIT @limit;";
+        using var command = Command(tx, sql, [("@id", attemptId), ("@after", afterSeq), ("@level", level), ("@limit", limit),
+            ("@text", text is null ? null : "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"")]);
+        using var reader = command.ExecuteReader();
+        var found = new List<RunLogLine>();
+        while (reader.Read())
+        {
+            found.Add(new RunLogLine(reader.GetInt64(0), DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(1)), reader.GetString(2),
+                reader.GetString(3), reader.GetString(4), reader.GetInt64(5) == 1));
+        }
+
+        return found;
+    });
+
     /// <inheritdoc />
     public void Dispose() => connection.Dispose();
 

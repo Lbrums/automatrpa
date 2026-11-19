@@ -20,6 +20,8 @@ using AutomatRpa.Core.Persistence;
 using AutomatRpa.Protocol.Agent.V1;
 using CoreHost::AutomatRpa.Core.Host;
 using CoreHost::AutomatRpa.Core.Host.Admin;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using AgentProgram = AgentHost::AutomatRpa.Agent.Program;
@@ -172,6 +174,7 @@ public sealed class ProductEndToEndTests : IAsyncDisposable
         core = await CoreRuntime.StartAsync(new CoreOptions(Path.Combine(directory, "core"), "1.2.3-test")
         {
             AgentEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
+            ApiEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
             AdminSocket = CoreSocket,
             AdminCallers = new CoreCallers(new AdminCaller("FAKE\\core-admin", "S-1-5-21-1-2-3-500", "interactive", 70, 1, true, true, false, false)),
             SchedulingInterval = TimeSpan.FromMilliseconds(100),
@@ -201,7 +204,10 @@ public sealed class ProductEndToEndTests : IAsyncDisposable
         return enrolled.AgentId;
     }
 
-    private string Enqueue(string name)
+    private string Enqueue(string name) => Enqueue("greet.flow.yaml", Flow,
+        [new RunParameterValue("name", "string", JsonValue.Create(name).ToJsonString()), new RunParameterValue("amount", "decimal", "\"10.50\"")]);
+
+    private string Enqueue(string file, string flow, IReadOnlyList<RunParameterValue> parameters)
     {
         using (var connection = PlatformDatabase.Open(Path.Combine(directory, "core", "platform.db")))
         using (var folder = connection.CreateCommand())
@@ -211,10 +217,10 @@ public sealed class ProductEndToEndTests : IAsyncDisposable
             folder.ExecuteNonQuery();
         }
 
-        var published = core!.PublishFlow(new FlowPublishRequest(environmentId, "folder", "greet.flow.yaml", Encoding.UTF8.GetBytes(Flow), FlowOrigin.Cli, "tester"));
+        var published = core!.PublishFlow(new FlowPublishRequest(environmentId, "folder", file, Encoding.UTF8.GetBytes(flow), FlowOrigin.Cli, "tester"));
         Assert.True(published.IsPublished, string.Join("; ", published.Diagnostics.Select(d => d.Code)));
         return core.Queue!.Enqueue(new RunRequest(environmentId, published.FlowId!, published.VersionId!, RunPriority.Normal, TriggerKind.Api, "tester", "sha256:00",
-            [new RunParameterValue("name", "string", JsonValue.Create(name).ToJsonString()), new RunParameterValue("amount", "decimal", "\"10.50\"")]));
+            parameters));
     }
 
     private string State(string runId) => Query($"SELECT state FROM runs WHERE id = '{runId}';", r => r.GetString(0)).Single();
@@ -249,6 +255,84 @@ public sealed class ProductEndToEndTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task DEC_116_the_initial_catalog_runs_an_api_call_and_a_data_sum_on_the_products_core_and_agent()
+    {
+        await StartCore();
+        // Published with origin standard into the environment, with the SDK the steps import.
+        var http = core!.StepTypes!.Listing(environmentId, "std.http.get_json", "1.0.0");
+        Assert.NotNull(http);
+        Assert.Contains(http.Files, f => f.Path == "sdk/automatrpa/step.py");
+        Assert.Equal("standard", Query("SELECT origin FROM step_types WHERE name = 'std.data.csv_sum';", r => r.GetString(0)).Single());
+        Assert.NotNull(core.StepTypes.Listing(environmentId, "std.web.page_title", "1.0.0"));
+        // DEC-117: the environment has its default folder, created once.
+        Assert.Equal(["default"], Query($"SELECT name FROM folders WHERE environment_id = '{environmentId}';", r => r.GetString(0)));
+        Assert.Equal(0, AutomatRpa.Core.Identity.DefaultFolders.Ensure(PlatformDatabase.Open(Path.Combine(directory, "core", "platform.db")), [environmentId], TimeProvider.System));
+        await StartAgent();
+
+        // The API scenario reads a JSON document from a local server; the data scenario sums a column exactly.
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var server = builder.Build();
+        server.MapGet("/rates", () => Results.Json(new { currency = "BRL", rate = 5.25 }));
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        var url = server.Urls.First() + "/rates";
+        var flow = """
+            schema: automatrpa/flow/v1
+            id: demo_api_data
+            params:
+              url: { type: string, required: true }
+              csv: { type: string, required: true }
+            steps:
+              - id: fetch
+                uses: std.http.get_json@1.0.0
+                with: { url: "${{ params.url }}", field: currency }
+              - id: total
+                uses: std.data.csv_sum@1.0.0
+                with: { csv: "${{ params.csv }}", column: amount }
+            outputs:
+              currency: ${{ steps.fetch.outputs.value }}
+              rows: ${{ steps.total.outputs.rows }}
+              total: ${{ steps.total.outputs.total }}
+            """.ReplaceLineEndings("\n");
+        var runId = Enqueue("demo.flow.yaml", flow,
+            [new RunParameterValue("url", "string", JsonValue.Create(url).ToJsonString()),
+             new RunParameterValue("csv", "string", JsonValue.Create("item,amount\nfake a,10.10\nfake b,0.20\nfake c,3\n").ToJsonString())]);
+
+        Assert.Equal("succeeded", await Eventually(() => State(runId), s => s is "succeeded" or "failed"));
+        var storePath = Query($"SELECT store_path FROM runs WHERE id = '{runId}';", r => r.GetString(0)).Single();
+        using var store = RunStore.Open(Path.Combine(directory, "core", storePath));
+        Assert.Equal(("succeeded", """{"currency":"BRL","rows":3,"total":"13.30"}"""), (store.Result()!.Value.Status, store.Result()!.Value.OutputsJson));
+    }
+
+    [Fact]
+    public async Task DEC_116_a_bad_manifest_is_skipped_and_a_changed_version_is_never_replaced()
+    {
+        await StartCore();
+        var root = Directory.CreateDirectory(Path.Combine(directory, "catalog-test")).FullName;
+        WriteStepType(root, "demo.ok", "1.0.0", "demo.ok", "print('v1')\n");
+        WriteStepType(root, "demo.bad", "1.0.0", "demo.other", "print('x')\n");
+        var log = new List<string>();
+
+        Assert.Equal(["demo.ok@1.0.0"], InitialCatalog.Publish(root, core!.StepTypes!, [environmentId], log.Add));
+        Assert.Contains(log, l => l.Contains("demo.bad/1.0.0", StringComparison.Ordinal));
+        var before = core.StepTypes!.Listing(environmentId, "demo.ok", "1.0.0")!.ContentHash;
+        WriteStepType(root, "demo.ok", "1.0.0", "demo.ok", "print('changed')\n");
+        InitialCatalog.Publish(root, core.StepTypes, [environmentId], log.Add);
+
+        Assert.Contains(log, l => l.Contains($"demo.ok@1.0.0 exists in environment {environmentId} with another content", StringComparison.Ordinal));
+        Assert.Equal(before, core.StepTypes.Listing(environmentId, "demo.ok", "1.0.0")!.ContentHash);
+        Assert.Empty(InitialCatalog.Publish(Path.Combine(root, "missing"), core.StepTypes, [environmentId], log.Add));
+    }
+
+    private static void WriteStepType(string root, string folder, string version, string name, string code)
+    {
+        var path = Directory.CreateDirectory(Path.Combine(root, folder, version)).FullName;
+        File.WriteAllText(Path.Combine(path, "manifest.json"),
+            $$$"""{"manifest_version":1,"name":"{{{name}}}","version":"{{{version}}}","contract_version":1,"runtime":{"language":"python","version":"3.12"},"entry_point":{"path":"main.py"}}""");
+        File.WriteAllText(Path.Combine(path, "main.py"), code);
+    }
+
+    [Fact]
     public async Task ADR_009_the_log_lines_of_an_attempt_reach_the_cores_run_store_in_order()
     {
         await StartCore();
@@ -274,8 +358,13 @@ public sealed class ProductEndToEndTests : IAsyncDisposable
             }
         }
 
-        Assert.Contains(lines, l => l is { Source: "step", Message: "echoing" });
-        Assert.Equal(Enumerable.Range(1, lines.Count).Select(i => (long)i), lines.Select(l => l.Seq));
+        // On failure, say everything that was seen: the intermittent failure under load (continuity record,
+        // section 5) has not been explained yet.
+        var attempts = Query($"SELECT a.id || ' ' || s.node_id || ' ' || a.state || ' ' || COALESCE(a.number, '-') FROM attempts a JOIN step_runs s ON s.id = a.step_run_id WHERE s.run_id = '{runId}' ORDER BY a.dispatch_seq;",
+            r => r.GetString(0));
+        var seen = $"attempt {greet}; lines: [{string.Join("; ", lines.Select(l => $"{l.Seq} {l.Source} {l.Message}"))}]; attempts: [{string.Join("; ", attempts)}]";
+        Assert.True(lines.Any(l => l is { Source: "step", Message: "echoing" }), seen);
+        Assert.True(Enumerable.Range(1, lines.Count).Select(i => (long)i).SequenceEqual(lines.Select(l => l.Seq)), seen);
     }
 
     [Fact]

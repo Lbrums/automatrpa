@@ -1,0 +1,5 @@
+{"manifest_version":1,"name":"std.web.page_title","version":"1.0.0","contract_version":1,
+ "description":"Open a page in a headless Chromium with a fresh context and return its title",
+ "runtime":{"language":"python","version":"3.12"},"entry_point":{"path":"main.py"},
+ "inputs":{"url":{"type":"string","required":true},"timeout_ms":{"type":"int","required":false,"default":30000}},
+ "outputs":{"title":{"type":"string"}}}

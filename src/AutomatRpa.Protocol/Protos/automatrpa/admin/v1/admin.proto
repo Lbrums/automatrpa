@@ -165,6 +165,12 @@ service AgentAdmin {
   // Logs the slot on with its current password and, when that works, forgets the previous one (DEC-97).
   // FAILED_PRECONDITION when the account does not take the current password; NOT_FOUND for an unknown slot.
   rpc CommitSlotPassword(CommitSlotPasswordRequest) returns (CommitSlotPasswordResponse);
+
+  // Enrolls the agent with the core (DEC-94, rules 1 to 3) inside the agent's own service, so its CNG key belongs
+  // to the service account (DEC-115). The agent service waits for it after the installer starts it.
+  // FAILED_PRECONDITION when the agent is already enrolled, or with the reason when the core refuses the code or
+  // does not answer; INVALID_ARGUMENT for an address that is not https; UNIMPLEMENTED where the agent cannot enroll.
+  rpc EnrollAgent(EnrollAgentRequest) returns (EnrollAgentResponse);
 }
 
 message GetAgentStatusRequest {}
@@ -195,3 +201,16 @@ message CommitSlotPasswordRequest {
 }
 
 message CommitSlotPasswordResponse {}
+
+message EnrollAgentRequest {
+  string core_url = 1;         // https://host:port of the core's agent channel
+  string name = 2;             // the agent's name in the core
+  // Secret. The one-time enrollment code of CreateEnrollmentCode, read by the CLI from its standard input; the
+  // agent never logs or returns it.
+  string token = 3;
+}
+
+message EnrollAgentResponse {
+  string agent_id = 1;
+  string environment = 2;
+}

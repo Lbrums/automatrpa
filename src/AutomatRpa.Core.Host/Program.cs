@@ -20,9 +20,10 @@ public static class Program
     private const string Help = """
         usage:
           automatrpa-core --version
-          automatrpa-core run [--data <folder>] [--maintenance] [--agent-endpoint <address:port>]
-                              [--admin-pipe <name>] [--admin-socket <path>]
-            (serves the local administration channel in every state; once the installation is set up with
+          automatrpa-core run [--data <folder>] [--maintenance] [--agent-endpoint <address:port>] [--api-endpoint <address:port>]
+                              [--admin-pipe <name>] [--admin-socket <path>] [--service]
+            (--service: started by the Windows service control manager as the service AutomatRpaCore;
+             serves the local administration channel in every state; once the installation is set up with
              'automatrpa setup', and outside --maintenance, serves the agents and runs the queue;
              stops on Ctrl+C or SIGTERM)
         """;
@@ -69,9 +70,13 @@ public static class Program
     public static string DefaultDataDirectory() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AutomatRpa", "core");
 
+    /// <summary>Name of the core's Windows service (the minimal installer of M3).</summary>
+    public const string ServiceName = "AutomatRpaCore";
+
     private static int RunCore(string[] args, TextWriter error, CancellationToken stop)
     {
         var options = new CoreOptions(DefaultDataDirectory(), ProductVersion()) { Log = error };
+        var service = false;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -86,11 +91,18 @@ public static class Program
                     options = options with { AgentEndpoint = endpoint };
                     i++;
                     break;
+                case "--api-endpoint" when i + 1 < args.Length && IPEndPoint.TryParse(args[i + 1], out var api):
+                    options = options with { ApiEndpoint = api };
+                    i++;
+                    break;
                 case "--admin-pipe" when i + 1 < args.Length:
                     options = options with { AdminPipe = args[++i] };
                     break;
                 case "--admin-socket" when i + 1 < args.Length:
                     options = options with { AdminSocket = args[++i] };
+                    break;
+                case "--service":
+                    service = true;
                     break;
                 default:
                     error.WriteLine(Help);
@@ -98,6 +110,53 @@ public static class Program
             }
         }
 
+        if (!service)
+        {
+            return Serve(options, error, stop);
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            error.WriteLine("--service runs only under the Windows service control manager");
+            return Usage;
+        }
+
+        try
+        {
+            return AutomatRpa.Platform.Windows.WindowsService.Run(ServiceName, token =>
+            {
+                using var both = CancellationTokenSource.CreateLinkedTokenSource(token, stop);
+                // Under the service manager the standard error goes nowhere: the log is a file of the data folder (RNF-006).
+                using var log = ServiceLog(Path.Combine(options.DataDirectory, "logs"), "core.log");
+                try
+                {
+                    return Task.FromResult(Serve(options with { Log = log }, log, both.Token));
+                }
+                catch (Exception e)
+                {
+                    log.WriteLine($"the core stopped on an unexpected error: {e}");
+                    throw;
+                }
+            });
+        }
+        catch (InvalidOperationException e)
+        {
+            error.WriteLine(e.Message);
+            return Failed;
+        }
+    }
+
+    /// <summary>The log of a service: <paramref name="file"/> in <paramref name="folder"/>, appended, one line at a
+    /// time, safe to share between threads.</summary>
+    public static TextWriter ServiceLog(string folder, string file)
+    {
+        Directory.CreateDirectory(folder);
+        var stream = new FileStream(Path.Combine(folder, file), FileMode.Append, FileAccess.Write, FileShare.Read);
+        return TextWriter.Synchronized(new StreamWriter(stream, new System.Text.UTF8Encoding(false)) { AutoFlush = true });
+    }
+
+    private static int Serve(CoreOptions options, TextWriter error, CancellationToken stop)
+    {
         try
         {
             var runtime = CoreRuntime.StartAsync(options, cancellation: stop).GetAwaiter().GetResult();
