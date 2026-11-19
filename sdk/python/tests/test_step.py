@@ -363,3 +363,17 @@ def test_main_exits_with_the_run_code_without_the_interpreter_shutdown(monkeypat
     with pytest.raises(SystemExit):
         step.main(lambda ctx: None)
     assert exits == [7]
+
+
+def test_the_process_streams_are_switched_to_utf8_whatever_the_code_page() -> None:
+    import io
+
+    from automatrpa import step
+
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding="cp1252")
+    step._utf8(stream)
+    stream.write("\u2554 caf\u00e9")
+    stream.flush()
+    assert raw.getvalue().decode("utf-8") == "\u2554 caf\u00e9"
+    step._utf8(io.StringIO())  # not a byte stream: left as it is

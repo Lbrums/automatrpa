@@ -20,13 +20,18 @@ public static class CngRsaKeys
     private const string SecurityDescriptorProperty = "Security Descr";
     private const CngPropertyOptions DaclSecurityInformation = (CngPropertyOptions)0x4;
 
-    // NTE_EXISTS: a key of that name is there, whoever may open it.
+    // NTE_EXISTS, or access denied for a key of that name made for another account (what the provider answers an
+    // administrator on Windows Server 2022 and 2025 when the core's key is there).
     private const int NteExists = unchecked((int)0x8009000F);
+    private const int AccessDenied = unchecked((int)0x80070005);
+    private const int NtePermission = unchecked((int)0x80090010);
 
     /// <summary>Creates the key <paramref name="name"/> for <paramref name="account"/> as
     /// <see cref="Create(string, SecurityIdentifier)"/> does, or leaves the key of that name as it is.</summary>
     /// <returns>Whether the key was created. Whether a key exists cannot be asked of a key the caller may not
-    /// open (the provider then answers as if there were none), so creating it tells.</returns>
+    /// open (the provider then answers as if there were none), so creating it tells: the provider refuses a key of
+    /// that name, as existing or with access denied. The installer runs elevated, so access denied means the
+    /// key of another account is there.</returns>
     public static bool CreateUnlessExists(string name, SecurityIdentifier account)
     {
         try
@@ -34,7 +39,7 @@ public static class CngRsaKeys
             Create(name, account);
             return true;
         }
-        catch (CryptographicException e) when (e.HResult == NteExists)
+        catch (CryptographicException e) when (e.HResult is NteExists or AccessDenied or NtePermission)
         {
             return false;
         }

@@ -34,8 +34,9 @@ public static class Program
           automatrpa-agent --version
           automatrpa-agent enroll --core <https://host:port> --name <agent name> [--state <folder>]
             (the enrollment token is read from the standard input, never from the command line)
-          automatrpa-agent run [--state <folder>] [--slots <n>] [--slot-account <name>]... [--python <interpreter>] [--service]
-            (--service: started by the Windows service control manager as the service AutomatRpaAgent;
+          automatrpa-agent run [--state <folder>] [--slots <n>] [--slot-account <name>]... [--python <interpreter>] [--admin-pipe <name>] [--service]
+            (--admin-pipe: the name of the agent's local channel pipe, for a second agent on one server in
+             development and tests; --service: started by the Windows service control manager as the service AutomatRpaAgent;
              connects to the core it enrolled with, renews its credential and runs the attempts the core
              dispatches, each under a slot account; --python names the interpreter of python step types;
              stops on Ctrl+C or SIGTERM)
@@ -257,12 +258,16 @@ public static class Program
         uint slots = 1;
         var slotAccounts = new List<string>();
         string? python = null;
+        var adminPipe = AgentAdminHost.PipeName;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
             {
                 case "--state" when i + 1 < args.Length:
                     state = args[++i];
+                    break;
+                case "--admin-pipe" when i + 1 < args.Length && !string.IsNullOrWhiteSpace(args[i + 1]):
+                    adminPipe = args[++i];
                     break;
                 case "--python" when i + 1 < args.Length:
                     python = args[++i];
@@ -281,7 +286,7 @@ public static class Program
 
         if (keys is null)
         {
-            error.WriteLine("the agent needs Windows: its key is a CNG machine key (DEC-94)");
+            error.WriteLine("the agent needs Windows: its key is a non-exportable CNG key (DEC-94, DEC-119)");
             return Unavailable;
         }
 
@@ -300,7 +305,7 @@ public static class Program
         {
             passwords = new StoredSlotPasswords(new SlotPasswordStore(Path.Combine(state, "slots.json")), slotAccounts);
             var options = new AgentAdminOptions(ProductVersion(), passwords, new ChannelEnrollment(credentials)) { Log = error.WriteLine };
-            admin = AgentAdminHost.StartNamedPipeAsync(options, audit, cancellation: stop).GetAwaiter().GetResult();
+            admin = AgentAdminHost.StartNamedPipeAsync(options, audit, adminPipe, stop).GetAwaiter().GetResult();
         }
 
         // As a service, the agent is enrolled and gets its slot passwords through its own channel (DEC-115,

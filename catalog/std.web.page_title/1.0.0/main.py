@@ -5,8 +5,14 @@ directory (RF-013); on a failure the page's screenshot is kept with the attempt.
 its Chromium in the agent's interpreter (DEC-110 until the homologated catalog of M6).
 """
 
+import os
 import sys
 from pathlib import Path
+
+# The attempt runs under a slot account with its profile in the attempt directory, so the only Chromium it can
+# reach is the one installed inside the playwright package of the agent's interpreter
+# (PLAYWRIGHT_BROWSERS_PATH=0 at install time; DEC-116, until the homologated catalog of M6).
+os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", "0")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "sdk"))
 
