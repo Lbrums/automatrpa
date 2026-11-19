@@ -1,6 +1,6 @@
 # Relatório do marco M3 — Protótipo ponta a ponta
 
-**Estado:** Entregue em 18/11/2026 (PR de fechamento, a partir da branch `claude/automatrpa-v1-delivery-e59o5g`). O CI do marco (DEC-90, DEC-111) passou na branch de fechamento em `@@SHA@@`, com base no fechamento do M2 (`ba9eebe`): `build` ([execução @@RUN@@](@@RUNURL@@)), com Linux, Windows Server 2022 e 2025, SDK Python, interface web, testes das vagas como SYSTEM, cadeia de suprimentos e cobertura combinada. Versão pré-lançamento **0.1** (Q-E6.5, DEC-46), sem garantia de compatibilidade e sem publicação.
+**Estado:** Entregue em 18/11/2026 (PR de fechamento, a partir da branch `claude/automatrpa-v1-delivery-e59o5g`). O CI do marco (DEC-90, DEC-111) passou na branch de fechamento em `0b566d7`, com base no fechamento do M2 (`ba9eebe`): `build` ([execução 122](https://github.com/Lbrums/automatrpa/actions/runs/44438123355)), com Linux, Windows Server 2022 e 2025, SDK Python, interface web, testes das vagas como SYSTEM, cadeia de suprimentos e cobertura combinada. Versão pré-lançamento **0.1** (Q-E6.5, DEC-46), sem garantia de compatibilidade e sem publicação.
 
 **Issues do marco:** #100 (pré-requisitos da Etapa 5 e decisões provisórias), #102 (instalação dos serviços e manutenção 503), #103 (API, identidade, autorização e auditoria), #104 (interface, CLI e demonstração), #105 (aceite, N5 no host real e fechamento).
 
@@ -22,13 +22,13 @@
 
 | Entrega do Plano de entregas | Onde |
 | --- | --- |
-| Instalador mínimo do core e do agente (RNF-010, parte) | `automatrpa install|uninstall core|agent` (`src/AutomatRpa.Cli/InstallCommands.cs`); serviços do Win32, contas virtuais `NT SERVICE\…`, pastas protegidas, regra de entrada e contas de vaga em `src/AutomatRpa.Platform.Windows` (`WindowsService`, `ServiceInstaller`, `SlotAccounts`, `SlotWindowStation`); cadastro do agente pelo seu canal local (`AgentAdmin.EnrollAgent`, DEC-115). Procedimento: `docs/operations/installation.md` |
+| Instalador mínimo do core e do agente (RNF-010, parte) | `automatrpa install\|uninstall core\|agent` (`src/AutomatRpa.Cli/InstallCommands.cs`); serviços do Win32, contas virtuais `NT SERVICE\…`, pastas protegidas, regra de entrada e contas de vaga em `src/AutomatRpa.Platform.Windows` (`WindowsService`, `ServiceInstaller`, `SlotAccounts`, `SlotWindowStation`); cadastro do agente pelo seu canal local (`AgentAdmin.EnrollAgent`, DEC-115). Procedimento: `docs/operations/installation.md` |
 | API v1: sessão, fluxos, versões, execuções, logs e eventos (DEC-80, ADR-009) | `src/AutomatRpa.Core.Host/Api` (`FlowRoutes`, `RunRoutes`, `RunEventHub`, `WebUi`), `docs/api/openapi.yaml`; uma só chave de idempotência (`IdempotencyKeys`); `GET /folders` (DEC-117) |
 | Usuários locais com senha, sessão e CSRF | `src/AutomatRpa.Core.Identity` (`LocalAuthentication`, DEC-112, DEC-113), tokens pessoais para a CLI; `GET, POST /users`, `GET /users/{id}`, `GET, POST /role-grants` e `DELETE /role-grants/{id}` (`src/AutomatRpa.Core.Host/Api/UserRoutes.cs`): o primeiro administrador cria as pessoas e concede os papéis, porque o papel Administrador não publica (RF-019) |
 | Papéis por ambiente, nos modos Produção e Desenvolvimento (RF-019, parte) | Matriz de permissões em `src/AutomatRpa.Core.Identity`; pasta `default` em cada ambiente (DEC-117) |
 | Auditoria das ações dessas rotas (RF-020, parte) | Trilha de auditoria do M2, chamada pelas rotas na mesma transação |
 | Interface: entrada, lista de fluxos, lista e detalhe de execução, estado em tempo real e logs (RF-015 e RF-016, parte, ADR-008) | `web/` (React, TypeScript estrito, React Aria, FormatJS pt-BR, TanStack Query, cliente gerado do OpenAPI), servida pelo core com *nonce* por resposta; job `web` do CI (tipos, lint, cliente, testes, CSP e tamanho, Playwright com axe-core) |
-| CLI de domínio: entrar, publicar, disparar e consultar (RF-018, parte) | `login`, `whoami`, `logout`, `flow publish|list`, `run trigger|show|list`, com `--format json` (CA-018.5) |
+| CLI de domínio: entrar, publicar, disparar e consultar (RF-018, parte) | `login`, `whoami`, `logout`, `flow publish\|list`, `run trigger\|show\|list`, com `--format json` (CA-018.5) |
 | Navegador do catálogo inicial (RF-013, parte) | Catálogo inicial `catalog/` com `std.http.get_json`, `std.data.csv_sum` e `std.web.page_title` (DEC-116), carregado pelo core na partida (`InitialCatalog`) |
 
 Também no marco:
@@ -62,7 +62,17 @@ Também no marco:
 
 ## 5. Medições
 
-@@MEASUREMENTS@@
+| Medida | Valor |
+| --- | --- |
+| Testes .NET | 1 132 no CI do marco, 0 falhas. Linux: 1 080 passam, 52 pulados (só do Windows). Windows Server 2022 e 2025: 888 passam, 244 pulados (transporte de desenvolvimento do Linux), entre eles a demonstração `CA_013_1_...`, que roda só no Windows. M2: 890 |
+| Interface web | Tipos, lint, cliente gerado do OpenAPI, testes de unidade e de tela, CSP e tamanho, Playwright com axe-core em Chromium sem janela: job `web` verde |
+| SDK Python | `ruff`, `mypy` estrito e `pytest` no Linux e no Windows Server 2025; cobertura 99% (mínimo 70%) |
+| Cobertura das linhas alteradas no M3 | 91,5% (3 196 de 3 494), desde o fechamento do M2 (`ba9eebe`), com os relatórios do Linux e do Windows somados (mínimo 88,2%) |
+| Cobertura por módulo (CI do marco) | Plataforma Windows: 79,0% de linhas (piso 60%). Agente: 91,5%. CLI: 91,6%. Host do core: 93,1%. Identidade: 97,2%. Orquestração: 96,9%. Agendamento: 98,4%. Cofre: 97,5%. Auditoria: 100%. Todos acima dos pisos da DEC-82 |
+| Cadeia de suprimentos | Licenças NuGet, Python e npm aceitas (revisões registradas com *hash*); auditorias NuGet e npm sem vulnerabilidade; gitleaks 8.30.1 sem achados na mudança e na árvore; OpenAPI sem erro de *lint* |
+| Duração do `build` | Cerca de 13 min (execução 122), a demonstração incluída |
+| Revisão independente | Instalador: 2 bloqueios e 11 correções, feitas antes do CI. Interface: 2 bloqueios e correções, feitas. Rotas de usuários e concessões: sem bloqueio, 4 correções feitas (`0e02bf8`) |
+| Achados da demonstração no Windows | Conta virtual sem permissão de criar chave CNG de máquina (DEC-118, DEC-119); SDK escrevendo no código de página do console; Chromium fora do pacote; falhas do canal local sem log; isolamento entre testes. Todos corrigidos antes da execução 122 |
 
 ## 6. Compatibilidade
 
