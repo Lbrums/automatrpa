@@ -5,7 +5,24 @@ what was done, what is in progress and the exact next task. A new session reads 
 against Git and GitHub; the repository wins when they differ. It is a working record, not a source of truth:
 requirements, decisions and criteria stay where `docs/README.md` says.
 
-Last update: 18/11/2026.
+Last update: 19/11/2026.
+
+## Current state (19/11/2026)
+
+- **The M3 demonstration passes on Windows Server 2022 and 2025** (run 121 of `build`, `9e64117`): core and
+  agent installed as services, setup and enrollment over the local channels, a developer created through the
+  API, three flows (API, data, headless Chromium under a slot account) published, triggered and followed.
+- What the demonstration found on Windows and how it was fixed (each in its own commit):
+  - a virtual service account cannot create a CNG machine key: the installer creates the vault's protector
+    key for the core's account (**DEC-118**, key named per data folder) and the agent keeps its credential key
+    in its own account's key store (**DEC-119**); both provisional;
+  - the admin channels of the core and the agent now log unexpected failures (never the request);
+  - no route created users or granted roles: `/users` and `/role-grants` (M3 part) added by a subagent,
+    reviewed independently (no blockers; four should-fix items fixed in `0e02bf8`);
+  - the Python SDK writes UTF-8 whatever the console code page; the web step uses the Chromium inside the
+    playwright package; test isolation fixes (vault pools, pipe names, CRLF, same-millisecond ordering).
+- Next: the closing CI on the M3 head, the measurements of `docs/plan/m3-report.md`, the PR to main, closing
+  #100 to #105 and the milestone, the 0.1 pre-release tag; then M4.
 
 ## Current state (18/11/2026)
 

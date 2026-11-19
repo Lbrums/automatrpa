@@ -24,7 +24,7 @@
 | --- | --- |
 | Instalador mínimo do core e do agente (RNF-010, parte) | `automatrpa install|uninstall core|agent` (`src/AutomatRpa.Cli/InstallCommands.cs`); serviços do Win32, contas virtuais `NT SERVICE\…`, pastas protegidas, regra de entrada e contas de vaga em `src/AutomatRpa.Platform.Windows` (`WindowsService`, `ServiceInstaller`, `SlotAccounts`, `SlotWindowStation`); cadastro do agente pelo seu canal local (`AgentAdmin.EnrollAgent`, DEC-115). Procedimento: `docs/operations/installation.md` |
 | API v1: sessão, fluxos, versões, execuções, logs e eventos (DEC-80, ADR-009) | `src/AutomatRpa.Core.Host/Api` (`FlowRoutes`, `RunRoutes`, `RunEventHub`, `WebUi`), `docs/api/openapi.yaml`; uma só chave de idempotência (`IdempotencyKeys`); `GET /folders` (DEC-117) |
-| Usuários locais com senha, sessão e CSRF | `src/AutomatRpa.Core.Identity` (`LocalAuthentication`, DEC-112, DEC-113), tokens pessoais para a CLI |
+| Usuários locais com senha, sessão e CSRF | `src/AutomatRpa.Core.Identity` (`LocalAuthentication`, DEC-112, DEC-113), tokens pessoais para a CLI; `GET, POST /users`, `GET /users/{id}`, `GET, POST /role-grants` e `DELETE /role-grants/{id}` (`src/AutomatRpa.Core.Host/Api/UserRoutes.cs`): o primeiro administrador cria as pessoas e concede os papéis, porque o papel Administrador não publica (RF-019) |
 | Papéis por ambiente, nos modos Produção e Desenvolvimento (RF-019, parte) | Matriz de permissões em `src/AutomatRpa.Core.Identity`; pasta `default` em cada ambiente (DEC-117) |
 | Auditoria das ações dessas rotas (RF-020, parte) | Trilha de auditoria do M2, chamada pelas rotas na mesma transação |
 | Interface: entrada, lista de fluxos, lista e detalhe de execução, estado em tempo real e logs (RF-015 e RF-016, parte, ADR-008) | `web/` (React, TypeScript estrito, React Aria, FormatJS pt-BR, TanStack Query, cliente gerado do OpenAPI), servida pelo core com *nonce* por resposta; job `web` do CI (tipos, lint, cliente, testes, CSP e tamanho, Playwright com axe-core) |
@@ -39,7 +39,8 @@ Também no marco:
 
 ## 3. Desvios
 
-- **Decisões provisórias do marco**, tomadas pela opção mais conservadora coerente com o plano e registradas para confirmação dos mantenedores: DEC-112 a DEC-114 (sessão, renovação, convergência das linhas), **DEC-115** (instalador, contas virtuais e cadastro do agente pelo seu canal local, que muda como o cadastro da DEC-94 é feito), **DEC-116** (catálogo inicial) e **DEC-117** (pasta `default` e `GET /folders`).
+- **Decisões provisórias do marco**, tomadas pela opção mais conservadora coerente com o plano e registradas para confirmação dos mantenedores: DEC-112 a DEC-114 (sessão, renovação, convergência das linhas), **DEC-115** (instalador, contas virtuais e cadastro do agente pelo seu canal local, que muda como o cadastro da DEC-94 é feito), **DEC-116** (catálogo inicial) e **DEC-117** (pasta `default` e `GET /folders`), **DEC-118** (o instalador cria a chave protetora do cofre para a conta virtual do core, que não cria chaves CNG de máquina; nome da chave por pasta de dados) e **DEC-119** (a chave da credencial do agente fica no repositório de chaves da própria conta do serviço, pelo mesmo motivo e porque o agente cria uma chave nova a cada renovação). As duas vieram do CI da demonstração: a configuração inicial e o cadastro falhavam com "acesso negado" dentro dos serviços.
+- **Regras das rotas de usuários e concessões sem documento que as fixe**, propostas: `users.manage` só vale com a concessão de Administrador no ambiente inteiro; a última concessão de Administrador de um ambiente não sai (409 `role_grant.last_administrator`); códigos novos `role_grant.exists` e `role_grant.last_administrator`; ids que não são UUID recusados antes da auditoria; campos desconhecidos ignorados, como nas demais rotas. Fora do M3: `PATCH /users/{id}`, usuários e grupos do AD, desbloqueio e redefinição de senha (M7).
 - **Cancelar uma execução em andamento** responde 409: o motor ainda não interrompe uma tentativa em curso. Execuções na fila são canceladas na hora. Fica para o M4, com a retomada.
 - **Agregação da auditoria de recusas e limite de 120 requisições por minuto** não estão no M3 (ficam com o *middleware* comum do M7, RF-020 e RF-019 completos).
 - **Escopo dos tokens (CA-017.4)** não está no M3; o critério está no M7 no Plano de entregas.
@@ -86,6 +87,8 @@ Também no marco:
 | `POST /flows` exige `folderId`, mas a administração de pastas é do M7 | DEC-117: pasta `default` e `GET /folders` |
 | O plano pede "navegador do catálogo inicial" sem definir o catálogo | DEC-116, provisória |
 | Máquinas de estado do modelo de dados e enums do OpenAPI | Conferidas por `CA_023_3_the_published_state_machines_are_the_ones_the_database_enforces` |
+| O plano pede usuários locais e papéis por ambiente no M3, mas nenhuma rota criava pessoas nem concedia papéis: numa instalação nova ninguém publicava | Rotas de usuários e concessões da especificação entregues no M3, com revisão independente (sem bloqueios; quatro correções feitas antes do CI do marco) |
+| As ADRs 010 e 012 e a DEC-94 pedem chaves CNG de máquina com DACL para a conta do serviço, mas uma conta virtual não cria chave de máquina | DEC-118 (chave do cofre criada pelo instalador) e DEC-119 (chave do agente no repositório da conta), provisórias |
 | O `CLAUDE.md`, o mapa da documentação e o registro de continuidade diziam que o M3 é o próximo | Corrigidos no PR de fechamento |
 
 ## 9. Conclusão
