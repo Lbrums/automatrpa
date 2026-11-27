@@ -9,7 +9,34 @@ public sealed record RunParameter(string Name, string Type, string ValueJson);
 
 /// <summary>One output of a step run (<c>step_outputs</c>, RF-010): its declared type and its value in the value
 /// encoding (DEC-89).</summary>
-public sealed record StepOutputValue(string Name, string Type, string ValueJson);
+public sealed record StepOutputValue(string Name, string Type, string ValueJson)
+{
+    /// <summary>The generated table of a table output (<c>t_&lt;n&gt;</c>), or null.</summary>
+    public string? TableName { get; init; }
+
+    /// <summary>The artifact of an artifact output, or of an output delivered as an artifact (CA-010.3), or null.</summary>
+    public string? ArtifactId { get; init; }
+}
+
+/// <summary>A column of a table output, as its manifest declares it: an identifier and a scalar type
+/// (<c>string</c>, <c>int</c>, <c>decimal</c>, <c>bool</c> or <c>datetime</c>).</summary>
+public sealed record TableColumn(string Name, string Type);
+
+/// <summary>A table output to load into the run store (RF-010, DEC-39): its rows, already checked against the
+/// columns and converted to SQLite values (text, integer or null), are read once while the table is written. An
+/// exception from <paramref name="Rows"/> rolls the whole write back.</summary>
+/// <param name="OutputName">The output.</param>
+/// <param name="Path">The path the step gave, kept in the output's value.</param>
+/// <param name="Columns">The manifest's columns.</param>
+/// <param name="Rows">The rows, each with one value per column.</param>
+public sealed record OutputTable(string OutputName, string Path, IReadOnlyList<TableColumn> Columns, IEnumerable<object?[]> Rows);
+
+/// <summary>An artifact of a step run (<c>artifacts</c>): the bytes are the file named by its id in the run's
+/// directory. The name and media type are untrusted text (T-09).</summary>
+public sealed record StoredArtifact(string Id, string StepRunId, string AttemptId, string Name, string Kind, string MediaType, long SizeBytes, string Sha256);
+
+/// <summary>A table output as registered (<c>output_tables</c>).</summary>
+public sealed record OutputTableInfo(string TableName, string OutputName, string ColumnsJson, long RowCount);
 
 /// <summary>The error of an attempt after masking (<c>attempt_errors</c>, RF-003, CA-003.6).</summary>
 public sealed record AttemptError(string Category, string Message, string DetailsJson);
@@ -170,6 +197,159 @@ public sealed class RunStore : IDisposable
         });
     }
 
+    /// <summary>Records the outputs of a successful step run with their files (RF-010, CA-010.3), in one transaction:
+    /// each table output becomes a generated table <c>t_&lt;n&gt;</c> with one column per manifest column (<c>c_1</c>,
+    /// <c>c_2</c>...; the original names stay in <c>output_tables</c>), every artifact is registered, and the outputs
+    /// point to them. Idempotent like <see cref="WriteOutputs(string, IReadOnlyList{StepOutputValue})"/>: a table
+    /// already registered for the output is not loaded again. The value of a table output becomes its path and the
+    /// number of rows loaded.</summary>
+    public void WriteOutputs(string stepRunId, IReadOnlyList<StepOutputValue> outputs, IReadOnlyList<OutputTable> tables, IReadOnlyList<StoredArtifact> artifacts, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(stepRunId);
+        ArgumentNullException.ThrowIfNull(outputs);
+        ArgumentNullException.ThrowIfNull(tables);
+        ArgumentNullException.ThrowIfNull(artifacts);
+        Write(tx =>
+        {
+            var loaded = new Dictionary<string, (string Table, long Rows, string Path)>(StringComparer.Ordinal);
+            foreach (var table in tables)
+            {
+                loaded[table.OutputName] = LoadTable(tx, stepRunId, table);
+            }
+
+            foreach (var artifact in artifacts)
+            {
+                Execute(tx, """
+                    INSERT OR IGNORE INTO artifacts (id, step_run_id, attempt_id, name, kind, media_type, size_bytes, sha256, created_at)
+                    VALUES (@id, @step, @attempt, @name, @kind, @media, @size, @sha, @at);
+                    """, ("@id", artifact.Id), ("@step", artifact.StepRunId), ("@attempt", artifact.AttemptId), ("@name", artifact.Name), ("@kind", artifact.Kind),
+                    ("@media", artifact.MediaType), ("@size", artifact.SizeBytes), ("@sha", artifact.Sha256), ("@at", at.ToUnixTimeMilliseconds()));
+            }
+
+            foreach (var output in outputs)
+            {
+                var value = output.ValueJson;
+                string? tableName = null;
+                if (loaded.TryGetValue(output.Name, out var t))
+                {
+                    tableName = t.Table;
+                    value = new System.Text.Json.Nodes.JsonObject { ["path"] = t.Path, ["row_count"] = t.Rows }.ToJsonString();
+                }
+
+                Execute(tx, "INSERT OR IGNORE INTO step_outputs (step_run_id, name, type, value, table_name, artifact_id) VALUES (@step, @name, @type, @value, @table, @artifact);",
+                    ("@step", stepRunId), ("@name", output.Name), ("@type", output.Type), ("@value", value), ("@table", tableName), ("@artifact", output.ArtifactId));
+            }
+        });
+    }
+
+    private (string Table, long Rows, string Path) LoadTable(SqliteTransaction tx, string stepRunId, OutputTable table)
+    {
+        using (var existing = Command(tx, "SELECT table_name, row_count FROM output_tables WHERE step_run_id = @step AND output_name = @name;",
+            [("@step", stepRunId), ("@name", table.OutputName)]))
+        using (var reader = existing.ExecuteReader())
+        {
+            if (reader.Read())
+            {
+                return (reader.GetString(0), reader.GetInt64(1), table.Path);
+            }
+        }
+
+        if (table.Columns.Count is 0 or > 256)
+        {
+            throw new ArgumentException("a table output has 1 to 256 columns", nameof(table));
+        }
+
+        var number = (long)Scalar(tx, "SELECT coalesce(max(CAST(substr(table_name, 3) AS INTEGER)), 0) + 1 FROM output_tables;")!;
+        // Generated names only (T-09): t_<n> and c_<i>; the step's names are values in output_tables.
+        var name = string.Create(CultureInfo.InvariantCulture, $"t_{number}");
+        var columns = table.Columns.Select((c, i) => string.Create(CultureInfo.InvariantCulture, $"c_{i + 1} {StorageType(c.Type)}")).ToList();
+        Execute(tx, $"CREATE TABLE {name} (row INTEGER PRIMARY KEY, {string.Join(", ", columns)}) STRICT;");
+        var placeholders = string.Join(", ", table.Columns.Select((_, i) => string.Create(CultureInfo.InvariantCulture, $"@c{i + 1}")));
+        using var insert = Command(tx, $"INSERT INTO {name} VALUES (@row, {placeholders});", []);
+        var row = insert.Parameters.Add("@row", SqliteType.Integer);
+        var cells = table.Columns.Select((_, i) => insert.Parameters.Add(string.Create(CultureInfo.InvariantCulture, $"@c{i + 1}"), SqliteType.Text)).ToList();
+        long count = 0;
+        foreach (var values in table.Rows)
+        {
+            row.Value = ++count;
+            for (var i = 0; i < cells.Count; i++)
+            {
+                var value = values[i];
+                cells[i].SqliteType = value is long ? SqliteType.Integer : SqliteType.Text;
+                cells[i].Value = value ?? DBNull.Value;
+            }
+
+            insert.ExecuteNonQuery();
+        }
+
+        var columnsJson = new System.Text.Json.Nodes.JsonArray([.. table.Columns.Select(c => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject { ["name"] = c.Name, ["type"] = c.Type })]).ToJsonString();
+        Execute(tx, "INSERT INTO output_tables (table_name, step_run_id, output_name, columns, row_count) VALUES (@table, @step, @output, @columns, @rows);",
+            ("@table", name), ("@step", stepRunId), ("@output", table.OutputName), ("@columns", columnsJson), ("@rows", count));
+        return (name, count, table.Path);
+    }
+
+    private static string StorageType(string type) => type switch
+    {
+        "int" or "bool" => "INTEGER",
+        "string" or "decimal" or "datetime" => "TEXT",
+        _ => throw new ArgumentException($"'{type}' is not a column type", nameof(type)),
+    };
+
+    /// <summary>The table outputs of a step run, by output name.</summary>
+    public IReadOnlyDictionary<string, OutputTableInfo> Tables(string stepRunId) => ReadOnly(tx =>
+    {
+        using var command = Command(tx, "SELECT table_name, output_name, columns, row_count FROM output_tables WHERE step_run_id = @step;", [("@step", stepRunId)]);
+        using var reader = command.ExecuteReader();
+        var found = new Dictionary<string, OutputTableInfo>(StringComparer.Ordinal);
+        while (reader.Read())
+        {
+            found[reader.GetString(1)] = new OutputTableInfo(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3));
+        }
+
+        return found;
+    });
+
+    /// <summary>The rows of a generated table, in order, one value per column (text, integer or null).</summary>
+    /// <exception cref="ArgumentException">The name is not a registered table.</exception>
+    public IReadOnlyList<object?[]> TableRows(string tableName) => ReadOnly(tx =>
+    {
+        if (Scalar(tx, "SELECT table_name FROM output_tables WHERE table_name = @name;", ("@name", tableName)) is not string known)
+        {
+            throw new ArgumentException("no such output table", nameof(tableName));
+        }
+
+        using var command = Command(tx, $"SELECT * FROM {known} ORDER BY row;", []);
+        using var reader = command.ExecuteReader();
+        var rows = new List<object?[]>();
+        while (reader.Read())
+        {
+            var values = new object?[reader.FieldCount - 1];
+            for (var i = 1; i < reader.FieldCount; i++)
+            {
+                values[i - 1] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+            }
+
+            rows.Add(values);
+        }
+
+        return rows;
+    });
+
+    /// <summary>The artifacts of the run, by id.</summary>
+    public IReadOnlyDictionary<string, StoredArtifact> Artifacts() => ReadOnly(tx =>
+    {
+        using var command = Command(tx, "SELECT id, step_run_id, attempt_id, name, kind, media_type, size_bytes, sha256 FROM artifacts ORDER BY id;", []);
+        using var reader = command.ExecuteReader();
+        var found = new Dictionary<string, StoredArtifact>(StringComparer.Ordinal);
+        while (reader.Read())
+        {
+            found[reader.GetString(0)] = new StoredArtifact(reader.GetString(0), reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
+                reader.IsDBNull(2) ? string.Empty : reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetInt64(6), reader.GetString(7));
+        }
+
+        return found;
+    });
+
     /// <summary>Records the error of an attempt, once (the first one recorded is kept).</summary>
     public void WriteAttemptError(string attemptId, AttemptError error, DateTimeOffset at)
     {
@@ -210,12 +390,16 @@ public sealed class RunStore : IDisposable
     /// <summary>The outputs recorded for a step run, by name.</summary>
     public IReadOnlyDictionary<string, StepOutputValue> Outputs(string stepRunId) => ReadOnly(tx =>
     {
-        using var command = Command(tx, "SELECT name, type, value FROM step_outputs WHERE step_run_id = @step ORDER BY name;", [("@step", stepRunId)]);
+        using var command = Command(tx, "SELECT name, type, value, table_name, artifact_id FROM step_outputs WHERE step_run_id = @step ORDER BY name;", [("@step", stepRunId)]);
         using var reader = command.ExecuteReader();
         var found = new Dictionary<string, StepOutputValue>(StringComparer.Ordinal);
         while (reader.Read())
         {
-            found[reader.GetString(0)] = new StepOutputValue(reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? "null" : reader.GetString(2));
+            found[reader.GetString(0)] = new StepOutputValue(reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? "null" : reader.GetString(2))
+            {
+                TableName = reader.IsDBNull(3) ? null : reader.GetString(3),
+                ArtifactId = reader.IsDBNull(4) ? null : reader.GetString(4),
+            };
         }
 
         return found;

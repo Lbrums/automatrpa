@@ -38,9 +38,20 @@ public enum AttemptOutcome
 /// <param name="DetailsJson">The error details of a failed step, a JSON object; empty when absent.</param>
 /// <param name="StateJson">The persistent state writes of a successful step (RF-028), a JSON object; the core
 /// applies them with the result, all or none. Empty when there are none.</param>
+/// <param name="Files">The files the agent uploaded for this result (RF-010): every path its table and artifact
+/// outputs and its kept artifacts name. Null or empty when none.</param>
+/// <param name="ArtifactsJson">The files the step kept besides its outputs, a JSON array of artifact values; empty
+/// when none.</param>
+/// <param name="SpilledOutputs">Outputs the agent moved to a file because they went over the inline limit (Q-AG.1,
+/// CA-010.3); their value is an artifact value.</param>
 public sealed record AttemptResult(
     string ResultId, AttemptKey Attempt, AttemptOutcome Outcome, string? FailureCategory, DateTimeOffset FinishedAt, string OutputsJson = "",
-    string Message = "", string DetailsJson = "", string StateJson = "");
+    string Message = "", string DetailsJson = "", string StateJson = "", IReadOnlyList<AttemptFileEntry>? Files = null, string ArtifactsJson = "",
+    IReadOnlyList<string>? SpilledOutputs = null);
+
+/// <summary>One file an attempt uploaded: its path in the attempt directory, its size and its SHA-256 (lowercase
+/// hexadecimal).</summary>
+public sealed record AttemptFileEntry(string Path, long SizeBytes, string Sha256);
 
 /// <summary>The answer to a result (ADR-007 rule 7).</summary>
 public enum ResultStatus

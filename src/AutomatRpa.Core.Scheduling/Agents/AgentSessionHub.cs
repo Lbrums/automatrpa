@@ -30,7 +30,15 @@ public sealed record AgentSessionOptions
     public Version? MinimumAgentVersion { get; init; }
 
     /// <summary>Size limits sent in the Welcome (Q-AG.1, DEC-88).</summary>
-    public Limits Limits { get; init; } = new() { MaxMessageBytes = 4 * 1024 * 1024, MaxOutputsBytes = 1024 * 1024, MaxLogLineBytes = 16 * 1024, MaxLogBatchLines = 500 };
+    public Limits Limits { get; init; } = new()
+    {
+        MaxMessageBytes = 4 * 1024 * 1024,
+        MaxOutputsBytes = 1024 * 1024,
+        MaxLogLineBytes = 16 * 1024,
+        MaxLogBatchLines = 500,
+        MaxAttemptFileBytes = 1UL << 30,
+        MaxAttemptFilesBytes = 1UL << 30,
+    };
 }
 
 /// <summary>One agent session: one stream, from an accepted Hello until it ends.</summary>
@@ -303,6 +311,17 @@ public sealed partial class AgentSessionHub
         }
     }
 
+    /// <summary>Whether <paramref name="attempt"/> is the current attempt of <paramref name="agentId"/> (rule 6): the
+    /// only attempt whose files the agent may upload (RF-010).</summary>
+    public bool OwnsAttempt(string agentId, AttemptKey attempt)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
+        lock (gate)
+        {
+            return attempts.Live(agentId).Contains(attempt);
+        }
+    }
+
     /// <summary>The open sessions, with how many attempts each agent runs now (its live attempts), and whether
     /// each agent is draining.</summary>
     public IReadOnlyList<(AgentSession Session, int Running)> OpenSessions()
@@ -478,7 +497,8 @@ public sealed partial class AgentSessionHub
         };
         var status = attempts.Complete(session.AgentId, new AttemptResult(
             result.ResultId, Key(result.Attempt), outcome, category, DateTimeOffset.FromUnixTimeMilliseconds(result.FinishedAtUnixMs), result.OutputsJson,
-            result.Message, result.DetailsJson, result.StateJson));
+            result.Message, result.DetailsJson, result.StateJson,
+            [.. result.Files.Select(f => new AttemptFileEntry(f.Path, f.SizeBytes, f.Sha256))], result.ArtifactsJson, [.. result.SpilledOutputs]));
         return new CoreMessage
         {
             ResultAck = new ResultAck

@@ -176,3 +176,17 @@ field automatrpa.agent.v1.AdminAudit.high_integrity = 13 : bool
 field automatrpa.agent.v1.AdminAudit.system = 14 : bool
 field automatrpa.agent.v1.AdminAudit.remote = 15 : bool
 field automatrpa.agent.v1.AdminAuditAck.record_id = 1 : string
+field automatrpa.agent.v1.StepResult.files = 11 : repeated automatrpa.agent.v1.FileEntry
+field automatrpa.agent.v1.StepResult.artifacts_json = 12 : string
+field automatrpa.agent.v1.StepResult.spilled_outputs = 13 : repeated string
+field automatrpa.agent.v1.Limits.max_attempt_file_bytes = 5 : uint64
+field automatrpa.agent.v1.Limits.max_attempt_files_bytes = 6 : uint64
+field automatrpa.agent.v1.AttemptFileChunk.attempt = 1 : automatrpa.agent.v1.AttemptRef
+field automatrpa.agent.v1.AttemptFileChunk.path = 2 : string
+field automatrpa.agent.v1.AttemptFileChunk.size_bytes = 3 : int64
+field automatrpa.agent.v1.AttemptFileChunk.sha256 = 4 : string
+field automatrpa.agent.v1.AttemptFileChunk.offset = 5 : int64
+field automatrpa.agent.v1.AttemptFileChunk.data = 6 : bytes
+field automatrpa.agent.v1.AttemptFileChunk.last = 7 : bool
+field automatrpa.agent.v1.AttemptFileAck.status = 1 : automatrpa.agent.v1.AckStatus
+rpc automatrpa.agent.v1.AgentChannel.PutAttemptFile (stream automatrpa.agent.v1.AttemptFileChunk) returns (automatrpa.agent.v1.AttemptFileAck)

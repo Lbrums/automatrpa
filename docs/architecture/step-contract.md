@@ -58,6 +58,18 @@ A mesma codificação vale para as entradas da etapa, as saídas, os padrões do
 
 Os caminhos são relativos, com barras normais. Cada segmento começa com letra, dígito, sublinhado ou hífen. Assim, nenhum caminho sai do diretório da tentativa nem aponta para arquivo oculto (T-09).
 
+### 2.1 Como os arquivos chegam ao core (RF-010, CA-010.3)
+
+As regras abaixo são da implementação do M4 (issue #114). As escolhas marcadas como proposta aguardam a DEC provisória dos mantenedores.
+
+- **No agente, antes de apagar o diretório da tentativa (CA-012.4).** Depois de um `result` de sucesso, o agente copia cada arquivo que as saídas `table`, `artifact` e `list<artifact>` e os artefatos guardados (`ctx.keep`, campo `artifacts` do `result`) nomeiam. Ele sabe quais saídas são arquivos pelo manifesto da versão do tipo de etapa. Antes de ler, ele confere de novo cada caminho: a regra acima, dentro do diretório da tentativa, nenhum link simbólico ou junção no caminho e um arquivo regular. Um caminho que falha encerra a tentativa como falha permanente, com o caminho na mensagem e nunca o conteúdo.
+- **Mascaramento.** As linhas de uma tabela são texto que a etapa escreveu: o agente mascara cada linha como mascara as saídas (CA-011.4). Os outros arquivos seguem como estão.
+- **Saídas acima do limite em linha (Q-AG.1).** Quando as saídas em JSON passam de `max_outputs_bytes` (1 MiB), o agente move os maiores valores, um a um, para arquivos JSON (`automatrpa-output-<nome>.json`), até caberem. O valor da saída vira um valor de artefato (`path`, `name`, `media_type` `application/json`), e o nome da saída vai em `StepResult.spilled_outputs`. O autor não faz nada (CA-010.3). O core confere o conteúdo do arquivo contra o tipo declarado e guarda a saída com o tipo `artifact` e o `artifact_id` (proposta: as expressões dos passos seguintes veem o valor de artefato, não o valor original).
+- **Fila durável.** Os arquivos ficam na pasta de estado do agente, junto do resultado (`outbox/<id>.files`), até a confirmação do core. Depois de um reinício do agente, a sessão seguinte envia de novo os arquivos e o resultado (ADR-007, regra 7). Um resultado sem os seus arquivos no disco vira falha `internal`.
+- **No core.** Cada arquivo chega por `PutAttemptFile` (Protocolo agente–core, seção 4) e espera numa pasta de preparação do diretório da execução (`attempt-files/<tentativa>/`). Ao aceitar um resultado de sucesso, o core confere que cada arquivo de `StepResult.files` está lá com o tamanho e o SHA-256 anunciados. Ele carrega cada tabela no `run.db` como `t_<n>`, com uma coluna gerada (`c_1`, `c_2`…) por coluna do manifesto, conferindo cada linha. Registra cada artefato em `artifacts`, com um identificador derivado da tentativa e do caminho, e move o arquivo para `artifacts/<id>`. Por fim, aponta `step_outputs.table_name` e `artifact_id`. Tudo isso vai para o armazenamento da execução antes de o estado ser confirmado (Modelo de dados, D3). Um resultado reenviado depois de uma queda acha o que já foi gravado. As gravações de estado persistente (RF-028) só valem se os arquivos forem aceitos.
+- **Valor de uma saída `table` nas expressões.** É `{"path", "row_count"}`, com o número de linhas que o core carregou.
+- **Linhas.** Cada linha é um arranjo JSON com um valor por coluna, no tipo da coluna (`int` inteiro de 64 bits, `bool`, `string`, `decimal` e `datetime` como texto da seção 2). Proposta: `null` é célula vazia em qualquer coluna, porque o SDK escreve `None` assim. O `row_count` anunciado precisa ser igual ao número de linhas.
+
 ## 3. Mensagens entre o agente e a etapa
 
 O transporte é o da ADR-007, Parte 2: uma mensagem JSON por linha.
@@ -87,7 +99,7 @@ As credenciais chegam só no `start`. O agente mascara os valores delas em tudo 
 | CA-004.3 | A versão no `hello` diferente da do `start` encerra a tentativa antes de começar |
 | CA-004.4 | O prazo do `cancel` e o fechamento da entrada padrão |
 | CA-004.5 | O `heartbeat` e o intervalo do contexto |
-| CA-004.6 | Saídas conferidas contra o manifesto. Um erro vira falha permanente. O core confere cada resultado de sucesso ao recebê-lo (`StepOutputs` no validador, chamado pelo registro de tentativas): toda saída declarada presente, nenhuma a mais, cada valor no seu tipo. A conferência das linhas de uma saída `table` contra as colunas fica para quando o core carregar o arquivo no `run.db`, que ainda não existe |
+| CA-004.6 | Saídas conferidas contra o manifesto. Um erro vira falha permanente. O core confere cada resultado de sucesso ao recebê-lo (`StepOutputs` no validador, chamado pelo registro de tentativas): toda saída declarada presente, nenhuma a mais, cada valor no seu tipo. As linhas de uma saída `table` são conferidas contra as colunas quando o core carrega o arquivo no `run.db` (seção 2.1): número de valores, tipo de cada valor e o `row_count`. Um erro vira falha permanente `outputs_mismatch`, com a saída, a linha e a coluna nos detalhes, nunca o valor. Testes em `tests/AutomatRpa.Core.Scheduling.Tests/AttemptFileOutputTests.cs` |
 | CA-004.7 | O `start` só leva as credenciais declaradas |
 
 ## 5. Como foi verificado
@@ -121,7 +133,8 @@ Respostas: as recomendações abaixo foram aprovadas pelos mantenedores em 05/11
 | --- | --- |
 | RF-004, CA-004.1 a CA-004.7 | `step-type/v1`, `step-protocol/v1`, seção 4 |
 | RF-003 | Categorias do `error` (Q-ST.2) |
-| RF-010, DEC-39 | Tabelas e artefatos como arquivos, colunas tipadas |
+| RF-010, DEC-39 | Tabelas e artefatos como arquivos, colunas tipadas; seção 2.1 |
+| CA-010.3 | Seção 2.1: tabela sempre como arquivo; saída acima do limite em linha vira artefato pelo agente |
 | RF-011, CA-011.4 | Credenciais declaradas, entregues só no `start` |
 | RF-024, CA-024.2 | `dependencies` e `runtime.version` |
 | RNF-007 | `datetime` com deslocamento e fuso nomeado |
