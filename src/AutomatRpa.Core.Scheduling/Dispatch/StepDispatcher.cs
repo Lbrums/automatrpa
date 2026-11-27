@@ -23,7 +23,9 @@ public sealed record StepDispatchOptions
 /// RF-008, ADR-007). For each ready step it picks an open session of the run's environment that offers every
 /// capability the step needs and has a free slot, the one with the fewest attempts running, and dispatches the
 /// attempt there: the attempt is recorded before the message is sent (rule 6). A step with no agent able to take
-/// it stays pending and is offered again on the next pass.</summary>
+/// it stays pending and is offered again on the next pass; <paramref name="waits"/> records why (CA-008.4):
+/// <c>missing_capability</c> when no open agent of the environment offers the step's capabilities,
+/// <c>waiting_slot</c> when some do but none of them can take it now.</summary>
 /// <remarks>Credentials (RF-011): once an agent is chosen, the vault releases the credentials the step declares
 /// and the flow binds, and they go into the dispatch, the only message that carries them (DEC-88). A refusal fails
 /// the step before any attempt (CA-011.3); without a vault, a step that needs a credential fails as internal. The
@@ -32,7 +34,7 @@ public sealed record StepDispatchOptions
 /// and collected (ADR-012, decision 7, covers the vault's own buffers).</remarks>
 public sealed class StepDispatcher(
     IRunEngine engine, AgentSessionHub hub, IStepTypeFacts stepTypes, Func<string, string, DispatchMessage, Task<bool>> send, StepDispatchOptions? options = null,
-    ISecretDelivery? secrets = null)
+    ISecretDelivery? secrets = null, IStepRunWaits? waits = null)
 {
     private readonly StepDispatchOptions settings = options ?? new StepDispatchOptions();
 
@@ -57,6 +59,9 @@ public sealed class StepDispatcher(
                     .FirstOrDefault();
                 if (agent is null)
                 {
+                    waits?.RecordWait(step.StepRunId, sessions.Any(s => s.IsOpen && s.EnvironmentId == step.EnvironmentId &&
+                        step.Capabilities.All(c => s.Capabilities.Contains(c, StringComparer.Ordinal)))
+                        ? StepWaitReason.WaitingSlot : StepWaitReason.MissingCapability);
                     continue;
                 }
 
