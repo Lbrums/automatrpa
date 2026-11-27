@@ -646,6 +646,69 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /flows/{flowId}/settings:
+    get:
+      tags: [Flows]
+      operationId: getFlowSettings
+      summary: The runtime settings of a flow in its environment
+      description: |
+        Limit of concurrent runs, overlap policy, maximum queue wait and default priority (RF-008). A flow whose
+        settings were never set answers the defaults (no limit of the flow, `queue`, no maximum wait, `normal`)
+        with the ETag `"0"`.
+      x-permission: flow.settings.manage
+      parameters:
+        - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: The settings.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    put:
+      tags: [Flows]
+      operationId: replaceFlowSettings
+      summary: Replace the runtime settings of a flow
+      description: |
+        No new flow version is created (ADR-005). A field left out takes its default. `maxConcurrentRuns` applies
+        under `allow`; `queue` runs the flow's runs one at a time, in queue order; `drop` discards a trigger while
+        the flow has a run queued or running (409 `run.dropped_by_overlap_policy` on `POST /runs`, audited). A new
+        `maxQueueWaitMs` applies to the runs queued after the change. With `If-Match`, a stale ETag is a 412.
+        Cookie authentication needs CSRF.
+      x-permission: flow.settings.manage
+      x-audit: flow.settings.update
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/FlowId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FlowSettingsUpdate' }
+      responses:
+        '200':
+          description: The settings as stored, with their new version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /flows/{flowId}/versions:
     get:
       tags: [Flows]
@@ -765,7 +828,9 @@ paths:
         Parameters are validated against the declared types before the run is queued (CA-010.1). The same
         `Idempotency-Key` with the same body returns the run already created (CA-017.2). A token restricted to one
         flow can trigger only that flow (CA-017.4). Triggering in a production-only installation from the IDE is
-        refused (CA-026.3).
+        refused (CA-026.3). When the flow's overlap policy is `drop` and it already has a run queued or running, no
+        run is created: the answer is 409 `run.dropped_by_overlap_policy` and the drop is audited as `run.dropped`
+        (CA-008.5). The priority defaults to the flow's `defaultPriority`.
       x-permission: run.trigger
       x-audit: run.create
       parameters:
@@ -1488,6 +1553,16 @@ components:
         maxConcurrentRuns: { type: [integer, 'null'], minimum: 1 }
         overlapPolicy: { type: string, enum: [allow, queue, drop] }
         maxQueueWaitMs: { type: [integer, 'null'], minimum: 1 }
+        defaultPriority: { $ref: '#/components/schemas/Priority' }
+
+    FlowSettingsUpdate:
+      type: object
+      additionalProperties: false
+      description: Every field is optional; one left out takes its default (null, `queue`, null, `normal`).
+      properties:
+        maxConcurrentRuns: { type: [integer, 'null'], minimum: 1, description: 'Most runs of the flow at once under `allow`; null for no limit of the flow.' }
+        overlapPolicy: { type: string, enum: [allow, queue, drop], default: queue }
+        maxQueueWaitMs: { type: [integer, 'null'], minimum: 1, description: 'A queued run that waits longer ends as `expired` (CA-008.6).' }
         defaultPriority: { $ref: '#/components/schemas/Priority' }
 
     FlowVersionSummary:

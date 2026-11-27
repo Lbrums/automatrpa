@@ -204,6 +204,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/flows/{flowId}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The runtime settings of a flow in its environment
+         * @description Limit of concurrent runs, overlap policy, maximum queue wait and default priority (RF-008). A flow whose
+         *     settings were never set answers the defaults (no limit of the flow, `queue`, no maximum wait, `normal`)
+         *     with the ETag `"0"`.
+         */
+        get: operations["getFlowSettings"];
+        /**
+         * Replace the runtime settings of a flow
+         * @description No new flow version is created (ADR-005). A field left out takes its default. `maxConcurrentRuns` applies
+         *     under `allow`; `queue` runs the flow's runs one at a time, in queue order; `drop` discards a trigger while
+         *     the flow has a run queued or running (409 `run.dropped_by_overlap_policy` on `POST /runs`, audited). A new
+         *     `maxQueueWaitMs` applies to the runs queued after the change. With `If-Match`, a stale ETag is a 412.
+         *     Cookie authentication needs CSRF.
+         */
+        put: operations["replaceFlowSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/flows/{flowId}/versions": {
         parameters: {
             query?: never;
@@ -381,7 +411,9 @@ export interface paths {
          * @description Parameters are validated against the declared types before the run is queued (CA-010.1). The same
          *     `Idempotency-Key` with the same body returns the run already created (CA-017.2). A token restricted to one
          *     flow can trigger only that flow (CA-017.4). Triggering in a production-only installation from the IDE is
-         *     refused (CA-026.3).
+         *     refused (CA-026.3). When the flow's overlap policy is `drop` and it already has a run queued or running, no
+         *     run is created: the answer is 409 `run.dropped_by_overlap_policy` and the drop is audited as `run.dropped`
+         *     (CA-008.5). The priority defaults to the flow's `defaultPriority`.
          */
         post: operations["createRun"];
         delete?: never;
@@ -785,6 +817,19 @@ export interface components {
             maxQueueWaitMs?: number | null;
             /** @enum {string} */
             overlapPolicy?: "allow" | "queue" | "drop";
+        };
+        /** @description Every field is optional; one left out takes its default (null, `queue`, null, `normal`). */
+        FlowSettingsUpdate: {
+            defaultPriority?: components["schemas"]["Priority"];
+            /** @description Most runs of the flow at once under `allow`; null for no limit of the flow. */
+            maxConcurrentRuns?: number | null;
+            /** @description A queued run that waits longer ends as `expired` (CA-008.6). */
+            maxQueueWaitMs?: number | null;
+            /**
+             * @default queue
+             * @enum {string}
+             */
+            overlapPolicy: "allow" | "queue" | "drop";
         };
         FlowValidate: {
             content: string;
@@ -1670,6 +1715,78 @@ export interface operations {
             412: components["responses"]["PreconditionFailed"];
             422: components["responses"]["Invalid"];
             428: components["responses"]["PreconditionRequired"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getFlowSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    replaceFlowSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description The settings as stored, with their new version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };
