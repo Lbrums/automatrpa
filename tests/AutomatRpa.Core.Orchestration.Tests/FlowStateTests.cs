@@ -10,7 +10,7 @@ namespace AutomatRpa.Core.Orchestration.Tests;
 /// their result, applied by the attempt ledger in the transaction that accepts the result.</summary>
 public sealed class FlowStateTests
 {
-    private static string Flow(string state, string with = "{ name: ${{ string(state.last_id) }} }") => $$"""
+    private static string Flow(string state, string with = "{ name: '${{ string(state.last_id) }}' }") => $$"""
         schema: automatrpa/flow/v1
         id: stateful
         {{state}}
@@ -81,8 +81,9 @@ public sealed class FlowStateTests
         Assert.Equal("failed", h.RunState(run));
         Assert.Equal("state_conflict", Cause(h, run));
         Assert.Equal("7", Value(h, "env-test", "last_id"));
+        var attempt = (string)h.Db.Scalar($"SELECT a.id FROM attempts a JOIN step_runs s ON s.id = a.step_run_id WHERE s.run_id = '{run}'")!;
         using var store = h.Store(run);
-        Assert.Contains("last_id", store.AttemptErrors().Single().DetailsJson, StringComparison.Ordinal);
+        Assert.Equal("""{"variable":"last_id"}""", store.Error(attempt)!.DetailsJson);
     }
 
     [Fact]
@@ -110,7 +111,7 @@ public sealed class FlowStateTests
             state:
               variables:
                 note: { type: string }
-            """, "{ name: x }"), $$"""{"note":{"value":"{{big}}"}}""");
+            """, "{ name: x }"), """{"note":{"value":""" + "\"" + big + "\"}}");
 
         Assert.Equal("state_too_large", Cause(h, run));
     }
@@ -123,11 +124,12 @@ public sealed class FlowStateTests
             state:
               globals:
                 counter: { type: int }
-            """, "{ name: ${{ string(state.counter) }} }");
+            """, "{ name: '${{ string(state.counter) }}' }");
         var (flowId, _) = h.Publish(yaml);
+        var (otherFlow, _) = h.Publish("schema: automatrpa/flow/v1\nid: other\nsteps:\n  - { id: work, uses: test.work@1.0.0, with: { name: x } }\n");
         using (var tx = h.Db.Connection.BeginTransaction())
         {
-            Assert.NotNull(new FlowState(h.Db.Clock).DeclareGlobal(tx, "env-test", "counter", FlowType.IntType, JsonValue.Create(1), ["some-other-flow"], "admin"));
+            Assert.NotNull(new FlowState(h.Db.Clock).DeclareGlobal(tx, "env-test", "counter", FlowType.IntType, JsonValue.Create(1), [otherFlow], "admin"));
             tx.Commit();
         }
 

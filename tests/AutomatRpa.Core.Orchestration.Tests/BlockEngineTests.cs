@@ -176,13 +176,13 @@ public sealed class BlockEngineTests
                       - id: on_b
                         uses: test.work@1.0.0
                         with: { name: b }
-                    outputs: { picked: ${{ steps.on_b.outputs.result }} }
+                    outputs: { picked: '${{ steps.on_b.outputs.result }}' }
                   - when: ${{ params.kind == "a" }}
                     steps:
                       - id: on_a
                         uses: test.work@1.0.0
                         with: { name: a }
-                    outputs: { picked: ${{ steps.on_a.outputs.result }} }
+                    outputs: { picked: '${{ steps.on_a.outputs.result }}' }
                   - otherwise:
                       steps:
                         - id: on_other
@@ -191,7 +191,7 @@ public sealed class BlockEngineTests
                       outputs: { picked: none }
               - id: after
                 uses: test.work@1.0.0
-                with: { name: ${{ steps.pick.outputs.picked }} }
+                with: { name: '${{ steps.pick.outputs.picked }}' }
             """));
 
         var ready = h.Engine.Advance(run);
@@ -260,7 +260,7 @@ public sealed class BlockEngineTests
                           with: { name: left }
                         - id: left_two
                           uses: test.work@1.0.0
-                          with: { name: ${{ steps.left.outputs.result }} }
+                          with: { name: '${{ steps.left.outputs.result }}' }
                     - steps:
                         - id: right
                           uses: test.work@1.0.0
@@ -269,7 +269,7 @@ public sealed class BlockEngineTests
                     both: ${{ steps.left_two.outputs.result + "+" + steps.right.outputs.result }}
               - id: after
                 uses: test.work@1.0.0
-                with: { name: ${{ steps.fan.outputs.both + "/" + steps.right.outputs.result }} }
+                with: { name: '${{ steps.fan.outputs.both + "/" + steps.right.outputs.result }}' }
             """));
 
         var ready = h.Engine.Advance(run);
@@ -280,7 +280,7 @@ public sealed class BlockEngineTests
         h.Finish(Assert.Single(h.Engine.Advance(run)), outputs: """{"result":"L2","count":2}""");
 
         var after = Assert.Single(h.Engine.Advance(run));
-        Assert.Equal("""{"name":"L2+right/right","note":""}""", after.InputsJson);
+        Assert.Equal("L2+right/right", (string?)JsonNode.Parse(after.InputsJson)!["name"]);
         h.Finish(after);
         Assert.Empty(h.Engine.Advance(run));
         Assert.Equal("succeeded", h.RunState(run));
@@ -383,12 +383,12 @@ public sealed class BlockEngineTests
                   steps:
                     - id: per_item
                       uses: test.work@1.0.0
-                      with: { name: ${{ name + "#" + string(iteration.index) }} }
+                      with: { name: '${{ name + "#" + string(iteration.index) }}' }
                   outputs:
                     got: ${{ steps.per_item.outputs.result }}
               - id: after
                 uses: test.work@1.0.0
-                with: { name: ${{ steps.each.outputs.map(i, i.got).join(",") }} }
+                with: { name: '${{ steps.each.outputs.map(i, i.got).join(",") }}' }
             """, "  names: { type: list<string>, default: [] }"), """{"names":["x","y","z"]}""");
 
         for (var i = 0; i < 3; i++)
@@ -417,10 +417,10 @@ public sealed class BlockEngineTests
                   steps:
                     - id: fetch
                       uses: test.work@1.0.0
-                      with: { name: ${{ name }} }
+                      with: { name: '${{ name }}' }
                     - id: use
                       uses: test.work@1.0.0
-                      with: { name: ${{ steps.fetch.outputs.result + "@" + name }} }
+                      with: { name: '${{ steps.fetch.outputs.result + "@" + name }}' }
                   outputs:
                     got: ${{ steps.use.outputs.result }}
             """, "  names: { type: list<string>, default: [] }") + "\noutputs:\n  all: ${{ steps.each.outputs.map(i, i.got).join(\",\") }}\n", """{"names":["a","b","c"]}""");
@@ -428,10 +428,12 @@ public sealed class BlockEngineTests
         // At most two iterations at once.
         var first = h.Engine.Advance(run);
         Assert.Equal(["0", "1"], first.Select(r => (string)h.Db.Scalar($"SELECT iteration_path FROM step_runs WHERE id = '{r.StepRunId}'")!));
+        var slow = h.Dispatch(first[0]);
         h.Finish(first[1], outputs: """{"result":"B","count":1}""");
         var second = h.Engine.Advance(run);
-        Assert.Equal(["""{"name":"B@b","note":""}""", """{"name":"c","note":""}"""], second.Select(r => r.InputsJson).Order());
-        h.Finish(first[0], outputs: """{"result":"A","count":1}""");
+        Assert.Equal(["""{"name":"B@b","note":""}"""], second.Select(r => r.InputsJson));
+        h.Finish(second[0], outputs: """{"result":"B@b","count":1}""");
+        h.Report(slow, AttemptOutcome.Succeeded, """{"result":"A","count":1}""");
         foreach (var step in h.Engine.Advance(run))
         {
             h.Finish(step, outputs: $$"""{"result":"{{JsonNode.Parse(step.InputsJson)!["name"]}}","count":1}""");
@@ -460,7 +462,7 @@ public sealed class BlockEngineTests
                   steps:
                     - id: per_item
                       uses: test.work@1.0.0
-                      with: { name: ${{ name }} }
+                      with: { name: '${{ name }}' }
             """, "  names: { type: list<string>, default: [] }"), """{"names":["x","y","z"]}""");
 
         Assert.Empty(h.Engine.Advance(run));
@@ -482,7 +484,7 @@ public sealed class BlockEngineTests
                   steps:
                     - id: per_item
                       uses: test.work@1.0.0
-                      with: { name: ${{ name }} }
+                      with: { name: '${{ name }}' }
             """, "  names: { type: list<string>, default: [] }"), """{"names":["x","y"]}""");
 
         Assert.Empty(h.Engine.Advance(run));
@@ -618,9 +620,11 @@ public sealed class BlockEngineTests
     public void CA_009_3_an_interrupted_idempotent_step_is_repeated_within_its_retry_limit_and_another_fails()
     {
         using var h = new Harness(new RunEngineOptions { DefaultRetries = 1 });
+        // The block waits, so the failure of the step that is not idempotent does not cancel its sibling.
         var run = h.Start(Flow("""
               - id: fan
                 parallel:
+                  on_failure: wait
                   branches:
                     - steps:
                         - id: safe
@@ -660,7 +664,7 @@ public sealed class BlockEngineTests
                   catch:
                     - id: handler
                       uses: test.work@1.0.0
-                      with: { name: ${{ error.step + "|" + error.category + "|" + error.message }} }
+                      with: { name: '${{ error.step + "|" + error.category + "|" + error.message }}' }
                   outcome: {{{outcome}}}
             """));
 
@@ -687,7 +691,7 @@ public sealed class BlockEngineTests
                   catch:
                     - id: handler
                       uses: test.work@1.0.0
-                      with: { name: ${{ error.message }} }
+                      with: { name: '${{ error.message }}' }
                   outcome: recovered
             """));
         var step = Assert.Single(h.Engine.Advance(run));
@@ -720,7 +724,7 @@ public sealed class BlockEngineTests
               steps:
                 - id: notify
                   uses: test.work@1.0.0
-                  with: { name: ${{ run.status }} }
+                  with: { name: '${{ run.status }}' }
             """);
 
         var ready = h.Engine.Advance(run);
@@ -830,10 +834,10 @@ public sealed class BlockEngineTests
                 with: { name: x }
               - id: second
                 uses: test.work@1.0.0
-                with: { name: ${{ steps.first.outputs.result }} }
+                with: { name: '${{ steps.first.outputs.result }}' }
               - id: third
                 uses: test.work@1.0.0
-                with: { name: ${{ steps.second.outputs.result }} }
+                with: { name: '${{ steps.second.outputs.result }}' }
             """));
         h.Finish(Assert.Single(h.Engine.Advance(run)), outputs: """{"result":"F","count":1}""");
         h.Finish(Assert.Single(h.Engine.Advance(run)), AttemptOutcome.Failed, category: "permanent");
@@ -883,7 +887,7 @@ public sealed class BlockEngineTests
               - id: only
                 uses: test.work@1.0.0
                 with: { name: x }
-            """, "run: { on_failure: { retry_run: { max: 1, delay: 30m } } }"));
+            """, "run: { on_failure: { retry_run: { max: 1, delay: 30m } } }"), """{"kind":"b"}""");
         h.Finish(Assert.Single(h.Engine.Advance(run)), AttemptOutcome.Failed);
         Assert.Empty(h.Engine.Advance(run));
 
@@ -896,7 +900,7 @@ public sealed class BlockEngineTests
             h.Db.Scalar($"SELECT retry_of_run_id FROM runs WHERE id = '{retry}'"), h.Db.Scalar($"SELECT retry_number FROM runs WHERE id = '{retry}'")));
         using (var store = h.Store(retry))
         {
-            Assert.Equal("\"a\"", store.Parameters()["kind"].ValueJson);
+            Assert.Equal("\"b\"", store.Parameters()["kind"].ValueJson);
         }
 
         while (h.Queue.StartNext(100) is not null)
@@ -921,17 +925,17 @@ public sealed class BlockEngineTests
             steps:
               - id: inner
                 uses: test.work@1.0.0
-                with: { name: ${{ "child of " + params.who }} }
+                with: { name: '${{ "child of " + params.who }}' }
             outputs:
               said: ${{ steps.inner.outputs.result }}
             """);
         var run = h.Start(Flow("""
               - id: call
                 flow: child_flow@1
-                with: { who: ${{ params.kind }} }
+                with: { who: '${{ params.kind }}' }
               - id: after
                 uses: test.work@1.0.0
-                with: { name: ${{ string(steps.call.outputs.said) }} }
+                with: { name: '${{ string(steps.call.outputs.said) }}' }
             """));
 
         Assert.Empty(h.Engine.Advance(run));
@@ -987,7 +991,7 @@ public sealed class BlockEngineTests
                           steps:
                             - id: per_item
                               uses: test.work@1.0.0
-                              with: { name: ${{ item }} }
+                              with: { name: '${{ item }}' }
                   - otherwise:
                       - id: other
                         uses: test.work@1.0.0

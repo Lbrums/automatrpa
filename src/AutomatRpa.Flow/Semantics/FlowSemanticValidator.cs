@@ -142,6 +142,17 @@ public sealed class FlowSemanticValidator
                 Declarations(variables, "state", "/state/variables");
             }
 
+            // RF-028: the global variables it reads share the state context; an administrator declares them.
+            foreach (var (name, spec) in flow["state"]?["globals"] as JsonObject ?? [])
+            {
+                if (context.ContainsKey($"state.{name}"))
+                {
+                    Report(DiagnosticCodes.FlowStateNameTaken, $"/state/globals/{JsonPointer.Escape(name)}", ("name", name));
+                }
+
+                context[$"state.{name}"] = FlowType.Parse((string?)spec!["type"])!;
+            }
+
             // The final action sees the run, the parameters, the configuration and the state, never the steps.
             var final = new Dictionary<string, FlowType>(context, StringComparer.Ordinal) { [RunStatusName] = FlowType.StringType };
 

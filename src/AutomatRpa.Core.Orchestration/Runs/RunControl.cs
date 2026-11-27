@@ -263,7 +263,7 @@ public sealed class RunControl(SqliteConnection connection, StateTransitions tra
             {
                 if (new FlowStructureValidator().Validate("flow", Encoding.UTF8.GetBytes(run.Content)).Document is not JsonObject flow ||
                     flow["run"]?["on_failure"]?["retry_run"] is not JsonObject retry ||
-                    run.Retry >= (int)retry["max"]! ||
+                    run.Retry >= FlowTree.WholeNumber(retry["max"]!) ||
                     run.Finished + (long)RunEngine.Duration((string)retry["delay"]!).TotalMilliseconds > now)
                 {
                     continue;

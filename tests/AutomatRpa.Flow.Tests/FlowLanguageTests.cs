@@ -500,6 +500,14 @@ public class FlowLanguageTests
     }
 
     [Fact]
+    public void RF_028_global_variables_are_read_as_state_and_cannot_take_the_name_of_a_flow_variable()
+    {
+        Valid("state:\n  globals:\n    counter: { type: int }\nsteps:\n  - { id: a, uses: http.request@1.0.0, with: { url: \"${{ string(state.counter) }}\" } }\n");
+        var taken = Single("state:\n  variables:\n    counter: { type: int }\n  globals:\n    counter: { type: int }\nsteps:\n  - { id: a, uses: http.request@1.0.0, with: { url: x } }\n");
+        Assert.Equal((DiagnosticCodes.FlowStateNameTaken, "state.globals.counter"), (taken.Code, taken.Path));
+    }
+
+    [Fact]
     public void RF_002_a_subflow_is_checked_against_the_published_flow()
     {
         Valid("""

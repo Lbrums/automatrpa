@@ -34,7 +34,7 @@ public sealed record RetryPolicy(int Max, bool Exponential, TimeSpan Initial, Ti
         var on = spec["on"] is JsonArray list
             ? list.Select(c => (string)c!).ToHashSet(StringComparer.Ordinal)
             : new HashSet<string>(DefaultCategories, StringComparer.Ordinal);
-        return new RetryPolicy((int)spec["max"]!, (string?)spec["backoff"] != "fixed", initial, longest, on);
+        return new RetryPolicy(FlowTree.WholeNumber(spec["max"]!), (string?)spec["backoff"] != "fixed", initial, longest, on);
     }
 
     /// <summary>Most attempts the step gets: the first one and <see cref="Max"/> repeats.</summary>
@@ -131,6 +131,13 @@ public static class FlowTree
         null => "step",
     };
 
+    /// <summary>An integer of the flow document, whatever number type the loader gave it.</summary>
+    public static int WholeNumber(JsonNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return int.Parse(node.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     /// <summary>The node with <paramref name="id"/> anywhere in the flow, the final action included.</summary>
     public static JsonObject? Find(JsonObject flow, string id)
     {
@@ -187,7 +194,7 @@ public static class FlowTree
     public static JsonObject? BranchOutputs(JsonObject branch)
     {
         ArgumentNullException.ThrowIfNull(branch);
-        return branch.ContainsKey("otherwise") ? branch["otherwise"]?["outputs"] as JsonObject : branch["outputs"] as JsonObject;
+        return branch.ContainsKey("otherwise") ? (branch["otherwise"] as JsonObject)?["outputs"] as JsonObject : branch["outputs"] as JsonObject;
     }
 
     /// <summary>A sequence written in the short form (a list) or the long one (<c>steps</c> and <c>outputs</c>).</summary>

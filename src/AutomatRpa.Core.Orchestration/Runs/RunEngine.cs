@@ -440,7 +440,7 @@ public sealed partial class RunEngine(
         int chosen;
         if (walk.Store.Inputs(row.Id) is { } decided)
         {
-            chosen = (int)JsonNode.Parse(decided)!["branch"]!;
+            chosen = FlowTree.WholeNumber(JsonNode.Parse(decided)!["branch"]!);
         }
         else
         {
@@ -620,7 +620,7 @@ public sealed partial class RunEngine(
             walk.Store.WriteInputs(row.Id, new JsonObject { ["items"] = items.DeepClone(), ["type"] = itemType.ToString() }.ToJsonString());
         }
 
-        var limit = loop["max_iterations"] is JsonValue max ? (int)max : settings.DefaultMaxIterations;
+        var limit = loop["max_iterations"] is JsonValue max ? FlowTree.WholeNumber(max) : settings.DefaultMaxIterations;
         if (items.Count > limit)
         {
             // CA-002.4: reaching the limit is a failure that names the limit and the iteration.
@@ -642,7 +642,7 @@ public sealed partial class RunEngine(
         var body = loop["steps"]!.AsArray();
         var first = (string)body.OfType<JsonObject>().First()["id"]!;
         var parallel = (string?)loop["mode"] == "parallel";
-        var width = parallel ? (loop["max_parallel"] is JsonValue w ? (int)w : settings.DefaultMaxParallel) : 1;
+        var width = parallel ? (loop["max_parallel"] is JsonValue w ? FlowTree.WholeNumber(w) : settings.DefaultMaxParallel) : 1;
         var marks = (walk.Ready.Count, walk.Cancels.Count);
         var results = Iterations(walk, row, loop, items, itemType, body, first, width, scope.Cancelling, scope);
         if (scope.Cancelling is null && results.Any(r => r is { Outcome: Outcome.Failed or Outcome.Stopped }))
@@ -783,7 +783,7 @@ public sealed partial class RunEngine(
         }
 
         return (string?)block["outcome"] == "recovered"
-            ? Complete(walk, row, handled, block["catch"]?["outputs"] as JsonObject, scope)
+            ? Complete(walk, row, handled, (block["catch"] as JsonObject)?["outputs"] as JsonObject, scope)
             : Complete(walk, row, new NodeResult(Outcome.Failed, failure), null, scope);
     }
 
@@ -1176,6 +1176,15 @@ public sealed partial class RunEngine(
         foreach (var parameter in walk.Store.Parameters().Values)
         {
             context[$"params.{parameter.Name}"] = new(FlowType.Parse(parameter.Type) ?? FlowType.ObjectType, JsonNode.Parse(parameter.ValueJson));
+        }
+
+        // A parameter the trigger did not give takes the default the flow declares (ADR-005, params).
+        foreach (var (name, spec) in walk.Flow["params"] as JsonObject ?? [])
+        {
+            if (!context.ContainsKey($"params.{name}") && spec?["default"] is { } fallback)
+            {
+                context[$"params.{name}"] = new(FlowType.Parse((string?)spec["type"]) ?? FlowType.ObjectType, fallback.DeepClone());
+            }
         }
 
         // RF-028: the persistent state the flow declares, read when the expression is evaluated; an input is

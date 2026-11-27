@@ -54,6 +54,7 @@
   <data name="flow.unknown_flow_version" xml:space="preserve"><value>The flow '{flow}' has no published version {version}; published versions: {published}.</value></data>
   <data name="flow.missing_param" xml:space="preserve"><value>The parameter '{param}' of '{flow}' is required.</value></data>
   <data name="flow.unknown_param" xml:space="preserve"><value>'{param}' is not a parameter of this flow; its parameters are: {expected}.</value></data>
+  <data name="flow.state_name_taken" xml:space="preserve"><value>The global variable '{name}' has the name of a state variable of this flow.</value></data>
   <data name="flow.retry_interval" xml:space="preserve"><value>The longest retry interval ({max_interval}) is shorter than the first one ({initial}).</value></data>
   <data name="expression.unclosed" xml:space="preserve"><value>The expression that starts at character {offset} has no closing }}.</value></data>
   <data name="expression.syntax" xml:space="preserve"><value>The expression is not well formed at character {offset}.</value></data>

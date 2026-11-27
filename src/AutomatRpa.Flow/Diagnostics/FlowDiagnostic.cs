@@ -188,6 +188,10 @@ public static class DiagnosticCodes
     /// <c>initial</c>, <c>max_interval</c>.</summary>
     public const string FlowRetryInterval = "flow.retry_interval";
 
+    /// <summary>A global variable the flow reads has the name of one of its own state variables (RF-028): both
+    /// would be <c>state.&lt;name&gt;</c>. Arguments: <c>name</c>.</summary>
+    public const string FlowStateNameTaken = "flow.state_name_taken";
+
     /// <summary>A <c>${{</c> without its <c>}}</c>. Arguments: <c>offset</c>.</summary>
     public const string ExpressionUnclosed = "expression.unclosed";
 

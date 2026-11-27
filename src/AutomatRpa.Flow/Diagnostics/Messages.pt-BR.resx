@@ -54,6 +54,7 @@
   <data name="flow.unknown_flow_version" xml:space="preserve"><value>O fluxo '{flow}' não tem a versão publicada {version}; versões publicadas: {published}.</value></data>
   <data name="flow.missing_param" xml:space="preserve"><value>O parâmetro '{param}' de '{flow}' é obrigatório.</value></data>
   <data name="flow.unknown_param" xml:space="preserve"><value>'{param}' não é um parâmetro deste fluxo; os parâmetros são: {expected}.</value></data>
+  <data name="flow.state_name_taken" xml:space="preserve"><value>A variável global '{name}' tem o nome de uma variável de estado deste fluxo.</value></data>
   <data name="flow.retry_interval" xml:space="preserve"><value>O maior intervalo entre tentativas ({max_interval}) é menor que o primeiro ({initial}).</value></data>
   <data name="expression.unclosed" xml:space="preserve"><value>A expressão que começa no caractere {offset} não tem o }} de fechamento.</value></data>
   <data name="expression.syntax" xml:space="preserve"><value>A expressão está malformada no caractere {offset}.</value></data>

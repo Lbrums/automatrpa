@@ -92,8 +92,6 @@ public sealed record FlowPublication(
 /// (<c>PlatformDatabase.BeginShared</c>), so the API writes its idempotency key and audit record with it.</remarks>
 public sealed class FlowPublisher(SqliteConnection connection, IStepTypeCatalog catalog, TimeProvider clock, IEnvironmentKinds? environments = null)
 {
-    private readonly FlowValidator validator = new(catalog);
-
     /// <summary>Validates and publishes <paramref name="request"/>.</summary>
     public FlowPublication Publish(FlowPublishRequest request)
     {
@@ -101,7 +99,8 @@ public sealed class FlowPublisher(SqliteConnection connection, IStepTypeCatalog 
         ArgumentException.ThrowIfNullOrWhiteSpace(request.EnvironmentId);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.FolderId);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.CreatedBy);
-        var result = validator.Validate(request.FileName, request.Content.Span);
+        // A subflow call is checked against the flows published in the same environment (RF-002, DEC-20).
+        var result = new FlowValidator(catalog, new PublishedFlowCatalog(connection, request.EnvironmentId)).Validate(request.FileName, request.Content.Span);
         if (!result.IsValid)
         {
             return new FlowPublication(result.Diagnostics);
@@ -190,19 +189,33 @@ public sealed class FlowPublisher(SqliteConnection connection, IStepTypeCatalog 
         return new FlowPublication([], flowId, versionId, number, result.ContentHash, Created: true, FlowKey: key);
     }
 
-    /// <summary>What the version uses, by name: step types with their exact version and the vault names of its
-    /// credentials (Data model, <c>flow_version_refs</c>).</summary>
+    /// <summary>What the version uses, by name, in every block and the final action: step types and subflows
+    /// with their exact version, the vault names of its credentials and the global variables it reads (Data
+    /// model, <c>flow_version_refs</c>).</summary>
     private static IEnumerable<(string Kind, string Name, string Version)> References(JsonObject document)
     {
-        foreach (var step in document["steps"]!.AsArray().OfType<JsonObject>())
+        foreach (var node in FlowTree.Nodes(document))
         {
-            var uses = (string)step["uses"]!;
-            var at = uses.LastIndexOf('@');
-            yield return ("step_type", uses[..at], uses[(at + 1)..]);
-            foreach (var (_, secret) in step["credentials"] as JsonObject ?? [])
+            if ((string?)node["uses"] is { } uses)
+            {
+                var at = uses.LastIndexOf('@');
+                yield return ("step_type", uses[..at], uses[(at + 1)..]);
+            }
+            else if ((string?)node["flow"] is { } flow)
+            {
+                var at = flow.LastIndexOf('@');
+                yield return ("subflow", flow[..at], flow[(at + 1)..]);
+            }
+
+            foreach (var (_, secret) in node["credentials"] as JsonObject ?? [])
             {
                 yield return ("credential", (string)secret!, string.Empty);
             }
+        }
+
+        foreach (var (name, _) in document["state"]?["globals"] as JsonObject ?? [])
+        {
+            yield return ("state_variable", name, string.Empty);
         }
     }
 
