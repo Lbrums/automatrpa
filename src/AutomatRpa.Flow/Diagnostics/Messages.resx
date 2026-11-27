@@ -43,10 +43,22 @@
   <data name="flow.unknown_credential" xml:space="preserve"><value>'{step_type}' declares no credential '{credential}'; declared: {declared}.</value></data>
   <data name="flow.type_mismatch" xml:space="preserve"><value>Expected a value of type {expected}, but this is {actual}.</value></data>
   <data name="flow.not_interpolable" xml:space="preserve"><value>A value of type {type} cannot be written into a text.</value></data>
+  <data name="flow.otherwise_not_last" xml:space="preserve"><value>The otherwise branch must be the last branch of a choose, and a choose has at most one.</value></data>
+  <data name="flow.expression_required" xml:space="preserve"><value>'{member}' must be a whole expression in ${{ }}.</value></data>
+  <data name="flow.branch_outputs_mismatch" xml:space="preserve"><value>Every branch of '{block}' must provide the same outputs: expected [{expected}], this branch provides [{actual}].</value></data>
+  <data name="flow.output_type_conflict" xml:space="preserve"><value>The output '{output}' of '{block}' has different types in its branches: {types}.</value></data>
+  <data name="flow.outputs_without_otherwise" xml:space="preserve"><value>'{block}' declares outputs but has no otherwise branch: when no condition is true, its outputs would be missing.</value></data>
+  <data name="flow.reserved_name" xml:space="preserve"><value>'{name}' is a reserved word or a context name and cannot name a loop variable.</value></data>
+  <data name="flow.max_parallel_serial" xml:space="preserve"><value>max_parallel applies only to a loop with mode: parallel.</value></data>
+  <data name="flow.unknown_flow" xml:space="preserve"><value>The flow '{flow}' is not published in this environment.</value></data>
+  <data name="flow.unknown_flow_version" xml:space="preserve"><value>The flow '{flow}' has no published version {version}; published versions: {published}.</value></data>
+  <data name="flow.missing_param" xml:space="preserve"><value>The parameter '{param}' of '{flow}' is required.</value></data>
+  <data name="flow.unknown_param" xml:space="preserve"><value>'{param}' is not a parameter of this flow; its parameters are: {expected}.</value></data>
+  <data name="flow.retry_interval" xml:space="preserve"><value>The longest retry interval ({max_interval}) is shorter than the first one ({initial}).</value></data>
   <data name="expression.unclosed" xml:space="preserve"><value>The expression that starts at character {offset} has no closing }}.</value></data>
   <data name="expression.syntax" xml:space="preserve"><value>The expression is not well formed at character {offset}.</value></data>
   <data name="expression.undefined" xml:space="preserve"><value>'{name}' is not defined here.</value></data>
-  <data name="expression.step_not_visible" xml:space="preserve"><value>The step '{step}' is not visible here: only steps that come before can be used.</value></data>
+  <data name="expression.step_not_visible" xml:space="preserve"><value>The step '{step}' is not visible here: only steps that completed before this point can be used; a step inside a condition, a protected block or a loop is seen outside only through the block's outputs.</value></data>
   <data name="expression.no_overload" xml:space="preserve"><value>'{operator}' cannot be applied to ({types}).</value></data>
   <data name="expression.too_long" xml:space="preserve"><value>The expression is longer than the limit of {limit} characters.</value></data>
   <data name="expression.invalid" xml:space="preserve"><value>The expression is not valid at character {offset}.</value></data>

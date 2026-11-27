@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using AutomatRpa.Flow.Catalog;
 using AutomatRpa.Flow.Diagnostics;
+using AutomatRpa.Flow.Types;
 
 namespace AutomatRpa.Flow.Tests;
 
@@ -11,6 +12,19 @@ public class SemanticTests
 {
     internal static readonly IStepTypeCatalog Catalog = new InMemoryStepTypeCatalog(
         Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Catalog"), "*.json").Select(f => StepTypeManifest.Parse(File.ReadAllText(f))));
+
+    /// <summary>The published flows of the tests: <c>notify_owner@3</c>, the subflow of the corpus.</summary>
+    internal static readonly IFlowCatalog Flows = new InMemoryFlowCatalog(
+    [
+        new FlowSignature("notify_owner", 3,
+            new Dictionary<string, FlowParameter>(StringComparer.Ordinal)
+            {
+                ["owner"] = new(FlowType.StringType, Required: true),
+                ["message"] = new(FlowType.StringType, Required: false),
+                ["priority"] = new(FlowType.IntType, Required: false),
+            },
+            ["delivered"]),
+    ]);
 
     private static readonly string Root = Path.Combine(AppContext.BaseDirectory, "Corpus");
 
@@ -22,7 +36,7 @@ public class SemanticTests
     public static TheoryData<string> Files() => [.. Expected.Select(e => e.Key)];
 
     private static FlowValidationResult Validate(string text) =>
-        new FlowValidator(Catalog).Validate("sample.flow.yaml", Encoding.UTF8.GetBytes(text));
+        new FlowValidator(Catalog, Flows).Validate("sample.flow.yaml", Encoding.UTF8.GetBytes(text));
 
     private static FlowDiagnostic Single(string text) => Assert.Single(Validate(text).Diagnostics);
 
@@ -33,7 +47,7 @@ public class SemanticTests
     [MemberData(nameof(Files))]
     public void CA_001_2_each_semantic_error_gives_file_line_column_path_and_reason(string file)
     {
-        var result = new FlowValidator(Catalog).Validate(Path.GetFileName(file), File.ReadAllBytes(Path.Combine(Root, file)));
+        var result = new FlowValidator(Catalog, Flows).Validate(Path.GetFileName(file), File.ReadAllBytes(Path.Combine(Root, file)));
 
         var expected = Expected[file]!.AsArray().Select(d => (
             (string)d!["code"]!, (int)d["line"]!, (int)d["column"]!, (string)d["path"]!,
@@ -52,9 +66,12 @@ public class SemanticTests
             .Select(f => Path.GetRelativePath(Root, f).Replace('\\', '/'))
             .Order(StringComparer.Ordinal);
         Assert.Equal(files, Expected.Select(e => e.Key).Order(StringComparer.Ordinal));
-        Assert.Empty(Expected["valid/sequence_with_expressions.flow.yaml"]!.AsArray());
-        // Until M4 a step's retry is refused (DEC-92); the rest of that flow is valid.
-        Assert.Equal("retry", (string)Assert.Single(Expected["valid/sequence_and_retry.flow.yaml"]!.AsArray())!["arguments"]!["construct"]!);
+        // Since M4 every valid flow of the corpus is accepted, except the business calendars, which arrive in M5 (RF-022).
+        Assert.All(
+            Expected.Where(e => e.Key.StartsWith("valid/", StringComparison.Ordinal) &&
+                e.Key is not "valid/calendar_and_time.flow.yaml" and not "valid/reconcile_orders.flow.yaml"),
+            e => Assert.Empty(e.Value!.AsArray()));
+        Assert.DoesNotContain(Expected, e => e.Value!.AsArray().Any(d => (string)d!["code"]! == DiagnosticCodes.FlowNotAvailable));
     }
 
     [Fact]
@@ -105,7 +122,6 @@ public class SemanticTests
     [InlineData("${{ 1 + 'a' }}", DiagnosticCodes.ExpressionNoOverload)]
     [InlineData("${{ 'a'", DiagnosticCodes.ExpressionUnclosed)]
     [InlineData("${{ }}", DiagnosticCodes.ExpressionSyntax)]
-    [InlineData("${{ config.url }}", DiagnosticCodes.FlowNotAvailable)]
     [InlineData("${{ secrets.erp }}", DiagnosticCodes.ExpressionUndefined)]
     public void CA_001_2_each_expression_problem_has_its_code(string expression, string code)
     {
@@ -135,22 +151,28 @@ public class SemanticTests
     }
 
     [Theory]
-    [InlineData("finally:\n  on: always\n  steps:\n    - { id: z, uses: http.request@1.0.0, with: { url: x } }\n", "finally")]
-    [InlineData("state:\n  variables:\n    n: { type: int }\n", "state")]
-    [InlineData("run:\n  on_failure: { retry_run: { max: 1, delay: 1m } }\n", "run.on_failure")]
-    public void ADR_005_constructs_of_later_milestones_are_refused_explicitly(string member, string construct)
+    [InlineData("finally:\n  on: always\n  steps:\n    - { id: z, uses: http.request@1.0.0, with: { url: x } }\n")]
+    [InlineData("state:\n  variables:\n    n: { type: int }\n")]
+    [InlineData("run:\n  on_failure: { retry_run: { max: 1, delay: 1m } }\n")]
+    public void RF_003_the_final_action_the_state_and_the_run_retry_are_accepted(string member)
     {
-        var d = Single(Head + member + "steps:\n  - { id: a, uses: http.request@1.0.0, with: { url: x } }\n");
+        var result = Validate(Head + member + "steps:\n  - { id: a, uses: http.request@1.0.0, with: { url: x } }\n");
 
-        Assert.Equal((DiagnosticCodes.FlowNotAvailable, construct), (d.Code, d.Arguments["construct"]));
+        Assert.True(result.IsValid, string.Join(", ", result.Diagnostics.Select(d => d.Code)));
     }
 
     [Fact]
-    public void ADR_005_a_step_retry_is_refused_until_the_engine_applies_it()
+    public void RF_003_a_step_retry_is_accepted()
     {
-        var d = Single(Head + "steps:\n  - { id: a, uses: http.request@1.0.0, with: { url: x }, retry: { max: 2 } }\n");
+        var result = Validate(Head + "steps:\n  - { id: a, uses: http.request@1.0.0, with: { url: x }, retry: { max: 2, backoff: fixed, initial: 1s, max_interval: 1s } }\n");
 
-        Assert.Equal((DiagnosticCodes.FlowNotAvailable, "retry", "steps[0].retry"), (d.Code, d.Arguments["construct"], d.Path));
+        Assert.True(result.IsValid, string.Join(", ", result.Diagnostics.Select(d => d.Code)));
+    }
+
+    [Fact]
+    public void ADR_005_the_configuration_is_known_only_at_run_time()
+    {
+        Assert.True(Validate(Head + "steps:\n" + Step("      title: \"${{ config.url }}\"\n      priority: ${{ config.limits.priority }}\n")).IsValid);
     }
 
     [Fact]
