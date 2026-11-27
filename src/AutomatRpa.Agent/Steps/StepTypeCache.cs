@@ -198,11 +198,14 @@ public sealed class StepTypeCache(string root, IStepTypeSource source, string? p
             throw new StepTypeException($"the entry point '{entry}' of {dispatch.StepType.Name} {dispatch.StepType.Version} is not among its files");
         }
 
+        var outputs = (manifest?["outputs"] as JsonObject)?
+            .Where(o => o.Value is JsonObject d && d["type"] is JsonValue)
+            .ToDictionary(o => o.Key, o => (string?)o.Value!["type"] ?? string.Empty, StringComparer.Ordinal);
         return language switch
         {
             // -I: the environment and the user's site packages stay out of the step (CA-024.3).
-            "python" => new StepProgram(python ?? throw new StepTypeException("this agent has no Python interpreter configured for python step types"), ["-I", file]),
-            "executable" => new StepProgram(file, []),
+            "python" => new StepProgram(python ?? throw new StepTypeException("this agent has no Python interpreter configured for python step types"), ["-I", file], outputs),
+            "executable" => new StepProgram(file, [], outputs),
             _ => throw new StepTypeException($"the runtime '{language}' of {dispatch.StepType.Name} is not one this agent runs"),
         };
     }

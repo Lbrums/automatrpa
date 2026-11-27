@@ -138,7 +138,7 @@ public static class Program
 
         var cache = new StepTypeCache(stepTypes, source ?? new CoreStepTypeSource(credentials), python);
         var launcher = new StepTypeFetchingLauncher(cache, new StepProcessLauncher(cache, Path.Combine(state, "attempts"), logs, clock, host));
-        return new LogShippingWork(new AttemptRunner(launcher, new AgentStateStore(state), slots, clock, readiness), logs);
+        return new LogShippingWork(new AttemptRunner(launcher, new AgentStateStore(state), slots, clock, readiness, new CoreAttemptFileUploader(credentials)), logs);
     }
 
     /// <summary><c>enroll</c> (DEC-94, rules 1 to 3): the token comes on the standard input, as a secret must

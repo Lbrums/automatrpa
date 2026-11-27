@@ -30,6 +30,7 @@ public sealed class AttemptLedger(
     RunDataRoot data, StepRetries? retries = null, FlowState? state = null) : IAttemptLedger
 {
     private const string System = "system";
+    private const string ResultSavepoint = "attempt_result";
 
     private readonly StepOutputCheck outputs = new(stepTypes);
 
@@ -123,10 +124,31 @@ public sealed class AttemptLedger(
             }
 
             var verdict = result.Outcome == AttemptOutcome.Succeeded ? CheckOutputs(tx, stepRunId, result) : OutputVerdict.Matches;
-            if (result.Outcome == AttemptOutcome.Succeeded && verdict.FailureCategory is null && ApplyState(tx, stepRunId, result) is { } refusal)
+            if (result.Outcome == AttemptOutcome.Succeeded && verdict.FailureCategory is null)
             {
-                // RF-028: the writes go with the success, all or none; a refused one fails the step as permanent.
-                verdict = new OutputVerdict("permanent", refusal.Cause, [], [], refusal.Variable);
+                // The state writes and the files go with the success, all or none: a refused file rolls the writes back.
+                tx.Save(ResultSavepoint);
+                if (ApplyState(tx, stepRunId, result) is { } refusal)
+                {
+                    // RF-028: a refused write fails the step as permanent.
+                    verdict = new OutputVerdict("permanent", refusal.Cause, [], [], refusal.Variable);
+                }
+                else if (StoreFiles(tx, stepRunId, result, verdict) is { } stored)
+                {
+                    if (stored.FailureCategory is not null)
+                    {
+                        tx.Rollback(ResultSavepoint);
+                    }
+
+                    verdict = stored;
+                }
+
+                tx.Release(ResultSavepoint);
+            }
+            else if (result.Files is { Count: > 0 })
+            {
+                // A failed attempt keeps none of its files.
+                DiscardFiles(tx, stepRunId, result.Attempt.AttemptId);
             }
 
             var (attemptState, stepState, category) = result.Outcome switch
@@ -262,7 +284,14 @@ public sealed class AttemptLedger(
         {
             if (category is null)
             {
-                store.WriteOutputs(stepRunId, verdict.Outputs);
+                if (!verdict.Stored)
+                {
+                    store.WriteOutputs(stepRunId, verdict.Outputs);
+                }
+            }
+            else if (verdict.Details is not null)
+            {
+                store.WriteAttemptError(result.Attempt.AttemptId, new AttemptError(category, verdict.Cause, verdict.Details), clock.GetUtcNow());
             }
             else if (verdict.Variable is not null)
             {
@@ -288,6 +317,46 @@ public sealed class AttemptLedger(
             }
         }
     }
+
+    /// <summary>The files of a successful result (RF-010, CA-010.3): tables loaded into the run store with their rows
+    /// checked (CA-004.6), artifacts registered, outputs written; null when the result has no files and its outputs
+    /// take the usual way.</summary>
+    private OutputVerdict? StoreFiles(SqliteTransaction tx, string stepRunId, AttemptResult result, OutputVerdict matched)
+    {
+        var stepType = Scalar(tx, "SELECT step_type_version_id FROM step_runs WHERE id = @id;", ("@id", stepRunId)) as string;
+        var manifest = outputs.Manifest(stepType);
+        if (manifest is null || !AttemptFileIntake.Concerns(result, manifest))
+        {
+            return null;
+        }
+
+        if (RunDirectoryOf(tx, stepRunId) is not { } runDirectory || !File.Exists(Path.Combine(runDirectory, RunStore.FileName)))
+        {
+            Log.RunStoreMissing(logger, stepRunId, result.Attempt.AttemptId);
+            return null;
+        }
+
+        var verdict = AttemptFileIntake.Store(runDirectory, stepRunId, result, manifest, matched, clock.GetUtcNow());
+        if (verdict.FailureCategory is not null)
+        {
+            Log.FilesRefused(logger, result.Attempt.AttemptId, stepRunId, verdict.Cause, verdict.Details ?? "{}");
+        }
+
+        return verdict;
+    }
+
+    private void DiscardFiles(SqliteTransaction tx, string stepRunId, string attemptId)
+    {
+        if (RunDirectoryOf(tx, stepRunId) is { } runDirectory)
+        {
+            AttemptFileIntake.Discard(runDirectory, attemptId);
+        }
+    }
+
+    private string? RunDirectoryOf(SqliteTransaction tx, string stepRunId) =>
+        Scalar(tx, "SELECT r.store_path FROM step_runs s JOIN runs r ON r.id = s.run_id WHERE s.id = @id;", ("@id", stepRunId)) is string storePath
+            ? data.RunDirectory(storePath)
+            : null;
 
     /// <summary>Applies the state writes of a successful result (RF-028); without a <see cref="FlowState"/>
     /// (M1 compositions) a result that writes state is refused as undeclared.</summary>
@@ -325,7 +394,7 @@ public sealed class AttemptLedger(
     private OutputVerdict CheckOutputs(SqliteTransaction tx, string stepRunId, AttemptResult result)
     {
         var stepType = Scalar(tx, "SELECT step_type_version_id FROM step_runs WHERE id = @id;", ("@id", stepRunId)) as string;
-        var verdict = outputs.Check(stepType, result.OutputsJson);
+        var verdict = outputs.Check(stepType, result.OutputsJson, result.SpilledOutputs as IReadOnlyCollection<string>);
         if (verdict.FailureCategory is not null)
         {
             Log.OutputsRefused(logger, result.Attempt.AttemptId, stepRunId, stepType ?? "-", verdict.Cause,
@@ -442,4 +511,8 @@ internal static partial class Log
     [LoggerMessage(EventId = 2103, EventName = "AttemptStateRefused", Level = LogLevel.Warning,
         Message = "Attempt {AttemptId} of step run {StepRunId} failed: its state write was refused ({Cause}, variable {Variable})")]
     public static partial void StateRefused(ILogger logger, string attemptId, string stepRunId, string cause, string variable);
+
+    [LoggerMessage(EventId = 2104, EventName = "AttemptFilesRefused", Level = LogLevel.Warning,
+        Message = "Attempt {AttemptId} of step run {StepRunId} failed: its files do not match its outputs ({Cause}): {Details}")]
+    public static partial void FilesRefused(ILogger logger, string attemptId, string stepRunId, string cause, string details);
 }

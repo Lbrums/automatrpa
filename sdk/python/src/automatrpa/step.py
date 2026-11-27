@@ -253,13 +253,15 @@ class StepContext:
 
     def table(self, relative: str, rows: Iterable[Sequence[Any]]) -> dict[str, Any]:
         """Writes the rows of a ``table`` output as JSON lines, one array per row in column order, and returns
-        its value (RF-010, DEC-39). The core checks the rows against the manifest's columns."""
+        its value (RF-010, DEC-39). The core checks the rows against the manifest's columns; ``None`` is an empty
+        cell. The lines are compact JSON; a table is always a file, whatever its size (CA-010.3)."""
         target = self.path(relative)
         target.parent.mkdir(parents=True, exist_ok=True)
         count = 0
         with target.open("w", encoding="utf-8", newline="\n") as out:
             for row in rows:
-                out.write(json.dumps(encode(list(row), f"{relative} row {count + 1}"), ensure_ascii=False))
+                encoded = encode(list(row), f"{relative} row {count + 1}")
+                out.write(json.dumps(encoded, ensure_ascii=False, separators=(",", ":")))
                 out.write("\n")
                 count += 1
         return {"path": relative, "row_count": count}

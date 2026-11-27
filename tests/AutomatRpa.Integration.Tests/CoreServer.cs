@@ -126,7 +126,8 @@ internal sealed class CoreServer : IAsyncDisposable
         var hub = new AgentSessionHub(connection, ledger, new AgentStateHistory(connection, clock), new DiscardingLogs(), options ?? new AgentSessionOptions(), clock);
         var credentials = new AgentCredentials(connection, new AutomatRpa.Core.Audit.AuditTrail(connection, clock), clock);
         var channel = new AgentChannelService(hub, context =>
-            context.GetHttpContext().Connection.ClientCertificate is { } certificate ? CertificateFingerprints.Of(certificate) : null, credentials);
+            context.GetHttpContext().Connection.ClientCertificate is { } certificate ? CertificateFingerprints.Of(certificate) : null, credentials,
+            files: new RunStoreFiles(connection, data));
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();

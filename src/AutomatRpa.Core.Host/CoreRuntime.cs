@@ -267,7 +267,12 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var catalogConnection = Local();
                 var stepTypes = new StepTypeStore(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock);
                 var channel = new AgentChannelService(hub, call =>
-                    call.GetHttpContext().Connection.ClientCertificate is { } client ? CertificateFingerprints.Of(client) : null, credentials, stepTypes);
+                    call.GetHttpContext().Connection.ClientCertificate is { } client ? CertificateFingerprints.Of(client) : null, credentials, stepTypes,
+                    new RunStoreFiles(sessions, data, new AttemptFileLimits
+                    {
+                        MaxFileBytes = (long)options.Sessions.Limits.MaxAttemptFileBytes,
+                        MaxAttemptBytes = (long)options.Sessions.Limits.MaxAttemptFilesBytes,
+                    }));
 
                 var builder = WebApplication.CreateSlimBuilder();
                 builder.Logging.ClearProviders();

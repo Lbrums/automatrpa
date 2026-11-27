@@ -40,6 +40,27 @@ def handle(ctx: StepContext) -> dict[str, object] | None:
         while True:
             if ctx.wait_cancelled(0.1) and mode == "graceful":
                 ctx.raise_if_cancelled()
+    if mode == "table":
+        # RF-010, CA-010.3: rows well above the inline limit, written with ctx.table; one cell holds the secret.
+        rows = int(ctx.inputs.get("rows", 3))
+        token = ctx.credentials["auth"]["token"]
+        lines = ([i, f"row {i} " + "x" * 40, token if i == 1 else "plain"] for i in range(1, rows + 1))
+        (ctx.work_dir / "shot.png").write_bytes(bytes(range(256)) * 4)
+        ctx.keep("shot.png", name="screen", media_type="image/png")
+        (ctx.work_dir / "out").mkdir()
+        (ctx.work_dir / "out" / "report.bin").write_bytes(b"\x00\x01binary")
+        return {
+            "rows": ctx.table("rows.jsonl", lines),
+            "report": ctx.artifact("out/report.bin", media_type="application/octet-stream"),
+        }
+    if mode == "big_output":
+        return {"text": "y" * (2 * 1024 * 1024), "small": 1}
+    if mode == "escape":
+        return {"report": {"path": ctx.inputs["escape_path"]}}
+    if mode == "link":
+        target = Path(ctx.inputs["outside"])
+        (ctx.work_dir / "link.bin").symlink_to(target)
+        return {"report": {"path": "link.bin"}}
     raise CancelledError  # an unknown mode: end without a result
 
 

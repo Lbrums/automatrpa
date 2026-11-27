@@ -13,7 +13,9 @@ namespace AutomatRpa.Agent.Steps;
 /// Never a command line through a shell (DEC-89, Q-ST.4).</summary>
 /// <param name="FileName">The interpreter or the executable.</param>
 /// <param name="Arguments">Its arguments, each passed as one argument.</param>
-public sealed record StepProgram(string FileName, IReadOnlyList<string> Arguments);
+/// <param name="OutputTypes">The type of each output of the manifest (for example <c>table</c>), so the agent knows
+/// which outputs name files (RF-010); null when unknown.</param>
+public sealed record StepProgram(string FileName, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string>? OutputTypes = null);
 
 /// <summary>Finds the program of a dispatched step type version: the catalog interpreter plus the entry point for
 /// <c>python</c>, or the entry file for <c>executable</c> (DEC-89). The step-type files and the Python catalog
@@ -38,13 +40,16 @@ public interface IStepLogSink
 /// stderr is an unstructured log. Inputs and credentials travel only on stdin: never in arguments or environment
 /// variables (RF-011, RNF-003).</summary>
 /// <remarks>The isolation of ADR-006 (Job Object, slot account, Low integrity) wraps the start on Windows in M2.
-/// The attempt directory is created here and removed once the process ended (CA-012.4); the upload of the
-/// files a step leaves for the core (artifacts and tables, RF-010, M4) will run before that removal.</remarks>
+/// The attempt directory is created here and removed once the process ended (CA-012.4); before that removal, the
+/// files a successful step leaves for the core (tables and artifacts, RF-010) are copied to
+/// <paramref name="filesRoot"/>, where the outbox takes them with the result.</remarks>
 public sealed class StepProcessLauncher(IStepProgramResolver programs, string attemptsRoot, IStepLogSink logs, TimeProvider clock, IStepHost? host = null,
-    AttemptLimits? limits = null) : IStepLauncher
+    AttemptLimits? limits = null, string? filesRoot = null, AttemptFileLimits? fileLimits = null) : IStepLauncher
 {
     private readonly IStepHost host = host ?? new PlainStepHost();
     private readonly AttemptLimits limits = limits ?? AttemptLimits.Default;
+    private readonly string filesRoot = filesRoot ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(attemptsRoot))!, "attempt-files");
+    private readonly AttemptFileLimits fileLimits = fileLimits ?? AttemptFileLimits.Default;
 
     /// <summary>The only step contract version of this release (DEC-89).</summary>
     public const int ProtocolVersion = 1;
@@ -74,7 +79,12 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
             throw;
         }
 
-        var running = new StepProcess(process, dispatch, workDir, logs, clock);
+        var running = new StepProcess(process, dispatch, workDir, logs, clock)
+        {
+            OutputTypes = program.OutputTypes,
+            Staging = Path.Combine(filesRoot, AttemptFolder(dispatch.Attempt.AttemptId)),
+            FileLimits = fileLimits,
+        };
         running.Begin();
         return Task.FromResult<IStepProcess>(running);
     }
@@ -118,6 +128,12 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
 
         public Task<StepOutcome> Completion => done.Task;
 
+        public IReadOnlyDictionary<string, string>? OutputTypes { get; init; }
+
+        public required string Staging { get; init; }
+
+        public required AttemptFileLimits FileLimits { get; init; }
+
         public void Begin()
         {
             var startLine = StartMessage().ToJsonString();
@@ -154,8 +170,45 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
             await watch.ConfigureAwait(false);
             var outcome = FinalOutcome();
             process.Dispose();
+            outcome = CollectFiles(outcome);
             await RemoveWorkDirAsync().ConfigureAwait(false);
             done.TrySetResult(outcome);
+        }
+
+        /// <summary>RF-010: the files of a successful result leave the attempt directory before it is removed. A failure
+        /// to read them fails the attempt as permanent: the step named a file it did not write as the contract says.</summary>
+        private StepOutcome CollectFiles(StepOutcome outcome)
+        {
+            try
+            {
+                if (Directory.Exists(Staging))
+                {
+                    Directory.Delete(Staging, recursive: true);
+                }
+
+                var collected = AttemptFileCollector.Collect(outcome, workDir, Staging, OutputTypes, Mask, FileLimits);
+                if (collected.FilesDirectory is null && Directory.Exists(Staging))
+                {
+                    Directory.Delete(Staging, recursive: true);
+                }
+
+                if (collected.Outcome != outcome.Outcome)
+                {
+                    Log(LogLevel.Error, LogSource.Agent, collected.Message, string.Empty);
+                }
+
+                return collected;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log(LogLevel.Error, LogSource.Agent, "the files of the result could not be read: " + e.GetType().Name, string.Empty);
+                if (Directory.Exists(Staging))
+                {
+                    Directory.Delete(Staging, recursive: true);
+                }
+
+                return new StepOutcome(Outcome.Failed, FailureCategory.Permanent, Message: "the files of the result could not be read");
+            }
         }
 
         /// <summary>Removes the attempt directory once the process ended, whatever the outcome (CA-012.4).</summary>
@@ -268,7 +321,8 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
                 case "result" when message["outputs"] is JsonObject outputs:
                     // RF-028: state writes travel with the result and are masked like the outputs.
                     Report(new StepOutcome(Outcome.Succeeded, OutputsJson: Mask(outputs.ToJsonString()),
-                        StateJson: message["state"] is JsonObject state ? Mask(state.ToJsonString()) : string.Empty));
+                        StateJson: message["state"] is JsonObject state ? Mask(state.ToJsonString()) : string.Empty,
+                        ArtifactsJson: message["artifacts"] is JsonArray kept && kept.Count > 0 ? Mask(kept.ToJsonString()) : string.Empty));
                     break;
                 case "error" when (string?)message["category"] is "transient" or "permanent":
                     // Timeout, interrupted and internal are the platform's, never the step's (Q-ST.2).
