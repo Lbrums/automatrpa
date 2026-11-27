@@ -26,5 +26,5 @@ public sealed record RunRetention(TimeSpan Data, TimeSpan Detail, TimeSpan Summa
 public interface IRetentionSettings
 {
     /// <summary>The retention of <paramref name="environmentId"/>.</summary>
-    RunRetention Of(string environmentId);
+    RunRetention Retention(string environmentId);
 }

@@ -324,15 +324,25 @@ public static class RunRoutes
                 : new IdempotencyClaim($"user:{caller.UserId}:runs.create", idempotencyKey, "sha256:" + Hex(Encoding.UTF8.GetBytes(body.ToJsonString())),
                     services.IdempotencyLifetime);
             RunTrigger triggered;
-            RunView? run;
+            JsonObject? run;
             try
             {
                 lock (Gate)
                 {
                     triggered = queue.Trigger(request, claim, id => audit.Append(new AuditEntry("user", caller.UserId, caller.Username, "run.create", "run", id, flow.Key,
                         flow.EnvironmentId, "api", "allowed", http.TraceIdentifier,
-                        new JsonObject { ["flowId"] = flow.Id, ["version"] = version.Number }.ToJsonString())));
-                    run = queries.Run(triggered.RunId);
+                        new JsonObject { ["flowId"] = flow.Id, ["version"] = version.Number }.ToJsonString())),
+                        // CA-008.5: the drop is recorded with the decision, in the same transaction.
+                        active => audit.Append(new AuditEntry("user", caller.UserId, caller.Username, "run.dropped", "flow", flow.Id, flow.Key,
+                            flow.EnvironmentId, "api", "allowed", http.TraceIdentifier, new JsonObject
+                            {
+                                ["code"] = "run.dropped_by_overlap_policy",
+                                ["overlapPolicy"] = "drop",
+                                ["version"] = version.Number,
+                                ["triggerKind"] = request.Trigger == TriggerKind.Manual ? "manual" : "api",
+                                ["activeRunIds"] = new JsonArray([.. active.Select(a => (JsonNode)a)]),
+                            }.ToJsonString())));
+                    run = triggered.Dropped ? null : RunJson(http, queries.Run(triggered.RunId)!);
                 }
             }
             catch (IdempotencyKeyReusedException)
@@ -340,14 +350,20 @@ public static class RunRoutes
                 return PublicApi.ProblemResult(http, 422, "idempotency_key_reused", "The idempotency key was used with another request", null);
             }
 
+            if (triggered.Dropped)
+            {
+                return PublicApi.ProblemResult(http, 409, "run.dropped_by_overlap_policy",
+                    "The flow already has a run queued or running and its overlap policy discards new requests", null);
+            }
+
             if (triggered.Replayed)
             {
                 http.Response.Headers["Idempotent-Replayed"] = "true";
-                return Json(RunJson(http, run!));
+                return Json(run!);
             }
 
             http.Response.Headers.Location = $"{PublicApi.Prefix}/runs/{triggered.RunId}";
-            return Json(RunJson(http, run!), 201);
+            return Json(run!, 201);
         }
 
         public IResult GetRun(HttpContext http, string runId)
@@ -828,9 +844,13 @@ public static class RunRoutes
             JsonNode? queued = null;
             if (run.State == "queued")
             {
-                // The dispatcher takes queued runs only under the global limit (RunDispatcher): that is the reason a
-                // queued run waits until per-flow limits arrive (M4).
-                queued = new JsonObject { ["position"] = queries.QueuePosition(run.PriorityRank, run.QueueSeq), ["reason"] = "waiting_global_limit" };
+                // A queued run waits for its flow's own limit (its policy and max_concurrent_runs, CA-008.2) or else
+                // for the global one (RunDispatcher).
+                queued = new JsonObject
+                {
+                    ["position"] = queries.QueuePosition(run.PriorityRank, run.QueueSeq),
+                    ["reason"] = queue.FlowAtLimit(run.FlowId) ? "waiting_flow_limit" : "waiting_global_limit",
+                };
             }
 
             return new JsonObject

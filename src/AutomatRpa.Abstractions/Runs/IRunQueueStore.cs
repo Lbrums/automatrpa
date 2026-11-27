@@ -60,16 +60,45 @@ public sealed record RunParameterValue(string Name, string Type, string ValueJso
 /// <param name="QueueSeq">Its arrival order, unique in the installation.</param>
 public sealed record DispatchedRun(string RunId, RunPriority Priority, long QueueSeq);
 
+/// <summary>A request the overlap policy <c>drop</c> of its flow discarded (RF-008, CA-008.5): the flow already had
+/// a run queued or running, and no run was created.</summary>
+public sealed class RunDroppedException : InvalidOperationException
+{
+    /// <summary>Creates the exception.</summary>
+    public RunDroppedException(string flowId, IReadOnlyList<string> activeRunIds)
+        : base($"the flow {flowId} already has a run queued or running and its overlap policy is drop: the request was discarded")
+    {
+        FlowId = flowId;
+        ActiveRunIds = activeRunIds;
+    }
+
+    /// <summary>The flow.</summary>
+    public string FlowId { get; }
+
+    /// <summary>The runs of the flow, queued or running, that caused the drop.</summary>
+    public IReadOnlyList<string> ActiveRunIds { get; }
+}
+
 /// <summary>The persistent run queue (RF-008), exposed by the orchestration module, which owns the runs. The
 /// queue is the set of queued runs: there is no queue table (Data model, section 6.5).</summary>
 public interface IRunQueueStore
 {
-    /// <summary>Records a new queued run and its arrival order, and commits before returning (AP-05).</summary>
+    /// <summary>Records a new queued run and its arrival order, and commits before returning (AP-05). The run's
+    /// deadline in the queue comes from the flow's maximum wait (CA-008.6).</summary>
     /// <returns>The run id.</returns>
+    /// <exception cref="RunDroppedException">The flow's overlap policy is <c>drop</c> and it already has a run
+    /// queued or running (CA-008.5): nothing was created, and the caller records the drop (the API in the audit
+    /// trail, a schedule in its fire record).</exception>
     string Enqueue(RunRequest request);
 
     /// <summary>In one transaction: if fewer than <paramref name="globalLimit"/> runs of the installation are
-    /// running, moves the next queued run (priority, then arrival) to running.</summary>
-    /// <returns>The run that left the queue, or null when the limit is reached or nothing waits.</returns>
+    /// running, moves the next queued run (priority, then arrival) whose flow is under its own limit to running
+    /// (CA-008.1, CA-008.2). A run past its queue deadline never starts.</summary>
+    /// <returns>The run that left the queue, or null when the limit is reached or nothing eligible waits.</returns>
     DispatchedRun? StartNext(int globalLimit);
+
+    /// <summary>Ends every queued run past its queue deadline as <c>expired</c> (CA-008.6), each with its result in
+    /// the run store and its transition in the state history.</summary>
+    /// <returns>The runs that expired, in queue order.</returns>
+    IReadOnlyList<string> ExpireOverdue();
 }

@@ -20,9 +20,9 @@ public sealed class RetentionTests
             with: { name: '${{ config.base_url + "/x" }}' }
         """;
 
-    private sealed class Retention(RunRetention value) : IRetentionSettings
+    private sealed class FixedRetention(RunRetention value) : IRetentionSettings
     {
-        public RunRetention Of(string environmentId) => value;
+        public RunRetention Retention(string environmentId) => value;
     }
 
     private sealed class Trail : IAuditTrail
@@ -66,7 +66,7 @@ public sealed class RetentionTests
         var directory = h.Data.RunDirectory((string)h.Db.Scalar($"SELECT store_path FROM runs WHERE id = '{run}'")!);
         Assert.True(Directory.Exists(directory));
         var trail = new Trail();
-        var purge = new RunPurge(h.Db.Connection, h.Data, h.Db.Clock, new Retention(new RunRetention(TimeSpan.FromDays(1), TimeSpan.FromDays(2), TimeSpan.FromDays(3))), trail);
+        var purge = new RunPurge(h.Db.Connection, h.Data, h.Db.Clock, new FixedRetention(new RunRetention(TimeSpan.FromDays(1), TimeSpan.FromDays(2), TimeSpan.FromDays(3))), trail);
 
         Assert.Equal(new PurgeResult(0, 0, 0), purge.Pass());
         Assert.NotNull(h.Db.Scalar($"SELECT data_expires_at FROM runs WHERE id = '{run}'"));
@@ -96,7 +96,7 @@ public sealed class RetentionTests
         using var h = new Harness();
         h.Config["base_url"] = "\"u\"";
         var run = h.Start(Yaml);
-        var purge = new RunPurge(h.Db.Connection, h.Data, h.Db.Clock, new Retention(new RunRetention(TimeSpan.FromDays(1), TimeSpan.FromDays(1), TimeSpan.FromDays(1))), new Trail());
+        var purge = new RunPurge(h.Db.Connection, h.Data, h.Db.Clock, new FixedRetention(new RunRetention(TimeSpan.FromDays(1), TimeSpan.FromDays(1), TimeSpan.FromDays(1))), new Trail());
 
         h.Db.Clock.Now += TimeSpan.FromDays(400);
 

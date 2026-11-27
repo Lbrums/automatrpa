@@ -303,7 +303,8 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var secrets = new SecretService(secretsConnection, openedVault, new AuditTrail(secretsConnection, clock), new EnvironmentKinds(secretsConnection), clock);
                 var scheduling = new SchedulingLoop(
                     new RunDispatcher(queue, DispatchLimits.InstallerDefault(Environment.ProcessorCount)),
-                    new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets, cancel: channel.CancelAsync),
+                    new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets, cancel: channel.CancelAsync,
+                        waits: new StepRunWaits(engineConnection)),
                     () => channel.CheckLostAsync(),
                     error => options.Log.WriteLine($"a scheduling pass failed: {error.GetType().Name}: {error.Message}"),
                     () =>

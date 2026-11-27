@@ -80,7 +80,7 @@ public sealed class ConfigValues(SqliteConnection connection, TimeProvider clock
     }
 
     /// <inheritdoc />
-    public RunRetention Of(string environmentId)
+    public RunRetention Retention(string environmentId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(environmentId);
         TimeSpan Days(string key, TimeSpan fallback)

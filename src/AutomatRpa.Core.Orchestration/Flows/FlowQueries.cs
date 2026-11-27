@@ -18,8 +18,18 @@ public sealed record FlowRecord(
     string Id, string EnvironmentId, string FolderId, string Key, string? Description, FlowVersionRecord? ActiveVersion, FlowSettingsRecord? Settings,
     long CreatedAt, long? ArchivedAt, long Version);
 
-/// <summary>The runtime settings of a flow (<c>flow_settings</c>).</summary>
-public sealed record FlowSettingsRecord(long? MaxConcurrentRuns, string OverlapPolicy, long? MaxQueueWaitMs, string DefaultPriority);
+/// <summary>The runtime settings of a flow (<c>flow_settings</c>; RF-008).</summary>
+/// <param name="MaxConcurrentRuns">Most runs of the flow running at once under the policy <c>allow</c>; null for
+/// no limit of the flow (the global limit only).</param>
+/// <param name="OverlapPolicy"><c>allow</c>, <c>queue</c> or <c>drop</c> (CA-008.5).</param>
+/// <param name="MaxQueueWaitMs">Longest wait in the queue before the run expires (CA-008.6); null for no limit.</param>
+/// <param name="DefaultPriority">The priority of a trigger that gives none: <c>high</c>, <c>normal</c> or <c>low</c>.</param>
+public sealed record FlowSettingsRecord(long? MaxConcurrentRuns, string OverlapPolicy, long? MaxQueueWaitMs, string DefaultPriority)
+{
+    /// <summary>The settings of a flow that has no <c>flow_settings</c> row: the column defaults of the data model
+    /// (no limit of the flow, policy <c>queue</c>, no maximum wait, priority <c>normal</c>).</summary>
+    public static FlowSettingsRecord Defaults { get; } = new(null, "queue", null, "normal");
+}
 
 /// <summary>A flow version (<c>flow_versions</c>); the content only when it was asked for.</summary>
 public sealed record FlowVersionRecord(

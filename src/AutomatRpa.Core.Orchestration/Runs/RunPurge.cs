@@ -39,7 +39,7 @@ public sealed class RunPurge(SqliteConnection connection, RunDataRoot data, Time
         {
             if (!retentions.TryGetValue(environment, out var found))
             {
-                found = retention.Of(environment);
+                found = retention.Retention(environment);
                 retentions[environment] = found;
             }
 

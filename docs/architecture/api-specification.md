@@ -195,7 +195,7 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `POST /flows/validate` | Validar sem publicar: os diagnósticos são os da publicação | `ide.use` | CA-001.3, CA-025.2 | ✔ |
 | `GET /flows/{id}` | Fluxo, versão ativa e configuração | `history.view` | RF-016 | ✔ |
 | `PATCH /flows/{id}` | Mover de pasta, descrever, arquivar | `ide.use` | RF-019 | |
-| `GET, PUT /flows/{id}/settings` | Limite de simultâneas, sobreposição, espera máxima, prioridade | `flow.settings.manage` | RF-008 | |
+| `GET, PUT /flows/{id}/settings` | Limite de simultâneas, sobreposição, espera máxima, prioridade | `flow.settings.manage` | RF-008 | ✔ |
 | `GET, PUT /flows/{id}/notifications` | Quem é avisado em falha, expiração ou agenda perdida | `flow.settings.manage` | DEC-43 | |
 | `GET, POST /flows/{id}/versions` | Listar; salvar versão | `definition.read`; `ide.use` | CA-001.1, CA-025.6 | ✔ |
 | `GET /flow-versions/{id}`; `GET /flow-versions/{id}/content` | Uma versão; o texto (`text/yaml`), para a exportação compatível com Git (DEC-28) | `definition.read` | RF-025 | ✔ |
