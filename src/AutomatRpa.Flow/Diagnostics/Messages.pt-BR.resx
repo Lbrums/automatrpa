@@ -43,10 +43,22 @@
   <data name="flow.unknown_credential" xml:space="preserve"><value>'{step_type}' não declara a credencial '{credential}'; declaradas: {declared}.</value></data>
   <data name="flow.type_mismatch" xml:space="preserve"><value>Era esperado um valor do tipo {expected}, mas este é {actual}.</value></data>
   <data name="flow.not_interpolable" xml:space="preserve"><value>Um valor do tipo {type} não pode ser escrito dentro de um texto.</value></data>
+  <data name="flow.otherwise_not_last" xml:space="preserve"><value>O ramo otherwise precisa ser o último ramo de um choose, e um choose tem no máximo um.</value></data>
+  <data name="flow.expression_required" xml:space="preserve"><value>'{member}' precisa ser uma expressão inteira em ${{ }}.</value></data>
+  <data name="flow.branch_outputs_mismatch" xml:space="preserve"><value>Todos os ramos de '{block}' precisam fornecer as mesmas saídas: esperadas [{expected}], este ramo fornece [{actual}].</value></data>
+  <data name="flow.output_type_conflict" xml:space="preserve"><value>A saída '{output}' de '{block}' tem tipos diferentes nos ramos: {types}.</value></data>
+  <data name="flow.outputs_without_otherwise" xml:space="preserve"><value>'{block}' declara saídas, mas não tem ramo otherwise: quando nenhuma condição for verdadeira, as saídas faltariam.</value></data>
+  <data name="flow.reserved_name" xml:space="preserve"><value>'{name}' é uma palavra reservada ou um nome do contexto e não pode nomear a variável do laço.</value></data>
+  <data name="flow.max_parallel_serial" xml:space="preserve"><value>max_parallel só vale para um laço com mode: parallel.</value></data>
+  <data name="flow.unknown_flow" xml:space="preserve"><value>O fluxo '{flow}' não está publicado neste ambiente.</value></data>
+  <data name="flow.unknown_flow_version" xml:space="preserve"><value>O fluxo '{flow}' não tem a versão publicada {version}; versões publicadas: {published}.</value></data>
+  <data name="flow.missing_param" xml:space="preserve"><value>O parâmetro '{param}' de '{flow}' é obrigatório.</value></data>
+  <data name="flow.unknown_param" xml:space="preserve"><value>'{param}' não é um parâmetro deste fluxo; os parâmetros são: {expected}.</value></data>
+  <data name="flow.retry_interval" xml:space="preserve"><value>O maior intervalo entre tentativas ({max_interval}) é menor que o primeiro ({initial}).</value></data>
   <data name="expression.unclosed" xml:space="preserve"><value>A expressão que começa no caractere {offset} não tem o }} de fechamento.</value></data>
   <data name="expression.syntax" xml:space="preserve"><value>A expressão está malformada no caractere {offset}.</value></data>
   <data name="expression.undefined" xml:space="preserve"><value>'{name}' não está definido aqui.</value></data>
-  <data name="expression.step_not_visible" xml:space="preserve"><value>A etapa '{step}' não é visível aqui: só as etapas anteriores podem ser usadas.</value></data>
+  <data name="expression.step_not_visible" xml:space="preserve"><value>A etapa '{step}' não é visível aqui: só as etapas concluídas antes deste ponto podem ser usadas; uma etapa dentro de uma condição, de um bloco protegido ou de um laço só é vista fora dele pelas saídas do bloco.</value></data>
   <data name="expression.no_overload" xml:space="preserve"><value>'{operator}' não pode ser aplicado a ({types}).</value></data>
   <data name="expression.too_long" xml:space="preserve"><value>A expressão passa do limite de {limit} caracteres.</value></data>
   <data name="expression.invalid" xml:space="preserve"><value>A expressão não é válida no caractere {offset}.</value></data>

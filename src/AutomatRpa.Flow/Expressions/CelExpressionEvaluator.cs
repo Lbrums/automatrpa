@@ -235,6 +235,7 @@ public sealed class CelExpressionEvaluator : IExpressionEvaluator
             // Cel.NET uses the zone of the value instead, so the value goes in UTC (ADR-005, workarounds).
             "datetime" => TimestampT.TimestampOf(ParseDateTime((string)value!).ToInstant().InUtc()),
             "list" when value is JsonArray items => items.Select(i => type.Item is null ? Json(i) : ToNative(type.Item, i)).ToList(),
+            // FlowType.Dynamic (configuration, subflow outputs), objects, tables and artifacts: untyped JSON.
             _ => Json(value),
         };
     }
