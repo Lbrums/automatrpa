@@ -41,6 +41,8 @@ tags:
     description: Recurrence rules and calendars (RF-007, RF-022).
   - name: Secrets
     description: Write-only secrets; metadata only on the way out (RF-011).
+  - name: State
+    description: Persistent variables of flows and global ones per environment; corrections are audited (RF-028).
   - name: Events
     description: Real-time notices over Server-Sent Events (ADR-009).
   - name: Health
@@ -1099,6 +1101,151 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /state/variables:
+    get:
+      tags: [State]
+      operationId: listStateVariables
+      summary: The persistent variables of an environment, with their values
+      description: |
+        Flow variables and global ones (RF-028), ordered by scope, flow and name. Values are returned: state never
+        holds secrets. The caller needs `state.manage` on the whole environment; naming one where it lacks it
+        answers 403, audited.
+      x-permission: state.manage
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+        - name: flowId
+          in: query
+          description: Only the variables of this flow.
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The variables.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StateVariableList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    post:
+      tags: [State]
+      operationId: declareGlobalStateVariable
+      summary: Declare a global variable of an environment, with its writers (provisional, DEC-121)
+      description: |
+        Provisional (DEC-121). A global variable is declared by an administrator with its type, first value and
+        the flows of the environment that may write it (CA-028.4); flow variables are declared by their flow. A
+        name in use in the environment answers 409 `resource.name_taken`; a writer that is not a flow of the
+        environment, 422 `state.writer_unknown`; a value not of the type, 422 `state.value_wrong_type`; a value
+        over 64 KiB in its encoding, 422 `state.value_too_large`.
+      x-permission: state.manage
+      x-audit: state.variable.declare
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewGlobalStateVariable' }
+      responses:
+        '201':
+          description: Declared.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StateVariable' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /state/variables/{variableId}:
+    get:
+      tags: [State]
+      operationId: getStateVariable
+      summary: One persistent variable, with its value
+      description: A variable of an environment where the caller holds no role answers 404.
+      x-permission: state.manage
+      parameters:
+        - $ref: '#/components/parameters/VariableId'
+      responses:
+        '200':
+          description: The variable.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StateVariable' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    put:
+      tags: [State]
+      operationId: correctStateVariable
+      summary: Correct the value of a variable by hand, audited (CA-028.6)
+      description: |
+        Needs `If-Match` with the `revision` of the variable (412 when stale, 428 when missing). The value must be
+        of the variable's type (422 `state.value_wrong_type`) and at most 64 KiB in its encoding (422
+        `state.value_too_large`). `writers` replaces the writers of a global variable. Audited in the same
+        transaction as `state.variable.correct`, with the variable and its old and new revisions, never the value.
+      x-permission: state.manage
+      x-audit: state.variable.correct
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/VariableId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StateVariableCorrection' }
+      responses:
+        '200':
+          description: Corrected, with the new revision.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StateVariable' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    delete:
+      tags: [State]
+      operationId: clearStateVariable
+      summary: Clear a variable, audited
+      description: |
+        A flow variable returns to the default its flow declares; a global one is removed with its writers.
+        `If-Match` is optional; a stale one answers 412. Audited as `state.variable.clear`, never with the value.
+      x-permission: state.manage
+      x-audit: state.variable.clear
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/VariableId'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Cleared. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /events:
     get:
       tags: [Events]
@@ -1274,6 +1421,12 @@ components:
       schema: { type: string, format: uuid }
     GrantId:
       name: grantId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+    VariableId:
+      name: variableId
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -1870,6 +2023,63 @@ components:
           $ref: '#/components/schemas/EnvironmentName'
           description: Required in mixed mode; implied otherwise.
         folderId: { type: [string, 'null'], format: uuid, description: 'Omitted or null: the whole environment.' }
+    StateVariable:
+      type: object
+      description: |
+        A persistent variable (RF-028). Its value is in the value encoding of the step contract (decimal as text,
+        datetime as RFC 3339); null before the first write. State never holds secrets.
+      additionalProperties: false
+      required: [id, environment, scope, flowId, name, type, value, writers, revision, updatedBy, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        environment: { $ref: '#/components/schemas/EnvironmentName' }
+        scope: { type: string, enum: [flow, global] }
+        flowId: { type: [string, 'null'], format: uuid, description: 'The flow of a flow variable; null for a global one.' }
+        name: { type: string }
+        type: { type: string, description: 'A type of the flow format, such as decimal or list<int>.' }
+        value:
+          description: The current value, of the variable's type.
+        writers:
+          type: array
+          description: The flows that may write a global variable (CA-028.4); empty for a flow variable.
+          items: { type: string, format: uuid }
+        revision: { type: integer, description: 'Grows at every write; the `ETag` of the variable.' }
+        updatedBy: { type: string, description: 'Who wrote it last: `step_run:<id>` or `user:<id>`.' }
+        updatedAt: { type: string, format: date-time }
+    StateVariableList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/StateVariable' } }
+    NewGlobalStateVariable:
+      type: object
+      description: Provisional (DEC-121).
+      required: [scope, name, type]
+      properties:
+        environment:
+          $ref: '#/components/schemas/EnvironmentName'
+          description: Required in mixed mode; implied otherwise.
+        scope: { type: string, enum: [global] }
+        name: { type: string, pattern: '^[a-z][a-z0-9_]*$', maxLength: 64 }
+        type: { type: string, description: 'A type of the flow format, such as decimal or list<int>.' }
+        value:
+          description: The first value, of the type; omitted or null means never written.
+        writers:
+          type: array
+          maxItems: 200
+          description: Flows of the environment that may write it.
+          items: { type: string, format: uuid }
+    StateVariableCorrection:
+      type: object
+      required: [value]
+      properties:
+        value:
+          description: The new value, of the variable's type; null means never written.
+        writers:
+          type: array
+          maxItems: 200
+          description: Only for a global variable; replaces its writers.
+          items: { type: string, format: uuid }
     RunPage:
       type: object
       required: [items, page, position]

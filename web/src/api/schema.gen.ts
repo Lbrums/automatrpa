@@ -576,6 +576,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/state/variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The persistent variables of an environment, with their values
+         * @description Flow variables and global ones (RF-028), ordered by scope, flow and name. Values are returned: state never
+         *     holds secrets. The caller needs `state.manage` on the whole environment; naming one where it lacks it
+         *     answers 403, audited.
+         */
+        get: operations["listStateVariables"];
+        put?: never;
+        /**
+         * Declare a global variable of an environment, with its writers (provisional, DEC-121)
+         * @description Provisional (DEC-121). A global variable is declared by an administrator with its type, first value and
+         *     the flows of the environment that may write it (CA-028.4); flow variables are declared by their flow. A
+         *     name in use in the environment answers 409 `resource.name_taken`; a writer that is not a flow of the
+         *     environment, 422 `state.writer_unknown`; a value not of the type, 422 `state.value_wrong_type`; a value
+         *     over 64 KiB in its encoding, 422 `state.value_too_large`.
+         */
+        post: operations["declareGlobalStateVariable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/state/variables/{variableId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One persistent variable, with its value
+         * @description A variable of an environment where the caller holds no role answers 404.
+         */
+        get: operations["getStateVariable"];
+        /**
+         * Correct the value of a variable by hand, audited (CA-028.6)
+         * @description Needs `If-Match` with the `revision` of the variable (412 when stale, 428 when missing). The value must be
+         *     of the variable's type (422 `state.value_wrong_type`) and at most 64 KiB in its encoding (422
+         *     `state.value_too_large`). `writers` replaces the writers of a global variable. Audited in the same
+         *     transaction as `state.variable.correct`, with the variable and its old and new revisions, never the value.
+         */
+        put: operations["correctStateVariable"];
+        post?: never;
+        /**
+         * Clear a variable, audited
+         * @description A flow variable returns to the default its flow declares; a global one is removed with its writers.
+         *     `If-Match` is optional; a stale one answers 412. Audited as `state.variable.clear`, never with the value.
+         */
+        delete: operations["clearStateVariable"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/step-runs/{stepRunId}": {
         parameters: {
             query?: never;
@@ -862,6 +924,20 @@ export interface components {
             /** @description `seq` of the last line returned; use it as `after`. */
             position: number;
         };
+        /** @description Provisional (DEC-121). */
+        NewGlobalStateVariable: {
+            /** @description Required in mixed mode; implied otherwise. */
+            environment?: components["schemas"]["EnvironmentName"];
+            name: string;
+            /** @enum {string} */
+            scope: "global";
+            /** @description A type of the flow format, such as decimal or list<int>. */
+            type: string;
+            /** @description The first value, of the type; omitted or null means never written. */
+            value?: unknown;
+            /** @description Flows of the environment that may write it. */
+            writers?: string[];
+        };
         NewRoleGrant: {
             /** @description Required in mixed mode; implied otherwise. */
             environment?: components["schemas"]["EnvironmentName"];
@@ -1100,6 +1176,44 @@ export interface components {
             password: string;
             username: string;
         };
+        /**
+         * @description A persistent variable (RF-028). Its value is in the value encoding of the step contract (decimal as text,
+         *     datetime as RFC 3339); null before the first write. State never holds secrets.
+         */
+        StateVariable: {
+            environment: components["schemas"]["EnvironmentName"];
+            /**
+             * Format: uuid
+             * @description The flow of a flow variable; null for a global one.
+             */
+            flowId: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Grows at every write; the `ETag` of the variable. */
+            revision: number;
+            /** @enum {string} */
+            scope: "flow" | "global";
+            /** @description A type of the flow format, such as decimal or list<int>. */
+            type: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Who wrote it last: `step_run:<id>` or `user:<id>`. */
+            updatedBy: string;
+            /** @description The current value, of the variable's type. */
+            value: unknown;
+            /** @description The flows that may write a global variable (CA-028.4); empty for a flow variable. */
+            writers: string[];
+        };
+        StateVariableCorrection: {
+            /** @description The new value, of the variable's type; null means never written. */
+            value: unknown;
+            /** @description Only for a global variable; replaces its writers. */
+            writers?: string[];
+        };
+        StateVariableList: {
+            items: components["schemas"]["StateVariable"][];
+        };
         StepRun: {
             attempts?: components["schemas"]["Attempt"][];
             attemptsUsed?: number;
@@ -1302,6 +1416,7 @@ export interface components {
         SecretId: string;
         StepRunId: string;
         UserId: string;
+        VariableId: string;
         VersionId: string;
     };
     requestBodies: never;
@@ -2483,6 +2598,185 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listStateVariables: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+                /** @description Only the variables of this flow. */
+                flowId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The variables. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StateVariableList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    declareGlobalStateVariable: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewGlobalStateVariable"];
+            };
+        };
+        responses: {
+            /** @description Declared. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StateVariable"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getStateVariable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                variableId: components["parameters"]["VariableId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The variable. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StateVariable"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    correctStateVariable: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                variableId: components["parameters"]["VariableId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StateVariableCorrection"];
+            };
+        };
+        responses: {
+            /** @description Corrected, with the new revision. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StateVariable"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            428: components["responses"]["PreconditionRequired"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    clearStateVariable: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                variableId: components["parameters"]["VariableId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleared. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };

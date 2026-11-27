@@ -412,7 +412,7 @@ public sealed class CoreRuntime : IAsyncDisposable
     private Api.RunEventHub? events;
 
     /// <summary>The product's resource routes (RF-017): flows and flow versions, runs, step runs, attempts, logs,
-    /// the event stream (ADR-009), local users and role grants (RF-019), each with its own connection; the hub of events lives as long as the core.</summary>
+    /// the event stream (ADR-009), local users and role grants (RF-019), persistent variables (RF-028), each with its own connection; the hub of events lives as long as the core.</summary>
     private Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder> ProductRoutes()
     {
         events ??= Api.RunEventHub.Start(DatabasePath, Setup.Current, clock);
@@ -420,11 +420,13 @@ public sealed class CoreRuntime : IAsyncDisposable
         // Diagnostics fall back to pt-BR, the language v1 ships (RNF-017), when the caller names none the catalog has.
         var flows = new Api.FlowRouteServices(Open(), Setup.Current, clock, System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
         var users = new Api.UserRouteServices(Open(), Setup.Current, clock);
+        var state = new Api.StateRouteServices(Open(), Setup.Current, clock);
         return group =>
         {
             Api.RunRoutes.Map(group, runs);
             Api.FlowRoutes.Map(group, flows);
             Api.UserRoutes.Map(group, users);
+            Api.StateRoutes.Map(group, state);
         };
     }
 
