@@ -9,7 +9,20 @@ namespace AutomatRpa.Agent.Attempts;
 /// <param name="FailureCategory">The category when it failed (RF-003).</param>
 /// <param name="OutputsJson">The outputs, a JSON object.</param>
 /// <param name="Message">The error message, masked.</param>
-public sealed record StepOutcome(Outcome Outcome, FailureCategory FailureCategory = FailureCategory.Unspecified, string OutputsJson = "{}", string Message = "");
+/// <param name="StateJson">The persistent state writes of a successful step (RF-028), a JSON object; empty when none.</param>
+/// <param name="ArtifactsJson">The files the step kept besides its outputs, a JSON array of artifact values; empty when none.</param>
+public sealed record StepOutcome(Outcome Outcome, FailureCategory FailureCategory = FailureCategory.Unspecified, string OutputsJson = "{}", string Message = "", string StateJson = "",
+    string ArtifactsJson = "")
+{
+    /// <summary>The files the result names (RF-010), staged in <see cref="FilesDirectory"/>; empty when none.</summary>
+    public IReadOnlyList<FileEntry> Files { get; init; } = [];
+
+    /// <summary>The folder of the staged copies, each named by the hash of its path; null when there are none.</summary>
+    public string? FilesDirectory { get; init; }
+
+    /// <summary>The outputs moved to files because they went over the inline limit (Q-AG.1, CA-010.3).</summary>
+    public IReadOnlyList<string> SpilledOutputs { get; init; } = [];
+}
 
 /// <summary>A started step process.</summary>
 public interface IStepProcess
@@ -45,9 +58,13 @@ public interface IStepLauncher
 /// <param name="readiness">Why no attempt may start now, or null when they may: on Windows the check of the slot
 /// firewall rule (DEC-96, DEC-98), so a dispatch is refused while the rule is missing or wrong (fail closed,
 /// T-03).</param>
-public sealed class AttemptRunner(IStepLauncher launcher, AgentStateStore store, uint slots, TimeProvider clock, Func<string?>? readiness = null) : IAgentWork
+/// <param name="uploader">Uploads the files a result names before the result goes out (RF-010); null sends results
+/// without uploading.</param>
+public sealed class AttemptRunner(
+    IStepLauncher launcher, AgentStateStore store, uint slots, TimeProvider clock, Func<string?>? readiness = null, IAttemptFileUploader? uploader = null) : IAgentWork
 {
     private readonly ConcurrentDictionary<string, Running> running = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, bool> delivering = new(StringComparer.Ordinal);
 
     // Dispatches received whose process is still starting. They count as in flight from before the dispatch is
     // recorded as processed until the attempt runs or is refused: otherwise a heartbeat in between reports the
@@ -173,8 +190,115 @@ public sealed class AttemptRunner(IStepLauncher launcher, AgentStateStore store,
 
         foreach (var result in store.Pending())
         {
+            if (result.Files.Count == 0)
+            {
+                await TrySendAsync(new AgentMessage { Result = result }).ConfigureAwait(false);
+            }
+            else
+            {
+                // Uploads take time: they never hold the session's read loop, which acknowledges heartbeats (rule 3).
+                _ = Task.Run(() => DeliverAsync(result), CancellationToken.None);
+            }
+        }
+    }
+
+    /// <summary>Tasks of uploads in progress; tests wait on them.</summary>
+    internal Task Deliveries => Task.WhenAll(deliveries.Values);
+
+    /// <summary>How many deliveries ended, sent or left for the next session; tests wait on it.</summary>
+    internal int DeliveriesEnded => Volatile.Read(ref deliveriesEnded);
+
+    private int deliveriesEnded;
+
+    private readonly ConcurrentDictionary<string, Task> deliveries = new(StringComparer.Ordinal);
+
+    /// <summary>Uploads the files of <paramref name="result"/>, then sends it (RF-010). A transport failure leaves
+    /// both in the outbox for the next session. A file the core refuses for good turns the result into a failure, so
+    /// the attempt ends instead of being sent again forever: over the core's limits it fails as permanent (a retry
+    /// writes the same file), any other refusal as internal.</summary>
+    private Task DeliverAsync(StepResult result)
+    {
+        if (!delivering.TryAdd(result.ResultId, true))
+        {
+            return Task.CompletedTask;
+        }
+
+        var task = DeliverOnceAsync(result);
+        deliveries[result.ResultId] = task;
+        return task;
+    }
+
+    private async Task DeliverOnceAsync(StepResult result)
+    {
+        try
+        {
+            if (result.Files.Count > 0 && uploader is not null)
+            {
+                lock (sending)
+                {
+                    if (send is null)
+                    {
+                        return;
+                    }
+                }
+
+                var folder = store.FilesOf(result.ResultId);
+                try
+                {
+                    foreach (var file in result.Files)
+                    {
+                        var local = folder is null ? null : Path.Combine(folder, Steps.AttemptFileCollector.StagedName(file.Path));
+                        if (local is null || !File.Exists(local))
+                        {
+                            result = Rewrite(result, FailureCategory.Internal, "the agent lost the files of the result");
+                            break;
+                        }
+
+                        if (await uploader.UploadAsync(result.Attempt, file, local, CancellationToken.None).ConfigureAwait(false) == AckStatus.Stale)
+                        {
+                            // The core no longer gives the attempt to this agent: the result is refused as stale too.
+                            break;
+                        }
+                    }
+                }
+                catch (Grpc.Core.RpcException e) when (e.StatusCode is Grpc.Core.StatusCode.ResourceExhausted or Grpc.Core.StatusCode.InvalidArgument
+                    or Grpc.Core.StatusCode.PermissionDenied or Grpc.Core.StatusCode.Unimplemented)
+                {
+                    result = Rewrite(result, e.StatusCode == Grpc.Core.StatusCode.ResourceExhausted ? FailureCategory.Permanent : FailureCategory.Internal,
+                        e.StatusCode == Grpc.Core.StatusCode.ResourceExhausted ? "a file of the result goes over the core's limits" : "the core refused a file of the result");
+                }
+                catch (Exception e) when (e is Grpc.Core.RpcException or IOException or OperationCanceledException or InvalidOperationException
+                    or Credentials.CredentialException or HttpRequestException)
+                {
+                    // Not reachable now: the next session uploads again.
+                    return;
+                }
+            }
+
             await TrySendAsync(new AgentMessage { Result = result }).ConfigureAwait(false);
         }
+        finally
+        {
+            delivering.TryRemove(result.ResultId, out _);
+            deliveries.TryRemove(result.ResultId, out _);
+            Interlocked.Increment(ref deliveriesEnded);
+        }
+    }
+
+    private StepResult Rewrite(StepResult result, FailureCategory category, string message)
+    {
+        var failed = new StepResult
+        {
+            ResultId = result.ResultId,
+            Attempt = result.Attempt,
+            Outcome = Outcome.Failed,
+            FailureCategory = category,
+            Message = message,
+            FinishedAtUnixMs = result.FinishedAtUnixMs,
+            LastLogSeq = result.LastLogSeq,
+        };
+        store.Keep(failed);
+        return failed;
     }
 
     /// <inheritdoc />
@@ -215,19 +339,33 @@ public sealed class AttemptRunner(IStepLauncher launcher, AgentStateStore store,
             outcome = new StepOutcome(Outcome.Failed, FailureCategory.Interrupted, Message: "the agent lost its lease");
         }
 
+        var succeeded = outcome.Outcome == Outcome.Succeeded;
+        if (!succeeded && outcome.FilesDirectory is { } unused && Directory.Exists(unused))
+        {
+            Directory.Delete(unused, recursive: true);
+        }
+
         var result = new StepResult
         {
             ResultId = Guid.CreateVersion7(clock.GetUtcNow()).ToString(),
             Attempt = entry.Attempt,
             Outcome = outcome.Outcome,
             OutputsJson = outcome.OutputsJson,
+            StateJson = succeeded ? outcome.StateJson : string.Empty,
+            ArtifactsJson = succeeded ? outcome.ArtifactsJson : string.Empty,
             FailureCategory = outcome.Outcome == Outcome.Failed ? outcome.FailureCategory : FailureCategory.Unspecified,
             Message = outcome.Message,
             FinishedAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
         };
-        store.Keep(result);
+        if (succeeded)
+        {
+            result.Files.AddRange(outcome.Files);
+            result.SpilledOutputs.AddRange(outcome.SpilledOutputs);
+        }
+
+        store.Keep(result, succeeded ? outcome.FilesDirectory : null);
         running.TryRemove(entry.Attempt.AttemptId, out _);
-        await TrySendAsync(new AgentMessage { Result = result }).ConfigureAwait(false);
+        await DeliverAsync(result).ConfigureAwait(false);
     }
 
     /// <summary>Sends on the current session, if any; a result left unsent waits in the outbox for the next one.</summary>

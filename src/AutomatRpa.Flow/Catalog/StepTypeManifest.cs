@@ -25,6 +25,11 @@ public sealed record StepTypeManifest(
     IReadOnlyDictionary<string, FlowType> Outputs,
     IReadOnlyDictionary<string, StepCredential> Credentials)
 {
+    /// <summary>The columns of each table output, in order: name and scalar type (CA-004.6). The core checks the
+    /// rows of the table against them when it loads the file.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<(string Name, FlowType Type)>> OutputColumns { get; init; } =
+        new Dictionary<string, IReadOnlyList<(string Name, FlowType Type)>>(StringComparer.Ordinal);
+
     /// <summary>The reference the flow writes: <c>name@version</c>.</summary>
     public string Reference => $"{Name}@{Version}";
 
@@ -48,7 +53,11 @@ public sealed record StepTypeManifest(
             m => m.Key,
             m => new StepCredential(m.Value["kinds"]!.AsArray().Select(k => (string)k!).ToList(), (bool?)m.Value["required"] ?? false),
             StringComparer.Ordinal);
-        return new StepTypeManifest((string)o["name"]!, (string)o["version"]!, inputs, outputs, credentials);
+        var columns = Members(o["outputs"]).Where(m => m.Value["columns"] is JsonArray).ToDictionary(
+            m => m.Key,
+            m => (IReadOnlyList<(string Name, FlowType Type)>)[.. m.Value["columns"]!.AsArray().Select(c => ((string)c!["name"]!, FlowType.Parse((string?)c["type"])!))],
+            StringComparer.Ordinal);
+        return new StepTypeManifest((string)o["name"]!, (string)o["version"]!, inputs, outputs, credentials) { OutputColumns = columns };
     }
 
     private static IEnumerable<KeyValuePair<string, JsonObject>> Members(JsonNode? node) =>

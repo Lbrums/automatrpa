@@ -853,7 +853,7 @@ public sealed class RunRoutesTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task RF_008_a_queued_run_is_cancelled_at_once_and_a_running_or_failed_run_is_answered_with_its_conflict()
+    public async Task RF_008_a_running_run_is_asked_to_stop_and_ends_cancelled_and_a_run_that_did_not_fail_is_not_resumable()
     {
         await Start();
         User("ops", "operator");
@@ -863,14 +863,18 @@ public sealed class RunRoutesTests : IAsyncDisposable
         var running = await Trigger(ops, flowId);
         Assert.Equal("running", await Eventually(() => State(running), s => s == "running", 10));
 
-        var cancel = await Send(ops, HttpMethod.Post, $"runs/{running}/cancel");
+        // DEC-21: only a failed run is resumed; a running one is a conflict.
         var resume = await Send(ops, HttpMethod.Post, $"runs/{running}/resume");
-
-        // The engine does not stop a running run nor resume a failed one yet (M4): both are conflicts.
-        Assert.Equal((HttpStatusCode.Conflict, "run.not_cancellable"), (cancel.Status, (string?)cancel.Body!["code"]));
         Assert.Equal((HttpStatusCode.Conflict, "run.not_resumable"), (resume.Status, (string?)resume.Body!["code"]));
-        Assert.Equal("running", State(running));
         Assert.Equal((HttpStatusCode.Forbidden, "csrf.invalid"), ((await Send(ops, HttpMethod.Post, $"runs/{running}/cancel", csrf: false)).Status, "csrf.invalid"));
+
+        // RF-008: the cancel of a running run is accepted, and the engine cancels its steps and ends it.
+        var cancel = await Send(ops, HttpMethod.Post, $"runs/{running}/cancel");
+        Assert.Equal(HttpStatusCode.Accepted, cancel.Status);
+        Assert.Equal("cancelled", await Eventually(() => State(running), s => s == "cancelled", 10));
+
+        var again = await Send(ops, HttpMethod.Post, $"runs/{running}/cancel");
+        Assert.Equal((HttpStatusCode.Conflict, "run.not_cancellable"), (again.Status, (string?)again.Body!["code"]));
         Assert.Equal(HttpStatusCode.NotFound, (await Send(ops, HttpMethod.Post, $"runs/{Guid.CreateVersion7()}/cancel")).Status);
     }
 
@@ -928,10 +932,10 @@ public sealed class RunRoutesTests : IAsyncDisposable
         Assert.Equal(specified.OrderBy(p => p.Key, StringComparer.Ordinal), RunRoutes.Permissions.OrderBy(p => p.Key, StringComparer.Ordinal));
     }
 
-    private sealed record Operation(string Method, string Path, HashSet<string> Tags, string Permission);
+    internal sealed record Operation(string Method, string Path, HashSet<string> Tags, string Permission);
 
     /// <summary>The operations of docs/api/openapi.yaml with their tags and x-permission, read line by line.</summary>
-    private static List<Operation> Operations()
+    internal static List<Operation> Operations()
     {
         var root = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(root, "AutomatRpa.slnx")))

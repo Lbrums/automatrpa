@@ -157,6 +157,9 @@ class _PlainLines:
         return "utf-8"
 
 
+_ANY: Any = object()  # no expected value: the write is unconditional
+
+
 class StepContext:
     """What the handler gets: the attempt's context, its inputs and credentials, and the ways to talk to the
     agent while it runs."""
@@ -181,6 +184,7 @@ class StepContext:
         self._cancel = cancel
         self._started = time.monotonic()
         self._artifacts: list[dict[str, Any]] = []
+        self._state: dict[str, dict[str, Any]] = {}
 
     # -- talking to the agent -------------------------------------------------------------------------------
 
@@ -249,20 +253,36 @@ class StepContext:
 
     def table(self, relative: str, rows: Iterable[Sequence[Any]]) -> dict[str, Any]:
         """Writes the rows of a ``table`` output as JSON lines, one array per row in column order, and returns
-        its value (RF-010, DEC-39). The core checks the rows against the manifest's columns."""
+        its value (RF-010, DEC-39). The core checks the rows against the manifest's columns; ``None`` is an empty
+        cell. The lines are compact JSON; a table is always a file, whatever its size (CA-010.3)."""
         target = self.path(relative)
         target.parent.mkdir(parents=True, exist_ok=True)
         count = 0
         with target.open("w", encoding="utf-8", newline="\n") as out:
             for row in rows:
-                out.write(json.dumps(encode(list(row), f"{relative} row {count + 1}"), ensure_ascii=False))
+                encoded = encode(list(row), f"{relative} row {count + 1}")
+                out.write(json.dumps(encoded, ensure_ascii=False, separators=(",", ":")))
                 out.write("\n")
                 count += 1
         return {"path": relative, "row_count": count}
 
+    def set_state(self, name: str, value: Any, *, expected: Any = _ANY) -> None:
+        """Writes the persistent variable ``name`` of the flow when the step succeeds (RF-028). With ``expected``,
+        the write happens only if the current value is that one; otherwise the step fails as permanent and the
+        value stays as it was (CA-028.3). The flow must declare the variable. A retry may write again, so a step
+        type that writes state declares whether it is idempotent (DEC-22)."""
+        write: dict[str, Any] = {"value": encode(value, f"state {name}")}
+        if expected is not _ANY:
+            write["expected"] = encode(expected, f"state {name} expected")
+        self._state[name] = write
+
     @property
     def extra_artifacts(self) -> list[dict[str, Any]]:
         return list(self._artifacts)
+
+    @property
+    def state_writes(self) -> dict[str, dict[str, Any]]:
+        return dict(self._state)
 
 
 Handler = Callable[[StepContext], Mapping[str, Any] | None]
@@ -375,6 +395,8 @@ def run(
             message: dict[str, Any] = {"type": "result", "outputs": _outputs(returned)}
             if context.extra_artifacts:
                 message["artifacts"] = context.extra_artifacts
+            if context.state_writes:
+                message["state"] = context.state_writes
         except CancelledError:
             return EXIT_OK
         except StepError as error:

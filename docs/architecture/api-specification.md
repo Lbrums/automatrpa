@@ -66,7 +66,7 @@ Formato RFC 9457 (`application/problem+json`), com os campos `type`, `title`, `s
 | 409 | `resource.name_taken`, `run.not_cancellable`, `run.not_resumable`, `run.dropped_by_overlap_policy`, `promotion.validation_failed`, `role_grant.exists`, `role_grant.last_administrator` |
 | 410 | `run.data_purged` (dados além da retenção, CA-010.5) |
 | 412 | `concurrency.stale` |
-| 422 | `validation.failed`, `flow.invalid`, `params.invalid` (CA-010.1), `idempotency_key_reused` |
+| 422 | `validation.failed`, `flow.invalid`, `params.invalid` (CA-010.1), `idempotency_key_reused`, `state.value_wrong_type`, `state.value_too_large`, `state.writer_unknown` (RF-028, provisório) |
 | 423 | `auth.account_locked` (CA-019.3) |
 | 428 | `concurrency.required` (falta `If-Match`) |
 | 429 | `rate.limited`, `stream.limit` |
@@ -180,8 +180,8 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | Método e caminho | Descrição | Perm. | Requisitos | OA |
 | --- | --- | --- | --- | --- |
 | `GET /installation` | Modo, ambientes, versões | nenhuma | RF-026 | ✔ |
-| `GET /settings`; `PUT /settings/{key}` | Retenção, limites, prazos, autoaprovação | `settings.manage` | RF-010, RF-027 | |
-| `GET /configs`; `PUT, DELETE /configs/{name}` | Valores de configuração do ambiente | `config.read`; escrita `settings.manage` | RF-010, CA-010.6 | |
+| `GET /settings`; `PUT /settings/{key}` | Retenção, limites, prazos, autoaprovação; no M4 só as três chaves de retenção em dias (`retention.data_days`, `retention.detail_days`, `retention.summary_days`, DEC-79) | `settings.manage` | RF-010, RF-027 | ✔ |
+| `GET /configs`; `PUT, DELETE /configs/{name}` | Valores de configuração do ambiente, lidos pelos fluxos como `config.<nome>`; mudança auditada com nome e versões, nunca o valor | `config.read`; escrita `settings.manage` | RF-010, CA-010.6 | ✔ |
 | `GET, PUT /network-allowlist` | Destinos permitidos (P1) | `network.manage` | RF-029 | |
 | `GET, POST /calendars`; `GET, PUT, DELETE /calendars/{id}` | Calendários | `calendar.manage` | RF-022 | |
 | `GET, PUT /calendars/{id}/holidays`; `POST /calendars/{id}/holidays/import` | Feriados; importação por arquivo | `calendar.manage` | RF-022 | |
@@ -195,7 +195,7 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `POST /flows/validate` | Validar sem publicar: os diagnósticos são os da publicação | `ide.use` | CA-001.3, CA-025.2 | ✔ |
 | `GET /flows/{id}` | Fluxo, versão ativa e configuração | `history.view` | RF-016 | ✔ |
 | `PATCH /flows/{id}` | Mover de pasta, descrever, arquivar | `ide.use` | RF-019 | |
-| `GET, PUT /flows/{id}/settings` | Limite de simultâneas, sobreposição, espera máxima, prioridade | `flow.settings.manage` | RF-008 | |
+| `GET, PUT /flows/{id}/settings` | Limite de simultâneas, sobreposição, espera máxima, prioridade | `flow.settings.manage` | RF-008 | ✔ |
 | `GET, PUT /flows/{id}/notifications` | Quem é avisado em falha, expiração ou agenda perdida | `flow.settings.manage` | DEC-43 | |
 | `GET, POST /flows/{id}/versions` | Listar; salvar versão | `definition.read`; `ide.use` | CA-001.1, CA-025.6 | ✔ |
 | `GET /flow-versions/{id}`; `GET /flow-versions/{id}/content` | Uma versão; o texto (`text/yaml`), para a exportação compatível com Git (DEC-28) | `definition.read` | RF-025 | ✔ |
@@ -257,10 +257,19 @@ Uma execução de uma instalação de Produção disparada pela IDE responde 403
 
 | Método e caminho | Descrição | Perm. | Requisitos | OA |
 | --- | --- | --- | --- | --- |
-| `GET /state/variables`; `GET, PUT, DELETE /state/variables/{id}` | Variáveis persistentes; a correção é auditada | `state.manage` | RF-028, CA-028.6 | |
+| `GET /state/variables`; `GET, PUT, DELETE /state/variables/{id}` | Variáveis persistentes; a correção é auditada | `state.manage` | RF-028, CA-028.6 | ✔ (M4) |
+| `POST /state/variables` | Declarar uma variável global do ambiente, com tipo, valor inicial e fluxos que a gravam (**provisório**, DEC-121, nota abaixo) | `state.manage` | RF-028, CA-028.4 | ✔ (M4) |
 | `GET /state/tables`; `GET /state/tables/{id}/rows`; `DELETE /state/tables/{id}/rows` | Tabelas persistentes (P1) | `state.manage` | RF-028 | |
 | `GET /agents`; `GET /agents/{id}` | Inventário: estado, versão, vagas, etapas atuais, último sinal | `history.view` | RF-012, RF-015 | |
 | `POST /agents/{id}/drain`, `/undrain` | Drenagem | `settings.manage` | CA-012.5 | |
+
+**Variáveis persistentes no M4** (RF-028). Regras **provisórias** (DEC-121, DEC provisória, sujeita a revisão), a confirmar pelos mantenedores:
+
+- Toda rota exige `state.manage` no ambiente inteiro da variável. Uma variável de um ambiente onde o chamador não tem papel responde 404; sem a permissão, 403 auditado em `authorization.denied`.
+- Os valores aparecem nas respostas: o estado nunca guarda segredos (RF-028). O `ETag` é a revisão do valor (`revision`).
+- `PUT` exige `If-Match` (412 `concurrency.stale` com revisão velha, 428 `concurrency.required` sem o cabeçalho), aceita `value` e, só para variável global, `writers`. Valor fora do tipo é 422 `state.value_wrong_type`; acima de 64 KiB na codificação, 422 `state.value_too_large`. A correção é auditada na mesma transação como `state.variable.correct`, com nome, escopo, fluxo e revisões antiga e nova, nunca o valor (CA-028.6).
+- `DELETE` volta uma variável de fluxo ao valor padrão do fluxo e remove uma global com os seus gravadores; `If-Match` é opcional. Auditado como `state.variable.clear`.
+- `POST /state/variables` declara só variáveis globais (`scope: global`): ambiente, nome (identificador do formato), tipo (sintaxe de tipos do fluxo), valor inicial e `writers`, a lista de fluxos do ambiente que podem gravá-la (CA-028.4). Nome já usado no ambiente é 409 `resource.name_taken`; um gravador que não é fluxo do ambiente, 422 `state.writer_unknown`. Auditado como `state.variable.declare`.
 
 O cadastro de um agente e a emissão ou revogação da credencial dele são comandos locais (seção 1).
 

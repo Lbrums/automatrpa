@@ -1,5 +1,5 @@
 {
-  "$comment": "Expected diagnostics of the whole validator (structural and semantic phases) for every corpus file, with the step types of Catalog/ (CA-001.2). In this release (M1) the constructs that later milestones deliver are refused with flow.not_available; the M4 PRs that deliver them replace those expectations with the rules of each construct. credential_not_in_environment needs the vault (M2).",
+  "$comment": "Expected diagnostics of the whole validator (structural and semantic phases) for every corpus file, with the step types of Catalog/ and the published flow notify_owner@3 of SemanticTests (CA-001.2). Since M4 the whole flow language is accepted. Business calendars (calendar.*) arrive with RF-022 in M5, so the ADR-005 example and calendar_and_time still report them; SemanticTests validates the ADR-005 example with that one condition adapted. credential_not_in_environment needs the vault of the environment, and foreach_over_limit the iteration limit of the installation: neither is known to the validator, the publication and the engine check them.",
   "files": {
     "invalid/bad_param_default.flow.yaml": [
       {
@@ -15,12 +15,14 @@
     ],
     "invalid/branch_outputs_mismatch.flow.yaml": [
       {
-        "code": "flow.not_available",
-        "line": 6,
-        "column": 5,
-        "path": "steps[0]",
+        "code": "flow.branch_outputs_mismatch",
+        "line": 20,
+        "column": 11,
+        "path": "steps[0].choose[1].otherwise.outputs",
         "arguments": {
-          "construct": "choose"
+          "actual": "result",
+          "block": "c",
+          "expected": "code"
         }
       }
     ],
@@ -197,37 +199,29 @@
     ],
     "invalid/finally_sees_no_steps.flow.yaml": [
       {
-        "code": "flow.not_available",
-        "line": 9,
-        "column": 1,
-        "path": "finally",
+        "code": "expression.step_not_visible",
+        "line": 15,
+        "column": 43,
+        "path": "finally.steps[0].with.subject",
         "arguments": {
-          "construct": "finally"
+          "offset": "12",
+          "step": "a"
         }
       }
     ],
     "invalid/foreach_not_a_list.flow.yaml": [
       {
-        "code": "flow.not_available",
-        "line": 9,
-        "column": 5,
-        "path": "steps[1]",
+        "code": "flow.type_mismatch",
+        "line": 11,
+        "column": 14,
+        "path": "steps[1].foreach.items",
         "arguments": {
-          "construct": "foreach"
+          "actual": "int",
+          "expected": "list"
         }
       }
     ],
-    "invalid/foreach_over_limit.flow.yaml": [
-      {
-        "code": "flow.not_available",
-        "line": 8,
-        "column": 5,
-        "path": "steps[0]",
-        "arguments": {
-          "construct": "foreach"
-        }
-      }
-    ],
+    "invalid/foreach_over_limit.flow.yaml": [],
     "invalid/interpolate_list.flow.yaml": [
       {
         "code": "flow.not_interpolable",
@@ -265,23 +259,21 @@
     ],
     "invalid/otherwise_not_last.flow.yaml": [
       {
-        "code": "flow.not_available",
-        "line": 6,
-        "column": 5,
-        "path": "steps[0]",
-        "arguments": {
-          "construct": "choose"
-        }
+        "code": "flow.otherwise_not_last",
+        "line": 8,
+        "column": 9,
+        "path": "steps[0].choose[0].otherwise",
+        "arguments": {}
       }
     ],
     "invalid/reserved_loop_name.flow.yaml": [
       {
-        "code": "flow.not_available",
-        "line": 8,
-        "column": 5,
-        "path": "steps[0]",
+        "code": "flow.reserved_name",
+        "line": 11,
+        "column": 11,
+        "path": "steps[0].foreach.as",
         "arguments": {
-          "construct": "foreach"
+          "name": "steps"
         }
       }
     ],
@@ -344,23 +336,26 @@
     ],
     "invalid/step_inside_block.flow.yaml": [
       {
-        "code": "flow.not_available",
-        "line": 6,
-        "column": 5,
-        "path": "steps[0]",
+        "code": "expression.step_not_visible",
+        "line": 14,
+        "column": 6,
+        "path": "outputs.x",
         "arguments": {
-          "construct": "choose"
+          "offset": "5",
+          "step": "inner"
         }
       }
     ],
     "invalid/subflow_not_published.flow.yaml": [
       {
-        "code": "flow.not_available",
-        "line": 6,
-        "column": 5,
-        "path": "steps[0]",
+        "code": "flow.unknown_flow_version",
+        "line": 7,
+        "column": 11,
+        "path": "steps[0].flow",
         "arguments": {
-          "construct": "subflow"
+          "flow": "notify_owner",
+          "version": "9",
+          "published": "3"
         }
       }
     ],
@@ -402,12 +397,12 @@
     ],
     "invalid/when_not_expression.flow.yaml": [
       {
-        "code": "flow.not_available",
-        "line": 6,
-        "column": 5,
-        "path": "steps[0]",
+        "code": "flow.expression_required",
+        "line": 8,
+        "column": 15,
+        "path": "steps[0].choose[0].when",
         "arguments": {
-          "construct": "choose"
+          "member": "when"
         }
       }
     ],
@@ -477,165 +472,44 @@
     ],
     "valid/calendar_and_time.flow.yaml": [
       {
-        "code": "flow.not_available",
-        "line": 8,
-        "column": 5,
-        "path": "steps[0]",
+        "code": "expression.invalid",
+        "line": 10,
+        "column": 15,
+        "path": "steps[0].choose[0].when",
         "arguments": {
-          "construct": "choose"
-        }
-      }
-    ],
-    "valid/choose_with_outputs.flow.yaml": [
-      {
-        "code": "flow.not_available",
-        "line": 7,
-        "column": 5,
-        "path": "steps[0]",
-        "arguments": {
-          "construct": "choose"
-        }
-      }
-    ],
-    "valid/extra_valid_coercion.flow.yaml": [],
-    "valid/foreach_files.flow.yaml": [
-      {
-        "code": "flow.not_available",
-        "line": 7,
-        "column": 5,
-        "path": "steps[0]",
-        "arguments": {
-          "construct": "foreach"
-        }
-      }
-    ],
-    "valid/parallel_join.flow.yaml": [
-      {
-        "code": "flow.not_available",
-        "line": 5,
-        "column": 5,
-        "path": "steps[0]",
-        "arguments": {
-          "construct": "parallel"
+          "offset": "5"
         }
       },
       {
-        "code": "flow.not_available",
-        "line": 19,
-        "column": 5,
-        "path": "steps[1]",
+        "code": "expression.undefined",
+        "line": 25,
+        "column": 22,
+        "path": "steps[0].choose[1].otherwise[0].with.as_of",
         "arguments": {
-          "construct": "choose"
+          "name": "calendar.next_business_day",
+          "offset": "5"
         }
       }
     ],
+    "valid/choose_with_outputs.flow.yaml": [],
+    "valid/extra_valid_coercion.flow.yaml": [],
+    "valid/foreach_files.flow.yaml": [],
+    "valid/parallel_join.flow.yaml": [],
     "valid/reconcile_orders.flow.yaml": [
       {
-        "code": "flow.not_available",
-        "line": 10,
-        "column": 1,
-        "path": "state",
+        "code": "expression.undefined",
+        "line": 31,
+        "column": 15,
+        "path": "steps[1].choose[0].when",
         "arguments": {
-          "construct": "state"
-        }
-      },
-      {
-        "code": "flow.not_available",
-        "line": 16,
-        "column": 3,
-        "path": "run.on_failure",
-        "arguments": {
-          "construct": "run.on_failure"
-        }
-      },
-      {
-        "code": "flow.not_available",
-        "line": 23,
-        "column": 12,
-        "path": "steps[0].with.url",
-        "arguments": {
-          "construct": "config"
-        }
-      },
-      {
-        "code": "flow.not_available",
-        "line": 27,
-        "column": 5,
-        "path": "steps[0].retry",
-        "arguments": {
-          "construct": "retry"
-        }
-      },
-      {
-        "code": "flow.not_available",
-        "line": 29,
-        "column": 5,
-        "path": "steps[1]",
-        "arguments": {
-          "construct": "choose"
-        }
-      },
-      {
-        "code": "flow.not_available",
-        "line": 44,
-        "column": 5,
-        "path": "steps[2]",
-        "arguments": {
-          "construct": "foreach"
-        }
-      },
-      {
-        "code": "flow.not_available",
-        "line": 64,
-        "column": 1,
-        "path": "finally",
-        "arguments": {
-          "construct": "finally"
+          "name": "calendar.is_business_day",
+          "offset": "5"
         }
       }
     ],
-    "valid/sequence_and_retry.flow.yaml": [
-      {
-        "code": "flow.not_available",
-        "line": 17,
-        "column": 5,
-        "path": "steps[0].retry",
-        "arguments": {
-          "construct": "retry"
-        }
-      }
-    ],
+    "valid/sequence_and_retry.flow.yaml": [],
     "valid/sequence_with_expressions.flow.yaml": [],
-    "valid/subflow.flow.yaml": [
-      {
-        "code": "flow.not_available",
-        "line": 7,
-        "column": 5,
-        "path": "steps[0]",
-        "arguments": {
-          "construct": "subflow"
-        }
-      },
-      {
-        "code": "flow.not_available",
-        "line": 13,
-        "column": 5,
-        "path": "steps[1]",
-        "arguments": {
-          "construct": "choose"
-        }
-      }
-    ],
-    "valid/try_recovered.flow.yaml": [
-      {
-        "code": "flow.not_available",
-        "line": 5,
-        "column": 5,
-        "path": "steps[0]",
-        "arguments": {
-          "construct": "try"
-        }
-      }
-    ]
+    "valid/subflow.flow.yaml": [],
+    "valid/try_recovered.flow.yaml": []
   }
 }

@@ -26,7 +26,7 @@ namespace AutomatRpa.Hosts.Tests;
 /// publication with immutable versions (CA-001.1), the diagnostics of the single validator (CA-001.2, CA-001.3,
 /// CA-025.2), idempotent creation (CA-017.2), 404 outside the caller's folders and 403 without the permission,
 /// audited (CA-019.7, RF-020), CSRF on every unsafe method and keyset pagination.</summary>
-public sealed class FlowRoutesTests : IAsyncDisposable
+public sealed partial class FlowRoutesTests : IAsyncDisposable
 {
     private const string Password = "fake-User-pass-0001";
 
@@ -170,9 +170,14 @@ public sealed class FlowRoutesTests : IAsyncDisposable
     private async Task<Caller> As(string username) => callers.TryGetValue(username, out var caller) ? caller : callers[username] = await Login(username);
 
     private static async Task<Reply> Send(
-        Caller caller, HttpMethod method, string path, object? body = null, bool csrf = true, string? key = null, string? language = null)
+        Caller caller, HttpMethod method, string path, object? body = null, bool csrf = true, string? key = null, string? language = null, string? ifMatch = null)
     {
         using var request = new HttpRequestMessage(method, path);
+        if (ifMatch is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        }
+
         if (body is not null)
         {
             request.Content = JsonContent.Create(body);
@@ -592,6 +597,90 @@ public sealed class FlowRoutesTests : IAsyncDisposable
         malformed.Headers.Add(PublicApi.CsrfHeader, (await As("developer")).Csrf);
         var response = await (await As("developer")).Client.SendAsync(malformed, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task RF_008_the_settings_of_a_flow_are_read_and_replaced_with_validation_an_etag_and_an_audit_record()
+    {
+        await Start();
+        var flow = Seed(development, folderA, "tuned");
+        var ops = await As("operator");
+        var reader = await As("reader");
+        var path = $"flows/{flow.FlowId}/settings";
+
+        // Never set: the defaults of the data model, version 0.
+        var initial = await Send(ops, HttpMethod.Get, path);
+        Assert.Equal(HttpStatusCode.OK, initial.Status);
+        Assert.Equal("""{"maxConcurrentRuns":null,"overlapPolicy":"queue","maxQueueWaitMs":null,"defaultPriority":"normal"}""", initial.Body!.ToJsonString());
+        Assert.Equal("\"0\"", initial.Response.Headers.ETag!.ToString());
+
+        var put = await Send(ops, HttpMethod.Put, path, new { maxConcurrentRuns = 3, overlapPolicy = "allow", maxQueueWaitMs = 60000, defaultPriority = "high" }, ifMatch: "\"0\"");
+        Assert.Equal(HttpStatusCode.OK, put.Status);
+        Assert.Equal("""{"maxConcurrentRuns":3,"overlapPolicy":"allow","maxQueueWaitMs":60000,"defaultPriority":"high"}""", put.Body!.ToJsonString());
+        Assert.Equal("\"1\"", put.Response.Headers.ETag!.ToString());
+        Assert.Equal(put.Body.ToJsonString(), (await Send(ops, HttpMethod.Get, path)).Body!.ToJsonString());
+        Assert.Equal("allow", (string?)(await Send(reader, HttpMethod.Get, $"flows/{flow.FlowId}")).Body!["settings"]!["overlapPolicy"]);
+
+        // A stale ETag is refused; without If-Match the change applies; a field left out takes its default.
+        var stale = await Send(ops, HttpMethod.Put, path, new { overlapPolicy = "drop" }, ifMatch: "\"0\"");
+        Assert.Equal((HttpStatusCode.PreconditionFailed, "concurrency.stale"), (stale.Status, (string?)stale.Body!["code"]));
+        var partial = await Send(ops, HttpMethod.Put, path, new { overlapPolicy = "drop" });
+        Assert.Equal("""{"maxConcurrentRuns":null,"overlapPolicy":"drop","maxQueueWaitMs":null,"defaultPriority":"normal"}""", partial.Body!.ToJsonString());
+        Assert.Equal("\"2\"", partial.Response.Headers.ETag!.ToString());
+
+        foreach (var bad in new object[]
+        {
+            new { maxConcurrentRuns = 0 }, new { maxConcurrentRuns = "3" }, new { overlapPolicy = "skip" }, new { maxQueueWaitMs = 0 },
+            new { maxQueueWaitMs = 1.5 }, new { defaultPriority = "urgent" }, new { overlapPolicy = (string?)null }, new { unknown = 1 },
+        })
+        {
+            var refused = await Send(ops, HttpMethod.Put, path, bad);
+            Assert.Equal((HttpStatusCode.UnprocessableEntity, "validation.failed"), (refused.Status, (string?)refused.Body!["code"]));
+        }
+
+        // flow.settings.manage: the Reader is refused, audited; CSRF holds; an unknown flow is a 404.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(reader, HttpMethod.Get, path)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(reader, HttpMethod.Put, path, new { overlapPolicy = "allow" })).Status);
+        var noCsrf = await Send(ops, HttpMethod.Put, path, new { overlapPolicy = "allow" }, csrf: false);
+        Assert.Equal((HttpStatusCode.Forbidden, "csrf.invalid"), (noCsrf.Status, (string?)noCsrf.Body!["code"]));
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(ops, HttpMethod.Get, $"flows/{Guid.CreateVersion7()}/settings")).Status);
+        Assert.Equal(2, Audit("authorization.denied").Count(a => a.Actor == "reader" && a.Target == flow.FlowId));
+
+        // Every change is audited once, with the caller; refused and stale ones change nothing.
+        var updates = Audit("flow.settings.update");
+        Assert.Equal(2, updates.Count);
+        Assert.All(updates, a => Assert.Equal(("allowed", "operator", flow.FlowId), (a.Result, a.Actor, a.Target)));
+        Assert.Equal("\"2\"", (await Send(ops, HttpMethod.Get, path)).Response.Headers.ETag!.ToString());
+    }
+
+    [Fact]
+    public async Task CA_008_5_a_trigger_the_drop_policy_discards_answers_409_and_is_audited_and_the_default_priority_applies()
+    {
+        await Start();
+        var flow = Seed(development, folderA, "single");
+        Sql($"UPDATE flows SET active_version_id = '{flow.VersionId}' WHERE id = '{flow.FlowId}';");
+        var ops = await As("operator");
+        Assert.Equal(HttpStatusCode.OK, (await Send(ops, HttpMethod.Put, $"flows/{flow.FlowId}/settings", new { overlapPolicy = "drop", defaultPriority = "low" })).Status);
+
+        var first = await Send(ops, HttpMethod.Post, "runs", new { flow = new { id = flow.FlowId }, parameters = new { } });
+        var dropped = await Send(ops, HttpMethod.Post, "runs", new { flow = new { id = flow.FlowId }, parameters = new { }, priority = "high" });
+
+        // The trigger without a priority takes the flow's default.
+        Assert.Equal(HttpStatusCode.Created, first.Status);
+        Assert.Equal("low", (string?)first.Body!["priority"]);
+        Assert.Equal((HttpStatusCode.Conflict, "run.dropped_by_overlap_policy"), (dropped.Status, (string?)dropped.Body!["code"]));
+        var drop = Assert.Single(Audit("run.dropped"));
+        Assert.Equal(("allowed", "operator", flow.FlowId), (drop.Result, drop.Actor, drop.Target));
+        Assert.Equal(dropped.Response.Headers.GetValues(PublicApi.CorrelationHeader).Single(), drop.Correlation);
+        using var connection = PlatformDatabase.Open(core!.DatabasePath);
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT (SELECT count(*) FROM runs WHERE flow_id = '{flow.FlowId}'), (SELECT detail FROM audit_events WHERE action = 'run.dropped');";
+        using var row = command.ExecuteReader();
+        Assert.True(row.Read());
+        Assert.Equal(1L, row.GetInt64(0));
+        var detail = JsonNode.Parse(row.GetString(1))!;
+        Assert.Equal((string)first.Body["id"]!, (string?)detail["activeRunIds"]![0]);
+        Assert.Equal("run.dropped_by_overlap_policy", (string?)detail["code"]);
     }
 
     private sealed record Caller(HttpClient Client, string Csrf);

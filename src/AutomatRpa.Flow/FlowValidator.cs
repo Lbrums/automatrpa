@@ -35,11 +35,24 @@ public sealed class FlowValidator
     {
     }
 
+    /// <summary>Creates the validator over the embedded schemas and the CEL checker, with the published flows that
+    /// subflow calls are checked against.</summary>
+    public FlowValidator(IStepTypeCatalog catalog, IFlowCatalog flows, int maxBytes = FlowStructureValidator.DefaultMaxBytes)
+        : this(catalog, new CelExpressionChecker(), maxBytes, flows)
+    {
+        ArgumentNullException.ThrowIfNull(flows);
+    }
+
     /// <summary>Creates the validator.</summary>
-    public FlowValidator(IStepTypeCatalog catalog, IExpressionChecker expressions, int maxBytes = FlowStructureValidator.DefaultMaxBytes)
+    /// <param name="catalog">The step types of the environment.</param>
+    /// <param name="expressions">The expression checker.</param>
+    /// <param name="maxBytes">The largest file accepted.</param>
+    /// <param name="flows">The published flows of the environment, for subflow calls; null (local validation)
+    /// skips the check of the called flow and of its parameters.</param>
+    public FlowValidator(IStepTypeCatalog catalog, IExpressionChecker expressions, int maxBytes = FlowStructureValidator.DefaultMaxBytes, IFlowCatalog? flows = null)
     {
         structure = new FlowStructureValidator(maxBytes);
-        semantics = new FlowSemanticValidator(catalog, expressions);
+        semantics = new FlowSemanticValidator(catalog, expressions, flows);
     }
 
     /// <summary>Validates the flow file <paramref name="content"/>; <paramref name="file"/> only names it in the

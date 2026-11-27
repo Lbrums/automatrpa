@@ -166,6 +166,30 @@ public abstract class StepConformanceTests : IDisposable
     }
 
     [Fact]
+    public async Task CA_003_3_a_step_past_its_time_limit_has_its_process_ended_and_the_attempt_is_a_timeout()
+    {
+        var observed = new ObservedHost(NativeHost());
+        var inputs = new JsonObject { ["mode"] = "busy" };
+        var process = await Launcher(observed).StartAsync(Dispatch(inputs, timeoutMs: 1500, heartbeatTimeoutMs: 5000), TestContext.Current.CancellationToken);
+        var outcome = await process.Completion.WaitAsync(TimeSpan.FromSeconds(150), TestContext.Current.CancellationToken);
+
+        Assert.Equal((Outcome.Failed, FailureCategory.Timeout), (outcome.Outcome, outcome.FailureCategory));
+        // The agent stops the attempt (stdin closed, then killed after the grace): the SDK ends at once, a step
+        // without it is killed; either way no process of the attempt is left running.
+        Assert.True(observed.Processes[0].KillCount > 0 || observed.Processes[0].ExitCodeAtDispose is not null, "the process of the step past its time limit was not ended");
+    }
+
+    [Fact]
+    public async Task CA_003_6_a_secret_in_the_error_message_does_not_reach_the_recorded_error()
+    {
+        var outcome = await Run("error_secret");
+
+        Assert.Equal((Outcome.Failed, FailureCategory.Permanent), (outcome.Outcome, outcome.FailureCategory));
+        Assert.Equal("login refused for ***", outcome.Message);
+        Assert.DoesNotContain(FakeToken, logs.All(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task CA_004_4_a_cancelled_step_gets_its_grace_period_and_is_then_ended()
     {
         var observed = new ObservedHost(NativeHost());

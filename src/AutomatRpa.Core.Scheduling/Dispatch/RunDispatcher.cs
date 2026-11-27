@@ -28,14 +28,17 @@ public sealed record DispatchLimits
 }
 
 /// <summary>Takes runs out of the queue while the global limit allows (RF-008, CA-008.1). The queue decides the
-/// order and checks the limit atomically; this module owns the policy (Architecture v0, "Fluxo de execução de uma etapa", step 2).
-/// The per-flow limit, overlap policies and maximum wait (CA-008.2, CA-008.5, CA-008.6) come with M4.</summary>
+/// order and checks the limits atomically, the global one and each flow's (CA-008.2), from the flow's settings,
+/// which the orchestration module owns; this module owns the pass (Architecture v0, "Fluxo de execução de uma
+/// etapa", step 2). Each pass first ends the queued runs past their maximum wait (CA-008.6), so that a run that
+/// waited too long never starts.</summary>
 public sealed class RunDispatcher(IRunQueueStore queue, DispatchLimits limits)
 {
-    /// <summary>Starts every run that fits under the limit now, in queue order.</summary>
+    /// <summary>Expires the overdue queued runs, then starts every run that fits under the limits now, in queue order.</summary>
     /// <returns>The runs started, in the order they left the queue.</returns>
     public IReadOnlyList<DispatchedRun> DispatchAvailable()
     {
+        queue.ExpireOverdue();
         var started = new List<DispatchedRun>();
         while (queue.StartNext(limits.GlobalLimit) is { } run)
         {

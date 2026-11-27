@@ -5,7 +5,28 @@ what was done, what is in progress and the exact next task. A new session reads 
 against Git and GitHub; the repository wins when they differ. It is a working record, not a source of truth:
 requirements, decisions and criteria stay where `docs/README.md` says.
 
-Last update: 19/11/2026.
+Last update: 27/11/2026.
+
+## Current state (27/11/2026): M4 in progress
+
+- Mission of 27/11/2026 (maintainer brief in the project thread): M4 to M8 to a v1 candidate. Azure may be
+  used for Windows Server tests, but **no billable resource before the maintainer sets a spending limit**
+  (none set yet). Contact only for real blockers.
+- Verified at the start: M3 delivered on main (0.1); M4 issues #111 to #115 open.
+- Branch `claude/project-thread-ncum3g`, not yet pushed nor in a PR. Delivered on it (Linux only):
+  - #111 block engine (choose, parallel, foreach, try, stop, subflow, finally, retry, run timeout,
+    resume, cancel through the dispatcher): **DEC-120** (provisional);
+  - #112 queue per flow, overlap policies, maximum wait, `/flows/{id}/settings` (subagent B):
+    **DEC-122** (provisional);
+  - #113 persistent state (core, agent `StepResult.state_json = 10`, SDK `ctx.set_state`, flow schema
+    `state.globals`, `/state/variables` routes by a subagent): **DEC-121** (provisional);
+  - #114 `config` in expressions, `/configs` and `/settings` (retention keys), the three-level retention
+    purge in the core's maintenance loop: **DEC-123** (provisional). The table and artifact transfer of
+    CA-010.3 is with a subagent.
+- Last full Linux run (before the config and state routes): 1241 tests, 0 failed, 51 skipped.
+- Next: integrate CA-010.3, full suite, coverage gate, PR with manual CI, close #111 to #114; then #115
+  (acceptance tests, named time zones, M4 report, tag 0.2) and M5.
+- Human actions pending: confirm DEC-120 to DEC-123; set an Azure spending limit if Azure is wanted.
 
 ## Current state (19/11/2026)
 

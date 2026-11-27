@@ -69,6 +69,10 @@ def main() -> int:
     if mode == "error_permanent":
         send({"type": "error", "category": "permanent", "message": "the fake service refused the input"})
         return 0
+    if mode == "error_secret":
+        token = start.get("credentials", {}).get("auth", {}).get("token", "")
+        send({"type": "error", "category": "permanent", "message": "login refused for " + token})
+        return 0
     if mode == "slow":
         # Heartbeats by hand while it works (CA-004.5): the SDK does this on its own.
         deadline = time.monotonic() + float(inputs.get("seconds", 2))

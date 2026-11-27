@@ -62,7 +62,10 @@ public sealed class EvaluatorTests
     }
 
     [Theory]
-    [InlineData("params.due", "\"2026-11-04T12:00:00Z\"")]
+    // DEC-92 item 6: a datetime that comes out unchanged keeps its named zone; a computed one is in UTC.
+    [InlineData("params.due", "\"2026-11-04T09:00:00-03:00[America/Sao_Paulo]\"")]
+    [InlineData("[params.due, params.at]", "[\"2026-11-04T09:00:00-03:00[America/Sao_Paulo]\",\"2026-11-04T12:00:00Z\"]")]
+    [InlineData("true ? params.due : params.at", "\"2026-11-04T09:00:00-03:00[America/Sao_Paulo]\"")]
     [InlineData("params.at", "\"2026-11-04T12:00:00Z\"")]
     [InlineData("params.due.getHours()", "12")]
     [InlineData("params.due.getHours('America/Sao_Paulo')", "9")]

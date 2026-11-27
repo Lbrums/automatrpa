@@ -46,6 +46,25 @@
           "additionalProperties": {
             "$ref": "#/$defs/stateVariable"
           }
+        },
+        "globals": {
+          "description": "Global variables of the environment the flow reads (RF-028). An administrator declares each one, with its type and the flows that may write it (CA-028.4).",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "$ref": "#/$defs/typeName"
+              }
+            }
+          }
         }
       }
     },

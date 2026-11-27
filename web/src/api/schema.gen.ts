@@ -85,6 +85,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Configuration values of an environment
+         * @description The values flows read as `config.<name>` in expressions (RF-010). Never secrets: those live in the vault
+         *     (RF-011). Ordered by name.
+         */
+        get: operations["listConfigValues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/configs/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create or replace a configuration value
+         * @description CA-010.6: needs `settings.manage` on the whole environment (the Administrator) and is audited in the same
+         *     transaction with the name and the versions, never the value. A run reads the values as they are when its
+         *     step starts. With `If-Match`, a stale ETag is a 412 (`"0"` creates only). Cookie authentication needs CSRF.
+         */
+        put: operations["putConfigValue"];
+        post?: never;
+        /**
+         * Remove a configuration value
+         * @description Audited as `config.delete` with the name and the last version. Cookie authentication needs CSRF.
+         */
+        delete: operations["deleteConfigValue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -197,6 +244,36 @@ export interface paths {
          *     keep their pinned version. No version content is modified. Cookie authentication needs CSRF.
          */
         put: operations["setActiveFlowVersion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/{flowId}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The runtime settings of a flow in its environment
+         * @description Limit of concurrent runs, overlap policy, maximum queue wait and default priority (RF-008). A flow whose
+         *     settings were never set answers the defaults (no limit of the flow, `queue`, no maximum wait, `normal`)
+         *     with the ETag `"0"`.
+         */
+        get: operations["getFlowSettings"];
+        /**
+         * Replace the runtime settings of a flow
+         * @description No new flow version is created (ADR-005). A field left out takes its default. `maxConcurrentRuns` applies
+         *     under `allow`; `queue` runs the flow's runs one at a time, in queue order; `drop` discards a trigger while
+         *     the flow has a run queued or running (409 `run.dropped_by_overlap_policy` on `POST /runs`, audited). A new
+         *     `maxQueueWaitMs` applies to the runs queued after the change. With `If-Match`, a stale ETag is a 412.
+         *     Cookie authentication needs CSRF.
+         */
+        put: operations["replaceFlowSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -381,7 +458,9 @@ export interface paths {
          * @description Parameters are validated against the declared types before the run is queued (CA-010.1). The same
          *     `Idempotency-Key` with the same body returns the run already created (CA-017.2). A token restricted to one
          *     flow can trigger only that flow (CA-017.4). Triggering in a production-only installation from the IDE is
-         *     refused (CA-026.3).
+         *     refused (CA-026.3). When the flow's overlap policy is `drop` and it already has a run queued or running, no
+         *     run is created: the answer is 409 `run.dropped_by_overlap_policy` and the drop is audited as `run.dropped`
+         *     (CA-008.5). The priority defaults to the flow's `defaultPriority`.
          */
         post: operations["createRun"];
         delete?: never;
@@ -576,6 +655,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Settings of an environment
+         * @description In M4 only the three retention levels of run data, in days, counted from the end of the run (DEC-79): data
+         *     (outputs, tables, logs, artifacts; default 30), detail (step runs and their history; default 90) and summary
+         *     (the run in the history; default 365). A key never set answers its default.
+         */
+        get: operations["listSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a setting of an environment
+         * @description A run's data expiry is fixed when the run ends, so a new data retention applies to the runs that end after
+         *     the change; the detail and summary levels are counted at each purge. Audited as `settings.update` with the
+         *     values before and after. Cookie authentication needs CSRF.
+         */
+        put: operations["putSetting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/state/variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The persistent variables of an environment, with their values
+         * @description Flow variables and global ones (RF-028), ordered by scope, flow and name. Values are returned: state never
+         *     holds secrets. The caller needs `state.manage` on the whole environment; naming one where it lacks it
+         *     answers 403, audited.
+         */
+        get: operations["listStateVariables"];
+        put?: never;
+        /**
+         * Declare a global variable of an environment, with its writers (provisional, DEC-121)
+         * @description Provisional (DEC-121). A global variable is declared by an administrator with its type, first value and
+         *     the flows of the environment that may write it (CA-028.4); flow variables are declared by their flow. A
+         *     name in use in the environment answers 409 `resource.name_taken`; a writer that is not a flow of the
+         *     environment, 422 `state.writer_unknown`; a value not of the type, 422 `state.value_wrong_type`; a value
+         *     over 64 KiB in its encoding, 422 `state.value_too_large`.
+         */
+        post: operations["declareGlobalStateVariable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/state/variables/{variableId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One persistent variable, with its value
+         * @description A variable of an environment where the caller holds no role answers 404.
+         */
+        get: operations["getStateVariable"];
+        /**
+         * Correct the value of a variable by hand, audited (CA-028.6)
+         * @description Needs `If-Match` with the `revision` of the variable (412 when stale, 428 when missing). The value must be
+         *     of the variable's type (422 `state.value_wrong_type`) and at most 64 KiB in its encoding (422
+         *     `state.value_too_large`). `writers` replaces the writers of a global variable. Audited in the same
+         *     transaction as `state.variable.correct`, with the variable and its old and new revisions, never the value.
+         */
+        put: operations["correctStateVariable"];
+        post?: never;
+        /**
+         * Clear a variable, audited
+         * @description A flow variable returns to the default its flow declares; a global one is removed with its writers.
+         *     `If-Match` is optional; a stale one answers 412. Audited as `state.variable.clear`, never with the value.
+         */
+        delete: operations["clearStateVariable"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/step-runs/{stepRunId}": {
         parameters: {
             query?: never;
@@ -706,6 +891,25 @@ export interface components {
         };
         /** @enum {string} */
         AttemptState: "dispatched" | "running" | "succeeded" | "failed" | "cancelled" | "refused";
+        ConfigValue: {
+            description?: string | null;
+            environment: string;
+            name: string;
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: string;
+            /** @description Any JSON value of at most 64 KiB, read by flows as `config.<name>`. */
+            value: unknown;
+            version: number;
+        };
+        ConfigValueList: {
+            items: components["schemas"]["ConfigValue"][];
+        };
+        ConfigValueUpdate: {
+            description?: string | null;
+            /** @description Any JSON value but null, of at most 64 KiB. */
+            value: unknown;
+        };
         /**
          * @description A validation error with its place (CA-001.2). The message comes from the platform catalog in the language
          *     of the caller, never from a library (ADR-011).
@@ -786,6 +990,19 @@ export interface components {
             /** @enum {string} */
             overlapPolicy?: "allow" | "queue" | "drop";
         };
+        /** @description Every field is optional; one left out takes its default (null, `queue`, null, `normal`). */
+        FlowSettingsUpdate: {
+            defaultPriority?: components["schemas"]["Priority"];
+            /** @description Most runs of the flow at once under `allow`; null for no limit of the flow. */
+            maxConcurrentRuns?: number | null;
+            /** @description A queued run that waits longer ends as `expired` (CA-008.6). */
+            maxQueueWaitMs?: number | null;
+            /**
+             * @default queue
+             * @enum {string}
+             */
+            overlapPolicy: "allow" | "queue" | "drop";
+        };
         FlowValidate: {
             content: string;
             environment?: components["schemas"]["EnvironmentName"];
@@ -861,6 +1078,20 @@ export interface components {
             items: components["schemas"]["LogLine"][];
             /** @description `seq` of the last line returned; use it as `after`. */
             position: number;
+        };
+        /** @description Provisional (DEC-121). */
+        NewGlobalStateVariable: {
+            /** @description Required in mixed mode; implied otherwise. */
+            environment?: components["schemas"]["EnvironmentName"];
+            name: string;
+            /** @enum {string} */
+            scope: "global";
+            /** @description A type of the flow format, such as decimal or list<int>. */
+            type: string;
+            /** @description The first value, of the type; omitted or null means never written. */
+            value?: unknown;
+            /** @description Flows of the environment that may write it. */
+            writers?: string[];
         };
         NewRoleGrant: {
             /** @description Required in mixed mode; implied otherwise. */
@@ -1100,6 +1331,55 @@ export interface components {
             password: string;
             username: string;
         };
+        Setting: {
+            /** @enum {string} */
+            key: "retention.data_days" | "retention.detail_days" | "retention.summary_days";
+            value: number;
+        };
+        SettingList: {
+            items: components["schemas"]["Setting"][];
+        };
+        SettingUpdate: {
+            value: number;
+        };
+        /**
+         * @description A persistent variable (RF-028). Its value is in the value encoding of the step contract (decimal as text,
+         *     datetime as RFC 3339); null before the first write. State never holds secrets.
+         */
+        StateVariable: {
+            environment: components["schemas"]["EnvironmentName"];
+            /**
+             * Format: uuid
+             * @description The flow of a flow variable; null for a global one.
+             */
+            flowId: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Grows at every write; the `ETag` of the variable. */
+            revision: number;
+            /** @enum {string} */
+            scope: "flow" | "global";
+            /** @description A type of the flow format, such as decimal or list<int>. */
+            type: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Who wrote it last: `step_run:<id>` or `user:<id>`. */
+            updatedBy: string;
+            /** @description The current value, of the variable's type. */
+            value: unknown;
+            /** @description The flows that may write a global variable (CA-028.4); empty for a flow variable. */
+            writers: string[];
+        };
+        StateVariableCorrection: {
+            /** @description The new value, of the variable's type; null means never written. */
+            value: unknown;
+            /** @description Only for a global variable; replaces its writers. */
+            writers?: string[];
+        };
+        StateVariableList: {
+            items: components["schemas"]["StateVariable"][];
+        };
         StepRun: {
             attempts?: components["schemas"]["Attempt"][];
             attemptsUsed?: number;
@@ -1216,6 +1496,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description The body is not a JSON object; request.malformed. */
+        Malformed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description No such resource, or not visible to the caller. */
         NotFound: {
             headers: {
@@ -1277,6 +1566,7 @@ export interface components {
         AttemptId: string;
         /** @description Marks a refetch caused by an event notice. It does not renew the idle timeout of the session (ADR-009). */
         Background: "1";
+        ConfigName: string;
         /**
          * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
          *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
@@ -1302,6 +1592,7 @@ export interface components {
         SecretId: string;
         StepRunId: string;
         UserId: string;
+        VariableId: string;
         VersionId: string;
     };
     requestBodies: never;
@@ -1429,6 +1720,119 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listConfigValues: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The values. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigValueList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    putConfigValue: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                name: components["parameters"]["ConfigName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigValueUpdate"];
+            };
+        };
+        responses: {
+            /** @description The value as stored, with its new version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigValue"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    deleteConfigValue: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                name: components["parameters"]["ConfigName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };
@@ -1670,6 +2074,78 @@ export interface operations {
             412: components["responses"]["PreconditionFailed"];
             422: components["responses"]["Invalid"];
             428: components["responses"]["PreconditionRequired"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getFlowSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    replaceFlowSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description The settings as stored, with their new version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };
@@ -2483,6 +2959,257 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listSettings: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    putSetting: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                key: "retention.data_days" | "retention.detail_days" | "retention.summary_days";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingUpdate"];
+            };
+        };
+        responses: {
+            /** @description The setting as stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setting"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listStateVariables: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+                /** @description Only the variables of this flow. */
+                flowId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The variables. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StateVariableList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    declareGlobalStateVariable: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewGlobalStateVariable"];
+            };
+        };
+        responses: {
+            /** @description Declared. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StateVariable"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getStateVariable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                variableId: components["parameters"]["VariableId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The variable. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StateVariable"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    correctStateVariable: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                variableId: components["parameters"]["VariableId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StateVariableCorrection"];
+            };
+        };
+        responses: {
+            /** @description Corrected, with the new revision. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StateVariable"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            428: components["responses"]["PreconditionRequired"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    clearStateVariable: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                variableId: components["parameters"]["VariableId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleared. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };

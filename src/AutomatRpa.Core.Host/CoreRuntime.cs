@@ -9,6 +9,7 @@ using AutomatRpa.Core.Host.Setup;
 using AutomatRpa.Core.Orchestration.Attempts;
 using AutomatRpa.Core.Orchestration.Queue;
 using AutomatRpa.Core.Orchestration.Runs;
+using AutomatRpa.Core.Orchestration.State;
 using AutomatRpa.Core.Orchestration.StateMachines;
 using AutomatRpa.Core.Persistence;
 using AutomatRpa.Core.Persistence.Migrations;
@@ -258,13 +259,20 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var transitions = new StateTransitions(clock, NullLogger<StateTransitions>.Instance);
                 var sessions = Local();
                 var trail = new AuditTrail(sessions, clock);
-                var ledger = new AttemptLedger(sessions, transitions, new CatalogStepTypes(sessions), clock, NullLogger<AttemptLedger>.Instance, data);
+                var engineOptions = new RunEngineOptions();
+                var ledger = new AttemptLedger(sessions, transitions, new CatalogStepTypes(sessions), clock, NullLogger<AttemptLedger>.Instance, data,
+                    new StepRetries(engineOptions), new FlowState(clock));
                 var hub = new AgentSessionHub(sessions, ledger, new AgentStateHistory(sessions, clock), new RunStoreLogs(sessions, data), options.Sessions, clock, trail);
                 var credentials = new AgentCredentials(sessions, trail, clock);
                 var catalogConnection = Local();
                 var stepTypes = new StepTypeStore(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock);
                 var channel = new AgentChannelService(hub, call =>
-                    call.GetHttpContext().Connection.ClientCertificate is { } client ? CertificateFingerprints.Of(client) : null, credentials, stepTypes);
+                    call.GetHttpContext().Connection.ClientCertificate is { } client ? CertificateFingerprints.Of(client) : null, credentials, stepTypes,
+                    new RunStoreFiles(sessions, data, new AttemptFileLimits
+                    {
+                        MaxFileBytes = (long)options.Sessions.Limits.MaxAttemptFileBytes,
+                        MaxAttemptBytes = (long)options.Sessions.Limits.MaxAttemptFilesBytes,
+                    }));
 
                 var builder = WebApplication.CreateSlimBuilder();
                 builder.Logging.ClearProviders();
@@ -292,14 +300,29 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var flows = Local();
                 var engineConnection = Local();
                 var engine = new RunEngine(engineConnection, transitions, new CatalogStepTypes(engineConnection), new CelExpressionEvaluator(), data, clock,
-                    NullLogger<RunEngine>.Instance);
+                    NullLogger<RunEngine>.Instance, engineOptions, config: new ConfigValues(engineConnection, clock));
+                var control = new RunControl(engineConnection, transitions, clock, data, engineOptions);
+                var purge = new RunPurge(engineConnection, data, clock, new ConfigValues(engineConnection, clock), new AuditTrail(engineConnection, clock));
+                var lastPurge = DateTimeOffset.MinValue;
                 var secretsConnection = Local();
                 var secrets = new SecretService(secretsConnection, openedVault, new AuditTrail(secretsConnection, clock), new EnvironmentKinds(secretsConnection), clock);
                 var scheduling = new SchedulingLoop(
                     new RunDispatcher(queue, DispatchLimits.InstallerDefault(Environment.ProcessorCount)),
-                    new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets),
+                    new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets, cancel: channel.CancelAsync,
+                        waits: new StepRunWaits(engineConnection)),
                     () => channel.CheckLostAsync(),
-                    error => options.Log.WriteLine($"a scheduling pass failed: {error.GetType().Name}: {error.Message}"));
+                    error => options.Log.WriteLine($"a scheduling pass failed: {error.GetType().Name}: {error.Message}"),
+                    () =>
+                    {
+                        control.QueueRunRetries();
+                        // RF-010, DEC-79: the retention purge runs at most once a minute.
+                        var now = clock.GetUtcNow();
+                        if (now - lastPurge >= TimeSpan.FromMinutes(1))
+                        {
+                            lastPurge = now;
+                            purge.Pass();
+                        }
+                    });
 
                 // The last step that can fail: binding the agent endpoint.
                 await app.StartAsync().ConfigureAwait(false);
@@ -407,7 +430,8 @@ public sealed class CoreRuntime : IAsyncDisposable
     private Api.RunEventHub? events;
 
     /// <summary>The product's resource routes (RF-017): flows and flow versions, runs, step runs, attempts, logs,
-    /// the event stream (ADR-009), local users and role grants (RF-019), each with its own connection; the hub of events lives as long as the core.</summary>
+    /// the event stream (ADR-009), local users and role grants (RF-019), the configuration values and retention settings of an environment (RF-010),
+    /// persistent variables (RF-028), each with its own connection; the hub of events lives as long as the core.</summary>
     private Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder> ProductRoutes()
     {
         events ??= Api.RunEventHub.Start(DatabasePath, Setup.Current, clock);
@@ -415,11 +439,15 @@ public sealed class CoreRuntime : IAsyncDisposable
         // Diagnostics fall back to pt-BR, the language v1 ships (RNF-017), when the caller names none the catalog has.
         var flows = new Api.FlowRouteServices(Open(), Setup.Current, clock, System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
         var users = new Api.UserRouteServices(Open(), Setup.Current, clock);
+        var configs = new Api.ConfigRouteServices(Open(), Setup.Current, clock);
+        var state = new Api.StateRouteServices(Open(), Setup.Current, clock);
         return group =>
         {
             Api.RunRoutes.Map(group, runs);
             Api.FlowRoutes.Map(group, flows);
             Api.UserRoutes.Map(group, users);
+            Api.ConfigRoutes.Map(group, configs);
+            Api.StateRoutes.Map(group, state);
         };
     }
 

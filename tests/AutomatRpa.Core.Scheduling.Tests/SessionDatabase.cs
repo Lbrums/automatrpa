@@ -29,6 +29,14 @@ internal sealed class FakeStepTypes(params string[] idempotent) : IStepTypeFacts
          "outputs":{"total":{"type":"decimal"},"at":{"type":"datetime"},"tags":{"type":"list<string>"}}}
         """;
 
+    /// <summary>A manifest with a table output, an artifact output and a text output (RF-010, CA-004.6).</summary>
+    public const string Files = """
+        {"manifest_version":1,"name":"http.request","version":"5.0.0","contract_version":1,
+         "runtime":{"language":"python","version":"3.12"},"entry_point":{"path":"main.py"},
+         "outputs":{"rows":{"type":"table","columns":[{"name":"n","type":"int"},{"name":"label","type":"string"},{"name":"amount","type":"decimal"},{"name":"ok","type":"bool"}]},
+                    "report":{"type":"artifact"},"text":{"type":"string"}}}
+        """;
+
     public bool IsIdempotent(string stepTypeVersionId) => idempotent.Contains(stepTypeVersionId);
 
     public string? VersionId(string environmentId, string name, string version) => null;
@@ -36,6 +44,7 @@ internal sealed class FakeStepTypes(params string[] idempotent) : IStepTypeFacts
     public string? Manifest(string stepTypeVersionId) => stepTypeVersionId switch
     {
         SessionDatabase.Typed => Typed,
+        SessionDatabase.WithFiles => Files,
         SessionDatabase.Idempotent or SessionDatabase.NotIdempotent => NoOutputs,
         _ => null,
     };
@@ -79,6 +88,9 @@ internal sealed class SessionDatabase : IDisposable
     /// <summary>A version whose manifest declares typed outputs (CA-004.6).</summary>
     public const string Typed = "stv-typed";
 
+    /// <summary>A version whose manifest declares table and artifact outputs (RF-010).</summary>
+    public const string WithFiles = "stv-files";
+
     /// <summary>A version the catalog cannot give a manifest for.</summary>
     public const string Unknown = "stv-unknown";
 
@@ -102,7 +114,8 @@ internal sealed class SessionDatabase : IDisposable
             INSERT INTO step_types (id, environment_id, name, origin, created_at) VALUES ('st', 'env-dev', 'http.request', 'standard', 0);
             INSERT INTO step_type_versions (id, step_type_id, version, manifest, manifest_hash, content_hash, contract_version, idempotent, created_by, created_at)
               VALUES ('stv-idempotent', 'st', '1.0.0', '{}', 'h', 'h', '1', 1, 't', 0), ('stv-plain', 'st', '2.0.0', '{}', 'h', 'h', '1', 0, 't', 0),
-              ('stv-typed', 'st', '3.0.0', '{}', 'h', 'h', '1', 0, 't', 0), ('stv-unknown', 'st', '4.0.0', '{}', 'h', 'h', '1', 0, 't', 0);
+              ('stv-typed', 'st', '3.0.0', '{}', 'h', 'h', '1', 0, 't', 0), ('stv-unknown', 'st', '4.0.0', '{}', 'h', 'h', '1', 0, 't', 0),
+              ('stv-files', 'st', '5.0.0', '{}', 'h', 'h', '1', 0, 't', 0);
             INSERT INTO agents (id, environment_id, name, created_at) VALUES ('agent-a', 'env-dev', 'a', 0), ('agent-b', 'env-dev', 'b', 0), ('agent-c', 'env-dev', 'c', 0);
             INSERT INTO agent_credentials (id, agent_id, fingerprint, issued_by_os_user, issued_at, expires_at, revoked_at) VALUES
               ('cred-a', 'agent-a', 'fp-agent-a', 'admin', 0, 9999999999999, NULL),
@@ -113,9 +126,19 @@ internal sealed class SessionDatabase : IDisposable
         RunStore.Create(Data.RunDirectory("runs/run"), "run", "sample", 1, Clock.GetUtcNow(), []).Dispose();
         var transitions = new StateTransitions(Clock, NullLogger<StateTransitions>.Instance);
         Ledger = new AttemptLedger(Connection, transitions, new FakeStepTypes(Idempotent), Clock, NullLogger<AttemptLedger>.Instance, Data);
-        Hub = new AgentSessionHub(Connection, Ledger, new AgentStateHistory(Connection, Clock), Logs, options ?? new AgentSessionOptions(), Clock,
-            withAudit ? new AutomatRpa.Core.Audit.AuditTrail(Connection, Clock) : null);
+        this.options = options;
+        this.withAudit = withAudit;
+        Hub = NewHub();
     }
+
+    private readonly AgentSessionOptions? options;
+    private readonly bool withAudit;
+
+    private AgentSessionHub NewHub() => new(Connection, Ledger, new AgentStateHistory(Connection, Clock), Logs, options ?? new AgentSessionOptions(), Clock,
+        withAudit ? new AutomatRpa.Core.Audit.AuditTrail(Connection, Clock) : null);
+
+    /// <summary>A core restart: a new hub on the same database, with no session in memory.</summary>
+    public void Restart() => Hub = NewHub();
 
     public TestClock Clock { get; } = new(new DateTimeOffset(2026, 11, 5, 12, 0, 0, TimeSpan.Zero));
 
@@ -131,7 +154,7 @@ internal sealed class SessionDatabase : IDisposable
 
     public MemoryLogStore Logs { get; } = new();
 
-    public AgentSessionHub Hub { get; }
+    public AgentSessionHub Hub { get; private set; }
 
     public static AgentMessage Hello(uint protocol = 1, string version = "1.0.0", ulong lastDispatchSeq = 0, params AttemptRef[] inFlight)
     {

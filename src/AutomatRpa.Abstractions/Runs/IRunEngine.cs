@@ -21,6 +21,12 @@ public sealed record ReadyStep(
     string RunId, string EnvironmentId, string StepRunId, string StepType, string StepVersion, string StepTypeVersionId, string InputsJson, uint TimeoutMs,
     IReadOnlyList<string> Capabilities, string ContractVersion, string FlowId = "", string StepId = "", IReadOnlyList<CredentialRequest>? Credentials = null);
 
+/// <summary>A running step whose attempt must stop.</summary>
+/// <param name="RunId">The run.</param>
+/// <param name="StepRunId">The step run whose live attempt is cancelled.</param>
+/// <param name="Reason">Why: <c>cancel_requested</c>, <c>run_timeout</c>, <c>sibling_failed</c> or <c>subflow_timeout</c>.</param>
+public sealed record StepCancellation(string RunId, string StepRunId, string Reason);
+
 /// <summary>Drives a running run through its flow (RF-002, RF-023), owned by the orchestration module. Every call
 /// works from the persisted state only, so it is safe to call again at any time, after any crash (AP-05,
 /// RF-009): it moves the run forward as far as the recorded results allow and says which steps can be
@@ -34,6 +40,11 @@ public interface IRunEngine
 
     /// <summary>The runs in state running, the ones <see cref="Advance"/> may still move.</summary>
     IReadOnlyList<string> RunningRuns();
+
+    /// <summary>The running steps of <paramref name="runId"/> whose attempts must stop, as found by the last
+    /// <see cref="Advance"/> of that run: the run was cancelled or reached its time limit, or a sibling branch
+    /// failed (RF-002, DEC-58, RF-008). The dispatcher sends each a cancel; the attempt's result then moves the step.</summary>
+    IReadOnlyList<StepCancellation> Cancellations(string runId);
 
     /// <summary>Fails a ready step before any attempt, when its dispatch cannot be prepared (a secret refused,
     /// CA-011.3): the step fails with <paramref name="category"/> and the run ends as failed, as for an input

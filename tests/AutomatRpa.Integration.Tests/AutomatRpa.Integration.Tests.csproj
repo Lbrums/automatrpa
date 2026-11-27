@@ -23,5 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Steps\*.py" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The SDK as table_step.py finds it, for the table and artifact outputs end to end (RF-010, CA-010.3). -->
+    <None Include="..\..\sdk\python\src\automatrpa\*.py" Link="Steps\sdk\automatrpa\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

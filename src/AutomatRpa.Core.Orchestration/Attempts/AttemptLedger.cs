@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using AutomatRpa.Core.Orchestration.Runs;
 using AutomatRpa.Core.Orchestration.StateMachines;
+using AutomatRpa.Core.Orchestration.State;
 using AutomatRpa.Core.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
@@ -18,14 +19,18 @@ namespace AutomatRpa.Core.Orchestration.Attempts;
 /// completes or is refused.</para></summary>
 /// <para>A successful result is accepted only with outputs that match the manifest of the step's type version;
 /// otherwise the attempt and its step fail as permanent, with the cause <c>outputs_mismatch</c> (CA-004.6).</para>
+/// <para>Retries (RF-003): with <see cref="StepRetries"/>, a failed attempt whose step's policy repeats its category,
+/// while tries remain, moves the step to <c>waiting_retry</c> with the time of the next attempt; the run engine
+/// offers it again when that time comes. Without it (M1 compositions) a failed attempt fails its step.</para>
 /// <para>The result's data goes to the run store first, then the states commit here (Data model D3, section
 /// 8.1): the outputs of a successful step, or the error of a failed one. A crash in between is repaired by the
 /// agent sending the result again; the run store keeps the first write.</para>
 public sealed class AttemptLedger(
     SqliteConnection connection, StateTransitions transitions, IStepTypeFacts stepTypes, TimeProvider clock, ILogger<AttemptLedger> logger,
-    RunDataRoot data) : IAttemptLedger
+    RunDataRoot data, StepRetries? retries = null, FlowState? state = null) : IAttemptLedger
 {
     private const string System = "system";
+    private const string ResultSavepoint = "attempt_result";
 
     private readonly StepOutputCheck outputs = new(stepTypes);
 
@@ -59,6 +64,18 @@ public sealed class AttemptLedger(
         ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
         return InTransaction(tx => ReadAll(tx, "SELECT id, dispatch_seq FROM attempts WHERE agent_id = @agent AND state IN ('dispatched', 'running') ORDER BY dispatch_seq;",
             r => new AttemptKey(r.GetString(0), (ulong)r.GetInt64(1)), ("@agent", agentId)));
+    }
+
+    /// <inheritdoc />
+    public (string AgentId, AttemptKey Attempt)? LiveOf(string stepRunId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(stepRunId);
+        return InTransaction(tx =>
+        {
+            var found = ReadAll(tx, "SELECT agent_id, id, dispatch_seq FROM attempts WHERE step_run_id = @step AND state IN ('dispatched', 'running');",
+                r => (r.GetString(0), new AttemptKey(r.GetString(1), (ulong)r.GetInt64(2))), ("@step", stepRunId));
+            return found.Count == 0 ? ((string, AttemptKey)?)null : found[0];
+        });
     }
 
     /// <inheritdoc />
@@ -107,6 +124,33 @@ public sealed class AttemptLedger(
             }
 
             var verdict = result.Outcome == AttemptOutcome.Succeeded ? CheckOutputs(tx, stepRunId, result) : OutputVerdict.Matches;
+            if (result.Outcome == AttemptOutcome.Succeeded && verdict.FailureCategory is null)
+            {
+                // The state writes and the files go with the success, all or none: a refused file rolls the writes back.
+                tx.Save(ResultSavepoint);
+                if (ApplyState(tx, stepRunId, result) is { } refusal)
+                {
+                    // RF-028: a refused write fails the step as permanent.
+                    verdict = new OutputVerdict("permanent", refusal.Cause, [], [], refusal.Variable);
+                }
+                else if (StoreFiles(tx, stepRunId, result, verdict) is { } stored)
+                {
+                    if (stored.FailureCategory is not null)
+                    {
+                        tx.Rollback(ResultSavepoint);
+                    }
+
+                    verdict = stored;
+                }
+
+                tx.Release(ResultSavepoint);
+            }
+            else if (result.Files is { Count: > 0 })
+            {
+                // A failed attempt keeps none of its files.
+                DiscardFiles(tx, stepRunId, result.Attempt.AttemptId);
+            }
+
             var (attemptState, stepState, category) = result.Outcome switch
             {
                 AttemptOutcome.Succeeded when verdict.FailureCategory is not null => ("failed", "failed", verdict.FailureCategory),
@@ -123,6 +167,14 @@ public sealed class AttemptLedger(
                 WHERE id = @id;
                 """, ("@result", result.ResultId), ("@now", now), ("@finished", result.FinishedAt.ToUnixTimeMilliseconds()), ("@category", category),
                 ("@id", result.Attempt.AttemptId));
+            if (stepState == "failed" && Retry(tx, stepRunId, category!) is { } delay)
+            {
+                transitions.Apply(tx, new StateChange(EntityKind.StepRun, stepRunId, "running", "waiting_retry", "retry_scheduled", System));
+                Execute(tx, "UPDATE step_runs SET next_attempt_at = @next, failure_category = @category WHERE id = @id;",
+                    ("@next", now + (long)delay.TotalMilliseconds), ("@category", category), ("@id", stepRunId));
+                return ResultStatus.Accepted;
+            }
+
             transitions.Apply(tx, new StateChange(EntityKind.StepRun, stepRunId, "running", stepState, cause, System));
             Execute(tx, "UPDATE step_runs SET finished_at = @now, failure_category = @category WHERE id = @id;", ("@now", now), ("@category", category), ("@id", stepRunId));
             return ResultStatus.Accepted;
@@ -162,7 +214,22 @@ public sealed class AttemptLedger(
 
         // An idempotent step is repeated; any other fails as interrupted (CA-009.3, DEC-22).
         var stepType = Scalar(tx, "SELECT step_type_version_id FROM step_runs WHERE id = @id;", ("@id", stepRunId)) as string;
-        if (stepType is not null && stepTypes.IsIdempotent(stepType))
+        if (retries is not null)
+        {
+            // M4: the step's retry policy limits the repeats of an idempotent step (DEC-92, item 2).
+            if (Retry(tx, stepRunId, "interrupted") is { } delay)
+            {
+                transitions.Apply(tx, new StateChange(EntityKind.StepRun, stepRunId, "running", "waiting_retry", "interrupted", System));
+                Execute(tx, "UPDATE step_runs SET next_attempt_at = @next, failure_category = 'interrupted' WHERE id = @id;",
+                    ("@next", now + (long)delay.TotalMilliseconds), ("@id", stepRunId));
+            }
+            else
+            {
+                transitions.Apply(tx, new StateChange(EntityKind.StepRun, stepRunId, "running", "failed", "interrupted", System));
+                Execute(tx, "UPDATE step_runs SET finished_at = @now, failure_category = 'interrupted' WHERE id = @id;", ("@now", now), ("@id", stepRunId));
+            }
+        }
+        else if (stepType is not null && stepTypes.IsIdempotent(stepType))
         {
             transitions.Apply(tx, new StateChange(EntityKind.StepRun, stepRunId, "running", "waiting_retry", "interrupted", System));
             Execute(tx, "UPDATE step_runs SET next_attempt_at = @now, failure_category = 'interrupted' WHERE id = @id;", ("@now", now), ("@id", stepRunId));
@@ -177,6 +244,18 @@ public sealed class AttemptLedger(
 
         return true;
     });
+
+    /// <summary>The interval before the next attempt of the step, or null when it does not repeat (RF-003).</summary>
+    private TimeSpan? Retry(SqliteTransaction tx, string stepRunId, string category)
+    {
+        if (retries is null)
+        {
+            return null;
+        }
+
+        var stepType = Scalar(tx, "SELECT step_type_version_id FROM step_runs WHERE id = @id;", ("@id", stepRunId)) as string;
+        return retries.Next(tx, stepRunId, category, stepType is not null && stepTypes.IsIdempotent(stepType));
+    }
 
     /// <summary>Writes the result's data to the run store, before the states commit (D3): the outputs of a step
     /// that succeeded, or the error of one that failed. A platform failure is recorded by its cause code and the
@@ -205,7 +284,19 @@ public sealed class AttemptLedger(
         {
             if (category is null)
             {
-                store.WriteOutputs(stepRunId, verdict.Outputs);
+                if (!verdict.Stored)
+                {
+                    store.WriteOutputs(stepRunId, verdict.Outputs);
+                }
+            }
+            else if (verdict.Details is not null)
+            {
+                store.WriteAttemptError(result.Attempt.AttemptId, new AttemptError(category, verdict.Cause, verdict.Details), clock.GetUtcNow());
+            }
+            else if (verdict.Variable is not null)
+            {
+                store.WriteAttemptError(result.Attempt.AttemptId,
+                    new AttemptError(category, verdict.Cause, new JsonObject { ["variable"] = verdict.Variable }.ToJsonString()), clock.GetUtcNow());
             }
             else if (verdict.FailureCategory is not null)
             {
@@ -227,6 +318,64 @@ public sealed class AttemptLedger(
         }
     }
 
+    /// <summary>The files of a successful result (RF-010, CA-010.3): tables loaded into the run store with their rows
+    /// checked (CA-004.6), artifacts registered, outputs written; null when the result has no files and its outputs
+    /// take the usual way.</summary>
+    private OutputVerdict? StoreFiles(SqliteTransaction tx, string stepRunId, AttemptResult result, OutputVerdict matched)
+    {
+        var stepType = Scalar(tx, "SELECT step_type_version_id FROM step_runs WHERE id = @id;", ("@id", stepRunId)) as string;
+        var manifest = outputs.Manifest(stepType);
+        if (manifest is null || !AttemptFileIntake.Concerns(result, manifest))
+        {
+            return null;
+        }
+
+        if (RunDirectoryOf(tx, stepRunId) is not { } runDirectory || !File.Exists(Path.Combine(runDirectory, RunStore.FileName)))
+        {
+            Log.RunStoreMissing(logger, stepRunId, result.Attempt.AttemptId);
+            return null;
+        }
+
+        var verdict = AttemptFileIntake.Store(runDirectory, stepRunId, result, manifest, matched, clock.GetUtcNow());
+        if (verdict.FailureCategory is not null)
+        {
+            Log.FilesRefused(logger, result.Attempt.AttemptId, stepRunId, verdict.Cause, verdict.Details ?? "{}");
+        }
+
+        return verdict;
+    }
+
+    private void DiscardFiles(SqliteTransaction tx, string stepRunId, string attemptId)
+    {
+        if (RunDirectoryOf(tx, stepRunId) is { } runDirectory)
+        {
+            AttemptFileIntake.Discard(runDirectory, attemptId);
+        }
+    }
+
+    private string? RunDirectoryOf(SqliteTransaction tx, string stepRunId) =>
+        Scalar(tx, "SELECT r.store_path FROM step_runs s JOIN runs r ON r.id = s.run_id WHERE s.id = @id;", ("@id", stepRunId)) is string storePath
+            ? data.RunDirectory(storePath)
+            : null;
+
+    /// <summary>Applies the state writes of a successful result (RF-028); without a <see cref="FlowState"/>
+    /// (M1 compositions) a result that writes state is refused as undeclared.</summary>
+    private StateRefusal? ApplyState(SqliteTransaction tx, string stepRunId, AttemptResult result)
+    {
+        if (string.IsNullOrEmpty(result.StateJson) || result.StateJson == "{}")
+        {
+            return null;
+        }
+
+        var refusal = state is null ? new StateRefusal("state_not_declared", string.Empty) : state.Apply(tx, stepRunId, result.StateJson);
+        if (refusal is not null)
+        {
+            Log.StateRefused(logger, result.Attempt.AttemptId, stepRunId, refusal.Cause, refusal.Variable);
+        }
+
+        return refusal;
+    }
+
     /// <summary>Error details are untrusted: anything but one JSON object is dropped.</summary>
     private static string ValidDetails(string detailsJson)
     {
@@ -245,7 +394,7 @@ public sealed class AttemptLedger(
     private OutputVerdict CheckOutputs(SqliteTransaction tx, string stepRunId, AttemptResult result)
     {
         var stepType = Scalar(tx, "SELECT step_type_version_id FROM step_runs WHERE id = @id;", ("@id", stepRunId)) as string;
-        var verdict = outputs.Check(stepType, result.OutputsJson);
+        var verdict = outputs.Check(stepType, result.OutputsJson, result.SpilledOutputs as IReadOnlyCollection<string>);
         if (verdict.FailureCategory is not null)
         {
             Log.OutputsRefused(logger, result.Attempt.AttemptId, stepRunId, stepType ?? "-", verdict.Cause,
@@ -358,4 +507,12 @@ internal static partial class Log
     [LoggerMessage(EventId = 2102, EventName = "RunStoreMissing", Level = LogLevel.Error,
         Message = "The run of step run {StepRunId} has no run store: the result data of attempt {AttemptId} was not kept (Data model, section 8.2)")]
     public static partial void RunStoreMissing(ILogger logger, string stepRunId, string attemptId);
+
+    [LoggerMessage(EventId = 2103, EventName = "AttemptStateRefused", Level = LogLevel.Warning,
+        Message = "Attempt {AttemptId} of step run {StepRunId} failed: its state write was refused ({Cause}, variable {Variable})")]
+    public static partial void StateRefused(ILogger logger, string attemptId, string stepRunId, string cause, string variable);
+
+    [LoggerMessage(EventId = 2104, EventName = "AttemptFilesRefused", Level = LogLevel.Warning,
+        Message = "Attempt {AttemptId} of step run {StepRunId} failed: its files do not match its outputs ({Cause}): {Details}")]
+    public static partial void FilesRefused(ILogger logger, string attemptId, string stepRunId, string cause, string details);
 }

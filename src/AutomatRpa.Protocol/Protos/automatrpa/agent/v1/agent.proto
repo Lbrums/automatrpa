@@ -29,6 +29,12 @@ service AgentChannel {
 
   // Renewal (DEC-94): on a connection authenticated with the agent's current credential, before it expires.
   rpc RenewCredential(RenewCredentialRequest) returns (RenewCredentialResponse);
+
+  // Files of an attempt (RF-010, CA-010.3): before sending a successful result, the agent uploads every file its
+  // table and artifact outputs and its kept artifacts name, one call per file. The core accepts a file only for
+  // the current attempt of the calling agent (rule 6), within the size limits of the Welcome, and only when the
+  // bytes match the announced size and SHA-256. Sending the same file again replaces it.
+  rpc PutAttemptFile(stream AttemptFileChunk) returns (AttemptFileAck);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -157,6 +163,20 @@ message StepResult {
   int64 finished_at_unix_ms = 8;
   // Highest log seq of the attempt; the core waits for every line up to it before closing the attempt log.
   uint64 last_log_seq = 9;
+  // Persistent state writes of a successful attempt (RF-028): a JSON object, one member per variable, each
+  // {"value": v} or {"value": v, "expected": e} for a conditional write. Values in the step contract encoding,
+  // masked like the outputs. The core applies them with the result, all or none (CA-028.3); empty when none.
+  string state_json = 10;
+  // The files of the attempt the agent uploaded before this result (PutAttemptFile): every path the table and
+  // artifact outputs and the kept artifacts name, with its size and SHA-256. The core accepts a successful result
+  // only when each one is stored with that size and hash.
+  repeated FileEntry files = 11;
+  // The files the step kept besides its outputs (screenshots, traces): a JSON array of artifact values (path,
+  // optional name and media type) in the step contract encoding; empty when none.
+  string artifacts_json = 12;
+  // Outputs the agent moved to a file because the outputs went over max_outputs_bytes (Q-AG.1, CA-010.3): their
+  // value in outputs_json is an artifact value whose file holds the JSON value of the output.
+  repeated string spilled_outputs = 13;
 }
 
 // Rule 9: the agent did not start this dispatch. Sent only when no process was started, and always before
@@ -211,6 +231,8 @@ message Limits {
   uint32 max_outputs_bytes = 2;
   uint32 max_log_line_bytes = 3;
   uint32 max_log_batch_lines = 4;
+  uint64 max_attempt_file_bytes = 5;   // largest file of an attempt (PutAttemptFile); 0 means the core's default
+  uint64 max_attempt_files_bytes = 6;  // all the files of one attempt together; 0 means the core's default
 }
 
 // The session is refused or ended; the stream closes after this message.
@@ -319,6 +341,22 @@ message FileChunk {
   bool last = 3;
   string sha256 = 4;    // set on the last chunk; the agent checks it before use (CA-024.4)
   int64 size_bytes = 5; // set on the first chunk
+}
+
+// One piece of an attempt file (PutAttemptFile). The first chunk carries the attempt, the path, the size and the
+// SHA-256; the others only offset and data. Offsets start at 0 and follow each other without gaps.
+message AttemptFileChunk {
+  AttemptRef attempt = 1;
+  string path = 2;      // relative to the attempt directory, as the outputs name it (values/v1 relativePath)
+  int64 size_bytes = 3;
+  string sha256 = 4;    // lowercase hexadecimal SHA-256 of the whole file
+  int64 offset = 5;
+  bytes data = 6;
+  bool last = 7;
+}
+
+message AttemptFileAck {
+  AckStatus status = 1;  // ACCEPTED when stored; STALE when the attempt is not the current one of this agent
 }
 
 // ---------------------------------------------------------------------------------------------------------

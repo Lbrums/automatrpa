@@ -30,7 +30,15 @@ public sealed record AgentSessionOptions
     public Version? MinimumAgentVersion { get; init; }
 
     /// <summary>Size limits sent in the Welcome (Q-AG.1, DEC-88).</summary>
-    public Limits Limits { get; init; } = new() { MaxMessageBytes = 4 * 1024 * 1024, MaxOutputsBytes = 1024 * 1024, MaxLogLineBytes = 16 * 1024, MaxLogBatchLines = 500 };
+    public Limits Limits { get; init; } = new()
+    {
+        MaxMessageBytes = 4 * 1024 * 1024,
+        MaxOutputsBytes = 1024 * 1024,
+        MaxLogLineBytes = 16 * 1024,
+        MaxLogBatchLines = 500,
+        MaxAttemptFileBytes = 1UL << 30,
+        MaxAttemptFilesBytes = 1UL << 30,
+    };
 }
 
 /// <summary>One agent session: one stream, from an accepted Hello until it ends.</summary>
@@ -113,6 +121,8 @@ public sealed partial class AgentSessionHub
     private readonly IAuditTrail? audit;
     private readonly Dictionary<string, AgentSession> byAgent = new(StringComparer.Ordinal);
     private readonly Lock gate;
+    private readonly DateTimeOffset started;
+    private bool absentChecked;
 
     /// <summary>Creates the hub.</summary>
     public AgentSessionHub(
@@ -134,6 +144,7 @@ public sealed partial class AgentSessionHub
         this.options = options;
         this.clock = clock;
         this.audit = audit;
+        started = clock.GetUtcNow();
     }
 
     /// <summary>Opens a session from the first message of a stream. <paramref name="certificateFingerprint"/> is
@@ -287,6 +298,30 @@ public sealed partial class AgentSessionHub
         }
     }
 
+    /// <summary>The cancel of the live attempt of <paramref name="stepRunId"/> and the agent that runs it, or null
+    /// when the step has no live attempt (RF-002, DEC-58, RF-008). The agent stops the step within the cancel grace
+    /// of the dispatch (CA-004.4) and reports the attempt as cancelled.</summary>
+    public (string AgentId, CoreMessage Message)? Cancel(string stepRunId, CancelReason reason)
+    {
+        lock (gate)
+        {
+            return attempts.LiveOf(stepRunId) is { } live
+                ? (live.AgentId, new CoreMessage { Cancel = new Cancel { Attempt = Ref(live.Attempt), Reason = reason } })
+                : null;
+        }
+    }
+
+    /// <summary>Whether <paramref name="attempt"/> is the current attempt of <paramref name="agentId"/> (rule 6): the
+    /// only attempt whose files the agent may upload (RF-010).</summary>
+    public bool OwnsAttempt(string agentId, AttemptKey attempt)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
+        lock (gate)
+        {
+            return attempts.Live(agentId).Contains(attempt);
+        }
+    }
+
     /// <summary>The open sessions, with how many attempts each agent runs now (its live attempts), and whether
     /// each agent is draining.</summary>
     public IReadOnlyList<(AgentSession Session, int Running)> OpenSessions()
@@ -357,8 +392,60 @@ public sealed partial class AgentSessionHub
                 tx.Commit();
             }
 
-            return lost.Select(s => s.AgentId).ToList();
+            var ids = lost.Select(s => s.AgentId).ToList();
+            if (!absentChecked && now - started >= TimeSpan.FromMilliseconds(options.LostAfterMs))
+            {
+                absentChecked = true;
+                ids.AddRange(LoseAbsent());
+            }
+
+            return ids;
         }
+    }
+
+    /// <summary>The agents that opened no session within <see cref="AgentSessionOptions.LostAfterMs"/> of the hub's
+    /// start, the core's restart: one with live attempts is lost and its attempts are interrupted (rule 2,
+    /// CA-009.2); one the database still holds as connected, with none, becomes disconnected. Silence is otherwise
+    /// measured in memory from a session, so an agent that never came back after a restart kept its attempts live
+    /// (gap left by M1).</summary>
+    /// <returns>The agents marked lost.</returns>
+    private List<string> LoseAbsent()
+    {
+        using var tx = PlatformDatabase.BeginShared(connection);
+        var absent = new List<(string Id, string Status)>();
+        using (var read = connection.CreateCommand())
+        {
+            read.Transaction = tx;
+            read.CommandText = "SELECT id, status FROM agents WHERE status IN ('connected', 'disconnected') ORDER BY id;";
+            using var rows = read.ExecuteReader();
+            while (rows.Read())
+            {
+                absent.Add((rows.GetString(0), rows.GetString(1)));
+            }
+        }
+
+        var lost = new List<string>();
+        foreach (var (agentId, status) in absent.Where(a => !byAgent.ContainsKey(a.Id)))
+        {
+            var live = attempts.Live(agentId);
+            if (live.Count > 0)
+            {
+                ChangeStatus(tx, agentId, "lost", "not_reconnected", "last_seen_at = COALESCE(last_seen_at, @now)", ("@now", started.ToUnixTimeMilliseconds()));
+                foreach (var attempt in live)
+                {
+                    attempts.Interrupt(agentId, attempt);
+                }
+
+                lost.Add(agentId);
+            }
+            else if (status == "connected")
+            {
+                ChangeStatus(tx, agentId, "disconnected", "not_reconnected", "last_seen_at = COALESCE(last_seen_at, @now)", ("@now", started.ToUnixTimeMilliseconds()));
+            }
+        }
+
+        tx.Commit();
+        return lost;
     }
 
     /// <summary>Rule 8: attempts the agent no longer has are interrupted, but only when the agent had already
@@ -410,7 +497,8 @@ public sealed partial class AgentSessionHub
         };
         var status = attempts.Complete(session.AgentId, new AttemptResult(
             result.ResultId, Key(result.Attempt), outcome, category, DateTimeOffset.FromUnixTimeMilliseconds(result.FinishedAtUnixMs), result.OutputsJson,
-            result.Message, result.DetailsJson));
+            result.Message, result.DetailsJson, result.StateJson,
+            [.. result.Files.Select(f => new AttemptFileEntry(f.Path, f.SizeBytes, f.Sha256))], result.ArtifactsJson, [.. result.SpilledOutputs]));
         return new CoreMessage
         {
             ResultAck = new ResultAck

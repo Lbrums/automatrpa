@@ -191,6 +191,20 @@
           "type": "array",
           "maxItems": 1000,
           "items": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/artifact" }
+        },
+        "state": {
+          "description": "Persistent state writes (RF-028), one member per variable the flow declares. The core applies them with the result, all or none; a conditional write whose expected value is not the current one fails the attempt as permanent and changes nothing (CA-028.3).",
+          "type": "object",
+          "propertyNames": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/identifier" },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["value"],
+            "additionalProperties": false,
+            "properties": {
+              "value": { "description": "The new value, in the encoding of the variable's type." },
+              "expected": { "description": "Write only if the current value is this one (compare and set)." }
+            }
+          }
         }
       }
     },

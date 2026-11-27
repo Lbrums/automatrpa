@@ -1,4 +1,5 @@
 using AutomatRpa.Abstractions.Runs;
+using AutomatRpa.Core.Orchestration.Flows;
 using AutomatRpa.Core.Orchestration.Queue;
 using AutomatRpa.Core.Orchestration.Runs;
 using AutomatRpa.Core.Orchestration.StateMachines;
@@ -17,8 +18,9 @@ internal sealed class TestClock(DateTimeOffset now) : TimeProvider
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
-/// <summary>A migrated platform database with one environment, flow and version, and run queues over it.
-/// Values are obviously fake.</summary>
+/// <summary>A migrated platform database with one environment, two flows with a version each, and run queues over
+/// it. The flow <c>flow-test</c> has the overlap policy <c>allow</c> without a limit of its own, so only the global
+/// limit applies to it; <c>flow-other</c> has no settings (the defaults). Values are obviously fake.</summary>
 internal sealed class QueueDatabase : IDisposable
 {
     private readonly string directory;
@@ -38,6 +40,11 @@ internal sealed class QueueDatabase : IDisposable
               VALUES ('flow-test', 'env-test', 'folder-test', 'sample_flow', 'tester', 0);
             INSERT INTO flow_versions (id, flow_id, version_number, content, content_hash, schema_version, origin, created_by, created_at)
               VALUES ('flow-test-v1', 'flow-test', 1, 'fake', 'sha256:00', 'automatrpa/flow/v1', 'cli', 'tester', 0);
+            INSERT INTO flows (id, environment_id, folder_id, flow_key, created_by, created_at)
+              VALUES ('flow-other', 'env-test', 'folder-test', 'other_flow', 'tester', 0);
+            INSERT INTO flow_versions (id, flow_id, version_number, content, content_hash, schema_version, origin, created_by, created_at)
+              VALUES ('flow-other-v1', 'flow-other', 1, 'fake', 'sha256:00', 'automatrpa/flow/v1', 'cli', 'tester', 0);
+            INSERT INTO flow_settings (flow_id, overlap_policy, updated_by, updated_at) VALUES ('flow-test', 'allow', 'tester', 0);
             """;
         command.ExecuteNonQuery();
     }
@@ -50,15 +57,38 @@ internal sealed class QueueDatabase : IDisposable
     public TestClock Clock { get; } = new(new DateTimeOffset(2026, 11, 5, 12, 0, 0, TimeSpan.Zero));
 
     /// <summary>A queue on its own connection, as each core worker would have.</summary>
-    public RunQueueStore Queue()
+    public RunQueueStore Queue() => QueueWithConnection().Queue;
+
+    /// <summary>A queue on its own connection, and the connection, for an audit trail that joins its transactions.</summary>
+    public (RunQueueStore Queue, SqliteConnection Connection) QueueWithConnection()
     {
         var connection = PlatformDatabase.Open(Path);
         connections.Add(connection);
-        return new RunQueueStore(connection, new StateTransitions(Clock, NullLogger<StateTransitions>.Instance), Clock, new RunDataRoot(System.IO.Path.Combine(directory, "data")));
+        return (new RunQueueStore(connection, new StateTransitions(Clock, NullLogger<StateTransitions>.Instance), Clock, new RunDataRoot(DataDirectory)),
+            connection);
     }
 
-    public static RunRequest Request(RunPriority priority) =>
-        new("env-test", "flow-test", "flow-test-v1", priority, TriggerKind.Api, "service:test-client", "sha256:00");
+    /// <summary>Closes every connection of the queues, as a stop of the core does.</summary>
+    public void CloseQueues()
+    {
+        foreach (var c in connections)
+        {
+            c.Dispose();
+        }
+
+        connections.Clear();
+        SqliteConnection.ClearAllPools();
+    }
+
+    public static RunRequest Request(RunPriority priority, string flow = "flow-test") =>
+        new("env-test", flow, flow + "-v1", priority, TriggerKind.Api, "service:test-client", "sha256:00");
+
+    /// <summary>Sets the settings of <paramref name="flow"/> as the API would (RF-008).</summary>
+    public void Settings(string flow, string policy, long? limit = null, long? waitMs = null, string priority = "normal")
+    {
+        using var c = PlatformDatabase.Open(Path);
+        new FlowSettingsStore(c, Clock).Write(flow, new FlowSettingsRecord(limit, policy, waitMs, priority), null, "tester");
+    }
 
     public object? Scalar(string sql)
     {

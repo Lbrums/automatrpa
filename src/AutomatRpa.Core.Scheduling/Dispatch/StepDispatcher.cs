@@ -23,18 +23,24 @@ public sealed record StepDispatchOptions
 /// RF-008, ADR-007). For each ready step it picks an open session of the run's environment that offers every
 /// capability the step needs and has a free slot, the one with the fewest attempts running, and dispatches the
 /// attempt there: the attempt is recorded before the message is sent (rule 6). A step with no agent able to take
-/// it stays pending and is offered again on the next pass.</summary>
+/// it stays pending and is offered again on the next pass; <paramref name="waits"/> records why (CA-008.4):
+/// <c>missing_capability</c> when no open agent of the environment offers the step's capabilities,
+/// <c>waiting_slot</c> when some do but none of them can take it now.</summary>
 /// <remarks>Credentials (RF-011): once an agent is chosen, the vault releases the credentials the step declares
 /// and the flow binds, and they go into the dispatch, the only message that carries them (DEC-88). A refusal fails
 /// the step before any attempt (CA-011.3); without a vault, a step that needs a credential fails as internal. The
 /// released arrays are zeroed as soon as they are copied into the message. The message's own copy is an
 /// immutable protobuf buffer that cannot be zeroed: it lives until the message is written to the agent's stream
 /// and collected (ADR-012, decision 7, covers the vault's own buffers).</remarks>
+/// <remarks>Cancellations (RF-002, DEC-58, RF-008): after moving a run, the steps the engine says must stop get one
+/// cancel each through <paramref name="cancel"/>; a cancel that could not be sent (the agent is not connected) is
+/// tried again on the next pass, and the lease rules end the attempt if the agent never comes back.</remarks>
 public sealed class StepDispatcher(
     IRunEngine engine, AgentSessionHub hub, IStepTypeFacts stepTypes, Func<string, string, DispatchMessage, Task<bool>> send, StepDispatchOptions? options = null,
-    ISecretDelivery? secrets = null)
+    ISecretDelivery? secrets = null, Func<string, string, Task<bool>>? cancel = null, IStepRunWaits? waits = null)
 {
     private readonly StepDispatchOptions settings = options ?? new StepDispatchOptions();
+    private readonly HashSet<string> cancelled = new(StringComparer.Ordinal);
 
     /// <summary>One pass: moves every running run forward and dispatches what can go now.</summary>
     /// <returns>The step runs dispatched in this pass.</returns>
@@ -45,9 +51,20 @@ public sealed class StepDispatcher(
         var open = hub.OpenSessions();
         var running = open.ToDictionary(s => s.Session.AgentId, s => s.Running, StringComparer.Ordinal);
         var sessions = open.Select(s => s.Session).ToList();
+        var stopping = new HashSet<string>(StringComparer.Ordinal);
         foreach (var runId in engine.RunningRuns())
         {
-            foreach (var step in engine.Advance(runId))
+            var ready = engine.Advance(runId);
+            foreach (var stop in engine.Cancellations(runId))
+            {
+                stopping.Add(stop.StepRunId);
+                if (cancel is not null && !cancelled.Contains(stop.StepRunId) && await cancel(stop.StepRunId, stop.Reason).ConfigureAwait(false))
+                {
+                    cancelled.Add(stop.StepRunId);
+                }
+            }
+
+            foreach (var step in ready)
             {
                 var agent = sessions
                     .Where(s => s.IsOpen && !s.Draining && s.EnvironmentId == step.EnvironmentId && running[s.AgentId] < s.Slots &&
@@ -57,6 +74,9 @@ public sealed class StepDispatcher(
                     .FirstOrDefault();
                 if (agent is null)
                 {
+                    waits?.RecordWait(step.StepRunId, sessions.Any(s => s.IsOpen && s.EnvironmentId == step.EnvironmentId &&
+                        step.Capabilities.All(c => s.Capabilities.Contains(c, StringComparer.Ordinal)))
+                        ? StepWaitReason.WaitingSlot : StepWaitReason.MissingCapability);
                     continue;
                 }
 
@@ -74,6 +94,8 @@ public sealed class StepDispatcher(
             }
         }
 
+        // A step that no longer has to stop (it ended) leaves the set of cancels already sent.
+        cancelled.IntersectWith(stopping);
         return sent;
     }
 
@@ -139,11 +161,14 @@ public sealed class StepDispatcher(
 /// committed (RF-009), and agents that come back reconcile their attempts on Hello (rule 8).</summary>
 /// <remarks>A pass that fails is reported to <paramref name="failed"/> and the loop goes on: the next pass starts
 /// again from the committed state.</remarks>
-public sealed class SchedulingLoop(RunDispatcher runs, StepDispatcher steps, Func<Task> checkLost, Action<Exception>? failed = null)
+/// <remarks><paramref name="maintain"/> runs first in each pass: the work of the orchestration module that no
+/// agent message starts, such as queueing the retries of whole runs whose delay has passed (RF-003).</remarks>
+public sealed class SchedulingLoop(RunDispatcher runs, StepDispatcher steps, Func<Task> checkLost, Action<Exception>? failed = null, Action? maintain = null)
 {
     /// <summary>One pass of the loop.</summary>
     public async Task PassAsync()
     {
+        maintain?.Invoke();
         runs.DispatchAvailable();
         await steps.DispatchReadyAsync().ConfigureAwait(false);
         await checkLost().ConfigureAwait(false);

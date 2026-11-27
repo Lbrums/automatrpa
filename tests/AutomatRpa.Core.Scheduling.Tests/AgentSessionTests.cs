@@ -130,6 +130,46 @@ public class AgentSessionTests
     }
 
     [Fact]
+    public void CA_009_2_an_agent_that_never_comes_back_after_a_core_restart_is_lost_and_its_attempts_interrupted()
+    {
+        using var db = new SessionDatabase();
+        var session = db.Connect();
+        var attempt = db.Running(session);
+        db.Connect("fp-agent-b");
+
+        // The core dies with both agents connected; only agent-a had a live attempt. Neither comes back.
+        db.Restart();
+        var restart = db.Clock.Now;
+        db.Clock.Now = restart.AddMilliseconds(9999);
+        Assert.Empty(db.Hub.CheckLost());
+        Assert.Equal("running", AttemptState(db, attempt));
+
+        db.Clock.Now = restart.AddMilliseconds(10000);
+        Assert.Equal(["agent-a"], db.Hub.CheckLost());
+        Assert.Equal(("failed", "interrupted"), (AttemptState(db, attempt), db.Scalar($"SELECT failure_category FROM attempts WHERE id = '{attempt.AttemptId}'")));
+        Assert.Equal(("lost", "disconnected"), (db.Scalar("SELECT status FROM agents WHERE id = 'agent-a'"), db.Scalar("SELECT status FROM agents WHERE id = 'agent-b'")));
+        Assert.Equal(2L, db.Scalar("SELECT count(*) FROM state_transitions WHERE entity_kind = 'agent' AND cause = 'not_reconnected'"));
+        Assert.Empty(db.Hub.CheckLost());
+    }
+
+    [Fact]
+    public void CA_009_2_an_agent_that_comes_back_after_a_core_restart_keeps_its_attempts()
+    {
+        using var db = new SessionDatabase();
+        var session = db.Connect();
+        var attempt = db.Running(session);
+
+        db.Restart();
+        db.Clock.Now = db.Clock.Now.AddSeconds(3);
+        var back = db.Hub.Open("fp-agent-a", SessionDatabase.Hello(lastDispatchSeq: attempt.DispatchSeq, inFlight: attempt)).Session!;
+        db.Clock.Now = db.Clock.Now.AddSeconds(8);
+        db.Hub.Receive(back, SessionDatabase.Heartbeat(1, attempt.DispatchSeq, attempt));
+
+        Assert.Empty(db.Hub.CheckLost());
+        Assert.Equal(("running", "connected"), (AttemptState(db, attempt), db.Scalar("SELECT status FROM agents WHERE id = 'agent-a'")));
+    }
+
+    [Fact]
     public void CA_009_2_heartbeats_keep_the_agent_alive_and_a_closed_stream_still_counts_down()
     {
         using var db = new SessionDatabase();

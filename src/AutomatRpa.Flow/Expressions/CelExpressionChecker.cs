@@ -51,13 +51,43 @@ public sealed partial class CelExpressionChecker : IExpressionChecker
             return new ExpressionCheck([new ExpressionIssue(ExpressionProblem.Syntax, 0)]);
         }
 
-        var compiled = Environment(context).Compile(source);
-        if (compiled.HasIssues())
+        Ast? ast;
+        try
         {
-            return new ExpressionCheck([.. compiled.Issues.Errors.Select(e => Issue(source, e.Message, e.Location.Column()))]);
+            var compiled = Environment(context).Compile(source);
+            if (compiled.HasIssues())
+            {
+                return new ExpressionCheck(Distinct([.. compiled.Issues.Errors.Select(e => Issue(source, e.Message, e.Location.Column()))]));
+            }
+
+            ast = compiled.Ast;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // Cel.NET 2.3.1 throws instead of reporting in some cases, such as the result of an undeclared
+            // function passed to an operator (calendar.f(x) && true). The expression is refused, never the
+            // validation.
+            return new ExpressionCheck([new ExpressionIssue(ExpressionProblem.Other, 0)]);
         }
 
-        return FromCel(compiled.Ast!.ResultType!);
+        return FromCel(ast!.ResultType!);
+    }
+
+    /// <summary>The issues without the repeats of an undeclared name: the library reports an undeclared qualified
+    /// function (<c>calendar.f(x)</c>) as <c>calendar.f</c> and again as <c>f</c>.</summary>
+    private static List<ExpressionIssue> Distinct(List<ExpressionIssue> issues)
+    {
+        var kept = new List<ExpressionIssue>();
+        foreach (var issue in issues)
+        {
+            if (issue.Problem != ExpressionProblem.Undefined ||
+                !kept.Any(k => k.Problem == ExpressionProblem.Undefined && k.Name.EndsWith("." + issue.Name, StringComparison.Ordinal)))
+            {
+                kept.Add(issue);
+            }
+        }
+
+        return kept;
     }
 
     /// <summary>The CEL environment of a context: the standard library, the strings extension, the platform
@@ -105,6 +135,7 @@ public sealed partial class CelExpressionChecker : IExpressionChecker
         "table" => TableType,
         "artifact" => ArtifactType,
         "list" => Decls.NewListType(type.Item is null ? Decls.Dyn : ToCel(type.Item)),
+        // FlowType.Dynamic, and any kind the checker does not know: checked at run time.
         _ => Decls.Dyn,
     };
 

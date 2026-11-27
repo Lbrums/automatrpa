@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using AutomatRpa.Abstractions.Attempts;
 using AutomatRpa.Abstractions.StepTypes;
 using AutomatRpa.Protocol.Agent.V1;
 using Grpc.Core;
@@ -16,8 +17,11 @@ namespace AutomatRpa.Core.Scheduling.Agents;
 /// <c>Enroll</c> and <c>RenewCredential</c> as unimplemented.</param>
 /// <param name="stepTypes">The step type files of the catalog (RF-024, Q-AG.3); null refuses the two file calls
 /// as unimplemented.</param>
+/// <param name="files">Where the files of attempts wait for their results (RF-010); null refuses
+/// <c>PutAttemptFile</c> as unimplemented.</param>
 public sealed class AgentChannelService(
-    AgentSessionHub hub, Func<ServerCallContext, string?> fingerprintOf, AgentCredentials? credentials = null, IStepTypeFiles? stepTypes = null)
+    AgentSessionHub hub, Func<ServerCallContext, string?> fingerprintOf, AgentCredentials? credentials = null, IStepTypeFiles? stepTypes = null,
+    IAttemptFileStore? files = null)
     : AgentChannel.AgentChannelBase
 {
     private readonly ConcurrentDictionary<string, Stream> streams = new(StringComparer.Ordinal);
@@ -163,6 +167,69 @@ public sealed class AgentChannelService(
         }
     }
 
+    /// <inheritdoc />
+    /// <remarks>RF-010, CA-010.3: the agent is the one of the connection's certificate (T-01), and only the current
+    /// attempt of that agent takes files (rule 6). The size and SHA-256 come on the first chunk; the offsets follow
+    /// each other; the store checks the bytes against them before it keeps the file.</remarks>
+    public override async Task<AttemptFileAck> PutAttemptFile(IAsyncStreamReader<AttemptFileChunk> requestStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(requestStream);
+        ArgumentNullException.ThrowIfNull(context);
+        var store = files ?? throw new RpcException(new Status(StatusCode.Unimplemented, "attempt files are not available on this core"));
+        var service = credentials ?? throw new RpcException(new Status(StatusCode.Unimplemented, "attempt files are not available on this core"));
+        var fingerprint = fingerprintOf(context) ?? throw new RpcException(new Status(StatusCode.Unauthenticated, "the call needs the agent's client certificate"));
+        var agent = service.Authenticate(fingerprint) ?? throw new RpcException(new Status(StatusCode.PermissionDenied, "no agent credential in force has this certificate"));
+        var cancellation = context.CancellationToken;
+        if (!await requestStream.MoveNext(cancellation).ConfigureAwait(false) || requestStream.Current.Attempt is null)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "the first chunk names the attempt and the file"));
+        }
+
+        var first = requestStream.Current;
+        var key = new AttemptKey(first.Attempt.AttemptId, first.Attempt.DispatchSeq);
+        if (!hub.OwnsAttempt(agent.AgentId, key))
+        {
+            return new AttemptFileAck { Status = AckStatus.Stale };
+        }
+
+        var status = await store.PutAsync(key, first.Path, first.SizeBytes, first.Sha256, Chunks(first, requestStream, cancellation), cancellation).ConfigureAwait(false);
+        return status switch
+        {
+            AttemptFileStatus.Accepted => new AttemptFileAck { Status = AckStatus.Accepted },
+            AttemptFileStatus.Stale => new AttemptFileAck { Status = AckStatus.Stale },
+            AttemptFileStatus.TooLarge => throw new RpcException(new Status(StatusCode.ResourceExhausted, "the file goes over the attempt file limits")),
+            _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "the file does not match its path rule, size or SHA-256")),
+        };
+    }
+
+    private static async IAsyncEnumerable<ReadOnlyMemory<byte>> Chunks(
+        AttemptFileChunk first, IAsyncStreamReader<AttemptFileChunk> rest, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellation)
+    {
+        var chunk = first;
+        long expected = 0;
+        while (true)
+        {
+            if (chunk.Offset != expected)
+            {
+                throw new RpcException(new Status(StatusCode.InvalidArgument, "the chunks of a file follow each other without gaps"));
+            }
+
+            expected += chunk.Data.Length;
+            yield return chunk.Data.Memory;
+            if (chunk.Last)
+            {
+                yield break;
+            }
+
+            if (!await rest.MoveNext(cancellation).ConfigureAwait(false))
+            {
+                throw new RpcException(new Status(StatusCode.InvalidArgument, "the file ended without its last chunk"));
+            }
+
+            chunk = rest.Current;
+        }
+    }
+
     private (IStepTypeFiles Catalog, string EnvironmentId) FileCaller(ServerCallContext context)
     {
         var catalog = stepTypes ?? throw new RpcException(new Status(StatusCode.Unimplemented, "step type files are not available on this core"));
@@ -221,6 +288,26 @@ public sealed class AgentChannelService(
         }
 
         return stream.TrySendAsync([hub.Dispatch(session, stepRunId, content)]);
+    }
+
+    /// <summary>Sends a cancel for the live attempt of <paramref name="stepRunId"/> to its agent, when that agent's
+    /// stream is open.</summary>
+    /// <returns>False when the step has no live attempt or its agent is not connected.</returns>
+    public Task<bool> CancelAsync(string stepRunId, string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(stepRunId);
+        var code = reason switch
+        {
+            "cancel_requested" => CancelReason.Requested,
+            "sibling_failed" => CancelReason.SiblingFailed,
+            _ => CancelReason.RunTimeout,
+        };
+        if (hub.Cancel(stepRunId, code) is not { } cancel || !streams.TryGetValue(cancel.AgentId, out var stream) || stream.Session is not { IsOpen: true })
+        {
+            return Task.FromResult(false);
+        }
+
+        return stream.TrySendAsync([cancel.Message]);
     }
 
     /// <summary>Marks silent agents as lost (rule 2) and ends their streams.</summary>

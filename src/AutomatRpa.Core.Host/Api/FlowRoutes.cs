@@ -67,6 +67,8 @@ public static class FlowRoutes
         api.MapPost("/flows", Task<IResult> (HttpContext http) => handlers.CreateFlow(http));
         api.MapPost("/flows/validate", Task<IResult> (HttpContext http) => handlers.Validate(http));
         api.MapGet("/flows/{flowId}", (HttpContext http, string flowId) => handlers.GetFlow(http, flowId));
+        api.MapGet("/flows/{flowId}/settings", (HttpContext http, string flowId) => handlers.GetSettings(http, flowId));
+        api.MapPut("/flows/{flowId}/settings", Task<IResult> (HttpContext http, string flowId) => handlers.PutSettings(http, flowId));
         api.MapGet("/flows/{flowId}/versions", (HttpContext http, string flowId) => handlers.ListVersions(http, flowId));
         api.MapPost("/flows/{flowId}/versions", Task<IResult> (HttpContext http, string flowId) => handlers.PublishVersion(http, flowId));
         api.MapGet("/flow-versions/{versionId}", (HttpContext http, string versionId) => handlers.GetVersion(http, versionId, content: false));
@@ -87,6 +89,7 @@ public static class FlowRoutes
         private readonly IAuditTrail audit = services.Audit ?? new AuditTrail(services.Connection, services.Clock);
         private readonly Func<string, IReadOnlyList<string>> manifests = services.StepTypeManifests ?? new CatalogStepTypes(services.Connection).Manifests;
         private readonly FlowQueries queries = new(services.Connection);
+        private readonly FlowSettingsStore settingsStore = new(services.Connection, services.Clock);
         private readonly Folders folders = new(services.Connection);
         private readonly IdempotencyKeys keys = new(services.Connection, services.Clock);
 
@@ -179,6 +182,139 @@ public static class FlowRoutes
             http.Response.Headers.ETag = ETag(flow.Version);
             return Json(FlowJson(flow));
         }
+
+        /// <summary>GET /flows/{id}/settings (RF-008; flow.settings.manage): the flow's runtime settings, the
+        /// defaults when none were set, with their version as the ETag (0 before the first change).</summary>
+        public IResult GetSettings(HttpContext http, string flowId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            lock (PlatformDatabase.Gate(connection))
+            {
+                var flow = queries.Flow(flowId);
+                if (flow is null || !Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
+                {
+                    return NotFound(http);
+                }
+
+                if (!Permissions.Allows(caller.Roles, Permissions.FlowSettingsManage, flow.EnvironmentId, flow.FolderId))
+                {
+                    return Denied(http, caller, "flow.settings.read", Permissions.FlowSettingsManage, "flow", flow.Id, flow.Key, flow.EnvironmentId);
+                }
+
+                var state = settingsStore.Read(flow.Id);
+                http.Response.Headers.ETag = ETag(state.Version);
+                return Json(SettingsJson(state.Settings));
+            }
+        }
+
+        /// <summary>PUT /flows/{id}/settings (RF-008; flow.settings.manage, audited <c>flow.settings.update</c>):
+        /// replaces the settings. A field left out takes its default (no limit, policy <c>queue</c>, no maximum wait,
+        /// priority <c>normal</c>). <c>If-Match</c>, when sent, must be the current ETag; a stale one is a 412.</summary>
+        public async Task<IResult> PutSettings(HttpContext http, string flowId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            if (await Body(http).ConfigureAwait(false) is not { } request)
+            {
+                return Malformed(http);
+            }
+
+            if (Settings(request.Body) is not { } settings)
+            {
+                return Invalid(http,
+                    "maxConcurrentRuns is an integer from 1 or null, overlapPolicy is allow, queue or drop, maxQueueWaitMs is an integer from 1 or null, defaultPriority is high, normal or low");
+            }
+
+            long? expected = null;
+            if (http.Request.Headers.IfMatch.ToString() is { Length: > 0 } ifMatch)
+            {
+                if (!long.TryParse(ifMatch.Trim('"'), NumberStyles.None, CultureInfo.InvariantCulture, out var version))
+                {
+                    return Stale(http);
+                }
+
+                expected = version;
+            }
+
+            lock (PlatformDatabase.Gate(connection))
+            {
+                var flow = queries.Flow(flowId);
+                if (flow is null || !Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
+                {
+                    return NotFound(http);
+                }
+
+                if (!Permissions.Allows(caller.Roles, Permissions.FlowSettingsManage, flow.EnvironmentId, flow.FolderId))
+                {
+                    return Denied(http, caller, "flow.settings.update", Permissions.FlowSettingsManage, "flow", flow.Id, flow.Key, flow.EnvironmentId);
+                }
+
+                using var transaction = PlatformDatabase.BeginShared(connection);
+                var before = settingsStore.Read(flow.Id);
+                if (settingsStore.Write(flow.Id, settings, expected, caller.Username) is not { } after)
+                {
+                    return Stale(http);
+                }
+
+                Audit(http, caller, "flow.settings.update", "flow", flow.Id, flow.Key, flow.EnvironmentId, "allowed",
+                    new JsonObject { ["before"] = SettingsJson(before.Settings), ["after"] = SettingsJson(after.Settings), ["version"] = after.Version });
+                transaction.Commit();
+                http.Response.Headers.ETag = ETag(after.Version);
+                return Json(SettingsJson(after.Settings));
+            }
+        }
+
+        /// <summary>The settings of a PUT body, or null when a value is out of its range or a field is unknown.</summary>
+        private static FlowSettingsRecord? Settings(JsonObject body)
+        {
+            string[] known = ["maxConcurrentRuns", "overlapPolicy", "maxQueueWaitMs", "defaultPriority"];
+            if (body.Any(p => !known.Contains(p.Key, StringComparer.Ordinal)))
+            {
+                return null;
+            }
+
+            static bool Positive(JsonNode? node, out long? value)
+            {
+                value = null;
+                if (node is null)
+                {
+                    return true;
+                }
+
+                if (node is JsonValue v && v.GetValueKind() == JsonValueKind.Number && v.TryGetValue<long>(out var n) && n >= 1)
+                {
+                    value = n;
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (!Positive(body["maxConcurrentRuns"], out var limit) || !Positive(body["maxQueueWaitMs"], out var wait))
+            {
+                return null;
+            }
+
+            var defaults = FlowSettingsRecord.Defaults;
+            var policy = body.ContainsKey("overlapPolicy") ? Text(body, "overlapPolicy") : defaults.OverlapPolicy;
+            var priority = body.ContainsKey("defaultPriority") ? Text(body, "defaultPriority") : defaults.DefaultPriority;
+            if (policy is null || !FlowSettingsStore.OverlapPolicies.Contains(policy) || priority is null || !FlowSettingsStore.Priorities.Contains(priority))
+            {
+                return null;
+            }
+
+            return new FlowSettingsRecord(limit, policy, wait, priority);
+        }
+
+        private static JsonObject SettingsJson(FlowSettingsRecord settings) => new()
+        {
+            ["maxConcurrentRuns"] = settings.MaxConcurrentRuns,
+            ["overlapPolicy"] = settings.OverlapPolicy,
+            ["maxQueueWaitMs"] = settings.MaxQueueWaitMs,
+            ["defaultPriority"] = settings.DefaultPriority,
+        };
+
+        private static IResult Stale(HttpContext http) =>
+            PublicApi.ProblemResult(http, 412, "concurrency.stale", "The resource changed since the given version", null);
 
         public async Task<IResult> CreateFlow(HttpContext http)
         {

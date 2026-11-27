@@ -278,6 +278,33 @@ def test_tables_and_artifacts_are_files_in_the_attempt_directory(work_dir: Path)
     assert [json.loads(line) for line in lines] == [["a", 1, "1.50"], ["b", 2, None]]
 
 
+def test_state_writes_travel_with_the_result_and_only_with_a_success(work_dir: Path) -> None:
+    # RF-028: plain and conditional writes, in the value encoding; the core applies them with the result.
+    agent = Agent(start_message(work_dir))
+
+    def handle(ctx: StepContext) -> dict[str, object]:
+        ctx.set_state("last_id", 42)
+        ctx.set_state("total", Decimal("1.50"), expected=Decimal("1.00"))
+        ctx.set_state("first", "x", expected=None)
+        return {}
+
+    assert agent.run(handle) == 0
+    assert agent.messages()[-1]["state"] == {
+        "last_id": {"value": 42},
+        "total": {"value": "1.50", "expected": "1.00"},
+        "first": {"value": "x", "expected": None},
+    }
+
+    failing = Agent(start_message(work_dir))
+
+    def fail(ctx: StepContext) -> dict[str, object]:
+        ctx.set_state("last_id", 43)
+        raise PermanentError("refused")
+
+    assert failing.run(fail) == 1
+    assert "state" not in failing.messages()[-1]
+
+
 @pytest.mark.parametrize("relative", ["../outside", "/abs", ".hidden", "a//b", "a/../b"])
 def test_paths_cannot_leave_the_attempt_directory(work_dir: Path, relative: str) -> None:
     agent = Agent(start_message(work_dir))

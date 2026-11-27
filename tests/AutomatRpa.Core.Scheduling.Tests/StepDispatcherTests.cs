@@ -25,6 +25,10 @@ public sealed class StepDispatcherTests
 
         public IReadOnlyList<string> RunningRuns() => ["run"];
 
+        public List<StepCancellation> Stopping { get; } = [];
+
+        public IReadOnlyList<StepCancellation> Cancellations(string runId) => Stopping;
+
         public List<(string StepRun, string Category, string Cause, IReadOnlyDictionary<string, string> Details)> Failed { get; } = [];
 
         public bool FailBeforeDispatch(string runId, string stepRunId, string category, string cause, IReadOnlyDictionary<string, string> details)
@@ -184,6 +188,95 @@ public sealed class StepDispatcherTests
 
         // a runs 1 of 2, b 0 of 2: b, then a and b by name, then a or b full: 3 sent, 2 wait.
         Assert.Equal(["agent-b", "agent-a", "agent-b"], sent.Messages.Select(m => m.Agent));
+    }
+
+    /// <summary>An engine that offers the given step runs while they are still pending in the database.</summary>
+    private sealed class PendingEngine(SessionDatabase db, params ReadyStep[] ready) : IRunEngine
+    {
+        public IReadOnlyList<ReadyStep> Advance(string runId) =>
+            [.. ready.Where(s => (string?)db.Scalar($"SELECT state FROM step_runs WHERE id = '{s.StepRunId}'") == "pending")];
+
+        public IReadOnlyList<string> RunningRuns() => ["run"];
+
+        public bool FailBeforeDispatch(string runId, string stepRunId, string category, string cause, IReadOnlyDictionary<string, string> details) => false;
+
+        public IReadOnlyList<StepCancellation> Cancellations(string runId) => [];
+    }
+
+    [Fact]
+    public async Task CA_008_3_an_agent_never_receives_more_step_runs_than_its_slots()
+    {
+        using var db = new SessionDatabase();
+        var sessions = new Dictionary<string, AgentSession>(StringComparer.Ordinal) { ["agent-a"] = db.Connect(), ["agent-b"] = db.Connect("fp-agent-b") };
+        var steps = Enumerable.Range(0, 7).Select(_ => Step(db)).ToArray();
+        var received = new Dictionary<string, int>(StringComparer.Ordinal) { ["agent-a"] = 0, ["agent-b"] = 0 };
+        Task<bool> Send(string agent, string stepRun, DispatchMessage message)
+        {
+            db.Hub.Dispatch(sessions[agent], stepRun, message);
+            received[agent]++;
+            return Task.FromResult(true);
+        }
+
+        var dispatcher = new StepDispatcher(new PendingEngine(db, steps), db.Hub, new FakeStepTypes(), Send);
+        // Several passes, as the loop makes them while nothing ends: each agent has two slots (Hello).
+        for (var pass = 0; pass < 4; pass++)
+        {
+            await dispatcher.DispatchReadyAsync();
+            Assert.All(db.Hub.OpenSessions(), s => Assert.True(s.Running <= s.Session.Slots, $"{s.Session.AgentId} runs {s.Running} of {s.Session.Slots}"));
+        }
+
+        Assert.Equal((2, 2), (received["agent-a"], received["agent-b"]));
+        Assert.Equal(3L, db.Scalar("SELECT count(*) FROM step_runs WHERE state = 'pending'"));
+
+        // A slot freed by a result is the only way to a new dispatch.
+        var attempt = new AttemptRef
+        {
+            AttemptId = (string)db.Scalar("SELECT id FROM attempts WHERE agent_id = 'agent-a' ORDER BY dispatch_seq LIMIT 1")!,
+            DispatchSeq = (ulong)(long)db.Scalar("SELECT min(dispatch_seq) FROM attempts WHERE agent_id = 'agent-a'")!,
+        };
+        db.Hub.Receive(sessions["agent-a"], new AgentMessage { Started = new AttemptStarted { Attempt = attempt } });
+        db.Hub.Receive(sessions["agent-a"], SessionDatabase.Result("result-slot", attempt));
+        await dispatcher.DispatchReadyAsync();
+        Assert.Equal((3, 2), (received["agent-a"], received["agent-b"]));
+    }
+
+    [Fact]
+    public async Task CA_008_4_a_step_whose_capability_no_agent_offers_waits_and_the_reason_is_in_its_status()
+    {
+        using var db = new SessionDatabase();
+        var waits = new AutomatRpa.Core.Orchestration.Runs.StepRunWaits(db.Connection);
+        var browser = Step(db, capabilities: "browser");
+        var python = Step(db, capabilities: "python-3.12");
+        var sent = new Sent();
+        var dispatcher = new StepDispatcher(new FakeEngine(browser, python), db.Hub, new FakeStepTypes(), sent.Send, waits: waits);
+        string? Reason(ReadyStep step) => (string?)db.Scalar($"SELECT pending_reason FROM step_runs WHERE id = '{step.StepRunId}'");
+
+        // No agent at all: every capability is missing.
+        await dispatcher.DispatchReadyAsync();
+        Assert.Equal(("missing_capability", "missing_capability"), (Reason(browser), Reason(python)));
+
+        // An agent that offers python but has no free slot: python waits for a slot, browser still misses its capability.
+        var agent = db.Connect();
+        db.Running(agent);
+        db.Running(agent);
+        await dispatcher.DispatchReadyAsync();
+        Assert.Empty(sent.Messages);
+        Assert.Equal(("missing_capability", "waiting_slot"), (Reason(browser), Reason(python)));
+
+        // Another pass with the same waits writes nothing.
+        var version = db.Scalar($"SELECT version FROM step_runs WHERE id = '{browser.StepRunId}'");
+        await dispatcher.DispatchReadyAsync();
+        Assert.Equal(version, db.Scalar($"SELECT version FROM step_runs WHERE id = '{browser.StepRunId}'"));
+
+        // The status the API shows carries the reason (pendingReason of the step-run JSON).
+        var views = new AutomatRpa.Core.Orchestration.Runs.RunQueries(db.Connection).StepRuns("run").ToDictionary(s => s.Id, StringComparer.Ordinal);
+        Assert.Equal(("missing_capability", "waiting_slot"), (views[browser.StepRunId].PendingReason, views[python.StepRunId].PendingReason));
+
+        // The dispatch of an attempt clears it; a step run that is no longer pending is never marked.
+        db.Hub.Dispatch(agent, python.StepRunId, new DispatchMessage());
+        Assert.Null(Reason(python));
+        Assert.False(waits.RecordWait(python.StepRunId, StepWaitReason.WaitingSlot));
+        Assert.Null(Reason(python));
     }
 
     [Fact]

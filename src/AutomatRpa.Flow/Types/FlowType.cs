@@ -36,6 +36,14 @@ public sealed record FlowType(string Kind, FlowType? Item = null)
     /// <summary>A list whose items are only known at run time (an expression result such as <c>list&lt;dyn&gt;</c>).</summary>
     public static readonly FlowType AnyList = new("list");
 
+    /// <summary>A value whose type is only known at run time (CEL <c>dyn</c>): the environment configuration and
+    /// the outputs of a subflow (ADR-005). It is not a type a flow can declare, so <see cref="Parse"/> never returns
+    /// it; the expression checker and evaluator treat it as CEL <c>dyn</c>, carried as JSON.</summary>
+    public static readonly FlowType Dynamic = new("dyn");
+
+    /// <summary>Whether this is <see cref="Dynamic"/>.</summary>
+    public bool IsDynamic => Kind == "dyn";
+
     /// <summary>Whether this is a list.</summary>
     public bool IsList => Kind == "list";
 

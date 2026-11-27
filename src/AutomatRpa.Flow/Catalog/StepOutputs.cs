@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AutomatRpa.Flow.Semantics;
+using AutomatRpa.Flow.Types;
 
 namespace AutomatRpa.Flow.Catalog;
 
@@ -30,6 +31,10 @@ public sealed record OutputProblem(string Output, OutputProblemKind Kind, string
 public static class StepOutputs
 {
     private static readonly JsonDocumentOptions Strict = new() { MaxDepth = 64 };
+
+    /// <summary>Whether <paramref name="value"/> is a value of <paramref name="type"/> in the value encoding
+    /// (values/v1), as outputs and persistent state are checked (CA-004.6, RF-028).</summary>
+    public static bool Fits(FlowType type, JsonNode? value) => ValueLiterals.Fits(type, value);
 
     /// <summary>The mismatches between <paramref name="outputsJson"/> and the manifest's outputs; empty when they
     /// match. Every declared output must be present and no other may be. A table output is checked as a table

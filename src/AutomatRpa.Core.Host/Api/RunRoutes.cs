@@ -97,6 +97,7 @@ public static class RunRoutes
         private readonly SqliteConnection connection;
         private readonly RunQueries queries;
         private readonly RunQueueStore queue;
+        private readonly RunControl control;
         private readonly AuditTrail audit;
         private readonly CatalogStepTypes stepTypes;
         private readonly RunDataRoot data;
@@ -108,6 +109,7 @@ public static class RunRoutes
             data = new RunDataRoot(services.DataDirectory);
             queries = new RunQueries(connection);
             queue = new RunQueueStore(connection, new StateTransitions(services.Clock, NullLogger<StateTransitions>.Instance), services.Clock, data);
+            control = new RunControl(connection, new StateTransitions(services.Clock, NullLogger<StateTransitions>.Instance), services.Clock, data);
             audit = new AuditTrail(connection, services.Clock);
             stepTypes = new CatalogStepTypes(connection);
         }
@@ -322,15 +324,25 @@ public static class RunRoutes
                 : new IdempotencyClaim($"user:{caller.UserId}:runs.create", idempotencyKey, "sha256:" + Hex(Encoding.UTF8.GetBytes(body.ToJsonString())),
                     services.IdempotencyLifetime);
             RunTrigger triggered;
-            RunView? run;
+            JsonObject? run;
             try
             {
                 lock (Gate)
                 {
                     triggered = queue.Trigger(request, claim, id => audit.Append(new AuditEntry("user", caller.UserId, caller.Username, "run.create", "run", id, flow.Key,
                         flow.EnvironmentId, "api", "allowed", http.TraceIdentifier,
-                        new JsonObject { ["flowId"] = flow.Id, ["version"] = version.Number }.ToJsonString())));
-                    run = queries.Run(triggered.RunId);
+                        new JsonObject { ["flowId"] = flow.Id, ["version"] = version.Number }.ToJsonString())),
+                        // CA-008.5: the drop is recorded with the decision, in the same transaction.
+                        active => audit.Append(new AuditEntry("user", caller.UserId, caller.Username, "run.dropped", "flow", flow.Id, flow.Key,
+                            flow.EnvironmentId, "api", "allowed", http.TraceIdentifier, new JsonObject
+                            {
+                                ["code"] = "run.dropped_by_overlap_policy",
+                                ["overlapPolicy"] = "drop",
+                                ["version"] = version.Number,
+                                ["triggerKind"] = request.Trigger == TriggerKind.Manual ? "manual" : "api",
+                                ["activeRunIds"] = new JsonArray([.. active.Select(a => (JsonNode)a)]),
+                            }.ToJsonString())));
+                    run = triggered.Dropped ? null : RunJson(http, queries.Run(triggered.RunId)!);
                 }
             }
             catch (IdempotencyKeyReusedException)
@@ -338,14 +350,20 @@ public static class RunRoutes
                 return PublicApi.ProblemResult(http, 422, "idempotency_key_reused", "The idempotency key was used with another request", null);
             }
 
+            if (triggered.Dropped)
+            {
+                return PublicApi.ProblemResult(http, 409, "run.dropped_by_overlap_policy",
+                    "The flow already has a run queued or running and its overlap policy discards new requests", null);
+            }
+
             if (triggered.Replayed)
             {
                 http.Response.Headers["Idempotent-Replayed"] = "true";
-                return Json(RunJson(http, run!));
+                return Json(run!);
             }
 
             http.Response.Headers.Location = $"{PublicApi.Prefix}/runs/{triggered.RunId}";
-            return Json(RunJson(http, run!), 201);
+            return Json(run!, 201);
         }
 
         public IResult GetRun(HttpContext http, string runId)
@@ -378,10 +396,17 @@ public static class RunRoutes
                     return PublicApi.ProblemResult(http, 403, "permission.denied", "Permission denied", "run.control is required");
                 }
 
-                // Only a queued run can be cancelled for now: the engine does not stop a running run yet (gap,
-                // RF-008), so a running run is answered as not cancellable instead of a request nobody honours.
-                if (run.State != "queued" || !queue.CancelQueued(run.Id, caller.Username, () => audit.Append(new AuditEntry("user", caller.UserId, caller.Username,
-                    "run.cancel", "run", run.Id, run.FlowKey, run.EnvironmentId, "api", "allowed", http.TraceIdentifier))))
+                // A queued run is cancelled at once; a running one is asked to stop, and the engine cancels its steps
+                // and ends it as cancelled (RF-008). A finished run cannot be cancelled.
+                void Audit() => audit.Append(new AuditEntry("user", caller.UserId, caller.Username,
+                    "run.cancel", "run", run.Id, run.FlowKey, run.EnvironmentId, "api", "allowed", http.TraceIdentifier));
+                var accepted = run.State switch
+                {
+                    "queued" => queue.CancelQueued(run.Id, caller.Username, Audit),
+                    "running" => control.RequestCancel(run.Id, caller.Username, Audit),
+                    _ => false,
+                };
+                if (!accepted)
                 {
                     return PublicApi.ProblemResult(http, 409, "run.not_cancellable", "The run cannot be cancelled in its state", null);
                 }
@@ -410,8 +435,15 @@ public static class RunRoutes
                     return PublicApi.ProblemResult(http, 410, "run.data_purged", "The data of the run was erased", null);
                 }
 
-                // The manual resume (CA-009.6) is delivered with the engine's retries in M4: no run is resumable yet.
-                return PublicApi.ProblemResult(http, 409, "run.not_resumable", "The run cannot be resumed", null);
+                // RF-009, CA-009.6: a failed run resumes from the step that failed, reusing what succeeded.
+                var outcome = control.Resume(run.Id, caller.Username, () => audit.Append(new AuditEntry("user", caller.UserId, caller.Username,
+                    "run.resume", "run", run.Id, run.FlowKey, run.EnvironmentId, "api", "allowed", http.TraceIdentifier)));
+                return outcome switch
+                {
+                    ResumeOutcome.Resumed => Json(RunJson(http, queries.Run(run.Id)!), 202),
+                    ResumeOutcome.DataPurged => PublicApi.ProblemResult(http, 410, "run.data_purged", "The data of the run was erased", null),
+                    _ => PublicApi.ProblemResult(http, 409, "run.not_resumable", "The run cannot be resumed", null),
+                };
             }
         }
 
@@ -812,9 +844,13 @@ public static class RunRoutes
             JsonNode? queued = null;
             if (run.State == "queued")
             {
-                // The dispatcher takes queued runs only under the global limit (RunDispatcher): that is the reason a
-                // queued run waits until per-flow limits arrive (M4).
-                queued = new JsonObject { ["position"] = queries.QueuePosition(run.PriorityRank, run.QueueSeq), ["reason"] = "waiting_global_limit" };
+                // A queued run waits for its flow's own limit (its policy and max_concurrent_runs, CA-008.2) or else
+                // for the global one (RunDispatcher).
+                queued = new JsonObject
+                {
+                    ["position"] = queries.QueuePosition(run.PriorityRank, run.QueueSeq),
+                    ["reason"] = queue.FlowAtLimit(run.FlowId) ? "waiting_flow_limit" : "waiting_global_limit",
+                };
             }
 
             return new JsonObject

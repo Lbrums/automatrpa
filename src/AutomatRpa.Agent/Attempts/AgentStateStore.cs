@@ -8,7 +8,8 @@ namespace AutomatRpa.Agent.Attempts;
 /// platform database (AP-04):
 /// <list type="bullet">
 /// <item>the outbox: each final result, written before it is sent and removed only after the core answers
-/// (rule 7, CA-009.5);</item>
+/// (rule 7, CA-009.5), with the files it names (RF-010) in a folder next to it, so a restart uploads them
+/// again;</item>
 /// <item>the highest dispatch sequence processed, written before a process starts, so that after a restart the
 /// core can tell which of its attempts this agent no longer has (rule 8).</item>
 /// </list>
@@ -30,6 +31,15 @@ public sealed class AgentStateStore
         outbox = Path.Combine(directory, OutboxFolder);
         lastSeq = Path.Combine(directory, LastSeqFile);
         Directory.CreateDirectory(outbox);
+
+        // Files whose result was never written (a crash between the two) or was dropped have nothing to go with.
+        foreach (var files in Directory.EnumerateDirectories(outbox, "*.files"))
+        {
+            if (!File.Exists(Path.ChangeExtension(files, ".result")))
+            {
+                Directory.Delete(files, recursive: true);
+            }
+        }
     }
 
     /// <summary>The highest dispatch sequence processed, or 0.</summary>
@@ -56,13 +66,43 @@ public sealed class AgentStateStore
         }
     }
 
-    /// <summary>Keeps <paramref name="result"/> until the core answers it.</summary>
-    public void Keep(StepResult result)
+    /// <summary>Keeps <paramref name="result"/> until the core answers it, with the staged files it names, which move
+    /// into the outbox first: a result on disk always has its files.</summary>
+    /// <param name="result">The result.</param>
+    /// <param name="filesDirectory">The folder of its staged files, or null when it names none; a result written again
+    /// without files drops the ones it had.</param>
+    public void Keep(StepResult result, string? filesDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         lock (gate)
         {
-            Write(OutboxPath(result.ResultId), result.ToByteArray());
+            var path = OutboxPath(result.ResultId);
+            var files = Path.ChangeExtension(path, ".files");
+            if (filesDirectory is not null && Path.GetFullPath(filesDirectory) != Path.GetFullPath(files))
+            {
+                if (Directory.Exists(files))
+                {
+                    Directory.Delete(files, recursive: true);
+                }
+
+                Directory.Move(filesDirectory, files);
+            }
+            else if (filesDirectory is null && Directory.Exists(files))
+            {
+                Directory.Delete(files, recursive: true);
+            }
+
+            Write(path, result.ToByteArray());
+        }
+    }
+
+    /// <summary>The folder of the files a kept result names, or null when it has none.</summary>
+    public string? FilesOf(string resultId)
+    {
+        lock (gate)
+        {
+            var files = Path.ChangeExtension(OutboxPath(resultId), ".files");
+            return Directory.Exists(files) ? files : null;
         }
     }
 
@@ -75,6 +115,12 @@ public sealed class AgentStateStore
             if (File.Exists(path))
             {
                 File.Delete(path);
+            }
+
+            var files = Path.ChangeExtension(path, ".files");
+            if (Directory.Exists(files))
+            {
+                Directory.Delete(files, recursive: true);
             }
         }
     }

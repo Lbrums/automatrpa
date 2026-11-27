@@ -220,7 +220,8 @@ public sealed class RunEndToEndTests : IDisposable
         var runId = await RunToTheEnd(core, "boom");
 
         Assert.Equal(("failed", "permanent"), (core.Scalar($"SELECT state FROM runs WHERE id = '{runId}'"), core.Scalar($"SELECT failure_category FROM runs WHERE id = '{runId}'")));
-        Assert.Equal("skipped", core.Scalar($"SELECT state FROM step_runs WHERE run_id = '{runId}' AND node_id = 'sum'"));
+        // DEC-120: the next step is never reached, so it has no step run.
+        Assert.Null(core.Scalar($"SELECT state FROM step_runs WHERE run_id = '{runId}' AND node_id = 'sum'"));
         using var store = RunStore.Open(core.Data.RunDirectory((string)core.Scalar($"SELECT store_path FROM runs WHERE id = '{runId}'")!));
         // The attempt that failed: an earlier dispatch of the same step may have been refused (the lease is valid
         // only once the first heartbeat is acknowledged, ADR-007 rules 3 and 9), which is slower on Windows.
