@@ -300,7 +300,8 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var flows = Local();
                 var engineConnection = Local();
                 var engine = new RunEngine(engineConnection, transitions, new CatalogStepTypes(engineConnection), new CelExpressionEvaluator(), data, clock,
-                    NullLogger<RunEngine>.Instance, engineOptions, config: new ConfigValues(engineConnection, clock));
+                    NullLogger<RunEngine>.Instance, engineOptions, config: new ConfigValues(engineConnection, clock),
+                    calendars: new Calendars(engineConnection, clock));
                 var control = new RunControl(engineConnection, transitions, clock, data, engineOptions);
                 var purge = new RunPurge(engineConnection, data, clock, new ConfigValues(engineConnection, clock), new AuditTrail(engineConnection, clock));
                 var lastPurge = DateTimeOffset.MinValue;
@@ -431,7 +432,7 @@ public sealed class CoreRuntime : IAsyncDisposable
 
     /// <summary>The product's resource routes (RF-017): flows and flow versions, runs, step runs, attempts, logs,
     /// the event stream (ADR-009), local users and role grants (RF-019), the configuration values and retention settings of an environment (RF-010),
-    /// persistent variables (RF-028), each with its own connection; the hub of events lives as long as the core.</summary>
+    /// persistent variables (RF-028), business calendars (RF-022), each with its own connection; the hub of events lives as long as the core.</summary>
     private Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder> ProductRoutes()
     {
         events ??= Api.RunEventHub.Start(DatabasePath, Setup.Current, clock);
@@ -441,6 +442,7 @@ public sealed class CoreRuntime : IAsyncDisposable
         var users = new Api.UserRouteServices(Open(), Setup.Current, clock);
         var configs = new Api.ConfigRouteServices(Open(), Setup.Current, clock);
         var state = new Api.StateRouteServices(Open(), Setup.Current, clock);
+        var calendars = new Api.CalendarRouteServices(Open(), Setup.Current, clock);
         return group =>
         {
             Api.RunRoutes.Map(group, runs);
@@ -448,6 +450,7 @@ public sealed class CoreRuntime : IAsyncDisposable
             Api.UserRoutes.Map(group, users);
             Api.ConfigRoutes.Map(group, configs);
             Api.StateRoutes.Map(group, state);
+            Api.CalendarRoutes.Map(group, calendars);
         };
     }
 

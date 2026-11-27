@@ -20,6 +20,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/AutomatRpa.Agent.Tests/AutomatRpa.Agent.Tests.csproj" />
     <Project Path="tests/AutomatRpa.Architecture.Tests/AutomatRpa.Architecture.Tests.csproj" />
+    <Project Path="tests/AutomatRpa.Core.Configuration.Tests/AutomatRpa.Core.Configuration.Tests.csproj" />
     <Project Path="tests/AutomatRpa.Core.Orchestration.Tests/AutomatRpa.Core.Orchestration.Tests.csproj" />
     <Project Path="tests/AutomatRpa.Core.Persistence.Tests/AutomatRpa.Core.Persistence.Tests.csproj" />
     <Project Path="tests/AutomatRpa.Flow.Tests/AutomatRpa.Flow.Tests.csproj" />

@@ -183,8 +183,9 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `GET /settings`; `PUT /settings/{key}` | Retenção, limites, prazos, autoaprovação; no M4 só as três chaves de retenção em dias (`retention.data_days`, `retention.detail_days`, `retention.summary_days`, DEC-79) | `settings.manage` | RF-010, RF-027 | ✔ |
 | `GET /configs`; `PUT, DELETE /configs/{name}` | Valores de configuração do ambiente, lidos pelos fluxos como `config.<nome>`; mudança auditada com nome e versões, nunca o valor | `config.read`; escrita `settings.manage` | RF-010, CA-010.6 | ✔ |
 | `GET, PUT /network-allowlist` | Destinos permitidos (P1) | `network.manage` | RF-029 | |
-| `GET, POST /calendars`; `GET, PUT, DELETE /calendars/{id}` | Calendários | `calendar.manage` | RF-022 | |
-| `GET, PUT /calendars/{id}/holidays`; `POST /calendars/{id}/holidays/import` | Feriados; importação por arquivo | `calendar.manage` | RF-022 | |
+| `GET, POST /calendars`; `GET, PUT, DELETE /calendars/{id}` | Calendários; excluir um calendário usado por agenda é 409 `calendar.in_use` | `calendar.manage`; leitura também `schedule.manage` | RF-022 | ✔ |
+| `GET, PUT /calendars/{id}/holidays`; `POST /calendars/{id}/holidays/import` | Feriados (a lista substitui a anterior); importação por arquivo CSV `AAAA-MM-DD;nome` | `calendar.manage` | RF-022 | ✔ |
+| `POST /calendars/{id}/seed` | Semente opcional de feriados nacionais brasileiros para um intervalo de anos; Carnaval e Corpus Christi só com `optionalDaysOff` (proposta) | `calendar.manage` | RF-022, CA-022.3 | ✔ |
 
 ### 4.3 Fluxos, tipos de etapa e catálogo
 

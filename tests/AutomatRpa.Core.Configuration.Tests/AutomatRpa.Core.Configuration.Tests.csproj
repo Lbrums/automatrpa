@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Core.Configuration.Tests</RootNamespace>
+    <Description>Tests of the configuration module: business calendars and holidays (RF-022) on a real platform database, the Brazilian national seed (CA-022.3) and the business-day arithmetic schedules and expressions use.</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="coverlet.MTP" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Configuration\AutomatRpa.Core.Configuration.csproj" />
+  </ItemGroup>
+</Project>

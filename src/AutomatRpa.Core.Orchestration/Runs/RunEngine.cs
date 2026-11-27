@@ -68,7 +68,8 @@ public sealed record RunEngineOptions
 /// </list></summary>
 public sealed partial class RunEngine(
     SqliteConnection connection, StateTransitions transitions, IStepTypeFacts stepTypes, IExpressionEvaluator expressions, RunDataRoot data,
-    TimeProvider clock, ILogger<RunEngine> logger, RunEngineOptions? options = null, IExpressionChecker? checker = null, IConfigValues? config = null) : IRunEngine
+    TimeProvider clock, ILogger<RunEngine> logger, RunEngineOptions? options = null, IExpressionChecker? checker = null, IConfigValues? config = null,
+    IBusinessCalendars? calendars = null) : IRunEngine
 {
     private const string System = "system";
 
@@ -237,7 +238,7 @@ public sealed partial class RunEngine(
         var context = main.Context ?? BaseContext(walk);
         foreach (var (name, value) in walk.Flow["outputs"]?.AsObject() ?? [])
         {
-            var resolved = expressions.Resolve(value, context);
+            var resolved = Evaluator(walk).Resolve(value, context);
             if (!resolved.Succeeded)
             {
                 return ("failed", "permanent", new JsonObject { ["code"] = "output_unresolved", ["output"] = name, ["problem"] = Code(resolved.Problem!.Value) }, null);
@@ -392,7 +393,7 @@ public sealed partial class RunEngine(
                 JsonNode? value;
                 if (given is not null && given.TryGetPropertyValue(name, out var written))
                 {
-                    var result = expressions.Resolve(written, scope.Context, input.Type);
+                    var result = Evaluator(walk).Resolve(written, scope.Context, input.Type);
                     if (!result.Succeeded)
                     {
                         Log.InputUnresolved(logger, walk.Run.Id, id, name, Code(result.Problem!.Value));
@@ -454,7 +455,7 @@ public sealed partial class RunEngine(
                     break;
                 }
 
-                var condition = expressions.Resolve(branches[i]["when"], scope.Context, FlowType.BoolType);
+                var condition = Evaluator(walk).Resolve(branches[i]["when"], scope.Context, FlowType.BoolType);
                 if (!condition.Succeeded)
                 {
                     Move(walk, row, "running", "condition_unresolved");
@@ -602,7 +603,7 @@ public sealed partial class RunEngine(
         }
         else
         {
-            var resolved = expressions.Resolve(loop["items"], scope.Context);
+            var resolved = Evaluator(walk).Resolve(loop["items"], scope.Context);
             if (!resolved.Succeeded || resolved.Value is not JsonArray list)
             {
                 Move(walk, row, "running", "items_unresolved");
@@ -678,7 +679,7 @@ public sealed partial class RunEngine(
             var entry = new JsonObject();
             foreach (var (name, value) in loop["outputs"]?.AsObject() ?? [])
             {
-                var resolved = expressions.Resolve(value, result!.Context!);
+                var resolved = Evaluator(walk).Resolve(value, result!.Context!);
                 if (!resolved.Succeeded)
                 {
                     var failure = new Failure("permanent", "output_unresolved", new JsonObject { ["step"] = id, ["output"] = name, ["problem"] = Code(resolved.Problem!.Value) }, id,
@@ -810,7 +811,7 @@ public sealed partial class RunEngine(
             return new NodeResult(Outcome.Cancelled);
         }
 
-        var message = expressions.Resolve(spec["message"], scope.Context, FlowType.StringType);
+        var message = Evaluator(walk).Resolve(spec["message"], scope.Context, FlowType.StringType);
         var text = message.Succeeded ? (string?)message.Value ?? string.Empty : (string)spec["message"]!;
         var status = (string)spec["status"]!;
         walk.Store.WriteInputs(row.Id, new JsonObject { ["status"] = status, ["message"] = text }.ToJsonString());
@@ -918,7 +919,7 @@ public sealed partial class RunEngine(
             JsonNode? value;
             if (given.TryGetPropertyValue(name, out var written))
             {
-                var resolved = expressions.Resolve(written, scope.Context, type);
+                var resolved = Evaluator(walk).Resolve(written, scope.Context, type);
                 if (!resolved.Succeeded)
                 {
                     return FailRunning(walk, row, "permanent", "input_unresolved", new JsonObject { ["step"] = id, ["input"] = name, ["problem"] = Code(resolved.Problem!.Value) });
@@ -1017,7 +1018,7 @@ public sealed partial class RunEngine(
         var context = body.Context ?? scope.Context;
         foreach (var (name, value) in outputs ?? [])
         {
-            var resolved = expressions.Resolve(value, context);
+            var resolved = Evaluator(walk).Resolve(value, context);
             if (!resolved.Succeeded)
             {
                 var failure = new Failure("permanent", "output_unresolved", new JsonObject { ["step"] = row.NodeId, ["output"] = name, ["problem"] = Code(resolved.Problem!.Value) },
@@ -1160,6 +1161,11 @@ public sealed partial class RunEngine(
     /// <summary>The item type of a loop's list, from the type of its expression; dynamic when unknown.</summary>
     private FlowType ItemType(string items, Dictionary<string, TypedValue> context) =>
         TypeOf(JsonValue.Create(items), context) is { IsList: true, Item: { } item } ? item : Dynamic;
+
+    /// <summary>The evaluator of a walk: with the calendars of the run's environment for the <c>calendar.*</c>
+    /// functions (RF-022), read in the walk's transaction; without calendars, those calls fail at run time.</summary>
+    private IExpressionEvaluator Evaluator(Walk walk) =>
+        walk.Expressions ??= calendars is null ? expressions : expressions.WithCalendars(new EnvironmentCalendars(calendars, walk.Run.EnvironmentId));
 
     /// <summary>What every expression of the run sees (ADR-005): the run and its parameters. Secrets never.</summary>
     private Dictionary<string, TypedValue> BaseContext(Walk walk)
@@ -1582,6 +1588,19 @@ public sealed partial class RunEngine(
         public List<StepCancellation> Cancels { get; } = [];
 
         public Dictionary<string, string?> Versions { get; } = new(StringComparer.Ordinal);
+
+        public IExpressionEvaluator? Expressions { get; set; }
+    }
+
+    /// <summary>The calendars of one environment as the expressions ask them (RF-022), by name. A calendar is read
+    /// when an expression asks; a decision taken with it is kept before the walk acts (ADR-005, resume).</summary>
+    private sealed class EnvironmentCalendars(IBusinessCalendars calendars, string environmentId) : IExpressionCalendars
+    {
+        public bool? IsBusinessDay(string calendar, DateOnly day) => calendars.Find(environmentId, calendar)?.IsBusinessDay(day);
+
+        public DateOnly? NextBusinessDay(string calendar, DateOnly day) => calendars.Find(environmentId, calendar)?.Next(day);
+
+        public DateOnly? PreviousBusinessDay(string calendar, DateOnly day) => calendars.Find(environmentId, calendar)?.Previous(day);
     }
 
     private sealed record RunRow(

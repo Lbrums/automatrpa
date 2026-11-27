@@ -39,6 +39,8 @@ tags:
     description: Untrusted data of a run, subject to the retention (RF-010, RF-015).
   - name: Schedules
     description: Recurrence rules and calendars (RF-007, RF-022).
+  - name: Calendars
+    description: Business calendars of an environment and their holidays, used by schedules and by flow expressions (RF-022).
   - name: Secrets
     description: Write-only secrets; metadata only on the way out (RF-011).
   - name: Configuration
@@ -1525,6 +1527,279 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /calendars:
+    get:
+      tags: [Calendars]
+      operationId: listCalendars
+      summary: Business calendars of an environment
+      description: |
+        The calendars schedules and flow expressions use (RF-022), by name, without their holidays. Reading also
+        accepts `schedule.manage` on the environment (section 3.2 of the API specification).
+      x-permission: calendar.manage
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+      responses:
+        '200':
+          description: The calendars.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [Calendars]
+      operationId: createCalendar
+      summary: Create a calendar
+      description: |
+        A name unique in the environment, the business days of the week (Monday to Friday when omitted) and,
+        optionally, its holidays. Audited as `calendar.create` with the name and the count of holidays. Cookie
+        authentication needs CSRF.
+      x-permission: calendar.manage
+      x-audit: calendar.create
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/Environment'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewCalendar' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Calendar' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /calendars/{calendarId}:
+    get:
+      tags: [Calendars]
+      operationId: getCalendar
+      summary: A calendar with its holidays
+      description: Reading also accepts `schedule.manage` on the calendar's environment.
+      x-permission: calendar.manage
+      parameters:
+        - $ref: '#/components/parameters/CalendarId'
+      responses:
+        '200':
+          description: The calendar, with its version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Calendar' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      tags: [Calendars]
+      operationId: updateCalendar
+      summary: Rename a calendar or change its business days
+      description: |
+        A schedule or a flow that names the calendar by its old name no longer finds it. Audited as
+        `calendar.update` with the names and the versions. With `If-Match`, a stale ETag is a 412. Cookie
+        authentication needs CSRF.
+      x-permission: calendar.manage
+      x-audit: calendar.update
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/CalendarId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CalendarUpdate' }
+      responses:
+        '200':
+          description: The calendar as stored, with its new version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Calendar' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [Calendars]
+      operationId: deleteCalendar
+      summary: Delete a calendar and its holidays
+      description: |
+        Refused with 409 `calendar.in_use` while a schedule uses the calendar. Audited as `calendar.delete` with the
+        name, the last version and the count of holidays. Cookie authentication needs CSRF.
+      x-permission: calendar.manage
+      x-audit: calendar.delete
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/CalendarId'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /calendars/{calendarId}/holidays:
+    get:
+      tags: [Calendars]
+      operationId: listCalendarHolidays
+      summary: Holidays of a calendar
+      description: By date. Reading also accepts `schedule.manage` on the calendar's environment.
+      x-permission: calendar.manage
+      parameters:
+        - $ref: '#/components/parameters/CalendarId'
+      responses:
+        '200':
+          description: The holidays, with the calendar's version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HolidayList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      tags: [Calendars]
+      operationId: replaceCalendarHolidays
+      summary: Replace the holidays of a calendar
+      description: |
+        The list becomes the calendar's holidays; a date twice or a bad date refuses the whole list. Audited as
+        `calendar.holidays.replace` with the counts added, renamed, removed and kept. With `If-Match`, a stale ETag
+        is a 412. Cookie authentication needs CSRF.
+      x-permission: calendar.manage
+      x-audit: calendar.holidays.replace
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/CalendarId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HolidayListUpdate' }
+      responses:
+        '200':
+          description: The holidays as stored, with the new version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HolidayList' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /calendars/{calendarId}/holidays/import:
+    post:
+      tags: [Calendars]
+      operationId: importCalendarHolidays
+      summary: Import holidays from a file
+      description: |
+        The body is the file: UTF-8 text of at most 64 KiB (a byte order mark is allowed), one holiday per line as
+        `YYYY-MM-DD;name`, lines ended by LF or CRLF, empty lines ignored, no header and no quoting. The first bad
+        line refuses the whole file with its number. The holidays are added; a date the calendar already has takes
+        the file's name. Audited as `calendar.holidays.import` with the counts. With `If-Match`, a stale ETag is a
+        412. Cookie authentication needs CSRF.
+      x-permission: calendar.manage
+      x-audit: calendar.holidays.import
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/CalendarId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: { type: string, maxLength: 65536 }
+      responses:
+        '200':
+          description: What changed and the calendar, with its new version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HolidayMerge' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /calendars/{calendarId}/seed:
+    post:
+      tags: [Calendars]
+      operationId: seedCalendarHolidays
+      summary: Add the Brazilian national holidays of a range of years
+      description: |
+        The optional national seed of RF-022: the fixed national holidays, November 20 from 2024 on and Good Friday
+        computed from Easter. Carnival Monday and Tuesday and Corpus Christi are optional days off, added only with
+        `optionalDaysOff`. Dates the calendar already has stay as they are. State and municipal holidays are the
+        company's. Audited as `calendar.seed` with the years and the counts. With `If-Match`, a stale ETag is a 412.
+        Cookie authentication needs CSRF.
+      x-permission: calendar.manage
+      x-audit: calendar.seed
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/CalendarId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CalendarSeed' }
+      responses:
+        '200':
+          description: What changed and the calendar, with its new version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HolidayMerge' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -1641,6 +1916,12 @@ components:
 
     VariableId:
       name: variableId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+    CalendarId:
+      name: calendarId
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -1901,6 +2182,110 @@ components:
       required: [value]
       properties:
         value: { type: integer, minimum: 1, maximum: 36500 }
+
+    Weekday:
+      type: string
+      enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+
+    CalendarName:
+      type: string
+      description: 'How schedules and flow expressions name the calendar, for example `br-national`.'
+      pattern: '^[a-z0-9][a-z0-9_.-]{0,63}$'
+
+    Holiday:
+      type: object
+      required: [date, name]
+      properties:
+        date: { type: string, description: 'A local date, YYYY-MM-DD, from 1900 to 2199.', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        name: { type: string, minLength: 1, maxLength: 100 }
+
+    CalendarSummary:
+      type: object
+      required: [id, name, environment, businessDays, holidayCount, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { $ref: '#/components/schemas/CalendarName' }
+        environment: { type: string }
+        businessDays:
+          type: array
+          items: { $ref: '#/components/schemas/Weekday' }
+        holidayCount: { type: integer, minimum: 0 }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, minimum: 1 }
+
+    Calendar:
+      allOf:
+        - $ref: '#/components/schemas/CalendarSummary'
+        - type: object
+          required: [holidays]
+          properties:
+            holidays:
+              type: array
+              items: { $ref: '#/components/schemas/Holiday' }
+
+    CalendarList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CalendarSummary' }
+
+    CalendarUpdate:
+      type: object
+      required: [name]
+      properties:
+        name: { $ref: '#/components/schemas/CalendarName' }
+        businessDays:
+          type: array
+          description: Monday to Friday when omitted; an empty list makes no day a business day.
+          maxItems: 7
+          items: { $ref: '#/components/schemas/Weekday' }
+
+    NewCalendar:
+      allOf:
+        - $ref: '#/components/schemas/CalendarUpdate'
+        - type: object
+          properties:
+            holidays:
+              type: array
+              maxItems: 5000
+              items: { $ref: '#/components/schemas/Holiday' }
+
+    HolidayList:
+      type: object
+      required: [items, version]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Holiday' }
+        version: { type: integer, minimum: 1 }
+
+    HolidayListUpdate:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 5000
+          items: { $ref: '#/components/schemas/Holiday' }
+
+    HolidayMerge:
+      type: object
+      required: [added, updated, kept, calendar]
+      properties:
+        added: { type: integer, minimum: 0 }
+        updated: { type: integer, minimum: 0, description: 'Dates the calendar had, renamed by the file.' }
+        kept: { type: integer, minimum: 0, description: 'Dates the calendar had, unchanged.' }
+        calendar: { $ref: '#/components/schemas/Calendar' }
+
+    CalendarSeed:
+      type: object
+      required: [fromYear, toYear]
+      properties:
+        fromYear: { type: integer, minimum: 2002, maximum: 2199 }
+        toYear: { type: integer, minimum: 2002, maximum: 2199, description: 'At most 50 years from fromYear, inclusive.' }
+        optionalDaysOff: { type: boolean, default: false, description: 'Also add Carnival Monday and Tuesday and Corpus Christi.' }
 
     FlowSettings:
       type: object
