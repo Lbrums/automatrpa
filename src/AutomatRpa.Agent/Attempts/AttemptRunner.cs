@@ -205,6 +205,11 @@ public sealed class AttemptRunner(
     /// <summary>Tasks of uploads in progress; tests wait on them.</summary>
     internal Task Deliveries => Task.WhenAll(deliveries.Values);
 
+    /// <summary>How many deliveries ended, sent or left for the next session; tests wait on it.</summary>
+    internal int DeliveriesEnded => Volatile.Read(ref deliveriesEnded);
+
+    private int deliveriesEnded;
+
     private readonly ConcurrentDictionary<string, Task> deliveries = new(StringComparer.Ordinal);
 
     /// <summary>Uploads the files of <paramref name="result"/>, then sends it (RF-010). A transport failure leaves
@@ -276,6 +281,7 @@ public sealed class AttemptRunner(
         {
             delivering.TryRemove(result.ResultId, out _);
             deliveries.TryRemove(result.ResultId, out _);
+            Interlocked.Increment(ref deliveriesEnded);
         }
     }
 

@@ -131,14 +131,17 @@ public sealed class AttemptFileTests : IDisposable
         var state = Path.Combine(root, "state");
         var launcher = new FakeLauncher();
         var uploader = new FakeUploader { Failure = new RpcException(new Status(StatusCode.Unavailable, "down")) };
-        var runner = new AttemptRunner(launcher, new AgentStateStore(state), 2, TimeProvider.System, uploader: uploader);
+        // One store per state folder, as in the agent: opening another one sweeps the files of a result not yet written.
+        var outbox = new AgentStateStore(state);
+        var runner = new AttemptRunner(launcher, outbox, 2, TimeProvider.System, uploader: uploader);
         var sent = new Sent();
         await runner.OnSessionAsync(sent.Send, TestContext.Current.CancellationToken);
         var dispatch = new Dispatch { Attempt = new AttemptRef { AttemptId = "attempt-1", DispatchSeq = 1 }, StepRunId = "step-1" };
         await runner.OnDispatchAsync(dispatch, true, sent.Send, TestContext.Current.CancellationToken);
 
         launcher.Started["attempt-1"].Finish(StagedOutcome(Path.Combine(root, "staged-1"), "rows.jsonl", "[1]\n"));
-        await Until(() => new AgentStateStore(state).Pending().Count == 1 && runner.Deliveries.IsCompleted);
+        await Until(() => runner.DeliveriesEnded == 1);
+        Assert.Single(outbox.Pending());
 
         // The core could not be reached: nothing went out, the result and its file stay.
         Assert.Equal([AgentMessage.BodyOneofCase.Started], sent.Kinds());
