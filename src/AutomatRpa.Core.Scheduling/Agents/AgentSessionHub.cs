@@ -113,6 +113,8 @@ public sealed partial class AgentSessionHub
     private readonly IAuditTrail? audit;
     private readonly Dictionary<string, AgentSession> byAgent = new(StringComparer.Ordinal);
     private readonly Lock gate;
+    private readonly DateTimeOffset started;
+    private bool absentChecked;
 
     /// <summary>Creates the hub.</summary>
     public AgentSessionHub(
@@ -134,6 +136,7 @@ public sealed partial class AgentSessionHub
         this.options = options;
         this.clock = clock;
         this.audit = audit;
+        started = clock.GetUtcNow();
     }
 
     /// <summary>Opens a session from the first message of a stream. <paramref name="certificateFingerprint"/> is
@@ -370,8 +373,60 @@ public sealed partial class AgentSessionHub
                 tx.Commit();
             }
 
-            return lost.Select(s => s.AgentId).ToList();
+            var ids = lost.Select(s => s.AgentId).ToList();
+            if (!absentChecked && now - started >= TimeSpan.FromMilliseconds(options.LostAfterMs))
+            {
+                absentChecked = true;
+                ids.AddRange(LoseAbsent());
+            }
+
+            return ids;
         }
+    }
+
+    /// <summary>The agents that opened no session within <see cref="AgentSessionOptions.LostAfterMs"/> of the hub's
+    /// start, the core's restart: one with live attempts is lost and its attempts are interrupted (rule 2,
+    /// CA-009.2); one the database still holds as connected, with none, becomes disconnected. Silence is otherwise
+    /// measured in memory from a session, so an agent that never came back after a restart kept its attempts live
+    /// (gap left by M1).</summary>
+    /// <returns>The agents marked lost.</returns>
+    private List<string> LoseAbsent()
+    {
+        using var tx = PlatformDatabase.BeginShared(connection);
+        var absent = new List<(string Id, string Status)>();
+        using (var read = connection.CreateCommand())
+        {
+            read.Transaction = tx;
+            read.CommandText = "SELECT id, status FROM agents WHERE status IN ('connected', 'disconnected') ORDER BY id;";
+            using var rows = read.ExecuteReader();
+            while (rows.Read())
+            {
+                absent.Add((rows.GetString(0), rows.GetString(1)));
+            }
+        }
+
+        var lost = new List<string>();
+        foreach (var (agentId, status) in absent.Where(a => !byAgent.ContainsKey(a.Id)))
+        {
+            var live = attempts.Live(agentId);
+            if (live.Count > 0)
+            {
+                ChangeStatus(tx, agentId, "lost", "not_reconnected", "last_seen_at = COALESCE(last_seen_at, @now)", ("@now", started.ToUnixTimeMilliseconds()));
+                foreach (var attempt in live)
+                {
+                    attempts.Interrupt(agentId, attempt);
+                }
+
+                lost.Add(agentId);
+            }
+            else if (status == "connected")
+            {
+                ChangeStatus(tx, agentId, "disconnected", "not_reconnected", "last_seen_at = COALESCE(last_seen_at, @now)", ("@now", started.ToUnixTimeMilliseconds()));
+            }
+        }
+
+        tx.Commit();
+        return lost;
     }
 
     /// <summary>Rule 8: attempts the agent no longer has are interrupted, but only when the agent had already

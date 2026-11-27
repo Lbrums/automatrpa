@@ -113,9 +113,19 @@ internal sealed class SessionDatabase : IDisposable
         RunStore.Create(Data.RunDirectory("runs/run"), "run", "sample", 1, Clock.GetUtcNow(), []).Dispose();
         var transitions = new StateTransitions(Clock, NullLogger<StateTransitions>.Instance);
         Ledger = new AttemptLedger(Connection, transitions, new FakeStepTypes(Idempotent), Clock, NullLogger<AttemptLedger>.Instance, Data);
-        Hub = new AgentSessionHub(Connection, Ledger, new AgentStateHistory(Connection, Clock), Logs, options ?? new AgentSessionOptions(), Clock,
-            withAudit ? new AutomatRpa.Core.Audit.AuditTrail(Connection, Clock) : null);
+        this.options = options;
+        this.withAudit = withAudit;
+        Hub = NewHub();
     }
+
+    private readonly AgentSessionOptions? options;
+    private readonly bool withAudit;
+
+    private AgentSessionHub NewHub() => new(Connection, Ledger, new AgentStateHistory(Connection, Clock), Logs, options ?? new AgentSessionOptions(), Clock,
+        withAudit ? new AutomatRpa.Core.Audit.AuditTrail(Connection, Clock) : null);
+
+    /// <summary>A core restart: a new hub on the same database, with no session in memory.</summary>
+    public void Restart() => Hub = NewHub();
 
     public TestClock Clock { get; } = new(new DateTimeOffset(2026, 11, 5, 12, 0, 0, TimeSpan.Zero));
 
@@ -131,7 +141,7 @@ internal sealed class SessionDatabase : IDisposable
 
     public MemoryLogStore Logs { get; } = new();
 
-    public AgentSessionHub Hub { get; }
+    public AgentSessionHub Hub { get; private set; }
 
     public static AgentMessage Hello(uint protocol = 1, string version = "1.0.0", ulong lastDispatchSeq = 0, params AttemptRef[] inFlight)
     {
