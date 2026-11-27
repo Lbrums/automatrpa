@@ -7,7 +7,16 @@ requirements, decisions and criteria stay where `docs/README.md` says.
 
 Last update: 27/11/2026.
 
-## Current state (27/11/2026): M4 in progress
+## Current state (27/11/2026, later): M4 delivered
+
+- PR #116 merged (`c7ba515`) after CI run 124 of `build` went green on Linux, Windows Server 2022 and
+  2025; #111 to #114 closed. The first CI run found a race in an agent test on Windows (a second
+  `AgentStateStore` on the same folder swept a result's files), fixed in `b27ae0c`.
+- Closing PR: `docs/plan/m4-report.md`, M4 in `eng/milestones.json`; then tag `v0.2.0` and close #115.
+- Next: M5 (schedules with named zones and missed triggers, business calendars, history, metrics, health,
+  e-mail notifications, operation screens).
+
+## Earlier state (27/11/2026): M4 in progress
 
 - Mission of 27/11/2026 (maintainer brief in the project thread): M4 to M8 to a v1 candidate. Azure may be
   used for Windows Server tests, but **no billable resource before the maintainer sets a spending limit**
