@@ -295,8 +295,10 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var flows = Local();
                 var engineConnection = Local();
                 var engine = new RunEngine(engineConnection, transitions, new CatalogStepTypes(engineConnection), new CelExpressionEvaluator(), data, clock,
-                    NullLogger<RunEngine>.Instance, engineOptions);
+                    NullLogger<RunEngine>.Instance, engineOptions, config: new ConfigValues(engineConnection, clock));
                 var control = new RunControl(engineConnection, transitions, clock, data, engineOptions);
+                var purge = new RunPurge(engineConnection, data, clock, new ConfigValues(engineConnection, clock), new AuditTrail(engineConnection, clock));
+                var lastPurge = DateTimeOffset.MinValue;
                 var secretsConnection = Local();
                 var secrets = new SecretService(secretsConnection, openedVault, new AuditTrail(secretsConnection, clock), new EnvironmentKinds(secretsConnection), clock);
                 var scheduling = new SchedulingLoop(
@@ -304,7 +306,17 @@ public sealed class CoreRuntime : IAsyncDisposable
                     new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets, cancel: channel.CancelAsync),
                     () => channel.CheckLostAsync(),
                     error => options.Log.WriteLine($"a scheduling pass failed: {error.GetType().Name}: {error.Message}"),
-                    () => control.QueueRunRetries());
+                    () =>
+                    {
+                        control.QueueRunRetries();
+                        // RF-010, DEC-79: the retention purge runs at most once a minute.
+                        var now = clock.GetUtcNow();
+                        if (now - lastPurge >= TimeSpan.FromMinutes(1))
+                        {
+                            lastPurge = now;
+                            purge.Pass();
+                        }
+                    });
 
                 // The last step that can fail: binding the agent endpoint.
                 await app.StartAsync().ConfigureAwait(false);

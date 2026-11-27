@@ -1,0 +1,126 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using AutomatRpa.Abstractions.Environments;
+using AutomatRpa.Core.Persistence;
+using Microsoft.Data.Sqlite;
+
+namespace AutomatRpa.Core.Configuration;
+
+/// <summary>A configuration value as the routes show it (RF-010).</summary>
+/// <param name="EnvironmentId">Its environment.</param>
+/// <param name="Name">Its name, an identifier of the flow language.</param>
+/// <param name="ValueJson">Its value, JSON in the value encoding.</param>
+/// <param name="Description">What it is for; optional.</param>
+/// <param name="UpdatedBy">Who wrote it last.</param>
+/// <param name="UpdatedAt">When, in Unix milliseconds.</param>
+/// <param name="Version">Grows at every write.</param>
+public sealed record ConfigValue(string EnvironmentId, string Name, string ValueJson, string? Description, string UpdatedBy, long UpdatedAt, long Version);
+
+/// <summary><see cref="IConfigValues"/> and its administration over <c>config_values</c> (RF-010, CA-010.6), and
+/// <see cref="IRetentionSettings"/> over <c>settings</c> (DEC-79). Reads and writes in the caller's shared
+/// transaction when one is open; the caller audits a write in that transaction.</summary>
+public sealed class ConfigValues(SqliteConnection connection, TimeProvider clock) : IConfigValues, IRetentionSettings
+{
+    /// <summary>The settings keys of the three retention levels, in days.</summary>
+    public static readonly IReadOnlyList<string> RetentionKeys = ["retention.data_days", "retention.detail_days", "retention.summary_days"];
+
+    /// <summary>The largest configuration value, in UTF-8 bytes of its JSON (values are small and shared).</summary>
+    public const int MaxValueBytes = 64 * 1024;
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<string, string> Values(string environmentId) =>
+        List(environmentId).ToDictionary(v => v.Name, v => v.ValueJson, StringComparer.Ordinal);
+
+    /// <summary>The values of an environment, by name.</summary>
+    public IReadOnlyList<ConfigValue> List(string environmentId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(environmentId);
+        using var command = Command("""
+            SELECT environment_id, name, value, description, updated_by, updated_at, version FROM config_values
+            WHERE environment_id = @env ORDER BY name;
+            """, ("@env", environmentId));
+        var found = new List<ConfigValue>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            found.Add(new ConfigValue(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
+                reader.GetString(4), reader.GetInt64(5), reader.GetInt64(6)));
+        }
+
+        return found;
+    }
+
+    /// <summary>One value, or null.</summary>
+    public ConfigValue? Get(string environmentId, string name) => List(environmentId).FirstOrDefault(v => v.Name == name);
+
+    /// <summary>Creates or replaces a value; returns it.</summary>
+    public ConfigValue Put(string environmentId, string name, JsonNode? value, string? description, string by)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(environmentId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        using (var command = Command("""
+            INSERT INTO config_values (environment_id, name, value, description, updated_by, updated_at)
+            VALUES (@env, @name, @value, @description, @by, @at)
+            ON CONFLICT (environment_id, name) DO UPDATE SET value = excluded.value, description = excluded.description,
+              updated_by = excluded.updated_by, updated_at = excluded.updated_at, version = version + 1;
+            """, ("@env", environmentId), ("@name", name), ("@value", value?.ToJsonString() ?? "null"), ("@description", description), ("@by", by),
+            ("@at", clock.GetUtcNow().ToUnixTimeMilliseconds())))
+        {
+            command.ExecuteNonQuery();
+        }
+
+        return Get(environmentId, name)!;
+    }
+
+    /// <summary>Removes a value; false when there was none.</summary>
+    public bool Delete(string environmentId, string name)
+    {
+        using var command = Command("DELETE FROM config_values WHERE environment_id = @env AND name = @name;", ("@env", environmentId), ("@name", name));
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    /// <inheritdoc />
+    public RunRetention Of(string environmentId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(environmentId);
+        TimeSpan Days(string key, TimeSpan fallback)
+        {
+            using var command = Command("SELECT value FROM settings WHERE scope_id = @env AND key = @key;", ("@env", environmentId), ("@key", key));
+            return command.ExecuteScalar() is string text && JsonNode.Parse(text) is JsonValue v && v.TryGetValue<double>(out var days) && days >= 1
+                ? TimeSpan.FromDays(days) : fallback;
+        }
+
+        var defaults = RunRetention.Default;
+        return new RunRetention(Days(RetentionKeys[0], defaults.Data), Days(RetentionKeys[1], defaults.Detail), Days(RetentionKeys[2], defaults.Summary));
+    }
+
+    /// <summary>Sets a retention key of an environment, in whole days (at least 1).</summary>
+    public void SetRetention(string environmentId, string key, int days, string by)
+    {
+        if (!RetentionKeys.Contains(key) || days < 1)
+        {
+            throw new ArgumentException("unknown retention key or days below 1", nameof(key));
+        }
+
+        using var command = Command("""
+            INSERT INTO settings (scope_id, key, value, updated_by, updated_at) VALUES (@env, @key, @value, @by, @at)
+            ON CONFLICT (scope_id, key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at,
+              version = version + 1;
+            """, ("@env", environmentId), ("@key", key), ("@value", days.ToString(CultureInfo.InvariantCulture)), ("@by", by),
+            ("@at", clock.GetUtcNow().ToUnixTimeMilliseconds()));
+        command.ExecuteNonQuery();
+    }
+
+    private SqliteCommand Command(string sql, params (string Name, object? Value)[] parameters)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = PlatformDatabase.CurrentTransaction(connection);
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
+
+        return command;
+    }
+}

@@ -57,12 +57,15 @@ public sealed class BlockEngineTests
             Data = new RunDataRoot(Db.DataDirectory);
             var facts = new CatalogStepTypes(Db.Connection);
             Ledger = new AttemptLedger(Db.Connection, Db.Transitions, facts, Db.Clock, NullLogger<AttemptLedger>.Instance, Data, new StepRetries(Options), new State.FlowState(Db.Clock));
-            Engine = new RunEngine(Db.Connection, Db.Transitions, facts, new CelExpressionEvaluator(), Data, Db.Clock, NullLogger<RunEngine>.Instance, Options);
+            Engine = new RunEngine(Db.Connection, Db.Transitions, facts, new CelExpressionEvaluator(), Data, Db.Clock, NullLogger<RunEngine>.Instance, Options, config: new FakeConfig(Config));
             Control = new RunControl(Db.Connection, Db.Transitions, Db.Clock, Data, Options);
             Queue = new RunQueueStore(Db.Connection, Db.Transitions, Db.Clock, Data);
         }
 
         public RunEngineOptions Options { get; }
+
+        /// <summary>The configuration values of env-test the engine reads (RF-010), JSON by name.</summary>
+        public Dictionary<string, string> Config { get; } = new(StringComparer.Ordinal);
 
         public OrchestrationDatabase Db { get; }
 
@@ -150,6 +153,12 @@ public sealed class BlockEngineTests
         }
 
         public void Dispose() => Db.Dispose();
+    }
+
+    private sealed class FakeConfig(Dictionary<string, string> values) : AutomatRpa.Abstractions.Environments.IConfigValues
+    {
+        public IReadOnlyDictionary<string, string> Values(string environmentId) =>
+            environmentId == "env-test" ? values : new Dictionary<string, string>();
     }
 
     private static string Flow(string steps, string extra = "") => $"""

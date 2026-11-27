@@ -44,6 +44,9 @@ public sealed class FlowState(TimeProvider clock)
     /// volumes go to persistent tables).</summary>
     public const int MaxValueBytes = 64 * 1024;
 
+    /// <summary>The most variables one result writes.</summary>
+    public const int MaxWrites = 100;
+
     private readonly ConcurrentDictionary<string, JsonObject?> flows = new(StringComparer.Ordinal);
 
     /// <summary>What the expressions of a run see as <c>state</c>: every variable the flow declares, flow and
@@ -85,6 +88,11 @@ public sealed class FlowState(TimeProvider clock)
         if (writes.Count == 0)
         {
             return null;
+        }
+
+        if (writes.Count > MaxWrites)
+        {
+            return new StateRefusal("state_too_large", string.Empty);
         }
 
         var (environment, flowId, version) = RunOf(tx, stepRunId);

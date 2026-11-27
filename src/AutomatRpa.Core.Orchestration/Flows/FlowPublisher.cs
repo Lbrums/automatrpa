@@ -99,8 +99,8 @@ public sealed class FlowPublisher(SqliteConnection connection, IStepTypeCatalog 
         ArgumentException.ThrowIfNullOrWhiteSpace(request.EnvironmentId);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.FolderId);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.CreatedBy);
-        // A subflow call is checked against the flows published in the same environment (RF-002, DEC-20).
-        var result = new FlowValidator(catalog, new PublishedFlowCatalog(connection, request.EnvironmentId)).Validate(request.FileName, request.Content.Span);
+        // The same validation as the CLI (CA-001.3): a called subflow is looked up when the run calls it (DEC-120).
+        var result = new FlowValidator(catalog).Validate(request.FileName, request.Content.Span);
         if (!result.IsValid)
         {
             return new FlowPublication(result.Diagnostics);

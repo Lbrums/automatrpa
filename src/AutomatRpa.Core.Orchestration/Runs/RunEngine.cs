@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using AutomatRpa.Abstractions.Attempts;
+using AutomatRpa.Abstractions.Environments;
 using AutomatRpa.Abstractions.Runs;
 using AutomatRpa.Abstractions.Secrets;
 using AutomatRpa.Core.Orchestration.StateMachines;
@@ -67,7 +68,7 @@ public sealed record RunEngineOptions
 /// </list></summary>
 public sealed partial class RunEngine(
     SqliteConnection connection, StateTransitions transitions, IStepTypeFacts stepTypes, IExpressionEvaluator expressions, RunDataRoot data,
-    TimeProvider clock, ILogger<RunEngine> logger, RunEngineOptions? options = null, IExpressionChecker? checker = null) : IRunEngine
+    TimeProvider clock, ILogger<RunEngine> logger, RunEngineOptions? options = null, IExpressionChecker? checker = null, IConfigValues? config = null) : IRunEngine
 {
     private const string System = "system";
 
@@ -78,7 +79,7 @@ public sealed partial class RunEngine(
     public const string IterationsOutput = "_iterations";
 
     /// <summary>A context value whose type is known only at run time.</summary>
-    private static readonly FlowType Dynamic = new("dyn");
+    private static readonly FlowType Dynamic = FlowType.Dynamic;
 
     private readonly RunEngineOptions settings = options ?? new RunEngineOptions();
     private readonly IExpressionChecker types = checker ?? new CelExpressionChecker();
@@ -1161,7 +1162,7 @@ public sealed partial class RunEngine(
         TypeOf(JsonValue.Create(items), context) is { IsList: true, Item: { } item } ? item : Dynamic;
 
     /// <summary>What every expression of the run sees (ADR-005): the run and its parameters. Secrets never.</summary>
-    private static Dictionary<string, TypedValue> BaseContext(Walk walk)
+    private Dictionary<string, TypedValue> BaseContext(Walk walk)
     {
         var run = walk.Run;
         var context = new Dictionary<string, TypedValue>(StringComparer.Ordinal)
@@ -1186,6 +1187,15 @@ public sealed partial class RunEngine(
                 context[$"params.{name}"] = new(FlowType.Parse((string?)spec["type"]) ?? FlowType.ObjectType, fallback.DeepClone());
             }
         }
+
+        // RF-010: the configuration values of the environment, read only; one dynamic object (ADR-005).
+        var values = new JsonObject();
+        foreach (var (name, json) in config?.Values(run.EnvironmentId) ?? new Dictionary<string, string>())
+        {
+            values[name] = JsonNode.Parse(json);
+        }
+
+        context["config"] = new(Dynamic, values);
 
         // RF-028: the persistent state the flow declares, read when the expression is evaluated; an input is
         // resolved once and kept, so a later write never changes the path already taken (CA-002.2).

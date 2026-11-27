@@ -195,7 +195,6 @@
         "state": {
           "description": "Persistent state writes (RF-028), one member per variable the flow declares. The core applies them with the result, all or none; a conditional write whose expected value is not the current one fails the attempt as permanent and changes nothing (CA-028.3).",
           "type": "object",
-          "maxProperties": 100,
           "propertyNames": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/identifier" },
           "additionalProperties": {
             "type": "object",
