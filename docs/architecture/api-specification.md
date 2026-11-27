@@ -180,8 +180,8 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | Método e caminho | Descrição | Perm. | Requisitos | OA |
 | --- | --- | --- | --- | --- |
 | `GET /installation` | Modo, ambientes, versões | nenhuma | RF-026 | ✔ |
-| `GET /settings`; `PUT /settings/{key}` | Retenção, limites, prazos, autoaprovação | `settings.manage` | RF-010, RF-027 | |
-| `GET /configs`; `PUT, DELETE /configs/{name}` | Valores de configuração do ambiente | `config.read`; escrita `settings.manage` | RF-010, CA-010.6 | |
+| `GET /settings`; `PUT /settings/{key}` | Retenção, limites, prazos, autoaprovação; no M4 só as três chaves de retenção em dias (`retention.data_days`, `retention.detail_days`, `retention.summary_days`, DEC-79) | `settings.manage` | RF-010, RF-027 | ✔ |
+| `GET /configs`; `PUT, DELETE /configs/{name}` | Valores de configuração do ambiente, lidos pelos fluxos como `config.<nome>`; mudança auditada com nome e versões, nunca o valor | `config.read`; escrita `settings.manage` | RF-010, CA-010.6 | ✔ |
 | `GET, PUT /network-allowlist` | Destinos permitidos (P1) | `network.manage` | RF-029 | |
 | `GET, POST /calendars`; `GET, PUT, DELETE /calendars/{id}` | Calendários | `calendar.manage` | RF-022 | |
 | `GET, PUT /calendars/{id}/holidays`; `POST /calendars/{id}/holidays/import` | Feriados; importação por arquivo | `calendar.manage` | RF-022 | |

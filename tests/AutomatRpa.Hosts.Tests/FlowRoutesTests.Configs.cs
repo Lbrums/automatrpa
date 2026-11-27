@@ -31,7 +31,8 @@ public sealed partial class FlowRoutesTests
             Assert.Equal(HttpStatusCode.Forbidden, (await Send(caller, HttpMethod.Put, "settings/retention.data_days?environment=development", new { value = 7 })).Status);
         }
 
-        Assert.Equal(12, Audit("authorization.denied").Count(a => a.Result == "denied"));
+        // Three writes refused to each of the five other roles, and the reading refused to the Reader and the Auditor.
+        Assert.Equal(17, Audit("authorization.denied").Count(a => a.Result == "denied"));
         Assert.Empty(Audit("config."));
 
         var created = await Send(admin, HttpMethod.Put, "configs/base_url?environment=development",
