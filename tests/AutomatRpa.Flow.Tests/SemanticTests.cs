@@ -66,10 +66,9 @@ public class SemanticTests
             .Select(f => Path.GetRelativePath(Root, f).Replace('\\', '/'))
             .Order(StringComparer.Ordinal);
         Assert.Equal(files, Expected.Select(e => e.Key).Order(StringComparer.Ordinal));
-        // Since M4 every valid flow of the corpus is accepted, except the business calendars, which arrive in M5 (RF-022).
+        // Since M5 every valid flow of the corpus is accepted, the business calendars included (RF-022).
         Assert.All(
-            Expected.Where(e => e.Key.StartsWith("valid/", StringComparison.Ordinal) &&
-                e.Key is not "valid/calendar_and_time.flow.yaml" and not "valid/reconcile_orders.flow.yaml"),
+            Expected.Where(e => e.Key.StartsWith("valid/", StringComparison.Ordinal)),
             e => Assert.Empty(e.Value!.AsArray()));
         Assert.DoesNotContain(Expected, e => e.Value!.AsArray().Any(d => (string)d!["code"]! == DiagnosticCodes.FlowNotAvailable));
     }

@@ -234,6 +234,61 @@ public sealed partial class FlowRoutesTests
     }
 
     [Fact]
+    public async Task CA_022_1_a_schedule_on_business_days_uses_a_calendar_of_its_environment()
+    {
+        await Start();
+        var flowId = ScheduledFlow(folderA, "business");
+        var admin = await As("administrator");
+        var holidays = Enumerable.Range(0, 60).Select(d => DateTime.UtcNow.Date.AddDays(d)).Where(d => d.Day <= 3)
+            .Select(d => new { date = d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), name = "fake holiday" }).ToArray();
+        var calendar = (string)(await Send(admin, HttpMethod.Post, "calendars?environment=development", new { name = "fake-br", businessDays = Weekdays, holidays })).Body!["id"]!;
+        var elsewhere = (string)(await Send(admin, HttpMethod.Post, "calendars?environment=production", new { name = "fake-p", businessDays = Weekdays })).Body!["id"]!;
+        var caller = await As("operator");
+        var rule = JsonNode.Parse("""{"monthly":{"businessDays":[1],"at":["06:00"]}}""");
+
+        var created = await Send(caller, HttpMethod.Post, "schedules", new
+        {
+            flowId,
+            name = "first business day",
+            recurrence = rule,
+            timeZone = "America/Sao_Paulo",
+            parameters = new { region = "x" },
+            calendarId = calendar,
+        });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        Assert.Equal((calendar, (string?)null), ((string?)created.Body!["calendarId"], (string?)created.Body["nonBusinessDayPolicy"]));
+
+        // The first business day of a month: a weekday after the holidays of the 1st to the 3rd.
+        var next = DateTimeOffset.Parse((string)created.Body["nextFireLocal"]!, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(next.Day > 3 && next.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday), next.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.True(Enumerable.Range(4, next.Day - 4).Select(d => new DateTime(next.Year, next.Month, d)).All(d => d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday));
+        var preview = await Send(caller, HttpMethod.Post, "schedules/preview?environment=development", new { recurrence = rule, timeZone = "America/Sao_Paulo", calendarId = calendar, count = 1 });
+        Assert.Equal((string?)created.Body["nextFireAt"], (string?)preview.Body!["fires"]![0]!["at"]);
+
+        // A calendar of another environment is refused; a calendar in use cannot be deleted (calendar.in_use).
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(caller, HttpMethod.Post, "schedules", new
+        {
+            flowId,
+            name = "n",
+            recurrence = rule,
+            timeZone = "UTC",
+            parameters = new { region = "x" },
+            calendarId = elsewhere,
+        })).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(caller, HttpMethod.Post, "schedules", new
+        {
+            flowId,
+            name = "n",
+            recurrence = rule,
+            timeZone = "UTC",
+            parameters = new { region = "x" },
+            calendarId = calendar,
+            nonBusinessDayPolicy = "next",
+        })).Status);
+        Assert.Equal("calendar.in_use", (string?)(await Send(admin, HttpMethod.Delete, $"calendars/{calendar}")).Body!["code"]);
+    }
+
+    [Fact]
     public async Task CA_017_1_every_schedule_operation_of_the_specification_is_served_with_its_permission()
     {
         await Start();

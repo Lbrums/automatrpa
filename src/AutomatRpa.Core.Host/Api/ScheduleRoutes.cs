@@ -522,7 +522,8 @@ public static class ScheduleRoutes
 
             var calendarId = Text(body["calendarId"]);
             definition = new ScheduleDefinition(name, body["recurrence"]!.ToJsonString(), Text(body["timeZone"])!, parameters.ToJsonString(), calendarId,
-                calendarId is null ? null : Text(body["nonBusinessDayPolicy"]) ?? "skip", tolerance);
+                // A policy applies only to a rule that can land on a non-business day; skip when none is given.
+                calendarId is null || Recurrence.Parse(body["recurrence"], out _) is not { UsesPolicy: true } ? null : Text(body["nonBusinessDayPolicy"]) ?? "skip", tolerance);
             return null;
         }
 

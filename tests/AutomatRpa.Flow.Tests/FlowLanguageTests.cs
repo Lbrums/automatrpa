@@ -30,14 +30,12 @@ public class FlowLanguageTests
     [Fact]
     public void ADR_005_the_example_flow_validates_with_the_test_catalog()
     {
-        // The example of ADR-005, section "Exemplo", with its one business-calendar condition replaced: the
-        // calendars of RF-022 arrive in M5, and calendar.is_business_day is not in the expression library yet.
+        // The example of ADR-005, section "Exemplo", unchanged: since M5 its business-calendar condition is in the
+        // expression library (RF-022), and the calendar's name is checked when the run evaluates it.
         var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Corpus", "valid", "reconcile_orders.flow.yaml"));
-        const string Calendar = "${{ calendar.is_business_day(\"br-national\", params.reference_date) }}";
-        Assert.Contains(Calendar, text, StringComparison.Ordinal);
-        var adapted = text.Replace(Calendar, "${{ params.reference_date.getDayOfWeek() != 0 }}", StringComparison.Ordinal);
+        Assert.Contains("${{ calendar.is_business_day(\"br-national\", params.reference_date) }}", text, StringComparison.Ordinal);
 
-        var result = new FlowValidator(SemanticTests.Catalog).Validate("reconcile_orders.flow.yaml", Encoding.UTF8.GetBytes(adapted));
+        var result = new FlowValidator(SemanticTests.Catalog).Validate("reconcile_orders.flow.yaml", Encoding.UTF8.GetBytes(text));
 
         Assert.True(result.IsValid, string.Join(", ", result.Diagnostics.Select(d => $"{d.Code} {d.Path}")));
     }
