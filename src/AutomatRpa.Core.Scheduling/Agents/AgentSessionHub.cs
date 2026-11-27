@@ -287,6 +287,19 @@ public sealed partial class AgentSessionHub
         }
     }
 
+    /// <summary>The cancel of the live attempt of <paramref name="stepRunId"/> and the agent that runs it, or null
+    /// when the step has no live attempt (RF-002, DEC-58, RF-008). The agent stops the step within the cancel grace
+    /// of the dispatch (CA-004.4) and reports the attempt as cancelled.</summary>
+    public (string AgentId, CoreMessage Message)? Cancel(string stepRunId, CancelReason reason)
+    {
+        lock (gate)
+        {
+            return attempts.LiveOf(stepRunId) is { } live
+                ? (live.AgentId, new CoreMessage { Cancel = new Cancel { Attempt = Ref(live.Attempt), Reason = reason } })
+                : null;
+        }
+    }
+
     /// <summary>The open sessions, with how many attempts each agent runs now (its live attempts), and whether
     /// each agent is draining.</summary>
     public IReadOnlyList<(AgentSession Session, int Running)> OpenSessions()
@@ -410,7 +423,7 @@ public sealed partial class AgentSessionHub
         };
         var status = attempts.Complete(session.AgentId, new AttemptResult(
             result.ResultId, Key(result.Attempt), outcome, category, DateTimeOffset.FromUnixTimeMilliseconds(result.FinishedAtUnixMs), result.OutputsJson,
-            result.Message, result.DetailsJson));
+            result.Message, result.DetailsJson, result.StateJson));
         return new CoreMessage
         {
             ResultAck = new ResultAck

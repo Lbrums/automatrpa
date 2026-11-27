@@ -223,6 +223,26 @@ public sealed class AgentChannelService(
         return stream.TrySendAsync([hub.Dispatch(session, stepRunId, content)]);
     }
 
+    /// <summary>Sends a cancel for the live attempt of <paramref name="stepRunId"/> to its agent, when that agent's
+    /// stream is open.</summary>
+    /// <returns>False when the step has no live attempt or its agent is not connected.</returns>
+    public Task<bool> CancelAsync(string stepRunId, string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(stepRunId);
+        var code = reason switch
+        {
+            "cancel_requested" => CancelReason.Requested,
+            "sibling_failed" => CancelReason.SiblingFailed,
+            _ => CancelReason.RunTimeout,
+        };
+        if (hub.Cancel(stepRunId, code) is not { } cancel || !streams.TryGetValue(cancel.AgentId, out var stream) || stream.Session is not { IsOpen: true })
+        {
+            return Task.FromResult(false);
+        }
+
+        return stream.TrySendAsync([cancel.Message]);
+    }
+
     /// <summary>Marks silent agents as lost (rule 2) and ends their streams.</summary>
     /// <returns>The agents marked lost.</returns>
     public async Task<IReadOnlyList<string>> CheckLostAsync()

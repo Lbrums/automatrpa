@@ -157,6 +157,10 @@ message StepResult {
   int64 finished_at_unix_ms = 8;
   // Highest log seq of the attempt; the core waits for every line up to it before closing the attempt log.
   uint64 last_log_seq = 9;
+  // Persistent state writes of a successful attempt (RF-028): a JSON object, one member per variable, each
+  // {"value": v} or {"value": v, "expected": e} for a conditional write. Values in the step contract encoding,
+  // masked like the outputs. The core applies them with the result, all or none (CA-028.3); empty when none.
+  string state_json = 10;
 }
 
 // Rule 9: the agent did not start this dispatch. Sent only when no process was started, and always before

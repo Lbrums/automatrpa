@@ -14,7 +14,8 @@ namespace AutomatRpa.Core.Orchestration.Attempts;
 /// <param name="Problems">The mismatches, by output name, without values.</param>
 /// <param name="Outputs">When the outputs match: each one with its declared type and its value as sent, in name
 /// order, ready for the run store.</param>
-internal sealed record OutputVerdict(string? FailureCategory, string Cause, IReadOnlyList<OutputProblem> Problems, IReadOnlyList<StepOutputValue> Outputs)
+/// <param name="Variable">When a state write was refused (RF-028): the variable, never its value.</param>
+internal sealed record OutputVerdict(string? FailureCategory, string Cause, IReadOnlyList<OutputProblem> Problems, IReadOnlyList<StepOutputValue> Outputs, string? Variable = null)
 {
     public static readonly OutputVerdict Matches = new(null, "result", [], []);
 }

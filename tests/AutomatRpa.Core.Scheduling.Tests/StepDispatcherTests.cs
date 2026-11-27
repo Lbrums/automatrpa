@@ -25,6 +25,10 @@ public sealed class StepDispatcherTests
 
         public IReadOnlyList<string> RunningRuns() => ["run"];
 
+        public List<StepCancellation> Stopping { get; } = [];
+
+        public IReadOnlyList<StepCancellation> Cancellations(string runId) => Stopping;
+
         public List<(string StepRun, string Category, string Cause, IReadOnlyDictionary<string, string> Details)> Failed { get; } = [];
 
         public bool FailBeforeDispatch(string runId, string stepRunId, string category, string cause, IReadOnlyDictionary<string, string> details)

@@ -142,6 +142,10 @@ public sealed class RunStore : IDisposable
             ("@status", status), ("@message", message), ("@outputs", string.IsNullOrEmpty(outputsJson) ? "{}" : outputsJson), ("@at", at.ToUnixTimeMilliseconds())));
     }
 
+    /// <summary>Removes the final result, when a manual resume returns the run to running (RF-009, CA-009.6): the
+    /// run gets a new result when it ends again.</summary>
+    public void ClearResult() => Write(tx => Execute(tx, "DELETE FROM run_result;"));
+
     /// <summary>The final result of the run, or null while it has none.</summary>
     public (string Status, string? Message, string OutputsJson)? Result() => ReadOnly<(string, string?, string)?>(tx =>
     {

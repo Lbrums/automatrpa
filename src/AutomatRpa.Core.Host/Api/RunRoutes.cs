@@ -97,6 +97,7 @@ public static class RunRoutes
         private readonly SqliteConnection connection;
         private readonly RunQueries queries;
         private readonly RunQueueStore queue;
+        private readonly RunControl control;
         private readonly AuditTrail audit;
         private readonly CatalogStepTypes stepTypes;
         private readonly RunDataRoot data;
@@ -108,6 +109,7 @@ public static class RunRoutes
             data = new RunDataRoot(services.DataDirectory);
             queries = new RunQueries(connection);
             queue = new RunQueueStore(connection, new StateTransitions(services.Clock, NullLogger<StateTransitions>.Instance), services.Clock, data);
+            control = new RunControl(connection, new StateTransitions(services.Clock, NullLogger<StateTransitions>.Instance), services.Clock, data);
             audit = new AuditTrail(connection, services.Clock);
             stepTypes = new CatalogStepTypes(connection);
         }
@@ -378,10 +380,17 @@ public static class RunRoutes
                     return PublicApi.ProblemResult(http, 403, "permission.denied", "Permission denied", "run.control is required");
                 }
 
-                // Only a queued run can be cancelled for now: the engine does not stop a running run yet (gap,
-                // RF-008), so a running run is answered as not cancellable instead of a request nobody honours.
-                if (run.State != "queued" || !queue.CancelQueued(run.Id, caller.Username, () => audit.Append(new AuditEntry("user", caller.UserId, caller.Username,
-                    "run.cancel", "run", run.Id, run.FlowKey, run.EnvironmentId, "api", "allowed", http.TraceIdentifier))))
+                // A queued run is cancelled at once; a running one is asked to stop, and the engine cancels its steps
+                // and ends it as cancelled (RF-008). A finished run cannot be cancelled.
+                void Audit() => audit.Append(new AuditEntry("user", caller.UserId, caller.Username,
+                    "run.cancel", "run", run.Id, run.FlowKey, run.EnvironmentId, "api", "allowed", http.TraceIdentifier));
+                var accepted = run.State switch
+                {
+                    "queued" => queue.CancelQueued(run.Id, caller.Username, Audit),
+                    "running" => control.RequestCancel(run.Id, caller.Username, Audit),
+                    _ => false,
+                };
+                if (!accepted)
                 {
                     return PublicApi.ProblemResult(http, 409, "run.not_cancellable", "The run cannot be cancelled in its state", null);
                 }
@@ -410,8 +419,15 @@ public static class RunRoutes
                     return PublicApi.ProblemResult(http, 410, "run.data_purged", "The data of the run was erased", null);
                 }
 
-                // The manual resume (CA-009.6) is delivered with the engine's retries in M4: no run is resumable yet.
-                return PublicApi.ProblemResult(http, 409, "run.not_resumable", "The run cannot be resumed", null);
+                // RF-009, CA-009.6: a failed run resumes from the step that failed, reusing what succeeded.
+                var outcome = control.Resume(run.Id, caller.Username, () => audit.Append(new AuditEntry("user", caller.UserId, caller.Username,
+                    "run.resume", "run", run.Id, run.FlowKey, run.EnvironmentId, "api", "allowed", http.TraceIdentifier)));
+                return outcome switch
+                {
+                    ResumeOutcome.Resumed => Json(RunJson(http, queries.Run(run.Id)!), 202),
+                    ResumeOutcome.DataPurged => PublicApi.ProblemResult(http, 410, "run.data_purged", "The data of the run was erased", null),
+                    _ => PublicApi.ProblemResult(http, 409, "run.not_resumable", "The run cannot be resumed", null),
+                };
             }
         }
 

@@ -129,7 +129,8 @@ public sealed class RunEngineTests
         Assert.Equal(("test.echo", "1.0.0", "stv-echo", 30000u), (greet.StepType, greet.StepVersion, greet.StepTypeVersionId, greet.TimeoutMs));
         Assert.Equal("""{"message":"Hello Ana","repeat":1}""", greet.InputsJson);
         Assert.Equal(["python-3.12"], greet.Capabilities);
-        Assert.Equal(["pending", "pending"], new[] { run.StepState("greet"), run.StepState("sum") });
+        // DEC-120: a step run is created when its node is reached.
+        Assert.Equal(["pending", null], new[] { run.StepState("greet"), run.StepState("sum") });
 
         run.Finish(greet, AttemptOutcome.Succeeded, """{"echo":"Hello Ana","length":9}""");
         var sum = Assert.Single(run.Engine.Advance(run.Id));
@@ -174,7 +175,7 @@ public sealed class RunEngineTests
         Assert.True(run.Engine.FailBeforeDispatch(run.Id, greet.StepRunId, "permanent", "secret_not_authorized",
             new Dictionary<string, string> { ["credential"] = "auth" }));
 
-        Assert.Equal(("failed", "failed", "skipped"), (run.RunState, run.StepState("greet"), run.StepState("sum")));
+        Assert.Equal(("failed", "failed", null), (run.RunState, run.StepState("greet"), run.StepState("sum")));
         Assert.Equal("permanent", run.Db.Scalar($"SELECT failure_category FROM step_runs WHERE id = '{greet.StepRunId}'"));
         Assert.Equal("permanent", run.Db.Scalar($"SELECT failure_category FROM runs WHERE id = '{run.Id}'"));
         Assert.Equal(2L, run.Db.Scalar($"SELECT count(*) FROM state_transitions WHERE entity_id = '{greet.StepRunId}' AND cause = 'secret_not_authorized'"));
@@ -210,7 +211,7 @@ public sealed class RunEngineTests
         var again = Assert.Single(run.Engine.Advance(run.Id));
 
         Assert.Equal(first, again with { Capabilities = first.Capabilities, Credentials = first.Credentials });
-        Assert.Equal(2L, run.Db.Scalar($"SELECT count(*) FROM step_runs WHERE run_id = '{run.Id}'"));
+        Assert.Equal(1L, run.Db.Scalar($"SELECT count(*) FROM step_runs WHERE run_id = '{run.Id}'"));
         Assert.Equal([run.Id], run.Engine.RunningRuns());
     }
 
@@ -231,7 +232,7 @@ public sealed class RunEngineTests
     [InlineData(AttemptOutcome.Failed, "transient", "transient")]
     [InlineData(AttemptOutcome.Failed, "permanent", "permanent")]
     [InlineData(AttemptOutcome.Cancelled, null, "internal")]
-    public void RF_023_a_step_that_does_not_succeed_fails_the_run_and_skips_the_steps_after_it(AttemptOutcome outcome, string? category, string runCategory)
+    public void RF_023_a_step_that_does_not_succeed_fails_the_run_and_no_step_after_it_runs(AttemptOutcome outcome, string? category, string runCategory)
     {
         using var run = new Run();
         var greet = Assert.Single(run.Engine.Advance(run.Id));
@@ -239,7 +240,8 @@ public sealed class RunEngineTests
         run.Finish(greet, outcome, category: category);
         Assert.Empty(run.Engine.Advance(run.Id));
 
-        Assert.Equal(("failed", "skipped"), (run.RunState, run.StepState("sum")));
+        // DEC-120: the steps after it are never reached; "skipped" is only for a branch not taken (RF-023).
+        Assert.Equal(("failed", null), (run.RunState, run.StepState("sum")));
         Assert.Equal(runCategory, run.Db.Scalar($"SELECT failure_category FROM runs WHERE id = '{run.Id}'"));
         using var store = run.Store();
         var result = store.Result()!.Value;

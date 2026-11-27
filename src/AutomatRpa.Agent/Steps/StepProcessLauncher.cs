@@ -266,7 +266,9 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
                     Log(LogLevel.Info, LogSource.Step, $"progress {message["fraction"]?.ToJsonString() ?? "-"} {(string?)message["message"]}".TrimEnd(), string.Empty);
                     break;
                 case "result" when message["outputs"] is JsonObject outputs:
-                    Report(new StepOutcome(Outcome.Succeeded, OutputsJson: Mask(outputs.ToJsonString())));
+                    // RF-028: state writes travel with the result and are masked like the outputs.
+                    Report(new StepOutcome(Outcome.Succeeded, OutputsJson: Mask(outputs.ToJsonString()),
+                        StateJson: message["state"] is JsonObject state ? Mask(state.ToJsonString()) : string.Empty));
                     break;
                 case "error" when (string?)message["category"] is "transient" or "permanent":
                     // Timeout, interrupted and internal are the platform's, never the step's (Q-ST.2).

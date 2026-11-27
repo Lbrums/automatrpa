@@ -40,6 +40,7 @@ field automatrpa.agent.v1.StepResult.message = 6 : string
 field automatrpa.agent.v1.StepResult.details_json = 7 : string
 field automatrpa.agent.v1.StepResult.finished_at_unix_ms = 8 : int64
 field automatrpa.agent.v1.StepResult.last_log_seq = 9 : uint64
+field automatrpa.agent.v1.StepResult.state_json = 10 : string
 field automatrpa.agent.v1.DispatchRefused.attempt = 1 : automatrpa.agent.v1.AttemptRef
 field automatrpa.agent.v1.DispatchRefused.reason = 2 : automatrpa.agent.v1.RefusalReason
 field automatrpa.agent.v1.DispatchRefused.detail = 3 : string

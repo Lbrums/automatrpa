@@ -28,6 +28,8 @@ def handle(ctx: StepContext) -> dict[str, object] | None:
         raise TransientError("the fake service said try later")
     if mode == "error_permanent":
         raise PermanentError("the fake service refused the input")
+    if mode == "error_secret":
+        raise PermanentError("login refused for " + ctx.credentials["auth"]["token"])
     if mode == "crash":
         raise RuntimeError("the step code broke")
     if mode == "slow":

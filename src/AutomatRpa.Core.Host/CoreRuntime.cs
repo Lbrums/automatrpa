@@ -9,6 +9,7 @@ using AutomatRpa.Core.Host.Setup;
 using AutomatRpa.Core.Orchestration.Attempts;
 using AutomatRpa.Core.Orchestration.Queue;
 using AutomatRpa.Core.Orchestration.Runs;
+using AutomatRpa.Core.Orchestration.State;
 using AutomatRpa.Core.Orchestration.StateMachines;
 using AutomatRpa.Core.Persistence;
 using AutomatRpa.Core.Persistence.Migrations;
@@ -258,7 +259,9 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var transitions = new StateTransitions(clock, NullLogger<StateTransitions>.Instance);
                 var sessions = Local();
                 var trail = new AuditTrail(sessions, clock);
-                var ledger = new AttemptLedger(sessions, transitions, new CatalogStepTypes(sessions), clock, NullLogger<AttemptLedger>.Instance, data);
+                var engineOptions = new RunEngineOptions();
+                var ledger = new AttemptLedger(sessions, transitions, new CatalogStepTypes(sessions), clock, NullLogger<AttemptLedger>.Instance, data,
+                    new StepRetries(engineOptions), new FlowState(clock));
                 var hub = new AgentSessionHub(sessions, ledger, new AgentStateHistory(sessions, clock), new RunStoreLogs(sessions, data), options.Sessions, clock, trail);
                 var credentials = new AgentCredentials(sessions, trail, clock);
                 var catalogConnection = Local();
@@ -292,14 +295,16 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var flows = Local();
                 var engineConnection = Local();
                 var engine = new RunEngine(engineConnection, transitions, new CatalogStepTypes(engineConnection), new CelExpressionEvaluator(), data, clock,
-                    NullLogger<RunEngine>.Instance);
+                    NullLogger<RunEngine>.Instance, engineOptions);
+                var control = new RunControl(engineConnection, transitions, clock, data, engineOptions);
                 var secretsConnection = Local();
                 var secrets = new SecretService(secretsConnection, openedVault, new AuditTrail(secretsConnection, clock), new EnvironmentKinds(secretsConnection), clock);
                 var scheduling = new SchedulingLoop(
                     new RunDispatcher(queue, DispatchLimits.InstallerDefault(Environment.ProcessorCount)),
-                    new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets),
+                    new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets, cancel: channel.CancelAsync),
                     () => channel.CheckLostAsync(),
-                    error => options.Log.WriteLine($"a scheduling pass failed: {error.GetType().Name}: {error.Message}"));
+                    error => options.Log.WriteLine($"a scheduling pass failed: {error.GetType().Name}: {error.Message}"),
+                    () => control.QueueRunRetries());
 
                 // The last step that can fail: binding the agent endpoint.
                 await app.StartAsync().ConfigureAwait(false);

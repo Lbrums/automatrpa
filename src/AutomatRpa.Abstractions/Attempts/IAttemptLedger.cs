@@ -36,9 +36,11 @@ public enum AttemptOutcome
 /// the core checks them against the manifest (CA-004.6). Empty when there are none.</param>
 /// <param name="Message">The error message of a failed step, masked by the agent (CA-003.6). Untrusted text.</param>
 /// <param name="DetailsJson">The error details of a failed step, a JSON object; empty when absent.</param>
+/// <param name="StateJson">The persistent state writes of a successful step (RF-028), a JSON object; the core
+/// applies them with the result, all or none. Empty when there are none.</param>
 public sealed record AttemptResult(
     string ResultId, AttemptKey Attempt, AttemptOutcome Outcome, string? FailureCategory, DateTimeOffset FinishedAt, string OutputsJson = "",
-    string Message = "", string DetailsJson = "");
+    string Message = "", string DetailsJson = "", string StateJson = "");
 
 /// <summary>The answer to a result (ADR-007 rule 7).</summary>
 public enum ResultStatus
@@ -64,6 +66,9 @@ public interface IAttemptLedger
 
     /// <summary>The attempts the core considers live on <paramref name="agentId"/> (dispatched or running).</summary>
     IReadOnlyList<AttemptKey> Live(string agentId);
+
+    /// <summary>The live (dispatched or running) attempt of a step run and its agent, or null when it has none.</summary>
+    (string AgentId, AttemptKey Attempt)? LiveOf(string stepRunId);
 
     /// <summary>The process of the attempt started (dispatched → running). False when the attempt is not
     /// the current one on this agent.</summary>

@@ -9,7 +9,8 @@ namespace AutomatRpa.Agent.Attempts;
 /// <param name="FailureCategory">The category when it failed (RF-003).</param>
 /// <param name="OutputsJson">The outputs, a JSON object.</param>
 /// <param name="Message">The error message, masked.</param>
-public sealed record StepOutcome(Outcome Outcome, FailureCategory FailureCategory = FailureCategory.Unspecified, string OutputsJson = "{}", string Message = "");
+/// <param name="StateJson">The persistent state writes of a successful step (RF-028), a JSON object; empty when none.</param>
+public sealed record StepOutcome(Outcome Outcome, FailureCategory FailureCategory = FailureCategory.Unspecified, string OutputsJson = "{}", string Message = "", string StateJson = "");
 
 /// <summary>A started step process.</summary>
 public interface IStepProcess
@@ -221,6 +222,7 @@ public sealed class AttemptRunner(IStepLauncher launcher, AgentStateStore store,
             Attempt = entry.Attempt,
             Outcome = outcome.Outcome,
             OutputsJson = outcome.OutputsJson,
+            StateJson = outcome.Outcome == Outcome.Succeeded ? outcome.StateJson : string.Empty,
             FailureCategory = outcome.Outcome == Outcome.Failed ? outcome.FailureCategory : FailureCategory.Unspecified,
             Message = outcome.Message,
             FinishedAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
