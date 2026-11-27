@@ -121,6 +121,9 @@ contain only an outcome code and non-secret subject identity when known, not the
 | `user.create` | Local user created by an Administrator, target the user and its name; never the password or its hash |
 | `role_grant.create` | Role granted, environment of the grant; user id, role, environment and folder in the detail |
 | `role_grant.delete` | Role grant revoked, with the same detail as its creation |
+| `state.variable.declare` | Global variable declared (provisional, DEC-121): name, scope, type, writers and revision; never the value |
+| `state.variable.correct` | Manual correction (CA-028.6): name, scope, flow id, old and new revision, and writers when they change; never the value |
+| `state.variable.clear` | Variable cleared: name, scope, flow id and revision; never the value |
 
 `user.create_first_administrator` stays the action of the initial setup through the local CLI (CA-019.6).
 
