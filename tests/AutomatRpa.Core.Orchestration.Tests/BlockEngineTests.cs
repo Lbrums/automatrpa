@@ -57,7 +57,8 @@ public sealed class BlockEngineTests
             Data = new RunDataRoot(Db.DataDirectory);
             var facts = new CatalogStepTypes(Db.Connection);
             Ledger = new AttemptLedger(Db.Connection, Db.Transitions, facts, Db.Clock, NullLogger<AttemptLedger>.Instance, Data, new StepRetries(Options), new State.FlowState(Db.Clock));
-            Engine = new RunEngine(Db.Connection, Db.Transitions, facts, new CelExpressionEvaluator(), Data, Db.Clock, NullLogger<RunEngine>.Instance, Options, config: new FakeConfig(Config));
+            Engine = new RunEngine(Db.Connection, Db.Transitions, facts, new CelExpressionEvaluator(), Data, Db.Clock, NullLogger<RunEngine>.Instance, Options, config: new FakeConfig(Config),
+                calendars: new FakeCalendars(Calendars));
             Control = new RunControl(Db.Connection, Db.Transitions, Db.Clock, Data, Options);
             Queue = new RunQueueStore(Db.Connection, Db.Transitions, Db.Clock, Data);
         }
@@ -66,6 +67,9 @@ public sealed class BlockEngineTests
 
         /// <summary>The configuration values of env-test the engine reads (RF-010), JSON by name.</summary>
         public Dictionary<string, string> Config { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The calendars of env-test the expressions ask (RF-022), by name.</summary>
+        public Dictionary<string, AutomatRpa.Abstractions.Environments.BusinessCalendar> Calendars { get; } = new(StringComparer.Ordinal);
 
         public OrchestrationDatabase Db { get; }
 
@@ -161,6 +165,15 @@ public sealed class BlockEngineTests
             environmentId == "env-test" ? values : new Dictionary<string, string>();
     }
 
+    private sealed class FakeCalendars(Dictionary<string, AutomatRpa.Abstractions.Environments.BusinessCalendar> calendars)
+        : AutomatRpa.Abstractions.Environments.IBusinessCalendars
+    {
+        public AutomatRpa.Abstractions.Environments.BusinessCalendar? Find(string environmentId, string name) =>
+            environmentId == "env-test" && calendars.TryGetValue(name, out var found) ? found : null;
+
+        public AutomatRpa.Abstractions.Environments.BusinessCalendar? ById(string calendarId) => calendars.Values.FirstOrDefault(c => c.Id == calendarId);
+    }
+
     private static string Flow(string steps, string extra = "") => $"""
         schema: automatrpa/flow/v1
         id: block_flow
@@ -215,6 +228,47 @@ public sealed class BlockEngineTests
         Assert.Empty(h.Engine.Advance(run));
 
         Assert.Equal(("succeeded", "succeeded"), (h.RunState(run), h.State(run, "pick")));
+    }
+
+    [Fact]
+    public void RF_022_expressions_ask_the_calendars_of_the_runs_environment()
+    {
+        using var h = new Harness();
+        // The run starts on Thursday 2026-11-05 (UTC), a holiday of this calendar; the next business day is Monday.
+        h.Calendars["b3"] = new("cal-1", "env-test", "b3", AutomatRpa.Abstractions.Environments.BusinessCalendar.Weekdays,
+            new HashSet<DateOnly> { new(2026, 11, 5), new(2026, 11, 6) });
+        var run = h.Start(Flow("""
+              - id: pick
+                choose:
+                  - when: ${{ calendar.is_business_day("b3", run.started_at) }}
+                    steps:
+                      - { id: business, uses: test.work@1.0.0, with: { name: business } }
+                  - otherwise:
+                      steps:
+                        - id: holiday
+                          uses: test.work@1.0.0
+                          with: { name: '${{ string(calendar.next_business_day("b3", run.started_at)) }}' }
+            """));
+
+        var ready = Assert.Single(h.Engine.Advance(run));
+        Assert.Equal(("holiday", """{"name":"2026-11-09T00:00:00Z","note":""}"""), (ready.StepId, ready.InputsJson));
+        Assert.Equal(["business"], h.InState(run, "skipped"));
+    }
+
+    [Fact]
+    public void RF_022_a_calendar_the_environment_does_not_have_fails_the_run_at_run_time()
+    {
+        using var h = new Harness();
+        var run = h.Start(Flow("""
+              - id: pick
+                choose:
+                  - when: ${{ calendar.is_business_day("missing", run.started_at) }}
+                    steps:
+                      - { id: business, uses: test.work@1.0.0, with: { name: business } }
+            """));
+
+        Assert.Empty(h.Engine.Advance(run));
+        Assert.Equal(("failed", "permanent"), (h.RunState(run), h.Category(run)));
     }
 
     [Fact]

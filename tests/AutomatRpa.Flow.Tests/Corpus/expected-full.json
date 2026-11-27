@@ -1,5 +1,5 @@
 {
-  "$comment": "Expected diagnostics of the whole validator (structural and semantic phases) for every corpus file, with the step types of Catalog/ and the published flow notify_owner@3 of SemanticTests (CA-001.2). Since M4 the whole flow language is accepted. Business calendars (calendar.*) arrive with RF-022 in M5, so the ADR-005 example and calendar_and_time still report them; SemanticTests validates the ADR-005 example with that one condition adapted. credential_not_in_environment needs the vault of the environment, and foreach_over_limit the iteration limit of the installation: neither is known to the validator, the publication and the engine check them.",
+  "$comment": "Expected diagnostics of the whole validator (structural and semantic phases) for every corpus file, with the step types of Catalog/ and the published flow notify_owner@3 of SemanticTests (CA-001.2). Since M4 the whole flow language is accepted, and since M5 the business calendars (calendar.*, RF-022) too: every valid file reports nothing. credential_not_in_environment needs the vault of the environment, and foreach_over_limit the iteration limit of the installation: neither is known to the validator, the publication and the engine check them.",
   "files": {
     "invalid/bad_param_default.flow.yaml": [
       {
@@ -470,43 +470,12 @@
         "arguments": {}
       }
     ],
-    "valid/calendar_and_time.flow.yaml": [
-      {
-        "code": "expression.invalid",
-        "line": 10,
-        "column": 15,
-        "path": "steps[0].choose[0].when",
-        "arguments": {
-          "offset": "5"
-        }
-      },
-      {
-        "code": "expression.undefined",
-        "line": 25,
-        "column": 22,
-        "path": "steps[0].choose[1].otherwise[0].with.as_of",
-        "arguments": {
-          "name": "calendar.next_business_day",
-          "offset": "5"
-        }
-      }
-    ],
+    "valid/calendar_and_time.flow.yaml": [],
     "valid/choose_with_outputs.flow.yaml": [],
     "valid/extra_valid_coercion.flow.yaml": [],
     "valid/foreach_files.flow.yaml": [],
     "valid/parallel_join.flow.yaml": [],
-    "valid/reconcile_orders.flow.yaml": [
-      {
-        "code": "expression.undefined",
-        "line": 31,
-        "column": 15,
-        "path": "steps[1].choose[0].when",
-        "arguments": {
-          "name": "calendar.is_business_day",
-          "offset": "5"
-        }
-      }
-    ],
+    "valid/reconcile_orders.flow.yaml": [],
     "valid/sequence_and_retry.flow.yaml": [],
     "valid/sequence_with_expressions.flow.yaml": [],
     "valid/subflow.flow.yaml": [],

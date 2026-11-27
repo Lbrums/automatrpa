@@ -34,15 +34,31 @@ public sealed class CelExpressionEvaluator : IExpressionEvaluator
 
     private readonly long costLimit;
     private readonly int maxResultBytes;
-    private readonly ConcurrentDictionary<string, Ast> compiled = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Ast> compiled;
+    private readonly IExpressionCalendars? calendars;
 
-    /// <summary>Creates the evaluator with its limits.</summary>
+    /// <summary>Creates the evaluator with its limits, without calendars (see <see cref="WithCalendars"/>).</summary>
     public CelExpressionEvaluator(long costLimit = DefaultCostLimit, int maxResultBytes = DefaultMaxResultBytes)
+        : this(costLimit, maxResultBytes, new ConcurrentDictionary<string, Ast>(StringComparer.Ordinal), null)
+    {
+    }
+
+    private CelExpressionEvaluator(long costLimit, int maxResultBytes, ConcurrentDictionary<string, Ast> compiled, IExpressionCalendars? calendars)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(costLimit, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxResultBytes, 1);
         this.costLimit = costLimit;
         this.maxResultBytes = maxResultBytes;
+        this.compiled = compiled;
+        this.calendars = calendars;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The new evaluator shares the compiled expressions of this one.</remarks>
+    public IExpressionEvaluator WithCalendars(IExpressionCalendars calendars)
+    {
+        ArgumentNullException.ThrowIfNull(calendars);
+        return new CelExpressionEvaluator(costLimit, maxResultBytes, compiled, calendars);
     }
 
     /// <inheritdoc />
@@ -202,9 +218,10 @@ public sealed class CelExpressionEvaluator : IExpressionEvaluator
         return new Evaluation(value);
     }
 
-    /// <summary>The platform functions, by name: <c>decimal(string)</c> and <c>decimal(int)</c>. Arithmetic and
-    /// comparison of decimals come from <see cref="DecimalValue"/>; <c>string(decimal)</c> from its conversion.</summary>
-    private static Overload[] PlatformFunctions() =>
+    /// <summary>The platform functions, by name: <c>decimal(string)</c> and <c>decimal(int)</c>, and the business
+    /// calendars of RF-022. Arithmetic and comparison of decimals come from <see cref="DecimalValue"/>;
+    /// <c>string(decimal)</c> from its conversion.</summary>
+    private Overload[] PlatformFunctions() =>
     [
         Overload.Unary("decimal", value => value switch
         {
@@ -215,7 +232,67 @@ public sealed class CelExpressionEvaluator : IExpressionEvaluator
                 => new DecimalValue(parsed),
             _ => Err.NewErr("not a decimal"),
         }),
+        .. Calendar(CelExpressionChecker.IsBusinessDayFunction, (name, day, _) =>
+            calendars?.IsBusinessDay(name, day) is { } business ? Cel.Common.Types.Types.BoolOf(business) : null),
+        .. Calendar(CelExpressionChecker.NextBusinessDayFunction, (name, day, zone) =>
+            calendars?.NextBusinessDay(name, day) is { } next ? StartOfDay(next, zone) : null),
+        .. Calendar(CelExpressionChecker.PreviousBusinessDayFunction, (name, day, zone) =>
+            calendars?.PreviousBusinessDay(name, day) is { } previous ? StartOfDay(previous, zone) : null),
     ];
+
+    /// <summary>A <c>calendar.*</c> function (RF-022): the library plans a call with two arguments as binary and one
+    /// with three as a general function, so both are registered under the name. A null answer is a run-time error
+    /// (an unknown calendar, no business day within the search limit).</summary>
+    private static Overload[] Calendar(string function, Func<string, DateOnly, DateTimeZone?, IVal?> answer)
+    {
+        IVal Call(IVal[] args) => CalendarDate(args) is var (name, day, zone) && answer(name, day, zone) is { } value ? value : Err.NewErr("calendar");
+        return [Overload.Binary(function, (lhs, rhs) => Call([lhs, rhs])), Overload.Function(function, Call)];
+    }
+
+    /// <summary>The arguments of a <c>calendar.*</c> call (RF-022): the calendar's name, a datetime and, optionally,
+    /// the IANA zone in which to read its date. Without the zone, the date is read in the datetime's named zone
+    /// when it carries one (RFC 9557), otherwise in UTC, as CEL reads the components of a timestamp. Null for
+    /// arguments of other types or an unknown zone.</summary>
+    private static (string Name, DateOnly Date, DateTimeZone? Zone)? CalendarDate(IVal[] args)
+    {
+        if (args.Length is < 2 or > 3 || args[0] is not StringT name || args[1] is not TimestampT stamp)
+        {
+            return null;
+        }
+
+        DateTimeZone? zone;
+        if (args.Length == 3)
+        {
+            if (args[2] is not StringT zoneName || DateTimeZoneProviders.Tzdb.GetZoneOrNull((string)zoneName.Value()) is not { } named)
+            {
+                return null;
+            }
+
+            zone = named;
+        }
+        else
+        {
+            zone = NamedZones.TryGetValue(stamp, out var carried) ? carried : null;
+        }
+
+        var local = ((ZonedDateTime)stamp.Value()).ToInstant().InZone(zone ?? DateTimeZone.Utc).Date;
+        return ((string)name.Value(), new DateOnly(local.Year, local.Month, local.Day), zone);
+    }
+
+    /// <summary>The first instant of <paramref name="date"/> in <paramref name="zone"/> (UTC when null), as a
+    /// datetime that keeps the named zone in its encoding. A day that starts in a daylight-saving gap starts at the
+    /// first instant after it.</summary>
+    private static TimestampT StartOfDay(DateOnly date, DateTimeZone? zone)
+    {
+        var start = (zone ?? DateTimeZone.Utc).AtStartOfDay(new LocalDate(date.Year, date.Month, date.Day));
+        var native = TimestampT.TimestampOf(start.ToInstant().InUtc());
+        if (zone is not null)
+        {
+            NamedZones.AddOrUpdate(native, zone);
+        }
+
+        return native;
+    }
 
     /// <summary>A context value as the library takes it.</summary>
     private static object? ToNative(FlowType type, JsonNode? value)

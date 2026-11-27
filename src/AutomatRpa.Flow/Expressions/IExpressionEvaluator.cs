@@ -54,4 +54,9 @@ public interface IExpressionEvaluator
     /// marker stays as it is, with <c>$${{</c> turned into <c>${{</c>. Objects and lists are resolved member by
     /// member.</summary>
     Evaluation Resolve(JsonNode? value, IReadOnlyDictionary<string, TypedValue> context, FlowType? expected = null);
+
+    /// <summary>An evaluator with the same limits whose <c>calendar.*</c> functions (RF-022) ask
+    /// <paramref name="calendars"/>. Without calendars, every <c>calendar.*</c> call is a run-time error
+    /// (<see cref="EvaluationProblem.Error"/>), as is a call that names a calendar the environment does not have.</summary>
+    IExpressionEvaluator WithCalendars(IExpressionCalendars calendars);
 }
