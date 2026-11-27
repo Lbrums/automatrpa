@@ -233,7 +233,7 @@ public sealed class CelExpressionEvaluator : IExpressionEvaluator
             "decimal" => new DecimalValue(decimal.Parse((string)value!, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture)),
             // CEL timestamps are instants: components without a zone argument are in UTC (CEL specification).
             // Cel.NET uses the zone of the value instead, so the value goes in UTC (ADR-005, workarounds).
-            "datetime" => TimestampT.TimestampOf(ParseDateTime((string)value!).ToInstant().InUtc()),
+            "datetime" => Zoned((string)value!),
             "list" when value is JsonArray items => items.Select(i => type.Item is null ? Json(i) : ToNative(type.Item, i)).ToList(),
             // FlowType.Dynamic (configuration, subflow outputs), objects, tables and artifacts: untyped JSON.
             _ => Json(value),
@@ -283,7 +283,7 @@ public sealed class CelExpressionEvaluator : IExpressionEvaluator
             case DecimalValue d:
                 return JsonValue.Create(DecimalValue.Text(d.Decimal));
             case TimestampT t:
-                return JsonValue.Create(DateTimeText((ZonedDateTime)t.Value()));
+                return JsonValue.Create(NamedZones.TryGetValue(t, out var zone) ? ZonedText(((ZonedDateTime)t.Value()).ToInstant().InZone(zone)) : DateTimeText((ZonedDateTime)t.Value()));
             case ILister list:
                 var array = new JsonArray();
                 var items = list.Iterator();
@@ -325,7 +325,32 @@ public sealed class CelExpressionEvaluator : IExpressionEvaluator
         }
     }
 
-    /// <summary>An instant in RFC 3339, in UTC: an expression's datetime carries no named zone.</summary>
+    /// <summary>The named zone of each context datetime that carried one (RFC 9557), by the value given to the
+    /// library: a value that comes out of an expression unchanged keeps its zone (DEC-92 item 6, RNF-007); a datetime
+    /// the expression computes is an instant, written in UTC.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TimestampT, DateTimeZone> NamedZones = [];
+
+    /// <summary>A context datetime as the library takes it, in UTC (see <see cref="ToNative"/>), remembering its
+    /// named zone.</summary>
+    private static TimestampT Zoned(string text)
+    {
+        var value = ParseDateTime(text);
+        var native = TimestampT.TimestampOf(value.ToInstant().InUtc());
+        if (text.EndsWith(']'))
+        {
+            NamedZones.AddOrUpdate(native, value.Zone);
+        }
+
+        return native;
+    }
+
+    /// <summary>An instant with its offset in <paramref name="value"/>'s zone and the zone's name (RFC 9557).</summary>
+    private static string ZonedText(ZonedDateTime value) =>
+        LocalPattern.Format(value.LocalDateTime) + (value.Offset == Offset.Zero ? "Z" : OffsetText.Format(value.Offset)) + "[" + value.Zone.Id + "]";
+
+    private static readonly OffsetPattern OffsetText = OffsetPattern.CreateWithInvariantCulture("+HH:mm");
+
+    /// <summary>An instant in RFC 3339, in UTC: a datetime an expression computes carries no named zone.</summary>
     private static string DateTimeText(ZonedDateTime value) => LocalPattern.Format(value.ToInstant().InUtc().LocalDateTime) + "Z";
 
     private sealed class Budget(long limit)
