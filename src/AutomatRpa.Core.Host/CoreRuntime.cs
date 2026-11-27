@@ -15,6 +15,7 @@ using AutomatRpa.Core.Persistence;
 using AutomatRpa.Core.Persistence.Migrations;
 using AutomatRpa.Core.Scheduling.Agents;
 using AutomatRpa.Core.Scheduling.Dispatch;
+using AutomatRpa.Core.Scheduling.Notifications;
 using AutomatRpa.Core.Vault;
 using AutomatRpa.Flow.Expressions;
 using AutomatRpa.Platform.Windows;
@@ -85,6 +86,16 @@ public sealed record CoreOptions(string DataDirectory, string ProductVersion)
     /// <summary>The agent protocol's timings (DEC-69 defaults).</summary>
     public AgentSessionOptions Sessions { get; init; } = new();
 
+    /// <summary>How often the notification sender looks for mails to send (RF-015, DEC-43).</summary>
+    public TimeSpan NotificationInterval { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The SMTP client's options; tests pin their server's certificate with it. Null checks the server's
+    /// certificate against the system's trust (RNF-002).</summary>
+    public SmtpClientOptions? Smtp { get; init; }
+
+    /// <summary>The retries of the notification sender.</summary>
+    public NotificationSenderOptions? Notifications { get; init; }
+
     /// <summary>Where the core writes its log lines.</summary>
     public TextWriter Log { get; init; } = TextWriter.Null;
 }
@@ -109,6 +120,7 @@ public sealed class CoreRuntime : IAsyncDisposable
     private WebApplication? agents;
     private WebApplication? api;
     private Task? loop;
+    private Task? notifier;
     private VaultStore? vault;
     private SqliteConnection? flowConnection;
     private readonly List<X509Certificate2> serverCertificates = [];
@@ -256,7 +268,11 @@ public sealed class CoreRuntime : IAsyncDisposable
                 openedVault = VaultStore.Open(Setup.VaultPath, protectors, clock);
 
                 var data = new RunDataRoot(options.DataDirectory);
-                var transitions = new StateTransitions(clock, NullLogger<StateTransitions>.Instance);
+                // RF-015, DEC-43: a run that ends failed or expired queues its mails in the transaction of its final state.
+                var transitions = new StateTransitions(clock, NullLogger<StateTransitions>.Instance)
+                {
+                    Notifications = new NotificationOutbox(new Identity.UserMailAddresses(), clock),
+                };
                 var sessions = Local();
                 var trail = new AuditTrail(sessions, clock);
                 var engineOptions = new RunEngineOptions();
@@ -324,6 +340,12 @@ public sealed class CoreRuntime : IAsyncDisposable
                         }
                     });
 
+                var mailConnection = Local();
+                var sender = new NotificationSender(mailConnection, new MailSettingsStore(mailConnection, () => Setup.Current()?.Id, clock),
+                    new RunNotices(mailConnection),
+                    new SecretService(mailConnection, openedVault, new AuditTrail(mailConnection, clock), new EnvironmentKinds(mailConnection), clock),
+                    new SmtpMailClient(options.Smtp), clock, options.Notifications, options.Log.WriteLine);
+
                 // The last step that can fail: binding the agent endpoint.
                 await app.StartAsync().ConfigureAwait(false);
                 var listening = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
@@ -359,6 +381,7 @@ public sealed class CoreRuntime : IAsyncDisposable
                 context.Agents = new AgentAdministration(credentials, channel.RevokeAsync, CertificateFingerprints.Of(certificate));
                 serverCertificates.Add(certificate);
                 loop = Task.Run(() => scheduling.RunAsync(options.SchedulingInterval, stopping.Token));
+                notifier = Task.Run(() => sender.RunAsync(options.NotificationInterval, stopping.Token));
                 options.Log.WriteLine($"agent channel on {AgentAddress}; the core is operating");
                 await StartApiAsync().ConfigureAwait(false);
             }
@@ -431,7 +454,7 @@ public sealed class CoreRuntime : IAsyncDisposable
 
     /// <summary>The product's resource routes (RF-017): flows and flow versions, runs, step runs, attempts, logs,
     /// the event stream (ADR-009), local users and role grants (RF-019), the configuration values and retention settings of an environment (RF-010),
-    /// persistent variables (RF-028), each with its own connection; the hub of events lives as long as the core.</summary>
+    /// persistent variables (RF-028), the metrics and the detailed health (RF-015, RNF-006), each with its own connection; the hub of events lives as long as the core.</summary>
     private Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder> ProductRoutes()
     {
         events ??= Api.RunEventHub.Start(DatabasePath, Setup.Current, clock);
@@ -441,6 +464,9 @@ public sealed class CoreRuntime : IAsyncDisposable
         var users = new Api.UserRouteServices(Open(), Setup.Current, clock);
         var configs = new Api.ConfigRouteServices(Open(), Setup.Current, clock);
         var state = new Api.StateRouteServices(Open(), Setup.Current, clock);
+        var monitoringConnection = Open();
+        var monitoring = new Api.MonitoringRouteServices(monitoringConnection, Setup.Current,
+            new MailSettingsStore(monitoringConnection, () => Setup.Current()?.Id, clock), options.ProductVersion, clock);
         return group =>
         {
             Api.RunRoutes.Map(group, runs);
@@ -448,6 +474,7 @@ public sealed class CoreRuntime : IAsyncDisposable
             Api.UserRoutes.Map(group, users);
             Api.ConfigRoutes.Map(group, configs);
             Api.StateRoutes.Map(group, state);
+            Api.MonitoringRoutes.Map(group, monitoring);
         };
     }
 
@@ -460,6 +487,17 @@ public sealed class CoreRuntime : IAsyncDisposable
             try
             {
                 await loop.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        if (notifier is not null)
+        {
+            try
+            {
+                await notifier.ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {

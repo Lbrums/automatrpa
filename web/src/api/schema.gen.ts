@@ -251,6 +251,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/flows/{flowId}/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who is told by mail about a flow
+         * @description The notification rules of the flow (RF-015, DEC-43): for each event, the users who get a mail when a run fails
+         *     or expires, or when a fire of one of its schedules is missed. A rule shows whether the user has an address,
+         *     never the address. Directory groups come with the Active Directory integration (M7).
+         */
+        get: operations["getFlowNotifications"];
+        /**
+         * Replace who is told by mail about a flow
+         * @description Replaces every rule of the flow. A rule names an event and a user of the installation; an unknown user is a
+         *     422. A rule with `groupSid` answers 422 `notification.groups_not_supported` until the Active Directory
+         *     integration (M7). The mail carries the flow, the run, the failed step and a link to the run, never outputs,
+         *     parameters or secrets (CA-015.5). Cookie authentication needs CSRF.
+         */
+        put: operations["replaceFlowNotifications"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/flows/{flowId}/settings": {
         parameters: {
             query?: never;
@@ -346,6 +375,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Health of the core, the database, the agents and the notifications
+         * @description `up`, `degraded` (an environment without a connected agent, a notification that gave up, or one pending
+         *     for more than 15 minutes) or `down` (the database does not answer, with 503) (RNF-006). Agents appear for the
+         *     environments the caller reads as a whole.
+         */
+        get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -379,6 +430,31 @@ export interface paths {
          * @description Tells the client whether the environment parameter is required (mixed mode).
          */
         get: operations["getInstallation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metrics in the Prometheus text format
+         * @description Runs by environment, flow and state, durations, failure ratio by flow, queue size, slot use, agents and the
+         *     notification backlog (RF-015), in the Prometheus text exposition format 0.0.4. Runs are counted with the
+         *     conditions of `GET /runs`: the environment, the folders the caller reads, and `requestedFrom` and
+         *     `requestedTo` on the time the run was requested, so the numbers match the history for the same period
+         *     (CA-015.6). Agents, available slots and the notification backlog appear only for an environment the caller
+         *     reads as a whole.
+         */
+        get: operations["getMetrics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -979,6 +1055,24 @@ export interface components {
             folderId: string;
             message?: string;
         };
+        FlowNotifications: {
+            rules: {
+                displayName: string | null;
+                event: components["schemas"]["NotificationEvent"];
+                /** @description Whether the user has an address; a user without one gets no mail. */
+                hasEmail: boolean;
+                /** Format: uuid */
+                userId: string;
+                username: string | null;
+            }[];
+        };
+        FlowNotificationsUpdate: {
+            rules: {
+                event: components["schemas"]["NotificationEvent"];
+                /** Format: uuid */
+                userId: string;
+            }[];
+        };
         FlowPage: {
             items: components["schemas"]["Flow"][];
             page: components["schemas"]["PageInfo"];
@@ -1042,6 +1136,43 @@ export interface components {
         };
         FolderList: {
             items: components["schemas"]["Folder"][];
+        };
+        Health: {
+            /** Format: date-time */
+            checkedAt: string;
+            core: {
+                /** @enum {string} */
+                status?: "up";
+            };
+            database: {
+                /** @enum {string} */
+                status?: "up" | "down";
+            };
+            environments: {
+                agents: {
+                    connected?: number;
+                    disconnected?: number;
+                    draining?: number;
+                    lost?: number;
+                    /** @description Slots of the connected agents that take new attempts. */
+                    slots?: number;
+                };
+                environment: components["schemas"]["EnvironmentName"];
+                /** @enum {string} */
+                status: "up" | "degraded";
+            }[];
+            notifications: {
+                failed?: number | null;
+                mailConfigured?: boolean;
+                /** Format: date-time */
+                oldestPendingAt?: string | null;
+                pending?: number | null;
+                /** @enum {string} */
+                status?: "up" | "degraded" | "unknown";
+            };
+            /** @enum {string} */
+            status: "up" | "degraded" | "down";
+            version: string;
         };
         Installation: {
             /** @example v1 */
@@ -1111,6 +1242,8 @@ export interface components {
              *     bidirectional embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069) are refused (422).
              */
             displayName: string;
+            /** @description The address notifications go to (RF-015, DEC-43); a plain address, without a display name. */
+            email?: string | null;
             /**
              * Format: password
              * @description Provisional policy (DEC-99, DEC-100); never returned or audited.
@@ -1119,6 +1252,8 @@ export interface components {
             /** @description Unique in any letter case. */
             username: string;
         };
+        /** @enum {string} */
+        NotificationEvent: "run_failed" | "run_expired" | "schedule_missed";
         PageInfo: {
             limit: number;
             nextCursor?: string | null;
@@ -1423,6 +1558,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             displayName: string;
+            /** @description The address notifications go to (RF-015, DEC-43). */
+            email?: string | null;
             /** Format: uuid */
             id: string;
             /** @enum {string} */
@@ -2078,6 +2215,74 @@ export interface operations {
             503: components["responses"]["Maintenance"];
         };
     };
+    getFlowNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowNotifications"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    replaceFlowNotifications: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowNotificationsUpdate"];
+            };
+        };
+        responses: {
+            /** @description The rules as stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowNotifications"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
     getFlowSettings: {
         parameters: {
             query?: never;
@@ -2299,6 +2504,38 @@ export interface operations {
             503: components["responses"]["Maintenance"];
         };
     };
+    getHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The health. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            /** @description The database does not answer, or maintenance mode. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
     getLiveness: {
         parameters: {
             query?: never;
@@ -2346,6 +2583,36 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getMetrics: {
+        parameters: {
+            query?: {
+                /** @description Only this environment; all the caller reads when left out. */
+                environment?: components["schemas"]["EnvironmentName"];
+                requestedFrom?: string;
+                requestedTo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metrics. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };
@@ -2481,6 +2748,8 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 requestedFrom?: string;
                 requestedTo?: string;
+                /** @description Only the runs fired by this schedule (RF-007). */
+                schedule?: string;
                 /** @description `-requestedAt` (default) or `queue` (dispatch order of the queued runs). */
                 sort?: "-requestedAt" | "queue";
                 state?: components["schemas"]["RunState"][];

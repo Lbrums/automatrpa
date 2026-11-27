@@ -181,13 +181,14 @@ public static class RunRoutes
 
             string? folder = query["folder"];
             string? flow = query["flow"];
+            string? schedule = query["schedule"];
             // ADR-009: the position is read before the query, so a notice of a change it missed comes after it.
             var position = services.Events.Position;
             JsonArray items = [];
             string? next = null;
             lock (Gate)
             {
-                var runs = queries.Runs(new RunFilter(environmentId, folders, folder, flow, states, trigger, from, to, queueOrder, limit, after));
+                var runs = queries.Runs(new RunFilter(environmentId, folders, folder, flow, states, trigger, from, to, queueOrder, limit, after) { Schedule = schedule });
                 foreach (var run in runs.Take(limit))
                 {
                     items.Add(RunJson(http, run));

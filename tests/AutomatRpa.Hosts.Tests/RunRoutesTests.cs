@@ -38,7 +38,7 @@ namespace AutomatRpa.Hosts.Tests;
 /// trigger with parameter checks and idempotency, cancel and resume, step runs and attempts, logs as JSON text,
 /// and the Server-Sent Events channel with per-event authorization, resumption and reset. Flows that must run
 /// do so on the product's own agent, as in <see cref="ProductEndToEndTests"/>.</summary>
-public sealed class RunRoutesTests : IAsyncDisposable
+public sealed partial class RunRoutesTests : IAsyncDisposable
 {
     private const string AdminPassword = "fake-Admin-pass-0001";
     private const string UserPassword = "fake-User-pass-0001";
@@ -134,7 +134,8 @@ public sealed class RunRoutesTests : IAsyncDisposable
     // ----- set-up -----
 
     /// <summary>Starts the core with the run routes, sets it up, publishes the step types and creates folders A and B.</summary>
-    private async Task Start(string mode = "development", TimeSpan? scheduling = null, RunEventOptions? events = null)
+    private async Task Start(string mode = "development", TimeSpan? scheduling = null, RunEventOptions? events = null, bool monitoring = false,
+        AutomatRpa.Core.Scheduling.Notifications.SmtpClientOptions? smtp = null)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the Unix socket is the Linux development transport of the administration channel");
         core = await CoreRuntime.StartAsync(new CoreOptions(Data, "1.2.3-test")
@@ -145,6 +146,8 @@ public sealed class RunRoutesTests : IAsyncDisposable
             AdminCallers = new FixedCallers(new AdminCaller("FAKE\\core-admin", "S-1-5-21-1-2-3-500", "interactive", 70, 1, true, true, false, false)),
             SchedulingInterval = scheduling ?? TimeSpan.FromMilliseconds(100),
             Sessions = new AutomatRpa.Core.Scheduling.Agents.AgentSessionOptions { HeartbeatIntervalMs = 200, LeaseMs = 5000, LostAfterMs = 8000 },
+            Smtp = smtp,
+            NotificationInterval = TimeSpan.FromMilliseconds(200),
         }, cancellation: TestContext.Current.CancellationToken);
         var runtime = core;
         hub = RunEventHub.Start(core.DatabasePath, () => runtime.Setup.Current(), options: events ?? new RunEventOptions
@@ -154,7 +157,14 @@ public sealed class RunRoutesTests : IAsyncDisposable
         });
         routeConnection = PlatformDatabase.Open(core.DatabasePath);
         var services = new RunRouteServices(routeConnection, Data, hub, TimeProvider.System);
-        core.ApiRoutes = api => RunRoutes.Map(api, services);
+        core.ApiRoutes = api =>
+        {
+            RunRoutes.Map(api, services);
+            if (monitoring)
+            {
+                MonitoringMap(api);
+            }
+        };
         var setup = Run("setup", "--name", "Fake Corp", "--mode", mode, "--admin", "root.admin", "--tls-self-signed", "localhost,127.0.0.1",
             "--recovery-key-out", Path.Combine(directory, "recovery.key"), "--admin-socket", Socket);
         Assert.True(setup.Code == Cli.Ok, setup.Err);

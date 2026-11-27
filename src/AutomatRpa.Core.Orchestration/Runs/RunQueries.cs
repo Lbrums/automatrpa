@@ -62,7 +62,11 @@ public sealed record TransitionRow(
 /// <param name="After">The keyset of the last row of the previous page: (requested_at, id), or (priority_rank, queue_seq).</param>
 public sealed record RunFilter(
     string EnvironmentId, IReadOnlyCollection<string>? Folders, string? Folder, string? Flow, IReadOnlyCollection<string> States, string? Trigger,
-    long? RequestedFrom, long? RequestedTo, bool QueueOrder, int Limit, (long Major, string Minor)? After);
+    long? RequestedFrom, long? RequestedTo, bool QueueOrder, int Limit, (long Major, string Minor)? After)
+{
+    /// <summary>Only the runs fired by this schedule (RF-007, CA-015.3).</summary>
+    public string? Schedule { get; init; }
+}
 
 /// <summary>Reads of runs, step runs, attempts and the state history for the public API (RF-015, RF-017). The
 /// orchestration module owns these tables (Data model, section 5): the API reads them only through this class
@@ -136,6 +140,12 @@ public sealed class RunQueries(SqliteConnection connection)
         {
             sql.Append(" AND r.trigger_kind = @trigger");
             parameters.Add(("@trigger", filter.Trigger));
+        }
+
+        if (filter.Schedule is not null)
+        {
+            sql.Append(" AND r.schedule_id = @schedule");
+            parameters.Add(("@schedule", filter.Schedule));
         }
 
         if (filter.RequestedFrom is { } from)

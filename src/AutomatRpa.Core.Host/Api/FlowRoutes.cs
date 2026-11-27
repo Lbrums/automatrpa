@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AutomatRpa.Abstractions.Audit;
+using AutomatRpa.Abstractions.Notifications;
 using AutomatRpa.Core.Audit;
 using AutomatRpa.Core.Catalog;
 using AutomatRpa.Core.Configuration;
@@ -11,6 +12,7 @@ using AutomatRpa.Core.Identity;
 using AutomatRpa.Core.Orchestration.Flows;
 using AutomatRpa.Core.Orchestration.Idempotency;
 using AutomatRpa.Core.Persistence;
+using AutomatRpa.Core.Scheduling.Notifications;
 using AutomatRpa.Flow;
 using AutomatRpa.Flow.Catalog;
 using AutomatRpa.Flow.Diagnostics;
@@ -56,6 +58,24 @@ public static class FlowRoutes
     /// <summary>The idempotency header.</summary>
     public const string IdempotencyHeader = "Idempotency-Key";
 
+    /// <summary>The permission of each operation, as <c>x-permission</c> in the OpenAPI document (CA-017.1, CA-019.1).</summary>
+    public static IReadOnlyDictionary<string, string> Permissions { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["GET /flows"] = Identity.Permissions.HistoryView,
+        ["GET /folders"] = Identity.Permissions.HistoryView,
+        ["POST /flows"] = Identity.Permissions.IdeUse,
+        ["POST /flows/validate"] = Identity.Permissions.IdeUse,
+        ["GET /flows/{flowId}"] = Identity.Permissions.HistoryView,
+        ["GET /flows/{flowId}/settings"] = Identity.Permissions.FlowSettingsManage,
+        ["PUT /flows/{flowId}/settings"] = Identity.Permissions.FlowSettingsManage,
+        ["GET /flows/{flowId}/notifications"] = Identity.Permissions.FlowSettingsManage,
+        ["PUT /flows/{flowId}/notifications"] = Identity.Permissions.FlowSettingsManage,
+        ["GET /flows/{flowId}/versions"] = Identity.Permissions.DefinitionRead,
+        ["POST /flows/{flowId}/versions"] = Identity.Permissions.IdeUse,
+        ["GET /flow-versions/{versionId}"] = Identity.Permissions.DefinitionRead,
+        ["GET /flow-versions/{versionId}/content"] = Identity.Permissions.DefinitionRead,
+    };
+
     /// <summary>Adds the routes to <paramref name="api"/>.</summary>
     public static void Map(RouteGroupBuilder api, FlowRouteServices services)
     {
@@ -69,6 +89,8 @@ public static class FlowRoutes
         api.MapGet("/flows/{flowId}", (HttpContext http, string flowId) => handlers.GetFlow(http, flowId));
         api.MapGet("/flows/{flowId}/settings", (HttpContext http, string flowId) => handlers.GetSettings(http, flowId));
         api.MapPut("/flows/{flowId}/settings", Task<IResult> (HttpContext http, string flowId) => handlers.PutSettings(http, flowId));
+        api.MapGet("/flows/{flowId}/notifications", (HttpContext http, string flowId) => handlers.GetNotifications(http, flowId));
+        api.MapPut("/flows/{flowId}/notifications", Task<IResult> (HttpContext http, string flowId) => handlers.PutNotifications(http, flowId));
         api.MapGet("/flows/{flowId}/versions", (HttpContext http, string flowId) => handlers.ListVersions(http, flowId));
         api.MapPost("/flows/{flowId}/versions", Task<IResult> (HttpContext http, string flowId) => handlers.PublishVersion(http, flowId));
         api.MapGet("/flow-versions/{versionId}", (HttpContext http, string versionId) => handlers.GetVersion(http, versionId, content: false));
@@ -91,6 +113,8 @@ public static class FlowRoutes
         private readonly FlowQueries queries = new(services.Connection);
         private readonly FlowSettingsStore settingsStore = new(services.Connection, services.Clock);
         private readonly Folders folders = new(services.Connection);
+        private readonly NotificationRules rules = new(services.Connection);
+        private readonly LocalUsers users = new(services.Connection, services.Audit ?? new AuditTrail(services.Connection, services.Clock), services.Clock);
         private readonly IdempotencyKeys keys = new(services.Connection, services.Clock);
 
         /// <summary>GET /folders (DEC-37, DEC-117; history.view): the folders of the environment the caller sees,
@@ -174,7 +198,7 @@ public static class FlowRoutes
                 flow = queries.Flow(flowId);
             }
 
-            if (flow is null || !Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
+            if (flow is null || !Identity.Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
             {
                 return NotFound(http);
             }
@@ -191,14 +215,14 @@ public static class FlowRoutes
             lock (PlatformDatabase.Gate(connection))
             {
                 var flow = queries.Flow(flowId);
-                if (flow is null || !Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
+                if (flow is null || !Identity.Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
                 {
                     return NotFound(http);
                 }
 
-                if (!Permissions.Allows(caller.Roles, Permissions.FlowSettingsManage, flow.EnvironmentId, flow.FolderId))
+                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.FlowSettingsManage, flow.EnvironmentId, flow.FolderId))
                 {
-                    return Denied(http, caller, "flow.settings.read", Permissions.FlowSettingsManage, "flow", flow.Id, flow.Key, flow.EnvironmentId);
+                    return Denied(http, caller, "flow.settings.read", Identity.Permissions.FlowSettingsManage, "flow", flow.Id, flow.Key, flow.EnvironmentId);
                 }
 
                 var state = settingsStore.Read(flow.Id);
@@ -238,14 +262,14 @@ public static class FlowRoutes
             lock (PlatformDatabase.Gate(connection))
             {
                 var flow = queries.Flow(flowId);
-                if (flow is null || !Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
+                if (flow is null || !Identity.Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
                 {
                     return NotFound(http);
                 }
 
-                if (!Permissions.Allows(caller.Roles, Permissions.FlowSettingsManage, flow.EnvironmentId, flow.FolderId))
+                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.FlowSettingsManage, flow.EnvironmentId, flow.FolderId))
                 {
-                    return Denied(http, caller, "flow.settings.update", Permissions.FlowSettingsManage, "flow", flow.Id, flow.Key, flow.EnvironmentId);
+                    return Denied(http, caller, "flow.settings.update", Identity.Permissions.FlowSettingsManage, "flow", flow.Id, flow.Key, flow.EnvironmentId);
                 }
 
                 using var transaction = PlatformDatabase.BeginShared(connection);
@@ -262,6 +286,112 @@ public static class FlowRoutes
                 return Json(SettingsJson(after.Settings));
             }
         }
+
+        /// <summary>GET /flows/{id}/notifications (RF-015, DEC-43; flow.settings.manage): who is told by mail when a run
+        /// of the flow fails or expires, or a fire of its schedules is missed. A user shows whether it has an address,
+        /// never the address itself.</summary>
+        public IResult GetNotifications(HttpContext http, string flowId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            lock (PlatformDatabase.Gate(connection))
+            {
+                var flow = queries.Flow(flowId);
+                if (flow is null || !Identity.Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
+                {
+                    return NotFound(http);
+                }
+
+                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.FlowSettingsManage, flow.EnvironmentId, flow.FolderId))
+                {
+                    return Denied(http, caller, "flow.notifications.read", Identity.Permissions.FlowSettingsManage, "flow", flow.Id, flow.Key, flow.EnvironmentId);
+                }
+
+                return Json(NotificationsJson(rules.Of(flow.Id)));
+            }
+        }
+
+        /// <summary>PUT /flows/{id}/notifications (RF-015, DEC-43; flow.settings.manage, audited
+        /// <c>flow.notifications.update</c>): replaces the rules. Each rule names an event and a user of the
+        /// installation; an Active Directory group (<c>groupSid</c>) comes with the directory (M7) and is refused.</summary>
+        public async Task<IResult> PutNotifications(HttpContext http, string flowId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            if (await Body(http).ConfigureAwait(false) is not { } request)
+            {
+                return Malformed(http);
+            }
+
+            if (request.Body.Any(p => p.Key != "rules") || request.Body["rules"] is not JsonArray list || list.Count > NotificationRules.MaxRules)
+            {
+                return Invalid(http, $"the body is {{\"rules\": [...]}} with at most {NotificationRules.MaxRules} rules");
+            }
+
+            var wanted = new List<(NotificationEvent Event, string UserId)>();
+            foreach (var item in list)
+            {
+                if (item is JsonObject rule && rule.ContainsKey("groupSid"))
+                {
+                    return PublicApi.ProblemResult(http, 422, "notification.groups_not_supported",
+                        "Notifications to directory groups come with the Active Directory integration", null);
+                }
+
+                if (item is not JsonObject r || r.Any(p => p.Key is not ("event" or "userId"))
+                    || NotificationEvents.Parse(r["event"] is JsonValue e && e.TryGetValue<string>(out var code) ? code : null) is not { } notice
+                    || r["userId"] is not JsonValue u || !u.TryGetValue<string>(out var userId) || string.IsNullOrWhiteSpace(userId))
+                {
+                    return Invalid(http, "a rule is {\"event\": \"run_failed\" | \"run_expired\" | \"schedule_missed\", \"userId\": \"...\"}");
+                }
+
+                wanted.Add((notice, userId));
+            }
+
+            lock (PlatformDatabase.Gate(connection))
+            {
+                var flow = queries.Flow(flowId);
+                if (flow is null || !Identity.Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
+                {
+                    return NotFound(http);
+                }
+
+                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.FlowSettingsManage, flow.EnvironmentId, flow.FolderId))
+                {
+                    return Denied(http, caller, "flow.notifications.update", Identity.Permissions.FlowSettingsManage, "flow", flow.Id, flow.Key, flow.EnvironmentId);
+                }
+
+                if (wanted.FirstOrDefault(w => users.Find(w.UserId) is null) is { UserId: { } unknown })
+                {
+                    return PublicApi.ProblemResult(http, 422, "validation.failed", "The request is invalid", $"there is no user {unknown}");
+                }
+
+                using var transaction = PlatformDatabase.BeginShared(connection);
+                var before = rules.Of(flow.Id);
+                var after = rules.Replace(flow.Id, wanted.Select(w => new NotificationRule(w.Event, w.UserId)));
+                Audit(http, caller, "flow.notifications.update", "flow", flow.Id, flow.Key, flow.EnvironmentId, "allowed",
+                    new JsonObject { ["before"] = RulesAudit(before), ["after"] = RulesAudit(after) });
+                transaction.Commit();
+                return Json(NotificationsJson(after));
+            }
+        }
+
+        private JsonObject NotificationsJson(IReadOnlyList<NotificationRule> list) => new()
+        {
+            ["rules"] = new JsonArray([.. list.Select(r =>
+            {
+                var user = users.Find(r.UserId);
+                return (JsonNode)new JsonObject
+                {
+                    ["event"] = NotificationEvents.Code(r.Event),
+                    ["userId"] = r.UserId,
+                    ["username"] = user?.Username,
+                    ["displayName"] = user?.DisplayName,
+                    ["hasEmail"] = user?.Email is not null,
+                };
+            })]),
+        };
+
+        // The audit record names users by id, never by address (RNF-016).
+        private static JsonArray RulesAudit(IReadOnlyList<NotificationRule> list) =>
+            [.. list.Select(r => (JsonNode)new JsonObject { ["event"] = NotificationEvents.Code(r.Event), ["userId"] = r.UserId })];
 
         /// <summary>The settings of a PUT body, or null when a value is out of its range or a field is unknown.</summary>
         private static FlowSettingsRecord? Settings(JsonObject body)
@@ -348,14 +478,14 @@ public static class FlowRoutes
             lock (PlatformDatabase.Gate(connection))
             {
                 var folder = folders.Find(folderId);
-                if (folder is null || folder.EnvironmentId != environment.Id || !Permissions.Sees(caller.Roles, environment.Id, folder.Id))
+                if (folder is null || folder.EnvironmentId != environment.Id || !Identity.Permissions.Sees(caller.Roles, environment.Id, folder.Id))
                 {
                     return NotFound(http);
                 }
 
-                if (!Permissions.Allows(caller.Roles, Permissions.IdeUse, environment.Id, folder.Id))
+                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.IdeUse, environment.Id, folder.Id))
                 {
-                    return Denied(http, caller, "flow.create", Permissions.IdeUse, "folder", folder.Id, folder.Name, environment.Id);
+                    return Denied(http, caller, "flow.create", Identity.Permissions.IdeUse, "folder", folder.Id, folder.Name, environment.Id);
                 }
 
                 var catalog = Catalog(environment.Id);
@@ -440,9 +570,9 @@ public static class FlowRoutes
             lock (PlatformDatabase.Gate(connection))
             {
                 // A folder grant is enough: validating reads nothing of any folder.
-                if (!caller.Roles.Any(g => Permissions.Allows([g], Permissions.IdeUse, environment.Id, g.FolderId)))
+                if (!caller.Roles.Any(g => Identity.Permissions.Allows([g], Identity.Permissions.IdeUse, environment.Id, g.FolderId)))
                 {
-                    return Denied(http, caller, "flow.validate", Permissions.IdeUse, null, null, null, environment.Id);
+                    return Denied(http, caller, "flow.validate", Identity.Permissions.IdeUse, null, null, null, environment.Id);
                 }
 
                 catalog = Catalog(environment.Id);
@@ -481,14 +611,14 @@ public static class FlowRoutes
             lock (PlatformDatabase.Gate(connection))
             {
                 var flow = queries.Flow(flowId);
-                if (flow is null || !Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
+                if (flow is null || !Identity.Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
                 {
                     return NotFound(http);
                 }
 
-                if (!Permissions.Allows(caller.Roles, Permissions.DefinitionRead, flow.EnvironmentId, flow.FolderId))
+                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.DefinitionRead, flow.EnvironmentId, flow.FolderId))
                 {
-                    return Denied(http, caller, "flow.version.list", Permissions.DefinitionRead, "flow", flow.Id, flow.Key, flow.EnvironmentId);
+                    return Denied(http, caller, "flow.version.list", Identity.Permissions.DefinitionRead, "flow", flow.Id, flow.Key, flow.EnvironmentId);
                 }
 
                 rows = queries.Versions(flowId, before, limit + 1);
@@ -530,14 +660,14 @@ public static class FlowRoutes
             lock (PlatformDatabase.Gate(connection))
             {
                 var flow = queries.Flow(flowId);
-                if (flow is null || !Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
+                if (flow is null || !Identity.Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
                 {
                     return NotFound(http);
                 }
 
-                if (!Permissions.Allows(caller.Roles, Permissions.IdeUse, flow.EnvironmentId, flow.FolderId))
+                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.IdeUse, flow.EnvironmentId, flow.FolderId))
                 {
-                    return Denied(http, caller, "flow.version.create", Permissions.IdeUse, "flow", flow.Id, flow.Key, flow.EnvironmentId);
+                    return Denied(http, caller, "flow.version.create", Identity.Permissions.IdeUse, "flow", flow.Id, flow.Key, flow.EnvironmentId);
                 }
 
                 var catalog = Catalog(flow.EnvironmentId);
@@ -608,14 +738,14 @@ public static class FlowRoutes
             {
                 version = queries.Version(versionId);
                 var flow = version is null ? null : queries.Flow(version.FlowId);
-                if (flow is null || !Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
+                if (flow is null || !Identity.Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
                 {
                     return NotFound(http);
                 }
 
-                if (!Permissions.Allows(caller.Roles, Permissions.DefinitionRead, flow.EnvironmentId, flow.FolderId))
+                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.DefinitionRead, flow.EnvironmentId, flow.FolderId))
                 {
-                    return Denied(http, caller, content ? "flow.version.download" : "flow.version.read", Permissions.DefinitionRead, "flow_version",
+                    return Denied(http, caller, content ? "flow.version.download" : "flow.version.read", Identity.Permissions.DefinitionRead, "flow_version",
                         version!.Id, $"{flow.Key}@{version.Number}", flow.EnvironmentId);
                 }
 
@@ -661,13 +791,13 @@ public static class FlowRoutes
         /// <summary>The folders of <paramref name="environmentId"/> the caller sees; null when it sees all of them.</summary>
         private static List<string>? VisibleFolders(IReadOnlyList<RoleGrant> roles, string environmentId)
         {
-            if (roles.Any(g => g.EnvironmentId == environmentId && g.FolderId is null && Permissions.Allows([g], Permissions.HistoryView, environmentId, null)))
+            if (roles.Any(g => g.EnvironmentId == environmentId && g.FolderId is null && Identity.Permissions.Allows([g], Identity.Permissions.HistoryView, environmentId, null)))
             {
                 return null;
             }
 
             return [.. roles.Where(g => g.EnvironmentId == environmentId && g.FolderId is not null)
-                .Select(g => g.FolderId!).Distinct(StringComparer.Ordinal).Where(f => Permissions.Sees(roles, environmentId, f))];
+                .Select(g => g.FolderId!).Distinct(StringComparer.Ordinal).Where(f => Identity.Permissions.Sees(roles, environmentId, f))];
         }
 
         private InMemoryStepTypeCatalog Catalog(string environmentId) => new([.. manifests(environmentId).Select(StepTypeManifest.Parse)]);
