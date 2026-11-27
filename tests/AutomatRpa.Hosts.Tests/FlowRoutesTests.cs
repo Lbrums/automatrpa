@@ -26,7 +26,7 @@ namespace AutomatRpa.Hosts.Tests;
 /// publication with immutable versions (CA-001.1), the diagnostics of the single validator (CA-001.2, CA-001.3,
 /// CA-025.2), idempotent creation (CA-017.2), 404 outside the caller's folders and 403 without the permission,
 /// audited (CA-019.7, RF-020), CSRF on every unsafe method and keyset pagination.</summary>
-public sealed class FlowRoutesTests : IAsyncDisposable
+public sealed partial class FlowRoutesTests : IAsyncDisposable
 {
     private const string Password = "fake-User-pass-0001";
 

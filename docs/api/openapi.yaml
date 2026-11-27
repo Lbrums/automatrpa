@@ -41,6 +41,8 @@ tags:
     description: Recurrence rules and calendars (RF-007, RF-022).
   - name: Secrets
     description: Write-only secrets; metadata only on the way out (RF-011).
+  - name: Configuration
+    description: Configuration values of an environment, read by flows as `config`, and the retention settings (RF-010).
   - name: Events
     description: Real-time notices over Server-Sent Events (ADR-009).
   - name: Health
@@ -1234,6 +1236,148 @@ paths:
         '503':
           description: Not alive.
 
+  /configs:
+    get:
+      tags: [Configuration]
+      operationId: listConfigValues
+      summary: Configuration values of an environment
+      description: |
+        The values flows read as `config.<name>` in expressions (RF-010). Never secrets: those live in the vault
+        (RF-011). Ordered by name.
+      x-permission: config.read
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+      responses:
+        '200':
+          description: The values.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigValueList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /configs/{name}:
+    put:
+      tags: [Configuration]
+      operationId: putConfigValue
+      summary: Create or replace a configuration value
+      description: |
+        CA-010.6: needs `settings.manage` on the whole environment (the Administrator) and is audited in the same
+        transaction with the name and the versions, never the value. A run reads the values as they are when its
+        step starts. With `If-Match`, a stale ETag is a 412 (`"0"` creates only). Cookie authentication needs CSRF.
+      x-permission: settings.manage
+      x-audit: config.update
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/ConfigName'
+        - $ref: '#/components/parameters/Environment'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfigValueUpdate' }
+      responses:
+        '200':
+          description: The value as stored, with its new version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfigValue' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    delete:
+      tags: [Configuration]
+      operationId: deleteConfigValue
+      summary: Remove a configuration value
+      description: Audited as `config.delete` with the name and the last version. Cookie authentication needs CSRF.
+      x-permission: settings.manage
+      x-audit: config.delete
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/ConfigName'
+        - $ref: '#/components/parameters/Environment'
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /settings:
+    get:
+      tags: [Configuration]
+      operationId: listSettings
+      summary: Settings of an environment
+      description: |
+        In M4 only the three retention levels of run data, in days, counted from the end of the run (DEC-79): data
+        (outputs, tables, logs, artifacts; default 30), detail (step runs and their history; default 90) and summary
+        (the run in the history; default 365). A key never set answers its default.
+      x-permission: settings.manage
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SettingList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /settings/{key}:
+    put:
+      tags: [Configuration]
+      operationId: putSetting
+      summary: Change a setting of an environment
+      description: |
+        A run's data expiry is fixed when the run ends, so a new data retention applies to the runs that end after
+        the change; the detail and summary levels are counted at each purge. Audited as `settings.update` with the
+        values before and after. Cookie authentication needs CSRF.
+      x-permission: settings.manage
+      x-audit: settings.update
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - name: key
+          in: path
+          required: true
+          schema: { type: string, enum: [retention.data_days, retention.detail_days, retention.summary_days] }
+        - $ref: '#/components/parameters/Environment'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SettingUpdate' }
+      responses:
+        '200':
+          description: The setting as stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Setting' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -1280,6 +1424,11 @@ components:
       description: |
         Environment name. Required when the installation is in mixed mode; implied otherwise.
       schema: { type: string, enum: [production, development] }
+    ConfigName:
+      name: name
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
     Limit:
       name: limit
       in: query
@@ -1385,6 +1534,11 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
     Purged:
       description: The data of the run is past its retention and was erased (CA-010.5).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Malformed:
+      description: The body is not a JSON object; request.malformed.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -1546,6 +1700,54 @@ components:
         settings: { $ref: '#/components/schemas/FlowSettings' }
         archivedAt: { type: [string, 'null'], format: date-time }
         version: { type: integer, description: 'Resource version, also the ETag.' }
+
+    ConfigValue:
+      type: object
+      required: [name, environment, value, version, updatedBy, updatedAt]
+      properties:
+        name: { type: string }
+        environment: { type: string }
+        value: { description: 'Any JSON value of at most 64 KiB, read by flows as `config.<name>`.' }
+        description: { type: [string, 'null'] }
+        version: { type: integer, minimum: 1 }
+        updatedBy: { type: string }
+        updatedAt: { type: string, format: date-time }
+
+    ConfigValueList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ConfigValue' }
+
+    ConfigValueUpdate:
+      type: object
+      required: [value]
+      properties:
+        value: { description: 'Any JSON value but null, of at most 64 KiB.' }
+        description: { type: [string, 'null'], maxLength: 500 }
+
+    Setting:
+      type: object
+      required: [key, value]
+      properties:
+        key: { type: string, enum: [retention.data_days, retention.detail_days, retention.summary_days] }
+        value: { type: integer, minimum: 1, maximum: 36500 }
+
+    SettingList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Setting' }
+
+    SettingUpdate:
+      type: object
+      required: [value]
+      properties:
+        value: { type: integer, minimum: 1, maximum: 36500 }
 
     FlowSettings:
       type: object

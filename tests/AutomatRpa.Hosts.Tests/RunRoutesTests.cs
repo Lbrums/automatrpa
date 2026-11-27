@@ -932,10 +932,10 @@ public sealed class RunRoutesTests : IAsyncDisposable
         Assert.Equal(specified.OrderBy(p => p.Key, StringComparer.Ordinal), RunRoutes.Permissions.OrderBy(p => p.Key, StringComparer.Ordinal));
     }
 
-    private sealed record Operation(string Method, string Path, HashSet<string> Tags, string Permission);
+    internal sealed record Operation(string Method, string Path, HashSet<string> Tags, string Permission);
 
     /// <summary>The operations of docs/api/openapi.yaml with their tags and x-permission, read line by line.</summary>
-    private static List<Operation> Operations()
+    internal static List<Operation> Operations()
     {
         var root = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(root, "AutomatRpa.slnx")))

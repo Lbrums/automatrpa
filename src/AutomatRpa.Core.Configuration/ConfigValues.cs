@@ -53,11 +53,17 @@ public sealed class ConfigValues(SqliteConnection connection, TimeProvider clock
     /// <summary>One value, or null.</summary>
     public ConfigValue? Get(string environmentId, string name) => List(environmentId).FirstOrDefault(v => v.Name == name);
 
-    /// <summary>Creates or replaces a value; returns it.</summary>
-    public ConfigValue Put(string environmentId, string name, JsonNode? value, string? description, string by)
+    /// <summary>Creates or replaces a value; returns it, or null when <paramref name="expected"/> is given and is not
+    /// the current version (0 for a value that does not exist yet).</summary>
+    public ConfigValue? Put(string environmentId, string name, JsonNode? value, string? description, string by, long? expected = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(environmentId);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (expected is { } version && (Get(environmentId, name)?.Version ?? 0) != version)
+        {
+            return null;
+        }
+
         using (var command = Command("""
             INSERT INTO config_values (environment_id, name, value, description, updated_by, updated_at)
             VALUES (@env, @name, @value, @description, @by, @at)
