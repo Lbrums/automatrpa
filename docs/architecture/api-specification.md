@@ -236,10 +236,10 @@ Uma execução de uma instalação de Produção disparada pela IDE responde 403
 
 | Método e caminho | Descrição | Perm. | Requisitos | OA |
 | --- | --- | --- | --- | --- |
-| `GET /schedules`; `GET /schedules/{id}` | Agendas, com a próxima execução | `history.view` | CA-007.2 | |
-| `POST /schedules`; `PUT, DELETE /schedules/{id}` | Criar, alterar, excluir | `schedule.manage` | RF-007 | |
-| `POST /schedules/{id}/pause`, `/resume` | Pausar e reativar | `schedule.manage` | CA-007.6 | |
-| `GET /schedules/{id}/fires` | Disparos, inclusive os perdidos e os pulados | `history.view` | CA-007.5 | |
+| `GET /schedules`; `GET /schedules/{id}` | Agendas, com a próxima execução | `history.view` | CA-007.2 | ✔ |
+| `POST /schedules`; `PUT, DELETE /schedules/{id}` | Criar, alterar, excluir | `schedule.manage` | RF-007 | ✔ |
+| `POST /schedules/{id}/pause`, `/resume` | Pausar e reativar | `schedule.manage` | CA-007.6 | ✔ |
+| `GET /schedules/{id}/fires` | Disparos, inclusive os perdidos e os pulados | `history.view` | CA-007.5 | ✔ |
 | `POST /schedules/preview` | Próximos disparos de uma regra, antes de salvar | `schedule.manage` | CA-007.1 | ✔ |
 
 ### 4.6 Segredos e conexões

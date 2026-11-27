@@ -47,9 +47,11 @@ public enum TriggerKind
 /// is committed (CA-010.1, Data model D3). Null means none.</param>
 /// <param name="TriggeredByUserId">The person who triggered the run, when a person did
 /// (<c>runs.triggered_by_user_id</c>): a Developer controls only the runs they triggered (Q-AP.3).</param>
+/// <param name="ScheduleId">The schedule that fired the run (<c>runs.schedule_id</c>, RF-007), for a run of
+/// <see cref="TriggerKind.Schedule"/>.</param>
 public sealed record RunRequest(
     string EnvironmentId, string FlowId, string FlowVersionId, RunPriority Priority, TriggerKind Trigger, string TriggeredBy, string ParametersHash,
-    IReadOnlyList<RunParameterValue>? Parameters = null, string? TriggeredByUserId = null);
+    IReadOnlyList<RunParameterValue>? Parameters = null, string? TriggeredByUserId = null, string? ScheduleId = null);
 
 /// <summary>A run parameter: its name, its declared type and its value in the value encoding (DEC-89).</summary>
 public sealed record RunParameterValue(string Name, string Type, string ValueJson);
@@ -90,6 +92,14 @@ public interface IRunQueueStore
     /// queued or running (CA-008.5): nothing was created, and the caller records the drop (the API in the audit
     /// trail, a schedule in its fire record).</exception>
     string Enqueue(RunRequest request);
+
+    /// <summary>Records a new queued run as <see cref="Enqueue(RunRequest)"/>, with the caller's own writes in the same
+    /// transaction (<c>PlatformDatabase.BeginShared</c>): <paramref name="created"/> is called with the new run's
+    /// id before the commit, and <paramref name="dropped"/> with the active runs when the overlap policy
+    /// <c>drop</c> discards the request (CA-008.5). A callback that throws rolls everything back. A schedule
+    /// records its fire this way, so that the fire and its run commit together (RF-007, CA-007.4).</summary>
+    /// <returns>The run id, or null when the request was dropped.</returns>
+    string? Enqueue(RunRequest request, Action<string> created, Action<IReadOnlyList<string>> dropped);
 
     /// <summary>In one transaction: if fewer than <paramref name="globalLimit"/> runs of the installation are
     /// running, moves the next queued run (priority, then arrival) whose flow is under its own limit to running

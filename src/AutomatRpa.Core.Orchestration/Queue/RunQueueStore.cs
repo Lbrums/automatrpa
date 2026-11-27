@@ -67,7 +67,16 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
         return triggered.DroppedBecauseOf is { } active ? throw new RunDroppedException(request.FlowId, active) : triggered.RunId;
     }
 
-    /// <summary>Records a new queued run, as <see cref="Enqueue"/>, and with <paramref name="claim"/> its
+    /// <inheritdoc />
+    public string? Enqueue(RunRequest request, Action<string> created, Action<IReadOnlyList<string>> dropped)
+    {
+        ArgumentNullException.ThrowIfNull(created);
+        ArgumentNullException.ThrowIfNull(dropped);
+        var triggered = Trigger(request, null, created, dropped);
+        return triggered.Dropped ? null : triggered.RunId;
+    }
+
+    /// <summary>Records a new queued run, as <see cref="Enqueue(RunRequest)"/>, and with <paramref name="claim"/> its
     /// idempotency key in the same transaction (CA-017.2; Data model, section 6.5): a repeat of the same key with
     /// the same request returns the run the first one created and creates nothing.</summary>
     /// <param name="request">The run.</param>
@@ -137,8 +146,8 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
             using (var seq = Command(transaction, "UPDATE sequences SET value = value + 1 WHERE name = 'run_queue' RETURNING value;"))
             using (var insert = Command(transaction, """
                 INSERT INTO runs (id, environment_id, flow_id, flow_version_id, state, priority, queue_seq, trigger_kind,
-                                  triggered_by, triggered_by_user_id, parameters_hash, requested_at, queue_deadline_at, store_path)
-                VALUES (@id, @environment, @flow, @version, 'queued', @priority, @seq, @trigger, @by, @user, @hash, @at, @deadline, @path);
+                                  triggered_by, triggered_by_user_id, schedule_id, parameters_hash, requested_at, queue_deadline_at, store_path)
+                VALUES (@id, @environment, @flow, @version, 'queued', @priority, @seq, @trigger, @by, @user, @schedule, @hash, @at, @deadline, @path);
                 """))
             {
                 var queueSeq = (long)seq.ExecuteScalar()!;
@@ -151,6 +160,7 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
                 insert.Parameters.AddWithValue("@trigger", Trigger(request.Trigger));
                 insert.Parameters.AddWithValue("@by", request.TriggeredBy);
                 insert.Parameters.AddWithValue("@user", (object?)request.TriggeredByUserId ?? DBNull.Value);
+                insert.Parameters.AddWithValue("@schedule", (object?)request.ScheduleId ?? DBNull.Value);
                 insert.Parameters.AddWithValue("@hash", request.ParametersHash);
                 insert.Parameters.AddWithValue("@at", now.ToUnixTimeMilliseconds());
                 insert.Parameters.AddWithValue("@deadline", maxWait is { } ms ? now.ToUnixTimeMilliseconds() + ms : DBNull.Value);

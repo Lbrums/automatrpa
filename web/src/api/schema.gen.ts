@@ -549,6 +549,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Schedules of an environment, with their next fire
+         * @description RF-007, CA-007.2: `nextFireAt` is the instant the scheduler fires at, computed once when the schedule is
+         *     saved or resumed and after each fire; null when the schedule is paused or a single run has finished. Only the
+         *     schedules of flows in folders the caller sees are listed (CA-019.7). Oldest first.
+         */
+        get: operations["listSchedules"];
+        put?: never;
+        /**
+         * Create a schedule of a flow
+         * @description RF-007, DEC-32: the schedule belongs to the environment of its flow and never travels in a promotion package.
+         *     Needs `schedule.manage` in the flow's folder. The rule is checked against the published schema
+         *     `urn:automatrpa:schema:recurrence:v1` (schemas/recurrence/v1.schema.json, ADR-011) and the parameters
+         *     against the flow's active version, as `POST /runs` checks them (CA-010.1): `schedule.recurrence_invalid` or
+         *     `params.invalid` with `errors[]`. Audited as `schedule.create` in the same transaction (RF-020). Cookie
+         *     authentication needs CSRF.
+         */
+        post: operations["createSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/{scheduleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A schedule, with its next fire
+         * @description CA-007.2, CA-007.6. 404 when the caller does not see the folder of its flow.
+         */
+        get: operations["getSchedule"];
+        /**
+         * Change a schedule
+         * @description Replaces the definition; the flow and the status stay (pause and resume have their own operations). An active
+         *     schedule gets its next fire computed again from now. Checked as at the creation. With `If-Match`, a stale ETag
+         *     is a 412. Audited as `schedule.update` with the rule before and after. Cookie authentication needs CSRF.
+         */
+        put: operations["replaceSchedule"];
+        post?: never;
+        /**
+         * Delete a schedule
+         * @description Its fire history goes with it; its runs stay in the history without a schedule. Audited as `schedule.delete`.
+         *     With `If-Match`, a stale ETag is a 412. Cookie authentication needs CSRF.
+         */
+        delete: operations["deleteSchedule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/{scheduleId}/fires": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fire history of a schedule, missed and skipped fires included
+         * @description CA-007.5, DEC-29: one record per nominal time, unique by schedule and time, with its outcome — `run_created`,
+         *     `run_created_late` (the latest missed fire, within the tolerance), `dropped_overlap` (CA-007.4),
+         *     `missed_ignored` or `skipped_non_business_day` (RF-022). The latest time first.
+         */
+        get: operations["listScheduleFires"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/{scheduleId}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a schedule
+         * @description CA-007.6: a paused schedule never fires and has no next fire (`nextFireAt` null, `status` paused). Pausing a
+         *     paused schedule changes nothing and is not audited; otherwise audited as `schedule.pause`. Cookie
+         *     authentication needs CSRF.
+         */
+        post: operations["pauseSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/{scheduleId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a paused schedule
+         * @description The next fire is the rule's first time after now; the times that passed while it was paused are not fires and
+         *     leave no record. A single run in the past stays without a next fire. Audited as `schedule.resume`. Cookie
+         *     authentication needs CSRF.
+         */
+        post: operations["resumeSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/schedules/preview": {
         parameters: {
             query?: never;
@@ -560,7 +688,9 @@ export interface paths {
         put?: never;
         /**
          * Next fire times of a recurrence rule
-         * @description Lets the interface show the next runs before saving a schedule (CA-007.1, CA-007.2).
+         * @description Lets the interface show the next runs before saving a schedule (CA-007.1, CA-007.2): the same calculator as
+         *     the scheduler, from now. The calendar must be one of the environment. Needs `schedule.manage` in some folder of
+         *     the environment.
          */
         post: operations["previewSchedule"];
         delete?: never;
@@ -1119,6 +1249,11 @@ export interface components {
             /** @description Unique in any letter case. */
             username: string;
         };
+        /**
+         * @description With a calendar, what a fire on a non-business day does (RF-022); skip when the calendar is given without it.
+         * @enum {string|null}
+         */
+        NonBusinessDayPolicy: "skip" | "previous" | "next" | null;
         PageInfo: {
             limit: number;
             nextCursor?: string | null;
@@ -1154,6 +1289,36 @@ export interface components {
             title: string;
             /** @description Stable URI-like identifier of the kind of problem. */
             type: string;
+        };
+        /**
+         * @description The recurrence rule of RF-007 and RF-022, defined by the published schema
+         *     `urn:automatrpa:schema:recurrence:v1` (schemas/recurrence/v1.schema.json). Exactly one member names the kind:
+         *     `daily`, `weekly`, `monthly` (by `days`, negative from the end, or by `businessDays` of the calendar),
+         *     `once` (a local date and time) or `cron` (five fields); `businessDaysOnly` keeps only the business days.
+         *     Times are local `HH:MM` in the schedule's zone: a time that does not exist when summer time starts fires at
+         *     the first valid instant after it, and a repeated time fires once (CA-007.3).
+         * @example {
+         *       "daily": {
+         *         "every": {
+         *           "minutes": 15,
+         *           "from": "08:00",
+         *           "to": "18:00"
+         *         }
+         *       }
+         *     }
+         * @example {
+         *       "monthly": {
+         *         "businessDays": [
+         *           5
+         *         ],
+         *         "at": [
+         *           "06:00"
+         *         ]
+         *       }
+         *     }
+         */
+        Recurrence: {
+            [key: string]: unknown;
         };
         /** @enum {string} */
         Role: "administrator" | "developer" | "approver" | "operator" | "reader" | "auditor";
@@ -1252,6 +1417,94 @@ export interface components {
         };
         /** @enum {string} */
         RunState: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "expired";
+        Schedule: {
+            /** Format: uuid */
+            calendarId?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            environment: components["schemas"]["EnvironmentName"];
+            /** Format: uuid */
+            flowId: string;
+            flowKey: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description The latest nominal time the scheduler handled, whatever its outcome.
+             */
+            lastFireAt?: string | null;
+            missedFireToleranceMs: number;
+            name: string;
+            /**
+             * Format: date-time
+             * @description The next fire, the instant the scheduler fires at (CA-007.2); null when paused or finished (CA-007.6).
+             */
+            nextFireAt: string | null;
+            /** @description The next fire in the schedule's zone, with its offset. */
+            nextFireLocal?: string | null;
+            nonBusinessDayPolicy?: components["schemas"]["NonBusinessDayPolicy"];
+            parameters: {
+                [key: string]: unknown;
+            };
+            recurrence: components["schemas"]["Recurrence"];
+            /** @enum {string} */
+            status: "active" | "paused";
+            timeZone: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Version of the definition and the status, also the ETag; a fire does not change it. */
+            version: number;
+        };
+        ScheduleCreate: {
+            /** Format: uuid */
+            calendarId?: string | null;
+            /** Format: uuid */
+            flowId: string;
+            /** @default 0 */
+            missedFireToleranceMs: number;
+            name: string;
+            nonBusinessDayPolicy?: components["schemas"]["NonBusinessDayPolicy"];
+            parameters?: {
+                [key: string]: unknown;
+            };
+            recurrence: components["schemas"]["Recurrence"];
+            /**
+             * @default active
+             * @enum {string}
+             */
+            status: "active" | "paused";
+            /** @example America/Sao_Paulo */
+            timeZone: string;
+        };
+        ScheduleFire: {
+            /**
+             * Format: date-time
+             * @description The nominal time.
+             */
+            dueAt: string;
+            /** @description The nominal time in the schedule's zone, with its offset. */
+            dueLocal?: string | null;
+            /**
+             * Format: date-time
+             * @description When the scheduler handled it.
+             */
+            firedAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            outcome: "run_created" | "run_created_late" | "dropped_overlap" | "missed_ignored" | "skipped_non_business_day";
+            /** Format: uuid */
+            runId?: string | null;
+        };
+        ScheduleFirePage: {
+            items: components["schemas"]["ScheduleFire"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        SchedulePage: {
+            items: components["schemas"]["Schedule"][];
+            page: components["schemas"]["PageInfo"];
+        };
         SchedulePreview: {
             fires: {
                 /** Format: date-time */
@@ -1265,13 +1518,35 @@ export interface components {
             calendarId?: string | null;
             /** @default 10 */
             count: number;
-            /** @enum {string|null} */
-            nonBusinessDayPolicy?: "skip" | "previous" | "next" | null;
-            /** @description Typed recurrence rule of RF-007. */
-            recurrence: {
+            nonBusinessDayPolicy?: components["schemas"]["NonBusinessDayPolicy"];
+            recurrence: components["schemas"]["Recurrence"];
+            /** @example America/Sao_Paulo */
+            timeZone: string;
+        };
+        ScheduleUpdate: {
+            /**
+             * Format: uuid
+             * @description A calendar of the flow's environment (RF-022).
+             */
+            calendarId?: string | null;
+            /**
+             * Format: uuid
+             * @description Optional on a change, and then the same: a schedule keeps its flow.
+             */
+            flowId?: string;
+            /**
+             * @description How late the latest missed fire still runs, as run_created_late (DEC-29).
+             * @default 0
+             */
+            missedFireToleranceMs: number;
+            name: string;
+            nonBusinessDayPolicy?: components["schemas"]["NonBusinessDayPolicy"];
+            /** @description The parameters of every run, checked against the active version (CA-010.1). */
+            parameters?: {
                 [key: string]: unknown;
             };
-            /** @example America/Sao_Paulo */
+            recurrence: components["schemas"]["Recurrence"];
+            /** @description IANA zone name (RNF-007)., example: America/Sao_Paulo */
             timeZone: string;
         };
         /** @description Metadata only. There is no field that holds the value (CA-011.1). */
@@ -1589,6 +1864,7 @@ export interface components {
         IfMatch: string;
         Limit: number;
         RunId: string;
+        ScheduleId: string;
         SecretId: string;
         StepRunId: string;
         UserId: string;
@@ -2698,9 +2974,306 @@ export interface operations {
             503: components["responses"]["Maintenance"];
         };
     };
-    previewSchedule: {
+    listSchedules: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+                /** @description Only the schedules of this flow. */
+                flowId?: string;
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of schedules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createSchedule: {
         parameters: {
             query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleCreate"];
+            };
+        };
+        responses: {
+            /** @description The schedule, with its version as the ETag. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scheduleId: components["parameters"]["ScheduleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The schedule, with its version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    replaceSchedule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                scheduleId: components["parameters"]["ScheduleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleUpdate"];
+            };
+        };
+        responses: {
+            /** @description The schedule as stored, with its new version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    deleteSchedule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                scheduleId: components["parameters"]["ScheduleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listScheduleFires: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                scheduleId: components["parameters"]["ScheduleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of fires. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleFirePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    pauseSchedule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                scheduleId: components["parameters"]["ScheduleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The schedule. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    resumeSchedule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                scheduleId: components["parameters"]["ScheduleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The schedule. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    previewSchedule: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
             header?: {
                 /**
                  * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
@@ -2728,6 +3301,7 @@ export interface operations {
                     "application/json": components["schemas"]["SchedulePreview"];
                 };
             };
+            400: components["responses"]["Malformed"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["Invalid"];

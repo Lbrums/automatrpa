@@ -4,6 +4,10 @@
     <Description>Queue and schedule module: dispatch, schedules, agents and notifications (RF-007, RF-008, RF-012, RF-015).</Description>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Named time zones of the schedules (RNF-007, CA-007.3). -->
+    <PackageReference Include="NodaTime" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
     <ProjectReference Include="..\AutomatRpa.Core.Persistence\AutomatRpa.Core.Persistence.csproj" />
     <ProjectReference Include="..\AutomatRpa.Protocol\AutomatRpa.Protocol.csproj" />

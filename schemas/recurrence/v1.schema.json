@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:automatrpa:schema:recurrence:v1",
+  "title": "AutomatRPA schedule recurrence rule, version 1",
+  "description": "The recurrence rule of a schedule (RF-007, RF-022), stored in schedules.recurrence and sent by the API. The member that names the kind tells the rules apart. Times are local wall-clock times in the schedule's IANA zone (RNF-007). Rules a schema cannot state are checked by the core: exactly one of at or every, from before to, no day 0, a valid date and a valid cron expression.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "daily"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "daily": {
+          "$ref": "#/$defs/daily"
+        },
+        "businessDaysOnly": {
+          "$ref": "#/$defs/businessDaysOnly"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "weekly"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "weekly": {
+          "$ref": "#/$defs/weekly"
+        },
+        "businessDaysOnly": {
+          "$ref": "#/$defs/businessDaysOnly"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "monthly"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "monthly": {
+          "$ref": "#/$defs/monthly"
+        },
+        "businessDaysOnly": {
+          "$ref": "#/$defs/businessDaysOnly"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "once"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "once": {
+          "$ref": "#/$defs/once"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "cron"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cron": {
+          "$ref": "#/$defs/cron"
+        },
+        "businessDaysOnly": {
+          "$ref": "#/$defs/businessDaysOnly"
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "time": {
+      "description": "A local wall-clock time HH:MM in the schedule's zone.",
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "at": {
+      "description": "Fixed times of a firing day.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 48,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/time"
+      }
+    },
+    "every": {
+      "description": "Every `minutes` from `from` up to and including `to`, inside one day; `from` is before `to`.",
+      "type": "object",
+      "required": [
+        "minutes",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 720
+        },
+        "from": {
+          "$ref": "#/$defs/time"
+        },
+        "to": {
+          "$ref": "#/$defs/time"
+        }
+      }
+    },
+    "businessDaysOnly": {
+      "description": "Only the business days of the schedule's calendar fire; the other days are not recorded (RF-022).",
+      "type": "boolean"
+    },
+    "daily": {
+      "type": "object",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/at"
+        },
+        "every": {
+          "$ref": "#/$defs/every"
+        }
+      },
+      "description": "Every day, at fixed times (at) or every N minutes inside a window (every)."
+    },
+    "weekly": {
+      "type": "object",
+      "required": [
+        "weekdays"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "weekdays": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat",
+              "sun"
+            ]
+          }
+        },
+        "at": {
+          "$ref": "#/$defs/at"
+        },
+        "every": {
+          "$ref": "#/$defs/every"
+        }
+      },
+      "description": "Some days of the week."
+    },
+    "monthly": {
+      "type": "object",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {
+        "days": {
+          "description": "Days of the month: 1 to 31, or -1 (the last day) to -31. A day the month does not have does not fire that month.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 31,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": -31,
+            "maximum": 31
+          }
+        },
+        "businessDays": {
+          "description": "Business days of the month in the schedule's calendar: 1 (the first) to 23, or -1 (the last) to -23 (RF-022).",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 31,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": -23,
+            "maximum": 23
+          }
+        },
+        "at": {
+          "$ref": "#/$defs/at"
+        },
+        "every": {
+          "$ref": "#/$defs/every"
+        }
+      },
+      "description": "Some days of the month (days) or some business days of the month (businessDays), exactly one of them."
+    },
+    "once": {
+      "description": "A single run at a local date and time YYYY-MM-DDTHH:MM.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "cron": {
+      "description": "The free periodic expression: minute hour day-of-month month day-of-week, numbers, *, ranges n-m, lists and steps /s, read in the schedule's zone; day of week 0 to 7, 0 and 7 Sunday.",
+      "type": "string",
+      "minLength": 9,
+      "maxLength": 120,
+      "pattern": "^[0-9*,/-]+( [0-9*,/-]+){4}$"
+    }
+  }
+}
