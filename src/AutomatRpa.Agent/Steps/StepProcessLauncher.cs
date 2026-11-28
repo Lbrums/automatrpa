@@ -15,7 +15,10 @@ namespace AutomatRpa.Agent.Steps;
 /// <param name="Arguments">Its arguments, each passed as one argument.</param>
 /// <param name="OutputTypes">The type of each output of the manifest (for example <c>table</c>), so the agent knows
 /// which outputs name files (RF-010); null when unknown.</param>
-public sealed record StepProgram(string FileName, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string>? OutputTypes = null);
+/// <param name="Browsers">The cataloged browsers of the version, for the start context (RF-013, CA-013.4); empty
+/// when it has none.</param>
+public sealed record StepProgram(string FileName, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string>? OutputTypes = null,
+    IReadOnlyList<CatalogBrowser>? Browsers = null);
 
 /// <summary>Finds the program of a dispatched step type version: the catalog interpreter plus the entry point for
 /// <c>python</c>, or the entry file for <c>executable</c> (DEC-89). The step-type files and the Python catalog
@@ -82,6 +85,7 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
         var running = new StepProcess(process, dispatch, workDir, logs, clock)
         {
             OutputTypes = program.OutputTypes,
+            Browsers = program.Browsers ?? [],
             Staging = Path.Combine(filesRoot, AttemptFolder(dispatch.Attempt.AttemptId)),
             FileLimits = fileLimits,
         };
@@ -129,6 +133,9 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
         public Task<StepOutcome> Completion => done.Task;
 
         public IReadOnlyDictionary<string, string>? OutputTypes { get; init; }
+
+        /// <summary>The cataloged browsers the start context names (RF-013).</summary>
+        public IReadOnlyList<CatalogBrowser> Browsers { get; init; } = [];
 
         public required string Staging { get; init; }
 
@@ -328,7 +335,8 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
                     // Timeout, interrupted and internal are the platform's, never the step's (Q-ST.2).
                     Report(new StepOutcome(Outcome.Failed,
                         (string?)message["category"] == "transient" ? FailureCategory.Transient : FailureCategory.Permanent,
-                        Message: Mask((string?)message["message"] ?? string.Empty)));
+                        Message: Mask((string?)message["message"] ?? string.Empty),
+                        ArtifactsJson: message["artifacts"] is JsonArray evidence && evidence.Count > 0 ? Mask(evidence.ToJsonString()) : string.Empty));
                     break;
                 default:
                     Violation($"unexpected protocol message '{type}'");
@@ -459,23 +467,41 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
                 credentials[credential.Name] = value;
             }
 
+            var context = new JsonObject
+            {
+                ["run_id"] = dispatch.RunId,
+                ["step_run_id"] = dispatch.StepRunId,
+                ["attempt_id"] = dispatch.Attempt.AttemptId,
+                ["attempt_number"] = (long)Math.Max(1, dispatch.AttemptNumber),
+                ["step_type"] = dispatch.StepType?.Name ?? string.Empty,
+                ["step_version"] = dispatch.StepType?.Version ?? string.Empty,
+                ["work_dir"] = workDir,
+                ["timeout_ms"] = (long)Math.Max(1, dispatch.TimeoutMs),
+                ["heartbeat_interval_ms"] = (long)Math.Max(1, dispatch.HeartbeatTimeoutMs / 3),
+            };
+            if (dispatch.AllowedPaths.Count > 0)
+            {
+                // RF-014, CA-014.4: the environment's allowed folders, for the standard file steps.
+                context["allowed_paths"] = new JsonArray([.. dispatch.AllowedPaths.Select(p => (JsonNode)JsonValue.Create(p))]);
+            }
+
+            if (Browsers.Count > 0)
+            {
+                // RF-013, CA-013.4: the browsers of the homologated catalog the version depends on, by folder.
+                context["browsers"] = new JsonArray([.. Browsers.Select(b => (JsonNode)new JsonObject
+                {
+                    ["name"] = b.Name,
+                    ["version"] = b.Version,
+                    ["path"] = b.Folder,
+                })]);
+            }
+
             return new JsonObject
             {
                 ["type"] = "start",
                 ["protocol_version"] = ProtocolVersion,
                 ["marker"] = marker,
-                ["context"] = new JsonObject
-                {
-                    ["run_id"] = dispatch.RunId,
-                    ["step_run_id"] = dispatch.StepRunId,
-                    ["attempt_id"] = dispatch.Attempt.AttemptId,
-                    ["attempt_number"] = (long)Math.Max(1, dispatch.AttemptNumber),
-                    ["step_type"] = dispatch.StepType?.Name ?? string.Empty,
-                    ["step_version"] = dispatch.StepType?.Version ?? string.Empty,
-                    ["work_dir"] = workDir,
-                    ["timeout_ms"] = (long)Math.Max(1, dispatch.TimeoutMs),
-                    ["heartbeat_interval_ms"] = (long)Math.Max(1, dispatch.HeartbeatTimeoutMs / 3),
-                },
+                ["context"] = context,
                 ["inputs"] = inputs,
                 ["credentials"] = credentials,
             };

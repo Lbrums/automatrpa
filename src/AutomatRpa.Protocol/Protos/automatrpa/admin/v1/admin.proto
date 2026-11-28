@@ -44,6 +44,96 @@ service LocalAdmin {
   // core restarts; enrolled agents pin the key, so a certificate with another key needs their enrollment again
   // (DEC-94). FAILED_PRECONDITION before the initial setup.
   rpc SetTlsCertificate(SetTlsCertificateRequest) returns (TlsCertificate);
+
+  // Homologates packages into the installation's catalog in one operation (RF-024, DEC-23): the stream carries,
+  // for each package, a CatalogPackageHeader followed by its bytes in chunks. Wheels must come with their resolved
+  // closure (CA-024.7). FAILED_PRECONDITION when the catalog refuses the operation (a missing dependency, a hash
+  // that differs, CA-024.4), with what is missing in the message; INVALID_ARGUMENT for a bad package.
+  rpc ApproveCatalogPackages(stream CatalogUpload) returns (CatalogEntries);
+
+  // Removes a catalog entry. FAILED_PRECONDITION while a published step type or another entry depends on it;
+  // NOT_FOUND when there is no such entry.
+  rpc RemoveCatalogEntry(RemoveCatalogEntryRequest) returns (RemoveCatalogEntryResponse);
+
+  // The catalog, with the known vulnerabilities of each entry (P-03).
+  rpc ListCatalog(ListCatalogRequest) returns (CatalogEntries);
+
+  // Imports advisories of the configurable vulnerability base, in the OSV format, in batches (P-03, DEC-53).
+  rpc ImportCatalogVulnerabilities(stream VulnerabilityBatch) returns (ImportCatalogVulnerabilitiesResponse);
+}
+
+// One part of a catalog upload: the header of a package, then its bytes.
+message CatalogUpload {
+  oneof part {
+    CatalogPackageHeader package = 1;
+    bytes chunk = 2;
+  }
+}
+
+message CatalogPackageHeader {
+  // library (a wheel), python (an interpreter archive) or browser (a browser build archive).
+  string kind = 1;
+  string file_name = 2;
+  // repository or local_package.
+  string source_kind = 3;
+  // The repository address or the local file name.
+  string source = 4;
+  // Required for python and browser; checked against a wheel's metadata otherwise.
+  string name = 5;
+  string version = 6;
+  // SPDX; required when a wheel's metadata has none.
+  string license = 7;
+  // The hash the repository announced, when there is one: the bytes must match it.
+  string expected_sha256 = 8;
+  uint64 size = 9;
+}
+
+message CatalogEntries {
+  repeated CatalogEntryInfo entries = 1;
+}
+
+message CatalogEntryInfo {
+  string id = 1;
+  string kind = 2;
+  string name = 3;
+  string version = 4;
+  string sha256 = 5;
+  string license = 6;
+  string source_kind = 7;
+  string source = 8;
+  string approved_by = 9;
+  int64 approved_at_unix_ms = 10;
+  repeated string depends_on = 11;
+  repeated CatalogVulnerabilityInfo vulnerabilities = 12;
+}
+
+message CatalogVulnerabilityInfo {
+  string advisory_id = 1;
+  string severity = 2;
+  string summary = 3;
+  string source = 4;
+}
+
+message RemoveCatalogEntryRequest {
+  string kind = 1;
+  string name = 2;
+  string version = 3;
+}
+
+message RemoveCatalogEntryResponse {}
+
+message ListCatalogRequest {}
+
+message VulnerabilityBatch {
+  // A name for the base, such as the export file's name; the same in every batch.
+  string source = 1;
+  // OSV advisories, one JSON document each.
+  repeated string advisories = 2;
+}
+
+message ImportCatalogVulnerabilitiesResponse {
+  uint32 advisories = 1;
+  uint32 matches = 2;
 }
 
 message GetStatusRequest {}

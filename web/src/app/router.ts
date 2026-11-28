@@ -15,6 +15,9 @@ export type Route =
   | { name: 'calendar'; calendarId: string }
   | { name: 'health' }
   | { name: 'flowNotifications'; flowId: string }
+  | { name: 'ideFlow'; flowId: string }
+  | { name: 'ideNewFlow' }
+  | { name: 'ideNewStepType' }
   | { name: 'notFound' };
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
@@ -23,6 +26,7 @@ const LOGS = new RegExp(`^/runs/(${UUID})/attempts/(${UUID})/?$`);
 const SCHEDULE = new RegExp(`^/schedules/(${UUID})/?$`);
 const SCHEDULE_EDIT = new RegExp(`^/schedules/(${UUID})/edit/?$`);
 const CALENDAR = new RegExp(`^/calendars/(${UUID})/?$`);
+const IDE_FLOW = new RegExp(`^/ide/flows/(${UUID})/?$`);
 const FLOW_NOTIFICATIONS = new RegExp(`^/flows/(${UUID})/notifications/?$`);
 
 function is(pathname: string, path: string): boolean {
@@ -36,6 +40,8 @@ export function matchRoute(pathname: string): Route {
   if (is(pathname, '/schedules/new')) return { name: 'scheduleNew' };
   if (is(pathname, '/calendars')) return { name: 'calendars' };
   if (is(pathname, '/health')) return { name: 'health' };
+  if (is(pathname, '/ide/flows/new')) return { name: 'ideNewFlow' };
+  if (is(pathname, '/ide/step-types/new')) return { name: 'ideNewStepType' };
   const logs = LOGS.exec(pathname);
   if (logs?.[1] && logs[2])
     return { name: 'logs', runId: logs[1].toLowerCase(), attemptId: logs[2].toLowerCase() };
@@ -49,6 +55,8 @@ export function matchRoute(pathname: string): Route {
   if (calendar?.[1]) return { name: 'calendar', calendarId: calendar[1].toLowerCase() };
   const notifications = FLOW_NOTIFICATIONS.exec(pathname);
   if (notifications?.[1]) return { name: 'flowNotifications', flowId: notifications[1].toLowerCase() };
+  const ide = IDE_FLOW.exec(pathname);
+  if (ide?.[1]) return { name: 'ideFlow', flowId: ide[1].toLowerCase() };
   return { name: 'notFound' };
 }
 
@@ -66,6 +74,9 @@ export const paths = {
   calendar: (calendarId: string) => `/calendars/${encodeURIComponent(calendarId)}`,
   health: () => '/health',
   flowNotifications: (flowId: string) => `/flows/${encodeURIComponent(flowId)}/notifications`,
+  ideFlow: (flowId: string) => `/ide/flows/${encodeURIComponent(flowId)}`,
+  ideNewFlow: () => '/ide/flows/new',
+  ideNewStepType: () => '/ide/step-types/new',
 };
 
 function withQuery(path: string, query?: Record<string, string | undefined>): string {

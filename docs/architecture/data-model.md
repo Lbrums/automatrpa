@@ -460,3 +460,12 @@ e `expires_at` mudam juntos. A anotação da migração inicial sobre gravar no 
 fica como histórico do desenho, sem alterar os bytes dessa migração já publicada. Eventos e recargas
 marcadas de fundo não escrevem atividade nem prorrogam a sessão (ADR-009). O N6 medirá o custo antes
 de qualquer coalescência que possa mudar a semântica de expiração.
+
+## Complemento do M6: localização de artefatos e etapa isolada
+
+A migração 3, [`0003-artifact-locations.sql`](schema/0003-artifact-locations.sql), acrescenta
+`artifact_locations` (artefato → execução), para que as rotas de artefatos achem o arquivo pelo id sem ler
+outro módulo (DEC-131 provisória). A migração 4, [`0004-isolated-step.sql`](schema/0004-isolated-step.sql),
+acrescenta `runs.isolated_node_id`: a etapa que uma execução de gatilho `ide` roda sozinha, nula em todas as
+outras (DEC-132 provisória, CA-025.4). As entradas dessa etapa ficam no armazenamento da execução. As duas
+migrações só acrescentam e preservam os dados existentes.

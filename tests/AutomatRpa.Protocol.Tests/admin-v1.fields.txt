@@ -67,3 +67,42 @@ field automatrpa.admin.v1.EnrollAgentRequest.token = 3 : string
 field automatrpa.admin.v1.EnrollAgentResponse.agent_id = 1 : string
 field automatrpa.admin.v1.EnrollAgentResponse.environment = 2 : string
 rpc automatrpa.admin.v1.AgentAdmin.EnrollAgent (automatrpa.admin.v1.EnrollAgentRequest) returns (automatrpa.admin.v1.EnrollAgentResponse)
+field automatrpa.admin.v1.CatalogEntries.entries = 1 : repeated automatrpa.admin.v1.CatalogEntryInfo
+field automatrpa.admin.v1.CatalogEntryInfo.approved_at_unix_ms = 10 : int64
+field automatrpa.admin.v1.CatalogEntryInfo.approved_by = 9 : string
+field automatrpa.admin.v1.CatalogEntryInfo.depends_on = 11 : repeated string
+field automatrpa.admin.v1.CatalogEntryInfo.id = 1 : string
+field automatrpa.admin.v1.CatalogEntryInfo.kind = 2 : string
+field automatrpa.admin.v1.CatalogEntryInfo.license = 6 : string
+field automatrpa.admin.v1.CatalogEntryInfo.name = 3 : string
+field automatrpa.admin.v1.CatalogEntryInfo.sha256 = 5 : string
+field automatrpa.admin.v1.CatalogEntryInfo.source = 8 : string
+field automatrpa.admin.v1.CatalogEntryInfo.source_kind = 7 : string
+field automatrpa.admin.v1.CatalogEntryInfo.version = 4 : string
+field automatrpa.admin.v1.CatalogEntryInfo.vulnerabilities = 12 : repeated automatrpa.admin.v1.CatalogVulnerabilityInfo
+field automatrpa.admin.v1.CatalogPackageHeader.expected_sha256 = 8 : string
+field automatrpa.admin.v1.CatalogPackageHeader.file_name = 2 : string
+field automatrpa.admin.v1.CatalogPackageHeader.kind = 1 : string
+field automatrpa.admin.v1.CatalogPackageHeader.license = 7 : string
+field automatrpa.admin.v1.CatalogPackageHeader.name = 5 : string
+field automatrpa.admin.v1.CatalogPackageHeader.size = 9 : uint64
+field automatrpa.admin.v1.CatalogPackageHeader.source = 4 : string
+field automatrpa.admin.v1.CatalogPackageHeader.source_kind = 3 : string
+field automatrpa.admin.v1.CatalogPackageHeader.version = 6 : string
+field automatrpa.admin.v1.CatalogUpload.chunk = 2 : bytes oneof part
+field automatrpa.admin.v1.CatalogUpload.package = 1 : automatrpa.admin.v1.CatalogPackageHeader oneof part
+field automatrpa.admin.v1.CatalogVulnerabilityInfo.advisory_id = 1 : string
+field automatrpa.admin.v1.CatalogVulnerabilityInfo.severity = 2 : string
+field automatrpa.admin.v1.CatalogVulnerabilityInfo.source = 4 : string
+field automatrpa.admin.v1.CatalogVulnerabilityInfo.summary = 3 : string
+field automatrpa.admin.v1.ImportCatalogVulnerabilitiesResponse.advisories = 1 : uint32
+field automatrpa.admin.v1.ImportCatalogVulnerabilitiesResponse.matches = 2 : uint32
+field automatrpa.admin.v1.RemoveCatalogEntryRequest.kind = 1 : string
+field automatrpa.admin.v1.RemoveCatalogEntryRequest.name = 2 : string
+field automatrpa.admin.v1.RemoveCatalogEntryRequest.version = 3 : string
+field automatrpa.admin.v1.VulnerabilityBatch.advisories = 2 : repeated string
+field automatrpa.admin.v1.VulnerabilityBatch.source = 1 : string
+rpc automatrpa.admin.v1.LocalAdmin.ApproveCatalogPackages (stream automatrpa.admin.v1.CatalogUpload) returns (automatrpa.admin.v1.CatalogEntries)
+rpc automatrpa.admin.v1.LocalAdmin.ImportCatalogVulnerabilities (stream automatrpa.admin.v1.VulnerabilityBatch) returns (automatrpa.admin.v1.ImportCatalogVulnerabilitiesResponse)
+rpc automatrpa.admin.v1.LocalAdmin.ListCatalog (automatrpa.admin.v1.ListCatalogRequest) returns (automatrpa.admin.v1.CatalogEntries)
+rpc automatrpa.admin.v1.LocalAdmin.RemoveCatalogEntry (automatrpa.admin.v1.RemoveCatalogEntryRequest) returns (automatrpa.admin.v1.RemoveCatalogEntryResponse)

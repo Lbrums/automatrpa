@@ -99,6 +99,14 @@ describe('contract scan', () => {
           }
           if (!operations.has(`GET ${first.text}`)) outside.push(`${where(sf, node)} GET ${first.text}`);
         }
+        if (ts.isIdentifier(callee) && callee.text === 'contentUrl') {
+          // The bytes of an artifact, read by an <img> or a download link (CA-013.3).
+          if (!first || !ts.isStringLiteralLike(first) || !operations.has(`GET ${first.text}`)) {
+            outside.push(`${where(sf, node)} contentUrl outside a declared GET route`);
+            return;
+          }
+          calls.push(`GET ${first.text}`);
+        }
       });
     }
     expect(outside).toEqual([]);
@@ -112,6 +120,8 @@ describe('contract scan', () => {
       'GET /health',
       'GET /metrics',
       'PUT /flows/{flowId}/notifications',
+      'GET /runs/{runId}/artifacts',
+      'GET /artifacts/{artifactId}/content',
     ]) {
       expect(calls).toContain(expected);
     }

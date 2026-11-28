@@ -798,6 +798,83 @@ public sealed partial class RunRoutesTests : IAsyncDisposable
     }
 
     /// <summary>Stands for the agent sending more lines: the core's own store writes them.</summary>
+    [Fact]
+    public async Task CA_013_3_a_failure_screenshot_is_listed_with_the_run_and_shown_inline_only_when_it_is_a_png()
+    {
+        await Start();
+        User("ops", "operator");
+        User("reader", "reader");
+        User("ops.b", "operator", "folder-b");
+        var flowId = Flow("greet", "folder-a");
+        await StartAgent();
+        var ops = await Login("ops");
+        var runId = await Trigger(ops, flowId);
+        Assert.Equal("succeeded", await Eventually(() => State(runId), s => s is "succeeded" or "failed", 90));
+        var (stepRun, attempt) = Query($"SELECT s.id, a.id FROM attempts a JOIN step_runs s ON s.id = a.step_run_id WHERE s.run_id = '{runId}' AND s.node_id = 'greet';",
+            r => (r.GetString(0), r.GetString(1))).Single();
+        // What the core stores for a failed browser step (the end-to-end path is CA_013_3 of the integration tests):
+        // a PNG screenshot, a "screenshot" whose bytes are no PNG, and a trace.
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3 };
+        var html = "<html><script>alert(1)</script></html>"u8.ToArray();
+        var runDirectory = Path.Combine(Data, Query($"SELECT store_path FROM runs WHERE id = '{runId}';", r => r.GetString(0)).Single());
+        var stored = new[]
+        {
+            (Id: Guid.NewGuid().ToString(), Name: "screenshot", Kind: "screenshot", Media: "image/png", Bytes: png),
+            (Id: Guid.NewGuid().ToString(), Name: "page\"; x=1.png", Kind: "screenshot", Media: "image/png", Bytes: html),
+            (Id: Guid.NewGuid().ToString(), Name: "trace-1.zip", Kind: "trace", Media: "application/zip", Bytes: "PK fake"u8.ToArray()),
+        };
+        using (var store = RunStore.Open(runDirectory))
+        {
+            store.WriteOutputs(stepRun, [], [], [.. stored.Select(a => new StoredArtifact(a.Id, stepRun, attempt, a.Name, a.Kind, a.Media, a.Bytes.Length,
+                Convert.ToHexStringLower(SHA256.HashData(a.Bytes))))], DateTimeOffset.UtcNow);
+        }
+
+        foreach (var a in stored)
+        {
+            Directory.CreateDirectory(Path.Combine(runDirectory, "artifacts"));
+            File.WriteAllBytes(Path.Combine(runDirectory, "artifacts", a.Id), a.Bytes);
+            Execute($"INSERT INTO artifact_locations (artifact_id, run_id) VALUES ('{a.Id}', '{runId}');");
+        }
+
+        var (listed, list, _) = await Send(ops, HttpMethod.Get, $"runs/{runId}/artifacts");
+        var (_, one, _) = await Send(ops, HttpMethod.Get, $"artifacts/{stored[0].Id}");
+        var (shown, _, image) = await Send(ops, HttpMethod.Get, $"artifacts/{stored[0].Id}/content");
+        var (_, _, forged) = await Send(ops, HttpMethod.Get, $"artifacts/{stored[1].Id}/content");
+        var (_, _, trace) = await Send(ops, HttpMethod.Get, $"artifacts/{stored[2].Id}/content");
+
+        Assert.Equal(HttpStatusCode.OK, listed);
+        Assert.Equal(stored.Select(a => a.Id).Order(StringComparer.Ordinal), list!["items"]!.AsArray().Select(i => (string)i!["id"]!).Order(StringComparer.Ordinal));
+        Assert.Equal(("screenshot", "screenshot", attempt, runId, 11L), ((string)one!["name"]!, (string)one["kind"]!, (string)one["attemptId"]!, (string)one["runId"]!, (long)one["sizeBytes"]!));
+        Assert.Equal(HttpStatusCode.OK, shown);
+        Assert.Equal("image/png", image.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("inline", image.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal(png, await image.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
+        foreach (var response in new[] { image, forged, trace })
+        {
+            Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+            Assert.Contains("sandbox", response.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
+        }
+
+        // A screenshot whose bytes are not a PNG, and any other file, are attachments the browser does not interpret.
+        Assert.Equal(("application/octet-stream", "attachment"), (forged.Content.Headers.ContentType?.MediaType, forged.Content.Headers.ContentDisposition?.DispositionType));
+        Assert.DoesNotContain(";", forged.Content.Headers.ContentDisposition!.FileName!.Trim('"'), StringComparison.Ordinal);
+        Assert.Equal(("application/octet-stream", "attachment"), (trace.Content.Headers.ContentType?.MediaType, trace.Content.Headers.ContentDisposition?.DispositionType));
+        // Every download is audited (RNF-016); the content never.
+        Assert.Equal(3, Query($"SELECT COUNT(*) FROM audit_events WHERE action = 'artifact.download' AND target_id IN ('{stored[0].Id}', '{stored[1].Id}', '{stored[2].Id}');", r => r.GetInt64(0)).Single());
+
+        // data.view is needed; another folder sees nothing; an unknown id is not found.
+        var reader = await Login("reader");
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(reader, HttpMethod.Get, $"runs/{runId}/artifacts")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(reader, HttpMethod.Get, $"artifacts/{stored[0].Id}/content")).Status);
+        var other = await Login("ops.b");
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(other, HttpMethod.Get, $"artifacts/{stored[0].Id}/content")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(other, HttpMethod.Get, $"runs/{runId}/artifacts")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(ops, HttpMethod.Get, $"artifacts/{Guid.NewGuid()}")).Status);
+        // A file gone with the purge answers 410.
+        File.Delete(Path.Combine(runDirectory, "artifacts", stored[2].Id));
+        Assert.Equal(HttpStatusCode.Gone, (await Send(ops, HttpMethod.Get, $"artifacts/{stored[2].Id}/content")).Status);
+    }
+
     private void AppendLogs(string runId, string attempt, IReadOnlyList<RunLogLine> lines)
     {
         var path = Query($"SELECT store_path FROM runs WHERE id = '{runId}';", r => r.GetString(0)).Single();
@@ -980,7 +1057,7 @@ public sealed partial class RunRoutesTests : IAsyncDisposable
     public async Task CA_017_1_every_run_log_and_event_operation_of_the_specification_is_served_with_its_permission()
     {
         await Start(scheduling: TimeSpan.FromHours(1));
-        var specified = Operations().Where(o => o.Tags.Overlaps(["Runs", "Logs and artifacts", "Events"]) && o.Path != "/artifacts/{artifactId}/content")
+        var specified = Operations().Where(o => o.Tags.Overlaps(["Runs", "Logs and artifacts", "Events"]))
             .ToDictionary(o => $"{o.Method} {o.Path}", o => o.Permission, StringComparer.Ordinal);
 
         // What the routes map, read from their endpoints.

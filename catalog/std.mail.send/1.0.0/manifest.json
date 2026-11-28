@@ -1,0 +1,30 @@
+{
+  "manifest_version": 1,
+  "name": "std.mail.send",
+  "version": "1.0.0",
+  "contract_version": 1,
+  "description": "Send a text or HTML message by SMTP over TLS 1.2 or later (implicit or STARTTLS), with the account of the vault, to several recipients, with files as attachments (RF-014)",
+  "runtime": { "language": "python", "version": "3.12" },
+  "entry_point": { "path": "main.py" },
+  "inputs": {
+    "host": { "type": "string", "required": true },
+    "port": { "type": "int", "default": 587 },
+    "tls": { "type": "string", "default": "starttls", "description": "starttls or implicit" },
+    "sender": { "type": "string", "required": true },
+    "to": { "type": "list<string>", "required": true },
+    "cc": { "type": "list<string>" },
+    "bcc": { "type": "list<string>" },
+    "subject": { "type": "string", "required": true },
+    "body": { "type": "string", "required": true },
+    "html": { "type": "bool", "default": false, "description": "The body is HTML" },
+    "attachments": { "type": "list<string>", "description": "Paths of files, in the attempt directory or the allowed paths" },
+    "timeout_ms": { "type": "int", "default": 30000 }
+  },
+  "outputs": {
+    "recipients": { "type": "int" },
+    "message_id": { "type": "string" }
+  },
+  "credentials": {
+    "smtp": { "kinds": ["username_password"], "description": "The SMTP account; without it the server must accept the message without authentication" }
+  }
+}

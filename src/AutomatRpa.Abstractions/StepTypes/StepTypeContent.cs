@@ -31,6 +31,28 @@ public interface IStepTypeFiles
     (Stream Content, StepTypeFile File)? Open(string environmentId, string name, string version, string path);
 }
 
+/// <summary>A file of the homologated catalog that a step type version needs on the agent (RF-024).</summary>
+/// <param name="Kind"><c>library</c> (a wheel) or <c>python</c> (an interpreter archive).</param>
+/// <param name="Name">The normalized project name, or the interpreter's name.</param>
+/// <param name="Version">The exact version.</param>
+/// <param name="Sha256">Lowercase hex of the SHA-256 of the bytes, the catalog entry's hash.</param>
+/// <param name="SizeBytes">The size.</param>
+public sealed record StepTypeLibrary(string Kind, string Name, string Version, string Sha256, long SizeBytes);
+
+/// <summary>The catalog files the catalog module offers to the agent channel (RF-024, CA-024.3), scoped like
+/// <see cref="IStepTypeFiles"/> to the environment of the agent that asks.</summary>
+public interface IStepTypeLibraries
+{
+    /// <summary>What a version needs from the catalog: its libraries with their whole closure (CA-024.7) and
+    /// its interpreter when the catalog holds one; null when the environment has no such version.</summary>
+    IReadOnlyList<StepTypeLibrary>? Libraries(string environmentId, string name, string version);
+
+    /// <summary>Opens one of those files, checked against its hash (CA-024.4), or null when the version does not
+    /// need it. The caller disposes the stream.</summary>
+    /// <exception cref="InvalidDataException">The stored bytes no longer match the hash: they are not served.</exception>
+    (Stream Content, StepTypeLibrary Library)? OpenLibrary(string environmentId, string name, string version, string sha256);
+}
+
 /// <summary>The identity of the content of a step type version (<c>step_type_versions.content_hash</c>, DEC-79):
 /// computed the same way by the core at publication and by the agent before use (CA-024.4), so a manifest or a
 /// file list that differs from the published one is refused.</summary>

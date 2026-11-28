@@ -103,6 +103,25 @@ public sealed class SecretServiceTests : IDisposable
     }
 
     [Fact]
+    public void CA_013_5_a_reused_browser_session_is_delivered_only_to_a_flow_authorized_in_the_vault()
+    {
+        // The saved browser state (cookies, storage) is a generic secret like any other (RF-013, DEC-131): the
+        // SDK's browser helper opens its context from it, and only an authorized flow's attempt receives it.
+        const string session = """{"value":"{\"cookies\":[{\"name\":\"sid\",\"value\":\"FAKE-SESSION-0001\",\"domain\":\"portal.example.test\",\"path\":\"/\"}],\"origins\":[]}"}""";
+        Service.Create("env-prod", "portal-session", "generic", Bytes(session), allFlows: false, Admin);
+        Service.Authorize("env-prod", "portal-session", "flow-a", Admin);
+        var wanted = new CredentialRequest("session", "portal-session", ["generic"]);
+
+        var allowed = Service.Deliver(Request("flow-a", "env-prod", wanted));
+        var refused = Service.Deliver(Request("flow-b", "env-prod", wanted));
+
+        var credential = Assert.Single(allowed.Credentials);
+        Assert.Equal(("session", "generic", session), (credential.Name, credential.Kind, Text(credential)));
+        Assert.Empty(refused.Credentials);
+        Assert.Equal(new SecretRefusal("permanent", "secret_not_authorized", "session"), refused.Refusal);
+    }
+
+    [Fact]
     public void CA_011_3_a_flow_taken_off_the_list_no_longer_receives_the_secret()
     {
         Service.Create("env-prod", "erp-api", "token", Bytes(Token), allFlows: false, Admin);

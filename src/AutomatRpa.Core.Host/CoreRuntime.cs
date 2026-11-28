@@ -3,6 +3,7 @@ using System.Security.Cryptography.X509Certificates;
 using AutomatRpa.Abstractions;
 using AutomatRpa.Core.Audit;
 using AutomatRpa.Core.Catalog;
+using AutomatRpa.Core.Catalog.Libraries;
 using AutomatRpa.Core.Configuration;
 using AutomatRpa.Core.Host.Admin;
 using AutomatRpa.Core.Host.Setup;
@@ -137,9 +138,12 @@ public sealed class CoreRuntime : IAsyncDisposable
         certificates = options.CertificateStore ?? new CoreCertificateStore(options.DataDirectory);
         var setupConnection = Open();
         Setup = new CoreSetup(options.DataDirectory, setupConnection, new AuditTrail(setupConnection, clock), certificates, protectors, clock);
+        var catalogConnection = Open();
+        Libraries = new LibraryCatalog(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock);
         context = new LocalAdminContext(options.ProductVersion, null, options.Maintenance)
         {
             Setup = Setup,
+            Catalog = Libraries,
             Configured = _ => StartOperationAsync(),
             Log = options.Log.WriteLine,
         };
@@ -159,6 +163,10 @@ public sealed class CoreRuntime : IAsyncDisposable
 
     /// <summary>The agent channel while the core operates; null otherwise.</summary>
     public AgentChannelService? AgentChannel { get; private set; }
+
+    /// <summary>The homologated library catalog of the installation (RF-024), changed only through the local
+    /// administration channel.</summary>
+    public LibraryCatalog Libraries { get; }
 
     /// <summary>The step type versions of the catalog while the core operates; null otherwise.</summary>
     public StepTypeStore? StepTypes { get; private set; }
@@ -281,7 +289,8 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var hub = new AgentSessionHub(sessions, ledger, new AgentStateHistory(sessions, clock), new RunStoreLogs(sessions, data), options.Sessions, clock, trail);
                 var credentials = new AgentCredentials(sessions, trail, clock);
                 var catalogConnection = Local();
-                var stepTypes = new StepTypeStore(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock);
+                var stepTypes = new StepTypeStore(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock,
+                    new LibraryCatalog(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock));
                 var channel = new AgentChannelService(hub, call =>
                     call.GetHttpContext().Connection.ClientCertificate is { } client ? CertificateFingerprints.Of(client) : null, credentials, stepTypes,
                     new RunStoreFiles(sessions, data, new AttemptFileLimits
@@ -332,7 +341,7 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var scheduling = new SchedulingLoop(
                     new RunDispatcher(queue, DispatchLimits.InstallerDefault(Environment.ProcessorCount)),
                     new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets, cancel: channel.CancelAsync,
-                        waits: new StepRunWaits(engineConnection)),
+                        waits: new StepRunWaits(engineConnection), config: new ConfigValues(engineConnection, clock)),
                     () => channel.CheckLostAsync(),
                     error => options.Log.WriteLine($"a scheduling pass failed: {error.GetType().Name}: {error.Message}"),
                     () =>
@@ -464,7 +473,7 @@ public sealed class CoreRuntime : IAsyncDisposable
 
     /// <summary>The product's resource routes (RF-017): flows and flow versions, runs, step runs, attempts, logs,
     /// the event stream (ADR-009), local users and role grants (RF-019), the configuration values and retention settings of an environment (RF-010),
-    /// persistent variables (RF-028), business calendars (RF-022), schedules (RF-007), the metrics and the detailed health (RF-015, RNF-006), each with its own connection; the hub of events lives as long as the core.</summary>
+    /// persistent variables (RF-028), business calendars (RF-022), schedules (RF-007), the homologated catalog and the step types (RF-024, RF-004), the metrics and the detailed health (RF-015, RNF-006), each with its own connection; the hub of events lives as long as the core.</summary>
     private Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder> ProductRoutes()
     {
         events ??= Api.RunEventHub.Start(DatabasePath, Setup.Current, clock);
@@ -480,8 +489,10 @@ public sealed class CoreRuntime : IAsyncDisposable
             new MailSettingsStore(monitoringConnection, () => Setup.Current()?.Id, clock), options.ProductVersion, clock);
         var scheduleConnection = Open();
         var schedules = new Api.ScheduleRouteServices(scheduleConnection, Setup.Current, clock) { Calendars = new Calendars(scheduleConnection, clock) };
+        var catalog = new Api.CatalogRouteServices(Open(), Setup.Current, options.DataDirectory, clock);
         return group =>
         {
+            Api.CatalogRoutes.Map(group, catalog);
             Api.RunRoutes.Map(group, runs);
             Api.FlowRoutes.Map(group, flows);
             Api.UserRoutes.Map(group, users);

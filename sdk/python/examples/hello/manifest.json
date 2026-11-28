@@ -1,0 +1,12 @@
+{
+  "manifest_version": 1,
+  "name": "example.hello",
+  "version": "1.0.0",
+  "description": "The official example of the SDK (RF-005, CA-005.1): greets a name and counts its letters.",
+  "contract_version": 1,
+  "runtime": { "language": "python", "version": "3.12" },
+  "entry_point": { "path": "main.py" },
+  "dependencies": [],
+  "inputs": { "name": { "type": "string", "required": true } },
+  "outputs": { "greeting": { "type": "string" }, "letters": { "type": "int" } }
+}

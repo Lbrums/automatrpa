@@ -287,6 +287,16 @@ public sealed class AttemptRunner(
 
     private StepResult Rewrite(StepResult result, FailureCategory category, string message)
     {
+        if (result.Outcome == Outcome.Failed)
+        {
+            // A failure that could not deliver its evidence stays the failure the step reported, without the files.
+            var plain = result.Clone();
+            plain.Files.Clear();
+            plain.ArtifactsJson = string.Empty;
+            store.Keep(plain);
+            return plain;
+        }
+
         var failed = new StepResult
         {
             ResultId = result.ResultId,
@@ -340,7 +350,10 @@ public sealed class AttemptRunner(
         }
 
         var succeeded = outcome.Outcome == Outcome.Succeeded;
-        if (!succeeded && outcome.FilesDirectory is { } unused && Directory.Exists(unused))
+        // A failure the step reported keeps the evidence it kept (CA-013.3, DEC-131); any other keeps no file.
+        var evidence = !succeeded && outcome.Outcome == Outcome.Failed && outcome.Files.Count > 0
+            && outcome.FailureCategory is FailureCategory.Transient or FailureCategory.Permanent;
+        if (!succeeded && !evidence && outcome.FilesDirectory is { } unused && Directory.Exists(unused))
         {
             Directory.Delete(unused, recursive: true);
         }
@@ -352,7 +365,7 @@ public sealed class AttemptRunner(
             Outcome = outcome.Outcome,
             OutputsJson = outcome.OutputsJson,
             StateJson = succeeded ? outcome.StateJson : string.Empty,
-            ArtifactsJson = succeeded ? outcome.ArtifactsJson : string.Empty,
+            ArtifactsJson = succeeded || evidence ? outcome.ArtifactsJson : string.Empty,
             FailureCategory = outcome.Outcome == Outcome.Failed ? outcome.FailureCategory : FailureCategory.Unspecified,
             Message = outcome.Message,
             FinishedAtUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
@@ -362,8 +375,12 @@ public sealed class AttemptRunner(
             result.Files.AddRange(outcome.Files);
             result.SpilledOutputs.AddRange(outcome.SpilledOutputs);
         }
+        else if (evidence)
+        {
+            result.Files.AddRange(outcome.Files);
+        }
 
-        store.Keep(result, succeeded ? outcome.FilesDirectory : null);
+        store.Keep(result, succeeded || evidence ? outcome.FilesDirectory : null);
         running.TryRemove(entry.Attempt.AttemptId, out _);
         await DeliverAsync(result).ConfigureAwait(false);
     }

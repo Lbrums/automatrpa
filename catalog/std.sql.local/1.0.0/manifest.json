@@ -1,0 +1,20 @@
+{
+  "manifest_version": 1,
+  "name": "std.sql.local",
+  "version": "1.0.0",
+  "contract_version": 1,
+  "description": "A SQL query over rows of earlier steps of the run, with bound parameters only, in an in-memory SQLite database of the attempt (RF-014, CA-014.3)",
+  "runtime": { "language": "python", "version": "3.12" },
+  "entry_point": { "path": "main.py" },
+  "idempotent": true,
+  "inputs": {
+    "tables": { "type": "object", "required": true, "description": "Table name and its rows: a list of objects by column name, such as the rows of std.table.read" },
+    "query": { "type": "string", "required": true, "description": "One SELECT or WITH statement; values come from parameters, as :name" },
+    "parameters": { "type": "object", "description": "The values of the query's :name parameters, always bound, never written into the text" }
+  },
+  "outputs": {
+    "columns": { "type": "list<string>" },
+    "rows": { "type": "list<object>" },
+    "row_count": { "type": "int" }
+  }
+}

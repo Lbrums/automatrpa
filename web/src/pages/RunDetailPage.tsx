@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Cell, Column, Link, Row, Table, TableBody, TableHeader } from 'react-aria-components';
-import type { Schemas } from '../api/client';
-import { queryKeys, runQuery, stepRunsQuery } from '../api/queries';
+import { ApiError, contentUrl, type Schemas } from '../api/client';
+import { queryKeys, runArtifactsQuery, runQuery, stepRunsQuery } from '../api/queries';
 import { useServices } from '../app/context';
 import { paths } from '../app/router';
 import {
@@ -107,6 +107,80 @@ function AttemptList({ runId, step }: { runId: string; step: StepRun }) {
   );
 }
 
+type Artifact = Schemas['Artifact'];
+
+/**
+ * The files the run kept, such as the screenshot of a failed page (CA-013.3). Names are the step's text (T-09);
+ * only a screenshot the core checked as a PNG is shown as an image, every other file is a download.
+ */
+export function ArtifactsSection({
+  runId,
+  query,
+}: {
+  runId: string;
+  query: ReturnType<typeof useRunArtifacts>;
+}) {
+  const t = useT();
+  let body;
+  if (query.isPending) body = <Loading />;
+  else if (query.data === undefined) {
+    const status = query.error instanceof ApiError ? query.error.status : undefined;
+    body =
+      status === 403 ? (
+        <p className="notice" role="note">
+          {t('artifacts.forbidden')}
+        </p>
+      ) : status === 410 ? (
+        <p className="notice" role="note">
+          {t('artifacts.purged')}
+        </p>
+      ) : (
+        <ErrorView error={query.error} onRetry={() => void query.refetch()} />
+      );
+  } else if (query.data.items.length === 0) body = <p className="muted">{t('artifacts.empty')}</p>;
+  else
+    body = (
+      <ul className="artifacts">
+        {query.data.items.map((artifact) => (
+          <ArtifactItem key={artifact.id} artifact={artifact} />
+        ))}
+      </ul>
+    );
+  return (
+    <section aria-labelledby={`artifacts-heading-${runId}`}>
+      <h2 id={`artifacts-heading-${runId}`}>{t('artifacts.heading')}</h2>
+      {body}
+    </section>
+  );
+}
+
+function ArtifactItem({ artifact }: { artifact: Artifact }) {
+  const t = useT();
+  const url = contentUrl('/artifacts/{artifactId}/content', artifact.id);
+  const preview = artifact.kind === 'screenshot' && artifact.mediaType === 'image/png';
+  return (
+    <li>
+      <span className="artifact-name">{artifact.name}</span>{' '}
+      <span className="muted">
+        {t(`artifactKind.${artifact.kind}`)} · {t('artifacts.size', { bytes: artifact.sizeBytes })}
+      </span>{' '}
+      <a href={url} download>
+        {t('artifacts.download', { name: artifact.name })}
+      </a>
+      {preview ? (
+        <figure>
+          <img src={url} alt={t('artifacts.screenshotAlt', { name: artifact.name })} className="screenshot" />
+        </figure>
+      ) : null}
+    </li>
+  );
+}
+
+export function useRunArtifacts(runId: string) {
+  const { client } = useServices();
+  return useQuery(runArtifactsQuery(client, runId));
+}
+
 /** GET /runs/{id} and GET /runs/{id}/step-runs, kept current by GET /events?run= (RF-015). */
 export function RunDetailPage({ runId }: { runId: string }) {
   const t = useT();
@@ -114,12 +188,13 @@ export function RunDetailPage({ runId }: { runId: string }) {
   const { client } = useServices();
   const run = useQuery(runQuery(client, runId));
   const steps = useQuery(stepRunsQuery(client, runId));
+  const artifacts = useRunArtifacts(runId);
   const mode = useLiveEvents({
     filters: { run: runId, environment: run.data?.environment },
     position: steps.data?.position,
     // Gated on having data: a failed refetch keeps the stream and the polling alive (ADR-009).
     ready: run.data !== undefined && steps.data !== undefined,
-    screenKeys: [queryKeys.run(runId), queryKeys.stepRuns(runId)],
+    screenKeys: [queryKeys.run(runId), queryKeys.stepRuns(runId), queryKeys.artifacts(runId)],
     // The run is read in parallel with the step runs, whose position starts the stream.
     refreshOnOpen: [queryKeys.run(runId)],
   });
@@ -192,6 +267,7 @@ export function RunDetailPage({ runId }: { runId: string }) {
           </Table>
         )}
       </section>
+      <ArtifactsSection runId={runId} query={artifacts} />
     </>
   );
 }

@@ -49,9 +49,17 @@ public enum TriggerKind
 /// (<c>runs.triggered_by_user_id</c>): a Developer controls only the runs they triggered (Q-AP.3).</param>
 /// <param name="ScheduleId">The schedule that fired the run (<c>runs.schedule_id</c>, RF-007), for a run of
 /// <see cref="TriggerKind.Schedule"/>.</param>
+/// <param name="Isolated">One step of the version to run alone, with its inputs (RF-025, CA-025.4), instead of the
+/// whole flow; only in the development environment.</param>
 public sealed record RunRequest(
     string EnvironmentId, string FlowId, string FlowVersionId, RunPriority Priority, TriggerKind Trigger, string TriggeredBy, string ParametersHash,
-    IReadOnlyList<RunParameterValue>? Parameters = null, string? TriggeredByUserId = null, string? ScheduleId = null);
+    IReadOnlyList<RunParameterValue>? Parameters = null, string? TriggeredByUserId = null, string? ScheduleId = null, IsolatedStep? Isolated = null);
+
+/// <summary>A step of a flow version run alone (RF-025, CA-025.4).</summary>
+/// <param name="NodeId">The step's id in the flow.</param>
+/// <param name="InputsJson">Its inputs, one JSON object in the value encoding (DEC-89), given or captured from an
+/// earlier step run; never a secret.</param>
+public sealed record IsolatedStep(string NodeId, string InputsJson);
 
 /// <summary>A run parameter: its name, its declared type and its value in the value encoding (DEC-89).</summary>
 public sealed record RunParameterValue(string Name, string Type, string ValueJson);

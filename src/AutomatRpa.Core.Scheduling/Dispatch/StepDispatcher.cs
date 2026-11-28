@@ -1,6 +1,7 @@
 using AutomatRpa.Abstractions.Attempts;
 using AutomatRpa.Abstractions.Runs;
 using AutomatRpa.Abstractions.Secrets;
+using AutomatRpa.Abstractions.Environments;
 using AutomatRpa.Core.Scheduling.Agents;
 using AutomatRpa.Protocol.Agent.V1;
 using Google.Protobuf;
@@ -37,8 +38,12 @@ public sealed record StepDispatchOptions
 /// tried again on the next pass, and the lease rules end the attempt if the agent never comes back.</remarks>
 public sealed class StepDispatcher(
     IRunEngine engine, AgentSessionHub hub, IStepTypeFacts stepTypes, Func<string, string, DispatchMessage, Task<bool>> send, StepDispatchOptions? options = null,
-    ISecretDelivery? secrets = null, Func<string, string, Task<bool>>? cancel = null, IStepRunWaits? waits = null)
+    ISecretDelivery? secrets = null, Func<string, string, Task<bool>>? cancel = null, IStepRunWaits? waits = null, IConfigValues? config = null)
 {
+    /// <summary>The configuration value of an environment that lists the folders the standard file steps may use
+    /// (RF-014, CA-014.4): a JSON array of absolute paths.</summary>
+    public const string AllowedPathsKey = "files_allowed_paths";
+
     private readonly StepDispatchOptions settings = options ?? new StepDispatchOptions();
     private readonly HashSet<string> cancelled = new(StringComparer.Ordinal);
 
@@ -138,6 +143,28 @@ public sealed class StepDispatcher(
         }
     }
 
+    /// <summary>The allowed folders of an environment; a value that is not an array of absolute paths gives none,
+    /// so a mistake narrows what the steps may touch, never widens it.</summary>
+    private IEnumerable<string> AllowedPaths(string environmentId)
+    {
+        if (config?.Values(environmentId).GetValueOrDefault(AllowedPathsKey) is not { } json)
+        {
+            return [];
+        }
+
+        try
+        {
+            return System.Text.Json.Nodes.JsonNode.Parse(json) is System.Text.Json.Nodes.JsonArray paths
+                && paths.All(p => p is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var text) && Path.IsPathFullyQualified(text))
+                ? [.. paths.Select(p => (string)p!).Take(64)]
+                : [];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
+
     private DispatchMessage Message(ReadyStep step)
     {
         var message = new DispatchMessage
@@ -151,6 +178,7 @@ public sealed class StepDispatcher(
             CancelGraceMs = (uint)settings.CancelGrace.TotalMilliseconds,
         };
         message.RequiredCapabilities.AddRange(step.Capabilities);
+        message.AllowedPaths.AddRange(AllowedPaths(step.EnvironmentId));
         return message;
     }
 }

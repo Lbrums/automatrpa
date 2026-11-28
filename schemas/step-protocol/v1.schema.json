@@ -75,6 +75,27 @@
           "description": "The step sends a heartbeat at least this often; silence for the attempt's heartbeat timeout ends it as a timeout (CA-004.5).",
           "type": "integer",
           "minimum": 1
+        },
+        "allowed_paths": {
+          "description": "Absolute folders outside the attempt directory that the environment's configuration allows the standard file steps to use (RF-014, CA-014.4); absent or empty: the attempt directory only. Added in M6, a compatible change.",
+          "type": "array",
+          "maxItems": 64,
+          "items": {"type": "string", "minLength": 1, "maxLength": 1024}
+        },
+        "browsers": {
+          "description": "The browsers of the homologated catalog the step type version depends on, each expanded in a folder the step reads and runs but cannot write (RF-013, CA-013.4, DEC-131); absent: none. Added in M6, a compatible change.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": ["name", "version", "path"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {"type": "string", "minLength": 1, "maxLength": 128},
+              "version": {"type": "string", "minLength": 1, "maxLength": 64},
+              "path": {"type": "string", "minLength": 1, "maxLength": 1024}
+            }
+          }
         }
       }
     },
@@ -217,7 +238,13 @@
         "type": { "const": "error" },
         "category": { "type": "string", "enum": ["transient", "permanent"] },
         "message": { "type": "string", "maxLength": 16384 },
-        "details": { "type": "object" }
+        "details": { "type": "object" },
+        "artifacts": {
+          "description": "Files the step kept as evidence of the failure (a screenshot of the page, a trace), kept with the attempt (RF-013, CA-013.3). Added in M6, a compatible change.",
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "$ref": "urn:automatrpa:schema:values:v1#/$defs/artifact" }
+        }
       }
     }
   }

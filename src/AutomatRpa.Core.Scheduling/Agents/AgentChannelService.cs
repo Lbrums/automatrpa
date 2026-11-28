@@ -144,21 +144,68 @@ public sealed class AgentChannelService(
         var (catalog, environmentId) = FileCaller(context);
         var opened = catalog.Open(environmentId, request.StepType?.Name ?? string.Empty, request.StepType?.Version ?? string.Empty, request.Path)
             ?? throw new RpcException(new Status(StatusCode.NotFound, "the step type version has no such file"));
-        await using var content = opened.Content;
+        await WriteChunksAsync(opened.Content, opened.File.SizeBytes, opened.File.Sha256, responseStream, context.CancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>RF-024, CA-024.3: the catalog files of a version of the calling agent's environment, nothing else;
+    /// a core whose catalog module does not offer them answers Unimplemented, as an older core does.</remarks>
+    public override Task<StepTypeLibraries> GetStepTypeLibraries(StepTypeRef request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var (catalog, environmentId) = LibraryCaller(context);
+        var found = catalog.Libraries(environmentId, request.Name, request.Version)
+            ?? throw new RpcException(new Status(StatusCode.NotFound, "the environment has no such step type version"));
+        var reply = new StepTypeLibraries { StepType = request };
+        reply.Files.AddRange(found.Select(l => new CatalogFileEntry { Kind = l.Kind, Name = l.Name, Version = l.Version, Sha256 = l.Sha256, SizeBytes = l.SizeBytes }));
+        return Task.FromResult(reply);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>CA-024.4: the catalog checks the stored bytes against the entry's hash before it serves them, and a
+    /// damaged file is refused with DataLoss; the agent checks them again on its side.</remarks>
+    public override async Task GetCatalogFile(CatalogFileRequest request, IServerStreamWriter<FileChunk> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(responseStream);
+        ArgumentNullException.ThrowIfNull(context);
+        var (catalog, environmentId) = LibraryCaller(context);
+        (System.IO.Stream Content, StepTypeLibrary Library)? opened;
+        try
+        {
+            opened = catalog.OpenLibrary(environmentId, request.StepType?.Name ?? string.Empty, request.StepType?.Version ?? string.Empty, request.Sha256);
+        }
+        catch (InvalidDataException damaged)
+        {
+            throw new RpcException(new Status(StatusCode.DataLoss, damaged.Message));
+        }
+
+        if (opened is not { } file)
+        {
+            throw new RpcException(new Status(StatusCode.NotFound, "the step type version needs no such catalog file"));
+        }
+
+        await WriteChunksAsync(file.Content, file.Library.SizeBytes, file.Library.Sha256, responseStream, context.CancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task WriteChunksAsync(System.IO.Stream source, long size, string sha256, IServerStreamWriter<FileChunk> responseStream, CancellationToken cancellation)
+    {
+        await using var content = source;
         var buffer = new byte[FileChunkBytes];
         long offset = 0;
         while (true)
         {
-            var read = await content.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, context.CancellationToken).ConfigureAwait(false);
-            var last = offset + read >= opened.File.SizeBytes || read == 0;
+            var read = await content.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellation).ConfigureAwait(false);
+            var last = offset + read >= size || read == 0;
             await responseStream.WriteAsync(new FileChunk
             {
                 Offset = offset,
                 Data = Google.Protobuf.ByteString.CopyFrom(buffer, 0, read),
                 Last = last,
-                Sha256 = last ? opened.File.Sha256 : string.Empty,
-                SizeBytes = offset == 0 ? opened.File.SizeBytes : 0,
-            }, context.CancellationToken).ConfigureAwait(false);
+                Sha256 = last ? sha256 : string.Empty,
+                SizeBytes = offset == 0 ? size : 0,
+            }, cancellation).ConfigureAwait(false);
             offset += read;
             if (last)
             {
@@ -228,6 +275,14 @@ public sealed class AgentChannelService(
 
             chunk = rest.Current;
         }
+    }
+
+    private (IStepTypeLibraries Catalog, string EnvironmentId) LibraryCaller(ServerCallContext context)
+    {
+        var (catalog, environmentId) = FileCaller(context);
+        return catalog is IStepTypeLibraries libraries
+            ? (libraries, environmentId)
+            : throw new RpcException(new Status(StatusCode.Unimplemented, "catalog files are not available on this core"));
     }
 
     private (IStepTypeFiles Catalog, string EnvironmentId) FileCaller(ServerCallContext context)

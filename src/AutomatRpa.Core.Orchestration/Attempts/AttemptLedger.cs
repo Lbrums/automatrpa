@@ -147,8 +147,9 @@ public sealed class AttemptLedger(
             }
             else if (result.Files is { Count: > 0 })
             {
-                // A failed attempt keeps none of its files.
-                DiscardFiles(tx, stepRunId, result.Attempt.AttemptId);
+                // A failed attempt keeps only the evidence the step kept, such as a screenshot (CA-013.3, DEC-131);
+                // its outputs and tables go.
+                KeepEvidence(tx, stepRunId, result);
             }
 
             var (attemptState, stepState, category) = result.Outcome switch
@@ -341,8 +342,42 @@ public sealed class AttemptLedger(
         {
             Log.FilesRefused(logger, result.Attempt.AttemptId, stepRunId, verdict.Cause, verdict.Details ?? "{}");
         }
+        else
+        {
+            Locate(tx, stepRunId, verdict.ArtifactIds);
+        }
 
         return verdict;
+    }
+
+    private void KeepEvidence(SqliteTransaction tx, string stepRunId, AttemptResult result)
+    {
+        if (result.Outcome == AttemptOutcome.Succeeded || RunDirectoryOf(tx, stepRunId) is not { } runDirectory
+            || !File.Exists(Path.Combine(runDirectory, RunStore.FileName)))
+        {
+            DiscardFiles(tx, stepRunId, result.Attempt.AttemptId);
+            return;
+        }
+
+        try
+        {
+            Locate(tx, stepRunId, AttemptFileIntake.StoreEvidence(runDirectory, stepRunId, result, clock.GetUtcNow()));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SqliteException)
+        {
+            // Evidence is a help to the operator, never a reason to lose the result.
+            Log.FilesRefused(logger, result.Attempt.AttemptId, stepRunId, "evidence_not_kept", "{}");
+        }
+    }
+
+    /// <summary>Records which run holds each artifact, so the API finds its file (DEC-131).</summary>
+    private void Locate(SqliteTransaction tx, string stepRunId, IReadOnlyList<string> artifactIds)
+    {
+        foreach (var id in artifactIds)
+        {
+            Execute(tx, "INSERT OR IGNORE INTO artifact_locations (artifact_id, run_id) SELECT @id, run_id FROM step_runs WHERE id = @step;",
+                ("@id", id), ("@step", stepRunId));
+        }
     }
 
     private void DiscardFiles(SqliteTransaction tx, string stepRunId, string attemptId)

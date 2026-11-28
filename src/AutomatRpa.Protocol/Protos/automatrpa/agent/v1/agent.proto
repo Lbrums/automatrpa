@@ -35,6 +35,14 @@ service AgentChannel {
   // the current attempt of the calling agent (rule 6), within the size limits of the Welcome, and only when the
   // bytes match the announced size and SHA-256. Sending the same file again replaces it.
   rpc PutAttemptFile(stream AttemptFileChunk) returns (AttemptFileAck);
+
+  // Catalog files of a step type version (RF-024, CA-024.3, CA-024.4; added in M6, a compatible change): the
+  // libraries it depends on with their whole closure (CA-024.7) and, once the catalog holds one, its Python
+  // interpreter. The agent asks for them with the version's files, builds a read-only environment from them and
+  // checks each file against its SHA-256 before use. A core without the catalog answers Unimplemented, and the
+  // agent runs the interpreter it is given, with no library (P-12).
+  rpc GetStepTypeLibraries(StepTypeRef) returns (StepTypeLibraries);
+  rpc GetCatalogFile(CatalogFileRequest) returns (stream FileChunk);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -266,6 +274,10 @@ message Dispatch {
   uint32 heartbeat_timeout_ms = 11;     // step without heartbeat for this long = timeout (CA-004.5)
   uint32 cancel_grace_ms = 12;          // time between a cancel request and a forced stop (CA-004.4)
   repeated string required_capabilities = 13;
+  // Folders outside the attempt directory the standard file steps may use (RF-014; added in M6, compatible):
+  // the environment's configuration value files_allowed_paths, absolute paths. Empty: the attempt directory only.
+  // The slot account's own rights still bound every step (ADR-006).
+  repeated string allowed_paths = 14;
 }
 
 // A credential delivered to one attempt (RF-011). The agent passes it to the step over stdin only, never
@@ -341,6 +353,26 @@ message FileChunk {
   bool last = 3;
   string sha256 = 4;    // set on the last chunk; the agent checks it before use (CA-024.4)
   int64 size_bytes = 5; // set on the first chunk
+}
+
+// The catalog files of a step type version, in the order the agent installs them.
+message StepTypeLibraries {
+  StepTypeRef step_type = 1;
+  repeated CatalogFileEntry files = 2;
+}
+
+message CatalogFileEntry {
+  string kind = 1;      // library (a wheel) or python (an interpreter archive), as in catalog_entries.kind
+  string name = 2;      // normalized project name (PEP 503), or the interpreter's name
+  string version = 3;
+  string sha256 = 4;    // the catalog entry's hash: the agent's own hash of the bytes must equal it (CA-024.4)
+  int64 size_bytes = 5;
+}
+
+// One catalog file, named by its hash, of a step type version the agent's environment has.
+message CatalogFileRequest {
+  StepTypeRef step_type = 1;
+  string sha256 = 2;
 }
 
 // One piece of an attempt file (PutAttemptFile). The first chunk carries the attempt, the path, the size and the

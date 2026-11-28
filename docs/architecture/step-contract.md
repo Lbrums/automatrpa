@@ -29,7 +29,7 @@ Ele também traz a versão do contrato de etapa e o ponto de entrada. É o JSON 
 - **Nome e versão.** O nome tem pontos (`http.request`), porque o fluxo usa `uses: tipo@versão` (ADR-005). A versão é semântica exata, sem faixas.
 - **Ambiente.** `runtime.language` é `python`, para as etapas do SDK (DEC-13), ou `executable`, para uma etapa sem SDK em outra linguagem (CA-004.2). A versão do Python precisa estar no catálogo (RF-024).
 - **Ponto de entrada.** É um caminho relativo dentro dos arquivos do tipo de etapa, nunca uma linha de comando. Assim, nada do manifesto passa por um interpretador de comandos (Q-ST.4).
-- **Dependências.** Bibliotecas do catálogo com versão exata (DEC-23), conferidas na publicação (CA-024.2).
+- **Dependências.** Bibliotecas do catálogo com versão exata (DEC-23), conferidas na publicação (CA-024.2). No agente, a etapa vê só a biblioteca padrão e as bibliotecas da versão, numa pasta que não pode escrever (DEC-129 provisória, CA-024.3).
 - **Idempotência.** Sem o campo, a etapa não é idempotente (DEC-22).
 - **Entradas e saídas.** Os nomes seguem a regra de identificador do fluxo (ADR-005). Os tipos são os do RF-004, com os nomes do formato do fluxo: `string`, `int`, `decimal`, `bool`, `datetime`, `object`, `table`, `artifact` e `list<...>` de qualquer um deles. Uma saída `table` declara as colunas, com nomes e tipos escalares. Com isso o core confere as linhas (CA-004.6) e cria a tabela da saída no `run.db`, com nome gerado (Modelo de dados, seção 7).
 - **Credenciais.** Cada uma declara os tipos de segredo que aceita, que são os valores de `secrets.type` do Modelo de dados. O fluxo liga cada credencial a um nome do cofre (ADR-005), e a etapa só recebe as que declarou (CA-004.7).
@@ -80,14 +80,14 @@ O transporte é o da ADR-007, Parte 2: uma mensagem JSON por linha.
 
 | Direção | Mensagem | Quando |
 | --- | --- | --- |
-| Agente → etapa | `start` | Primeira linha da entrada padrão. Traz o marcador (128 bits em hexadecimal), a versão do protocolo, o contexto (execução, etapa, tentativa, diretório, tempo restante, intervalo do sinal de vida), as entradas e as credenciais declaradas |
+| Agente → etapa | `start` | Primeira linha da entrada padrão. Traz o marcador (128 bits em hexadecimal), a versão do protocolo, o contexto (execução, etapa, tentativa, diretório, tempo restante, intervalo do sinal de vida e, opcionais, os caminhos permitidos às etapas padrão de arquivos, DEC-130, e os navegadores do catálogo da versão, DEC-131), as entradas e as credenciais declaradas |
 | Agente → etapa | `cancel` | Pedido de encerramento gracioso, com o prazo. Depois do prazo, o agente encerra o processo (CA-004.4). Fechar a entrada padrão significa "pare agora" |
 | Etapa → agente | `hello` | Primeira linha do protocolo, com a versão. Uma versão incompatível encerra a tentativa antes de começar (CA-004.3) |
 | Etapa → agente | `log` | Nível, mensagem e campos |
 | Etapa → agente | `progress` | Fração opcional de 0 a 1, com mensagem |
 | Etapa → agente | `heartbeat` | Pelo menos no intervalo do contexto. O silêncio pelo tempo configurado, contado a partir do `hello`, encerra a tentativa como "tempo esgotado" (CA-004.5); até o `hello`, vale o prazo de partida, igual ao prazo do sinal de vida e nunca menor que 1 minuto (DEC-95) |
 | Etapa → agente | `result` | Saídas na codificação acima, mais artefatos extras, como capturas e rastros |
-| Etapa → agente | `error` | Categoria `transient` ou `permanent`, mensagem e detalhes (Q-ST.2) |
+| Etapa → agente | `error` | Categoria `transient` ou `permanent`, mensagem e detalhes (Q-ST.2); opcional, os artefatos guardados antes da falha, como a captura da página (CA-013.3, DEC-131) |
 
 As credenciais chegam só no `start`. O agente mascara os valores delas em tudo o que a etapa escreve (CA-011.4) e as apaga ao fim da tentativa (RF-011).
 

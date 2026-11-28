@@ -509,7 +509,7 @@ public static class FlowRoutes
                 }
 
                 var publication = new FlowPublisher(connection, catalog, services.Clock, new EnvironmentKinds(connection)).Publish(new FlowPublishRequest(
-                    environment.Id, folder.Id, string.Empty, Encoding.UTF8.GetBytes(content), FlowOrigin.Api, caller.Username, Text(body, "message"),
+                    environment.Id, folder.Id, string.Empty, Encoding.UTF8.GetBytes(content), caller.CsrfToken is null ? FlowOrigin.Api : FlowOrigin.Ide, caller.Username, Text(body, "message"),
                     FlowPublishTarget.NewFlow));
                 if (publication.Diagnostics.Count > 0)
                 {
@@ -691,7 +691,7 @@ public static class FlowRoutes
                 }
 
                 var publication = new FlowPublisher(connection, catalog, services.Clock, new EnvironmentKinds(connection)).Publish(new FlowPublishRequest(
-                    flow.EnvironmentId, flow.FolderId, flow.Key + ".flow.yaml", Encoding.UTF8.GetBytes(content), FlowOrigin.Api, caller.Username,
+                    flow.EnvironmentId, flow.FolderId, flow.Key + ".flow.yaml", Encoding.UTF8.GetBytes(content), caller.CsrfToken is null ? FlowOrigin.Api : FlowOrigin.Ide, caller.Username,
                     Text(body, "message"), FlowPublishTarget.ExistingFlow, flow.Id));
                 if (publication.Diagnostics.Count > 0)
                 {

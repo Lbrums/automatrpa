@@ -15,6 +15,8 @@ public static class PlatformMigrations
     [
         new(1, "initial schema", Resource("0001_initial_schema.sql")),
         new(2, "durable local login failure windows", Resource("0002-login-windows.sql")),
+        new(3, "artifact locations", Resource("0003-artifact-locations.sql")),
+        new(4, "isolated step runs", Resource("0004-isolated-step.sql")),
     ];
 
     private static string Resource(string name)

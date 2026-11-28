@@ -40,6 +40,8 @@ O protocolo da PoC era descartável (DEC-50). Estas são as diferenças, cada um
 - **Arquivos do tipo de etapa.** `GetStepTypeFiles` e `GetStepTypeFile` entregam o manifesto e os arquivos de uma versão. O agente recalcula o *hash* antes de usar (CA-024.4, Q-AG.3).
 - **Credenciais.** `Dispatch.credentials` leva só as credenciais que a etapa declara e que o fluxo pode usar (RF-011, CA-004.7, Q-AG.4).
 - **Prazos da tentativa.** O `Dispatch` traz o tempo limite (RF-003), o tempo sem sinal de vida da etapa (CA-004.5) e o prazo entre o pedido de cancelamento e o encerramento à força (CA-004.4).
+- **Caminhos permitidos.** `Dispatch.allowed_paths` (campo 14, compatível) traz as pastas fora do diretório da tentativa que o valor de configuração `files_allowed_paths` do ambiente permite às etapas padrão de arquivos; o agente as repassa no contexto do `start` (RF-014, CA-014.4, DEC-130, provisória).
+- **Navegadores e evidência.** Um navegador do catálogo (`kind` `browser` nas dependências) chega pelo mesmo `GetStepTypeLibraries`/`GetCatalogFile` das bibliotecas; o agente o expande numa pasta só de leitura e o nomeia no contexto do `start`. Uma falha `transient` ou `permanent` leva no `StepResult` os arquivos guardados pela etapa (`artifacts_json` e arquivos, como no sucesso), que o core registra como evidência da tentativa sem mudar a categoria (RF-013, CA-013.3, DEC-131, provisória).
 - **Enumerações.** Categorias de falha (RF-003), motivos de recusa, de rejeição e de cancelamento.
 - **Sem a interface de controle da PoC.** O `PocAdmin` servia só ao experimento. O produto dispara execuções pela API pública (RF-017) e administra pelo canal local (ADR-013).
 
@@ -77,6 +79,21 @@ algarismos hexadecimais minúsculos, sem prefixo. O tamanho é decimal invariant
 O resultado é `sha256:` seguido do SHA-256 desse texto em hexadecimal minúsculo. A versão textual
 permite introduzir outro formato explicitamente no futuro. Os caminhos obedecem à DEC-109 provisória;
 o catálogo recusa duplicatas sem distinguir maiúsculas antes do cálculo.
+
+### 4.2 Arquivos do catálogo de uma versão (DEC-129 provisória)
+
+Duas chamadas compatíveis, acrescentadas no M6, levam ao agente o que uma versão de tipo de etapa
+usa do catálogo homologado (RF-024): `GetStepTypeLibraries(StepTypeRef)` devolve a lista
+`CatalogFileEntry` (tipo `library` ou `python`, nome, versão, SHA-256 e tamanho), com o fechamento
+das dependências (CA-024.7) e o interpretador catalogado primeiro; `GetCatalogFile` entrega um
+arquivo da lista, pelo hash, em `FileChunk`. O core só responde por versões do ambiente do agente
+do certificado e confere os bytes guardados antes de enviá-los (`DATA_LOSS` quando não batem).
+Um core sem catálogo responde `UNIMPLEMENTED`, e o agente segue com o interpretador que recebeu.
+
+O agente guarda a lista com a versão e, antes de usá-la, confere tamanho e hash de cada arquivo no
+próprio disco (CA-024.4); monta um ambiente só de leitura por conjunto de bibliotecas e roda a
+etapa Python com `-I -S` e um script de partida que acrescenta esse ambiente ao `sys.path` depois da
+biblioteca padrão (CA-024.3).
 
 ### Cadastro e renovação da credencial (DEC-94)
 

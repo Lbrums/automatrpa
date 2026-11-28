@@ -1,0 +1,6 @@
+# The PostgreSQL driver for the tests of std.sql.postgresql against a throwaway PostgreSQL server (RF-014, CA-014.3;
+# DEC-40): installed by the python-sdk job on Linux, never shipped with the SDK or the step, which imports it only
+# when it runs (on an agent it comes from the homologated catalog, RF-024). The same version the step declares.
+# Pinned with hashes in requirements-sql.txt (RNF-012):
+#   uv pip compile requirements-sql.in --generate-hashes --python-version 3.12 --universal --exclude-newer 2026-11-20 -o requirements-sql.txt
+pg8000==1.31.6

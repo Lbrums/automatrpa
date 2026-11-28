@@ -33,6 +33,9 @@ public sealed record LocalAdminContext(string ProductVersion, VaultStore? Vault,
     /// the result and opens the vault and the agent channel. A failure here never fails the setup call.</summary>
     public Func<SetupResult, Task>? Configured { get; init; }
 
+    /// <summary>The homologated library catalog (RF-024), or null when this process does not offer it.</summary>
+    public AutomatRpa.Core.Catalog.Libraries.LibraryCatalog? Catalog { get; init; }
+
     /// <summary>The core's log, for what the channel cannot report in a response.</summary>
     public Action<string>? Log { get; init; }
 }
@@ -203,6 +206,207 @@ public sealed class LocalAdminService(LocalAdminContext core, ExclusiveCommands 
 
         return Task.FromResult(Describe(certificate));
     }
+
+    /// <summary>Largest upload of one operation, in bytes.</summary>
+    public const long MaxUploadBytes = 4L * 1024 * 1024 * 1024;
+
+    /// <inheritdoc />
+    public override async Task<CatalogEntries> ApproveCatalogPackages(IAsyncStreamReader<CatalogUpload> requestStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(requestStream);
+        ArgumentNullException.ThrowIfNull(context);
+        var catalog = Catalog();
+        using var command = exclusive.TryEnter("catalog")
+            ?? throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, $"another exclusive command is running: {exclusive.Running}"));
+        var folder = catalog.NewUploadFolder();
+        try
+        {
+            var packages = new List<(CatalogPackageHeader Header, string Path)>();
+            FileStream? current = null;
+            long total = 0;
+            try
+            {
+                while (await requestStream.MoveNext(context.CancellationToken).ConfigureAwait(false))
+                {
+                    var part = requestStream.Current;
+                    if (part.PartCase == CatalogUpload.PartOneofCase.Package)
+                    {
+                        if (packages.Count >= AutomatRpa.Core.Catalog.Libraries.LibraryCatalog.MaxPackages)
+                        {
+                            throw Invalid($"an operation has at most {AutomatRpa.Core.Catalog.Libraries.LibraryCatalog.MaxPackages} packages");
+                        }
+
+                        Close(current, packages);
+                        var path = Path.Combine(folder, packages.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        current = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                        packages.Add((part.Package, path));
+                    }
+                    else if (part.PartCase == CatalogUpload.PartOneofCase.Chunk)
+                    {
+                        if (current is null)
+                        {
+                            throw Invalid("the bytes of a package come after its header");
+                        }
+
+                        total += part.Chunk.Length;
+                        if (total > MaxUploadBytes || current.Length + part.Chunk.Length > AutomatRpa.Core.Catalog.Libraries.LibraryCatalog.MaxFileBytes)
+                        {
+                            throw Invalid("the upload is too large");
+                        }
+
+                        part.Chunk.WriteTo(current);
+                    }
+                }
+
+                Close(current, packages);
+                current = null;
+            }
+            finally
+            {
+                current?.Dispose();
+            }
+
+            if (packages.Count == 0)
+            {
+                throw Invalid("the upload has no package");
+            }
+
+            var actor = Actor(context);
+            try
+            {
+                var entries = await Task.Run(() => catalog.Approve(
+                    [.. packages.Select(p => new AutomatRpa.Core.Catalog.Libraries.CatalogPackage(p.Header.Kind, p.Header.FileName, p.Path, p.Header.SourceKind, Empty(p.Header.Source),
+                        Empty(p.Header.Name), Empty(p.Header.Version), Empty(p.Header.License), Empty(p.Header.ExpectedSha256)))], actor), CancellationToken.None).ConfigureAwait(false);
+                return Describe(entries);
+            }
+            catch (ArgumentException invalid)
+            {
+                throw Invalid(Sentence(invalid));
+            }
+            catch (AutomatRpa.Core.Catalog.Libraries.CatalogRefusedException refused)
+            {
+                throw Refused(refused);
+            }
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (IOException)
+            {
+                core.Log?.Invoke($"could not delete the upload folder {folder}");
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public override Task<RemoveCatalogEntryResponse> RemoveCatalogEntry(RemoveCatalogEntryRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        try
+        {
+            return Catalog().Remove(request.Kind, request.Name, request.Version, Actor(context))
+                ? Task.FromResult(new RemoveCatalogEntryResponse())
+                : throw new RpcException(new Grpc.Core.Status(StatusCode.NotFound, "no catalog entry with that kind, name and version"));
+        }
+        catch (AutomatRpa.Core.Catalog.Libraries.CatalogRefusedException refused)
+        {
+            throw Refused(refused);
+        }
+    }
+
+    /// <inheritdoc />
+    public override Task<CatalogEntries> ListCatalog(ListCatalogRequest request, ServerCallContext context) =>
+        Task.FromResult(Describe(Catalog().Entries()));
+
+    /// <inheritdoc />
+    public override async Task<ImportCatalogVulnerabilitiesResponse> ImportCatalogVulnerabilities(IAsyncStreamReader<VulnerabilityBatch> requestStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(requestStream);
+        ArgumentNullException.ThrowIfNull(context);
+        var catalog = Catalog();
+        var actor = Actor(context);
+        uint advisories = 0;
+        uint matches = 0;
+        while (await requestStream.MoveNext(context.CancellationToken).ConfigureAwait(false))
+        {
+            var batch = requestStream.Current;
+            try
+            {
+                matches += (uint)catalog.ImportVulnerabilities([.. batch.Advisories], batch.Source, actor).Count;
+            }
+            catch (ArgumentException invalid)
+            {
+                throw Invalid(Sentence(invalid));
+            }
+
+            advisories += (uint)batch.Advisories.Count;
+        }
+
+        return new ImportCatalogVulnerabilitiesResponse { Advisories = advisories, Matches = matches };
+    }
+
+    private static void Close(FileStream? current, List<(CatalogPackageHeader Header, string Path)> packages)
+    {
+        if (current is null)
+        {
+            return;
+        }
+
+        var size = current.Length;
+        current.Flush(flushToDisk: true);
+        current.Dispose();
+        var header = packages[^1].Header;
+        if (header.Size != (ulong)size)
+        {
+            throw Invalid($"'{header.FileName}' announced {header.Size} bytes and sent {size}");
+        }
+    }
+
+    private static string? Empty(string text) => text.Length == 0 ? null : text;
+
+    private static RpcException Invalid(string message) => new(new Grpc.Core.Status(StatusCode.InvalidArgument, message));
+
+    private static RpcException Refused(AutomatRpa.Core.Catalog.Libraries.CatalogRefusedException refused) =>
+        new(new Grpc.Core.Status(StatusCode.FailedPrecondition, refused.Missing.Count == 0 ? refused.Message : refused.Message + ": " + string.Join("; ", refused.Missing)));
+
+    private static CatalogEntries Describe(IEnumerable<AutomatRpa.Core.Catalog.Libraries.CatalogEntry> entries)
+    {
+        var response = new CatalogEntries();
+        foreach (var entry in entries)
+        {
+            var info = new CatalogEntryInfo
+            {
+                Id = entry.Id,
+                Kind = entry.Kind,
+                Name = entry.Name,
+                Version = entry.Version,
+                Sha256 = entry.Sha256,
+                License = entry.License ?? string.Empty,
+                SourceKind = entry.SourceKind,
+                Source = entry.Source ?? string.Empty,
+                ApprovedBy = entry.ApprovedBy,
+                ApprovedAtUnixMs = entry.ApprovedAt.ToUnixTimeMilliseconds(),
+            };
+            info.DependsOn.AddRange(entry.DependsOn);
+            info.Vulnerabilities.AddRange(entry.Vulnerabilities.Select(v => new CatalogVulnerabilityInfo
+            {
+                AdvisoryId = v.AdvisoryId,
+                Severity = v.Severity,
+                Summary = v.Summary ?? string.Empty,
+                Source = v.Source,
+            }));
+            response.Entries.Add(info);
+        }
+
+        return response;
+    }
+
+    private AutomatRpa.Core.Catalog.Libraries.LibraryCatalog Catalog() =>
+        core.Catalog ?? throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, "the catalog is not available in this process"));
 
     private CoreSetup Setup() =>
         core.Setup ?? throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, "the initial setup is not available in this process"));

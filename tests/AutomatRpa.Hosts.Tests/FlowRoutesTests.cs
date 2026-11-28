@@ -336,7 +336,8 @@ public sealed partial class FlowRoutesTests : IAsyncDisposable
         var first = created.Body["activeVersion"]!;
         Assert.Equal(("billing", "development", folderA, 1), ((string)created.Body["key"]!, (string)created.Body["environment"]!, (string)created.Body["folderId"]!, (int)first["number"]!));
         Assert.Equal($"/api/v1/flows/{flowId}", created.Response.Headers.Location!.OriginalString);
-        Assert.Equal("api", (string?)first["origin"]);
+        // A version saved from a browser session is the IDE's (RF-025); a bearer token's stays api.
+        Assert.Equal("ide", (string?)first["origin"]);
         Assert.Matches("^sha256:[0-9a-f]{64}$", (string)first["contentHash"]!);
 
         var second = await Send(developer, HttpMethod.Post, $"flows/{flowId}/versions", new { content = Flow("billing", "https://y.example") });

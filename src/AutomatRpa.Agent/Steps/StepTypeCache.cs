@@ -19,6 +19,14 @@ public interface IStepTypeSource
     /// <summary>Copies a file of a version to <paramref name="destination"/>.</summary>
     /// <returns>The SHA-256 the core announced on the last chunk.</returns>
     Task<string> CopyAsync(StepTypeRef stepType, string path, Stream destination, CancellationToken cancellation);
+
+    /// <summary>The catalog files of a version (RF-024): none from a source without the catalog.</summary>
+    Task<IReadOnlyList<CatalogFileEntry>> LibrariesAsync(StepTypeRef stepType, CancellationToken cancellation) =>
+        Task.FromResult<IReadOnlyList<CatalogFileEntry>>([]);
+
+    /// <summary>Copies a catalog file of a version to <paramref name="destination"/>.</summary>
+    Task CopyLibraryAsync(StepTypeRef stepType, string sha256, Stream destination, CancellationToken cancellation) =>
+        throw new NotSupportedException("this source has no catalog files");
 }
 
 /// <summary><see cref="IStepTypeSource"/> over the agent channel, with the agent's credential.</summary>
@@ -45,6 +53,24 @@ public sealed class CoreStepTypeSource(AgentCredentialManager credentials) : ISt
 
             return sha256;
         });
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<CatalogFileEntry>> LibrariesAsync(StepTypeRef stepType, CancellationToken cancellation) =>
+        credentials.CallCoreAsync<IReadOnlyList<CatalogFileEntry>>(async client =>
+            [.. (await client.GetStepTypeLibrariesAsync(stepType, cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false)).Files]);
+
+    /// <inheritdoc />
+    public Task CopyLibraryAsync(StepTypeRef stepType, string sha256, Stream destination, CancellationToken cancellation) =>
+        credentials.CallCoreAsync(async client =>
+        {
+            using var call = client.GetCatalogFile(new CatalogFileRequest { StepType = stepType, Sha256 = sha256 }, cancellationToken: cancellation);
+            await foreach (var chunk in call.ResponseStream.ReadAllAsync(cancellation).ConfigureAwait(false))
+            {
+                await destination.WriteAsync(chunk.Data.Memory, cancellation).ConfigureAwait(false);
+            }
+
+            return true;
+        });
 }
 
 /// <summary>The step type versions on the agent's disk (RF-024, CA-024.4): each version is fetched from the core
@@ -54,11 +80,13 @@ public sealed class CoreStepTypeSource(AgentCredentialManager credentials) : ISt
 /// entry file for <c>executable</c>; never a command line.</summary>
 /// <param name="root">The cache folder. Step processes read it and must not write it.</param>
 /// <param name="source">Where the files come from.</param>
-/// <param name="python">The Python interpreter of <c>python</c> step types. Until the library catalog reaches
-/// the agent (RF-024, M6) it is the one the administrator names.</param>
+/// <param name="python">The Python interpreter of <c>python</c> step types whose version has no cataloged
+/// interpreter: the one the administrator names (P-12).</param>
 public sealed class StepTypeCache(string root, IStepTypeSource source, string? python) : IStepProgramResolver
 {
     private const string Complete = ".complete";
+    private const string LibrariesFile = "libraries.json";
+    private readonly CatalogEnvironments catalog = new(Path.Combine(root, "catalog"), source);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> gates = new(StringComparer.Ordinal);
 
     /// <summary>The folder of a content hash.</summary>
@@ -76,24 +104,31 @@ public sealed class StepTypeCache(string root, IStepTypeSource source, string? p
         }
 
         var folder = Folder(stepType.ContentHash);
-        if (File.Exists(Path.Combine(folder, Complete)))
+        if (!File.Exists(Path.Combine(folder, Complete)))
         {
-            return;
-        }
-
-        var gate = gates.GetOrAdd(stepType.ContentHash, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(cancellation).ConfigureAwait(false);
-        try
-        {
-            if (!File.Exists(Path.Combine(folder, Complete)))
+            var gate = gates.GetOrAdd(stepType.ContentHash, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync(cancellation).ConfigureAwait(false);
+            try
             {
-                await FetchAsync(stepType, folder, cancellation).ConfigureAwait(false);
+                if (!File.Exists(Path.Combine(folder, Complete)))
+                {
+                    await FetchAsync(stepType, folder, cancellation).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                gate.Release();
             }
         }
-        finally
-        {
-            gate.Release();
-        }
+
+        // Its environment from the catalog (RF-024): built once per set of files, checked before it is built.
+        await catalog.EnsureAsync(stepType, Libraries(folder), cancellation).ConfigureAwait(false);
+    }
+
+    private static IReadOnlyList<CatalogFileEntry> Libraries(string folder)
+    {
+        var path = Path.Combine(folder, LibrariesFile);
+        return File.Exists(path) ? CatalogEnvironments.Deserialize(File.ReadAllText(path)) : [];
     }
 
     private async Task FetchAsync(StepTypeRef stepType, string folder, CancellationToken cancellation)
@@ -116,6 +151,8 @@ public sealed class StepTypeCache(string root, IStepTypeSource source, string? p
             throw new StepTypeException($"the files of {stepType.Name} {stepType.Version} do not match the content hash of the dispatch (CA-024.4)");
         }
 
+        var libraries = await catalog.ListAsync(stepType, cancellation).ConfigureAwait(false);
+
         var staging = folder + "." + Guid.NewGuid().ToString("N") + ".fetch";
         try
         {
@@ -135,7 +172,7 @@ public sealed class StepTypeCache(string root, IStepTypeSource source, string? p
                 {
                     try
                     {
-                        await source.CopyAsync(stepType, file.Path, new Limited(stream, file.SizeBytes), cancellation).ConfigureAwait(false);
+                        await source.CopyAsync(stepType, file.Path, new LimitedStream(stream, file.SizeBytes), cancellation).ConfigureAwait(false);
                     }
                     catch (Exception e) when (e is CredentialException or RpcException or IOException)
                     {
@@ -156,6 +193,7 @@ public sealed class StepTypeCache(string root, IStepTypeSource source, string? p
             }
 
             await File.WriteAllTextAsync(Path.Combine(staging, "manifest.json"), listing.ManifestJson, cancellation).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(staging, LibrariesFile), CatalogEnvironments.Serialize(libraries), cancellation).ConfigureAwait(false);
             await File.WriteAllTextAsync(Path.Combine(staging, Complete), stepType.ContentHash, cancellation).ConfigureAwait(false);
             if (Directory.Exists(folder))
             {
@@ -201,59 +239,22 @@ public sealed class StepTypeCache(string root, IStepTypeSource source, string? p
         var outputs = (manifest?["outputs"] as JsonObject)?
             .Where(o => o.Value is JsonObject d && d["type"] is JsonValue)
             .ToDictionary(o => o.Key, o => (string?)o.Value!["type"] ?? string.Empty, StringComparer.Ordinal);
+        var libraries = Libraries(folder);
         return language switch
         {
             // -I: the environment and the user's site packages stay out of the step (CA-024.3).
-            "python" => new StepProgram(python ?? throw new StepTypeException("this agent has no Python interpreter configured for python step types"), ["-I", file], outputs),
+            "python" when libraries.Count == 0 => new StepProgram(python ?? throw new StepTypeException("this agent has no Python interpreter configured for python step types"), ["-I", file], outputs),
+            // With the catalog: -S also leaves out the interpreter's site packages; the step sees the standard library
+            // and its own libraries only, from a folder it cannot write (CA-024.3).
+            "python" => CatalogProgram(catalog.Resolve(libraries), file, outputs),
             "executable" => new StepProgram(file, [], outputs),
             _ => throw new StepTypeException($"the runtime '{language}' of {dispatch.StepType.Name} is not one this agent runs"),
         };
     }
 
-    /// <summary>Refuses to write more than the size the listing announced.</summary>
-    private sealed class Limited(Stream inner, long limit) : Stream
-    {
-        private long written;
-
-        public override bool CanRead => false;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => true;
-
-        public override long Length => written;
-
-        public override long Position { get => written; set => throw new NotSupportedException(); }
-
-        public override void Flush() => inner.Flush();
-
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count)
-        {
-            Count(count);
-            inner.Write(buffer, offset, count);
-        }
-
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            Count(buffer.Length);
-            return inner.WriteAsync(buffer, cancellationToken);
-        }
-
-        private void Count(int count)
-        {
-            written += count;
-            if (written > limit)
-            {
-                throw new IOException("the file is larger than its listing says");
-            }
-        }
-    }
+    private StepProgram CatalogProgram(CatalogEnvironment environment, string file, IReadOnlyDictionary<string, string>? outputs) =>
+        new(environment.Interpreter ?? python ?? throw new StepTypeException("this agent has no Python interpreter configured for python step types"),
+            ["-I", "-S", catalog.Bootstrap, environment.Site ?? string.Empty, file], outputs, environment.Browsers);
 }
 
 /// <summary>A step type version cannot be used: the start of the attempt is refused (ADR-007, rule 9).</summary>

@@ -12,7 +12,7 @@
     <ProjectReference Include="..\..\src\AutomatRpa.Agent\AutomatRpa.Agent.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Steps\*.py" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Steps\*.py;Steps\*.js" CopyToOutputDirectory="PreserveNewest" />
     <!-- The SDK as a step finds it next to sdk_step.py (CA-004.1). -->
     <None Include="..\..\sdk\python\src\automatrpa\*.py" Link="Steps\sdk\automatrpa\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -7,6 +7,46 @@ requirements, decisions and criteria stay where `docs/README.md` says.
 
 Last update: 28/11/2026.
 
+## Current state (28/11/2026, later): M6 in progress
+
+- Branch `claude/project-thread-ncum3g`, restarted from `main` after the M5 close. Done for M6:
+  - CA-004.2: a minimal Node.js step without SDK passes the conformance suite unchanged;
+  - #125 homologated catalog (DEC-128, DEC-129, provisional): PEP 440/508 parsing and Windows markers,
+    wheel METADATA, closure check (CA-024.7), hash checks (CA-024.4), OSV import, admin channel RPCs and
+    the `catalog` CLI commands; read-only catalog and step type routes in the public API with 405
+    `catalog.local_only` (CA-024.1) and ZIP publication with the missing dependencies (CA-024.2);
+    distribution to the agent over `GetStepTypeLibraries` and `GetCatalogFile`, a read-only environment
+    per set of wheels, Python run with `-I -S` and the bootstrap (CA-024.3); P-12 ends when the catalog
+    holds an interpreter;
+  - #126 local SDK (CA-005.1 to 4): `python -m automatrpa new|run|check|validate|publish`, the example
+    `examples/hello`, and the CLI commands `step-type publish|list` and `catalog export`;
+  - #127 standard library and encodings (DEC-130, provisional; CA-014.1 to 5, RNF-008): `std.http.request`,
+    `std.files.operation`, `std.table.read`, `std.table.write`, `std.sql.local` and `std.mail.send`, the SDK
+    modules `files` and `tabular`, the environment's `files_allowed_paths` carried in `Dispatch.allowed_paths`;
+    pytest tests with doubles (HTTP, HTTPS and SMTP servers) are now read by the traceability check
+    (`test_ca_ttt_n_...`). Pending in RF-014: SQL on external databases (drivers in the catalog), XLSX with a
+    password and persistent flow tables in the local SQL.
+  - #128 browser and evidence (DEC-131, provisional; CA-013.2 to 5): kept files of a failed attempt as its
+    evidence, `artifact_locations` (migration 3), the artifact routes and the run screen's files section,
+    browsers of the catalog expanded by the agent and named in `context.browsers`, the SDK module
+    `automatrpa.browser` (fresh context per attempt, failure screenshot, trace stopped before a secret, session
+    from a vault `generic` secret); CA-013.2 runs real Chromium in the python-sdk job on Linux
+    (`requirements-browser.txt`). CA-013.1 stays with the M3 demonstration on Windows.
+  - #129 web IDE (DEC-132, provisional; CA-025.1 to 6): `POST /step-executions` runs one step of a version
+    alone in development (`runs.isolated_node_id`, migration 4; inputs given or captured from an earlier step
+    run), versions created by a cookie session have origin `ide`, the IDE screens (`/ide/flows/new`,
+    `/ide/flows/{id}`, `/ide/step-types/new`) with the lazy CodeMirror editor, the core's diagnostics,
+    completion from the flow schema, the catalog and the manifests, runs of the flow or of one step and the
+    run's screenshots; a Playwright test types a flow in real Chromium under the reference CSP.
+  - SQL on external databases (DEC-133, provisional; RF-014, DEC-40): `std.sql.postgresql` and
+    `std.sql.sqlserver` with drivers of the catalog, bound `:name` parameters and TLS always; PostgreSQL tested
+    against a real throwaway server in the python-sdk job on Linux, SQL Server through a double of its driver.
+- Next: #130 (close, version 0.4). Then the PR with manual CI.
+- Not verified on Windows: the slot ACL of the catalog folder (inherited from the step type cache), the
+  embeddable interpreter and Chromium's sandbox under the slot's Low integrity; to check on Windows Server 2022 and 2025 in CI or an Azure VM (student
+  subscription, authorized 28/11/2026 with a spending-conscious use).
+- Human actions pending: confirm DEC-120 to DEC-133 and the test-only license reviews of pg8000 and scramp; push the tags `v0.2.0` and `v0.3.0`.
+
 ## Current state (28/11/2026): M5 delivered
 
 - PR #123 merged (`447c96c`) after CI run 129 of `build` went green on Linux, Windows Server 2022 and 2025

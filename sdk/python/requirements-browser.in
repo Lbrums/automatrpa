@@ -1,0 +1,6 @@
+# Playwright for the browser tests of the SDK (RF-013, CA-013.2; DEC-131): installed by the python-sdk job on Linux
+# next to the development tools, never shipped with the SDK, whose browser helper imports it only when a step uses
+# it (on an agent it comes from the homologated catalog). The same version as the M3 demonstration.
+# Pinned with hashes in requirements-browser.txt (RNF-012):
+#   uv pip compile requirements-browser.in --generate-hashes --python-version 3.12 --universal --exclude-newer 2026-11-20 -o requirements-browser.txt
+playwright==1.64.1

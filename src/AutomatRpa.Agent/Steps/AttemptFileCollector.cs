@@ -50,7 +50,7 @@ internal static class AttemptFileCollector
     {
         if (outcome.Outcome != Outcome.Succeeded)
         {
-            return outcome;
+            return Evidence(outcome, workDir, staging, limits);
         }
 
         JsonObject outputs;
@@ -163,6 +163,62 @@ internal static class AttemptFileCollector
             FilesDirectory = staging,
             SpilledOutputs = spilled,
         };
+    }
+
+    /// <summary>The files a failed step kept as evidence (RF-013, CA-013.3, DEC-131), such as the page's screenshot,
+    /// checked like any file of a result. A file that breaks a rule is left out with the others kept: evidence
+    /// never changes how the attempt failed.</summary>
+    private static StepOutcome Evidence(StepOutcome outcome, string workDir, string staging, AttemptFileLimits limits)
+    {
+        if (outcome.FailureCategory is not (FailureCategory.Transient or FailureCategory.Permanent) || string.IsNullOrEmpty(outcome.ArtifactsJson))
+        {
+            return outcome with { ArtifactsJson = string.Empty };
+        }
+
+        JsonArray kept;
+        try
+        {
+            kept = JsonNode.Parse(outcome.ArtifactsJson) as JsonArray ?? [];
+        }
+        catch (JsonException)
+        {
+            return outcome with { ArtifactsJson = string.Empty };
+        }
+
+        var root = Path.GetFullPath(workDir);
+        var files = new Dictionary<string, FileEntry>(StringComparer.Ordinal);
+        var values = new JsonArray();
+        long total = 0;
+        foreach (var item in kept)
+        {
+            var path = PathOf(item);
+            if (files.ContainsKey(path) || Source(root, path) is not { } source)
+            {
+                continue;
+            }
+
+            var size = new FileInfo(source).Length;
+            if (size > limits.MaxFileBytes || total + size > limits.MaxAttemptBytes)
+            {
+                continue;
+            }
+
+            Directory.CreateDirectory(staging);
+            var entry = Copy(source, Target(staging, path), path);
+            if (entry.SizeBytes > limits.MaxFileBytes || total + entry.SizeBytes > limits.MaxAttemptBytes)
+            {
+                File.Delete(Target(staging, path));
+                continue;
+            }
+
+            total += entry.SizeBytes;
+            files[path] = entry;
+            values.Add(item!.DeepClone());
+        }
+
+        return files.Count == 0
+            ? outcome with { ArtifactsJson = string.Empty }
+            : outcome with { ArtifactsJson = values.ToJsonString(), Files = [.. files.Values], FilesDirectory = staging };
     }
 
     /// <summary>Without the manifest (tests, and steps run outside the cache), a value shaped like a table or an

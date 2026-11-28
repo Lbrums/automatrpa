@@ -79,6 +79,10 @@ public sealed partial class RunEngine(
     /// <summary>The output under which a loop keeps the list of its iterations' outputs (RF-010).</summary>
     public const string IterationsOutput = "_iterations";
 
+    /// <summary>Where the run store keeps the inputs of a step run alone (RF-025, CA-025.4) until the engine
+    /// creates its step run.</summary>
+    public static string IsolatedInputsKey(string nodeId) => "isolated:" + nodeId;
+
     /// <summary>A context value whose type is known only at run time.</summary>
     private static readonly FlowType Dynamic = FlowType.Dynamic;
 
@@ -174,6 +178,12 @@ public sealed partial class RunEngine(
         }
 
         var reason = run.CancelRequestedAt is not null ? "cancel_requested" : walk.Now >= Deadline(walk) ? "run_timeout" : null;
+        if (run.IsolatedNodeId is { } isolated)
+        {
+            DriveIsolated(walk, isolated, reason);
+            return;
+        }
+
         var main = Sequence(walk, walk.Flow["steps"]!.AsArray(), new Scope(null, string.Empty, BaseContext(walk), reason));
         if (main.Outcome == Outcome.Running)
         {
@@ -207,6 +217,32 @@ public sealed partial class RunEngine(
         }
 
         EndRun(walk, state, category, message, outputs);
+    }
+
+    /// <summary>One step of the version alone (RF-025, CA-025.4): its inputs are the ones the run was given, the rest
+    /// of the flow and its final action do not run, and the run ends as the step ends, with no outputs.</summary>
+    private void DriveIsolated(Walk walk, string nodeId, string? reason)
+    {
+        if (FlowTree.Find(walk.Flow, nodeId) is not { } node || FlowTree.Kind(node) != "step")
+        {
+            EndRun(walk, "failed", "internal", new JsonObject { ["code"] = "isolated_step_missing", ["step"] = nodeId }, null);
+            return;
+        }
+
+        var main = Sequence(walk, new JsonArray(node.DeepClone()), new Scope(null, string.Empty, BaseContext(walk), reason));
+        if (main.Outcome == Outcome.Running)
+        {
+            return;
+        }
+
+        if (main.Outcome == Outcome.Succeeded && reason is null)
+        {
+            EndRun(walk, "succeeded", null, null!, new JsonObject());
+            return;
+        }
+
+        var (state, category, message, _) = Ending(walk, main, reason);
+        EndRun(walk, state, category, message, null);
     }
 
     /// <summary>The state, category, message and outputs a run ends with, from the outcome of its main steps.</summary>
@@ -384,6 +420,13 @@ public sealed partial class RunEngine(
         }
 
         var inputs = walk.Store.Inputs(row.Id);
+        if (inputs is null && walk.Run.IsolatedNodeId == id && walk.Store.Inputs(IsolatedInputsKey(id)) is { } isolated)
+        {
+            // A step run alone: the inputs given or captured at the request, never resolved again (CA-025.4).
+            inputs = isolated;
+            walk.Store.WriteInputs(row.Id, inputs);
+        }
+
         if (inputs is null)
         {
             var given = node["with"]?.AsObject();
@@ -1501,14 +1544,14 @@ public sealed partial class RunEngine(
     {
         using var command = Command(tx, """
             SELECT r.id, r.state, r.environment_id, r.flow_id, r.flow_version_id, v.version_number, r.trigger_kind, coalesce(r.started_at, r.requested_at), r.store_path,
-                   r.cancel_requested_at, r.failure_category, r.priority, r.triggered_by
+                   r.cancel_requested_at, r.failure_category, r.priority, r.triggered_by, r.isolated_node_id
             FROM runs r JOIN flow_versions v ON v.id = r.flow_version_id WHERE r.id = @id;
             """, ("@id", runId));
         using var reader = command.ExecuteReader();
         return reader.Read()
             ? new RunRow(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetInt32(5),
                 reader.GetString(6), reader.GetInt64(7), reader.GetString(8), reader.IsDBNull(9) ? null : reader.GetInt64(9), reader.IsDBNull(10) ? null : reader.GetString(10),
-                reader.GetString(11), reader.GetString(12))
+                reader.GetString(11), reader.GetString(12), reader.IsDBNull(13) ? null : reader.GetString(13))
             : null;
     }
 
@@ -1605,7 +1648,7 @@ public sealed partial class RunEngine(
 
     private sealed record RunRow(
         string Id, string State, string EnvironmentId, string FlowId, string FlowVersionId, int FlowVersionNumber, string TriggerKind, long StartedAt, string StorePath,
-        long? CancelRequestedAt, string? FailureCategory, string Priority, string TriggeredBy);
+        long? CancelRequestedAt, string? FailureCategory, string Priority, string TriggeredBy, string? IsolatedNodeId);
 
     private sealed record StepRow(
         string Id, string NodeId, string Path, string Kind, string State, string? StepTypeVersionId, string? FailureCategory, int AttemptsUsed, int MaxAttempts,
