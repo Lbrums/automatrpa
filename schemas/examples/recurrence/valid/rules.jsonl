@@ -1,0 +1,9 @@
+{"daily":{"at":["08:00","17:30"]}}
+{"daily":{"every":{"minutes":15,"from":"08:00","to":"18:00"}},"businessDaysOnly":true}
+{"weekly":{"weekdays":["mon","wed","fri"],"at":["09:00"]}}
+{"monthly":{"days":[1,15,-1],"at":["06:00"]}}
+{"monthly":{"days":[-2],"every":{"minutes":60,"from":"09:00","to":"12:00"}}}
+{"monthly":{"businessDays":[5,-1],"at":["06:00"]}}
+{"once":"2026-12-24T09:00"}
+{"cron":"*/15 8-17 * * 1-5"}
+{"cron":"0 6 1,15 * *","businessDaysOnly":false}

@@ -30,6 +30,7 @@ public class PublishedSchemaTests
     {
         { SchemaCatalog.StepTypeV1, "step-type" },
         { SchemaCatalog.StepProtocolV1, "step-protocol" },
+        { SchemaCatalog.RecurrenceV1, "recurrence" },
     };
 
     [Fact]

@@ -321,6 +321,11 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var control = new RunControl(engineConnection, transitions, clock, data, engineOptions);
                 var purge = new RunPurge(engineConnection, data, clock, new ConfigValues(engineConnection, clock), new AuditTrail(engineConnection, clock));
                 var lastPurge = DateTimeOffset.MinValue;
+                // RF-007: the scheduler shares its connection with a queue of its own, so that a fire and its run
+                // commit together; it reads the calendars of RF-022 on the same connection.
+                var scheduleConnection = Local();
+                var scheduler = new Scheduling.Schedules.Scheduler(scheduleConnection, new RunQueueStore(scheduleConnection, transitions, clock, data),
+                    new Api.ScheduledRunRequests(scheduleConnection), clock, calendars: new Calendars(scheduleConnection, clock), log: options.Log.WriteLine);
                 var secretsConnection = Local();
                 var secrets = new SecretService(secretsConnection, openedVault, new AuditTrail(secretsConnection, clock), new EnvironmentKinds(secretsConnection), clock);
                 var scheduling = new SchedulingLoop(
@@ -339,6 +344,9 @@ public sealed class CoreRuntime : IAsyncDisposable
                             lastPurge = now;
                             purge.Pass();
                         }
+
+                        // RF-007: the schedules whose next fire has come.
+                        scheduler.Pass();
                     });
 
                 var mailConnection = Local();
@@ -455,7 +463,7 @@ public sealed class CoreRuntime : IAsyncDisposable
 
     /// <summary>The product's resource routes (RF-017): flows and flow versions, runs, step runs, attempts, logs,
     /// the event stream (ADR-009), local users and role grants (RF-019), the configuration values and retention settings of an environment (RF-010),
-    /// persistent variables (RF-028), business calendars (RF-022), the metrics and the detailed health (RF-015, RNF-006), each with its own connection; the hub of events lives as long as the core.</summary>
+    /// persistent variables (RF-028), business calendars (RF-022), schedules (RF-007), the metrics and the detailed health (RF-015, RNF-006), each with its own connection; the hub of events lives as long as the core.</summary>
     private Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder> ProductRoutes()
     {
         events ??= Api.RunEventHub.Start(DatabasePath, Setup.Current, clock);
@@ -469,6 +477,8 @@ public sealed class CoreRuntime : IAsyncDisposable
         var monitoringConnection = Open();
         var monitoring = new Api.MonitoringRouteServices(monitoringConnection, Setup.Current,
             new MailSettingsStore(monitoringConnection, () => Setup.Current()?.Id, clock), options.ProductVersion, clock);
+        var scheduleConnection = Open();
+        var schedules = new Api.ScheduleRouteServices(scheduleConnection, Setup.Current, clock) { Calendars = new Calendars(scheduleConnection, clock) };
         return group =>
         {
             Api.RunRoutes.Map(group, runs);
@@ -478,6 +488,7 @@ public sealed class CoreRuntime : IAsyncDisposable
             Api.StateRoutes.Map(group, state);
             Api.CalendarRoutes.Map(group, calendars);
             Api.MonitoringRoutes.Map(group, monitoring);
+            Api.ScheduleRoutes.Map(group, schedules);
         };
     }
 

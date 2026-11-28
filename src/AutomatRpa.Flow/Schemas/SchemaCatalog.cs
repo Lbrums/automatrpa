@@ -22,6 +22,9 @@ public sealed class SchemaCatalog
     /// <summary>The <c>$id</c> of the typed value schema (DEC-89).</summary>
     public const string ValuesV1 = "urn:automatrpa:schema:values:v1";
 
+    /// <summary>The <c>$id</c> of the recurrence rule of a schedule (RF-007, RF-022).</summary>
+    public const string RecurrenceV1 = "urn:automatrpa:schema:recurrence:v1";
+
     private static readonly Lazy<SchemaCatalog> Embedded = new(LoadEmbedded);
 
     private readonly Dictionary<string, (byte[] Bytes, JsonObject Raw)> documents;
