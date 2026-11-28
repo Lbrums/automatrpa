@@ -270,6 +270,7 @@ public sealed class JobObjectStepHost : IStepHost
         private readonly RegisteredWaitHandle wait;
         private readonly ManualResetEvent processEvent;
         private readonly Action release;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> processIds = new();
         private string? limit;
         private int exitCode;
         private int disposed;
@@ -284,8 +285,16 @@ public sealed class JobObjectStepHost : IStepHost
             Input = new StreamWriter(input, new UTF8Encoding(false));
             Output = new StreamReader(output, Encoding.UTF8);
             ErrorOutput = new StreamReader(error, Encoding.UTF8);
-            job.Watch(message =>
+            processIds[JobNative.ProcessId(process)] = 0;
+            job.Watch((message, value) =>
             {
+                if (message == JobNative.MessageNewProcess)
+                {
+                    // The message's value is the new process's id (JOB_OBJECT_MSG_NEW_PROCESS).
+                    processIds[(int)value] = 0;
+                    return;
+                }
+
                 var reason = message switch
                 {
                     JobNative.MessageJobMemoryLimit => string.Create(CultureInfo.InvariantCulture,
@@ -326,6 +335,8 @@ public sealed class JobObjectStepHost : IStepHost
 
         public void Kill() => job.Terminate();
 
+        public IReadOnlyCollection<int> ProcessIds => [.. processIds.Keys];
+
         public void Dispose()
         {
             if (Interlocked.Exchange(ref disposed, 1) == 1)
@@ -358,6 +369,7 @@ public sealed class JobObjectStepHost : IStepHost
 internal static class JobNative
 {
     internal const uint MessageActiveProcessLimit = 3;
+    internal const uint MessageNewProcess = 6;
     internal const uint MessageJobMemoryLimit = 10;
 
     private const uint LimitActiveProcess = 0x8;
@@ -418,16 +430,16 @@ internal static class JobNative
 
         /// <summary>Calls <paramref name="onMessage"/> for each message of the Job's completion port, on a thread
         /// of its own, until the port is closed.</summary>
-        internal void Watch(Action<uint> onMessage)
+        internal void Watch(Action<uint, IntPtr> onMessage)
         {
             watcher = new Thread(() =>
             {
                 try
                 {
                     // The Job's messages carry key 0; Dispose posts StopKey to end the loop before the port closes.
-                    while (GetQueuedCompletionStatus(port, out var message, out var key, out _, uint.MaxValue) && key != StopKey)
+                    while (GetQueuedCompletionStatus(port, out var message, out var key, out var value, uint.MaxValue) && key != StopKey)
                     {
-                        onMessage(message);
+                        onMessage(message, value);
                     }
                 }
                 catch (ObjectDisposedException)
@@ -574,6 +586,12 @@ internal static class JobNative
     internal static void Terminate(SafeProcessHandle process) => TerminateProcess(process, 1);
 
     internal static int ExitCode(SafeProcessHandle process) => GetExitCodeProcess(process, out var code) ? (int)code : -1;
+
+    internal static int ProcessId(SafeProcessHandle process) => (int)GetProcessId(process);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint GetProcessId(SafeProcessHandle process);
 
     private static void Check(bool ok)
     {

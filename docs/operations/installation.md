@@ -66,6 +66,11 @@ automatrpa agent enroll --core https://<core>:7443 --name <agent name>
   attempt only when the applied rule names the same list as the dispatch; the rule of `install agent --allow`
   names no list, so with `--allow` no attempt starts until the first `apply` (fail closed, DEC-96). With no
   `--allow` and an empty list, attempts start at once and reach nothing.
+- Every connection the slot rule blocks is audited (CA-029.1, DEC-143): `install agent` and `slot firewall
+  apply` turn on the failure audit of "Filtering Platform Connection", so Windows writes event 5157 to the
+  Security log, and the agent's account joins Event Log Readers to read it. The core records
+  `network.connection_blocked` once per destination of an attempt (at most 20). `slot firewall show` says
+  whether the audit is on; if the agent cannot read the log, connections stay blocked and its log says why.
 
 ## 4. Use
 

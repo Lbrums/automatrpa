@@ -167,6 +167,27 @@ public static partial class PublicApi
             var requestOrigin = new AuditOrigin(http.Request.Headers.Authorization.Count > 0 ? "api" : "ui", http.Connection.RemoteIpAddress?.ToString(),
                 CorrelationId: correlation);
             using var origin = AuditOrigin.Enter(requestOrigin);
+            // Every refusal by permission is recorded (CA-020.4): a route that refused without a record of its own
+            // gets one here, with the operation, before the response leaves, so the client never sees the refusal
+            // ahead of its record.
+            http.Response.OnStarting(() =>
+            {
+                if (http.Items.TryGetValue(DeniedItem, out var reason) && !requestOrigin.DeniedRecorded && ApiCaller.Of(http) is { } refused)
+                {
+                    var operation = http.GetEndpoint() is RouteEndpoint { RoutePattern.RawText: { } route } && route.StartsWith(Prefix, StringComparison.Ordinal)
+                        ? $"{http.Request.Method} {route[Prefix.Length..]}"
+                        : http.Request.Method;
+                    context.Audit?.Invoke(new AuditEntry(refused.Kind, refused.UserId, refused.Username, "authorization.denied", null, null, null, null,
+                        requestOrigin.Source, "denied", correlation, new JsonObject
+                        {
+                            ["code"] = "permission.denied",
+                            ["operation"] = operation,
+                            ["reason"] = reason as string,
+                        }.ToJsonString(), requestOrigin.Address));
+                }
+
+                return Task.CompletedTask;
+            });
             try
             {
                 await next(http).ConfigureAwait(false);
@@ -175,22 +196,6 @@ public static partial class PublicApi
             {
                 // Nothing of the exception leaves the core (CA-017.3).
                 await Problem(http, 500, "internal", "Internal error", null).ConfigureAwait(false);
-            }
-
-            // Every refusal by permission is recorded (CA-020.4): a route that refused without a record of its own
-            // gets one here, with the operation.
-            if (http.Items.TryGetValue(DeniedItem, out var reason) && !requestOrigin.DeniedRecorded && ApiCaller.Of(http) is { } refused)
-            {
-                var operation = http.GetEndpoint() is RouteEndpoint { RoutePattern.RawText: { } route } && route.StartsWith(Prefix, StringComparison.Ordinal)
-                    ? $"{http.Request.Method} {route[Prefix.Length..]}"
-                    : http.Request.Method;
-                context.Audit?.Invoke(new AuditEntry(refused.Kind, refused.UserId, refused.Username, "authorization.denied", null, null, null, null,
-                    requestOrigin.Source, "denied", correlation, new JsonObject
-                    {
-                        ["code"] = "permission.denied",
-                        ["operation"] = operation,
-                        ["reason"] = reason as string,
-                    }.ToJsonString(), requestOrigin.Address));
             }
         });
         app.UseRouting();

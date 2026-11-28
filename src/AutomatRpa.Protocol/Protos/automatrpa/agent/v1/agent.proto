@@ -75,6 +75,7 @@ message AgentMessage {
     StepResult result = 5;
     DispatchRefused refused = 6;
     AdminAudit admin_audit = 7;
+    ConnectionBlocked connection_blocked = 8;  // added in M7, compatible (RF-029, CA-029.1, DEC-143)
   }
 }
 
@@ -219,6 +220,7 @@ message CoreMessage {
     HeartbeatAck heartbeat_ack = 6;
     LogAck log_ack = 7;
     AdminAuditAck admin_audit_ack = 8;
+    ConnectionBlockedAck connection_blocked_ack = 9;  // added in M7, compatible (DEC-143)
   }
 }
 
@@ -464,5 +466,25 @@ message AdminAudit {
 
 // The core recorded the audit record (or had already): the agent drops it from its outbox.
 message AdminAuditAck {
+  string record_id = 1;
+}
+
+// A connection of an attempt that the slot rule blocked, as the Windows Filtering Platform recorded it in the
+// Security log (event 5157; RF-029, CA-029.1, DEC-143). The agent tells it from the process ids of the attempt's
+// Job Object, sends it from a durable outbox like AdminAudit, and the core records it in the audit trail. The
+// agent reports the first block of each destination of an attempt, up to a limit, not every packet.
+message ConnectionBlocked {
+  string record_id = 1;      // UUID, the idempotency key
+  AttemptRef attempt = 2;
+  int64 at_unix_ms = 3;      // when Windows recorded the block
+  string destination = 4;    // the remote IP address, as Windows wrote it
+  uint32 port = 5;           // the remote port; 0 for a protocol without ports
+  string protocol = 6;       // tcp, udp or the IP protocol number
+  string application = 7;    // the file name of the program that tried, without its folder
+  uint32 process_id = 8;
+}
+
+// The core recorded the blocked connection (or had already): the agent drops it from its outbox.
+message ConnectionBlockedAck {
   string record_id = 1;
 }

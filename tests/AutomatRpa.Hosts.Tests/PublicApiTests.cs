@@ -303,7 +303,7 @@ public sealed class PublicApiTests : IAsyncDisposable
             command.CommandText = "SELECT prefix, secret_hash FROM api_tokens;";
             using var row = command.ExecuteReader();
             Assert.True(row.Read());
-            Assert.Equal(token.Split('_')[1], row.GetString(0));
+            Assert.Equal(token.Split('_', 3)[1], row.GetString(0));
             Assert.DoesNotContain(token.Split('_', 3)[2], row.GetString(1), StringComparison.Ordinal);
         }
 

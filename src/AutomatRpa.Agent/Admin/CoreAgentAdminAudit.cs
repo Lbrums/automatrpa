@@ -1,6 +1,5 @@
 using AutomatRpa.Agent.Connection;
 using AutomatRpa.Protocol.Agent.V1;
-using Google.Protobuf;
 
 namespace AutomatRpa.Agent.Admin;
 
@@ -11,9 +10,7 @@ namespace AutomatRpa.Agent.Admin;
 /// the agent restarts. The records never hold a call's contents, so never a password.</summary>
 public sealed class CoreAgentAdminAudit : IAgentAdminAudit
 {
-    private const string Extension = ".audit";
-
-    private readonly string outbox;
+    private readonly DurableOutbox<AdminAudit> outbox;
     private readonly TimeProvider clock;
     private readonly TextWriter? log;
     private readonly Lock gate = new();
@@ -25,22 +22,13 @@ public sealed class CoreAgentAdminAudit : IAgentAdminAudit
     public CoreAgentAdminAudit(string stateDirectory, TimeProvider clock, TextWriter? log = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stateDirectory);
-        outbox = Directory.CreateDirectory(Path.Combine(stateDirectory, "audit-outbox")).FullName;
+        outbox = new DurableOutbox<AdminAudit>(Path.Combine(stateDirectory, "audit-outbox"), ".audit", AdminAudit.Parser);
         this.clock = clock;
         this.log = log;
     }
 
     /// <summary>The records the core has not acknowledged yet, oldest first.</summary>
-    public IReadOnlyList<AdminAudit> Pending()
-    {
-        lock (gate)
-        {
-            return [.. Directory.EnumerateFiles(outbox, "*" + Extension)
-                .Select(f => (File: f, Written: File.GetLastWriteTimeUtc(f)))
-                .OrderBy(f => f.Written).ThenBy(f => f.File, StringComparer.Ordinal)
-                .Select(f => AdminAudit.Parser.ParseFrom(File.ReadAllBytes(f.File)))];
-        }
-    }
+    public IReadOnlyList<AdminAudit> Pending() => outbox.Pending();
 
     /// <inheritdoc />
     public void Record(AgentAdminAuditRecord record)
@@ -68,7 +56,7 @@ public sealed class CoreAgentAdminAudit : IAgentAdminAudit
         Func<AgentMessage, Task>? sender;
         lock (gate)
         {
-            Write(PathOf(message.RecordId), message.ToByteArray());
+            outbox.Add(message.RecordId, message);
             sender = send;
         }
 
@@ -112,15 +100,7 @@ public sealed class CoreAgentAdminAudit : IAgentAdminAudit
     public void Acknowledged(AdminAuditAck ack)
     {
         ArgumentNullException.ThrowIfNull(ack);
-        if (!Guid.TryParse(ack.RecordId, out _))
-        {
-            return;
-        }
-
-        lock (gate)
-        {
-            File.Delete(PathOf(ack.RecordId));
-        }
+        outbox.Remove(ack.RecordId);
     }
 
     private static async Task<bool> TrySendAsync(Func<AgentMessage, Task>? sender, AdminAudit record)
@@ -141,28 +121,13 @@ public sealed class CoreAgentAdminAudit : IAgentAdminAudit
             return false;
         }
     }
-
-    /// <summary>The record id is the agent's own UUID, but it is still checked before it names a file.</summary>
-    private string PathOf(string recordId) =>
-        Guid.TryParse(recordId, out var id) ? Path.Combine(outbox, id.ToString("N") + Extension) : throw new ArgumentException("a record id is a UUID", nameof(recordId));
-
-    private static void Write(string path, byte[] content)
-    {
-        var temporary = path + ".tmp";
-        using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-        {
-            file.Write(content);
-            file.Flush(flushToDisk: true);
-        }
-
-        File.Move(temporary, path, overwrite: true);
-    }
 }
 
 /// <summary>Work that also carries the audit records of the agent's administration channel on every session
-/// (DEC-97): it hands each session to <see cref="CoreAgentAdminAudit"/> and its acknowledgements back, and
+/// (DEC-97), and the blocked connections of attempts (DEC-143): it hands each session to
+/// <see cref="CoreAgentAdminAudit"/> and <paramref name="blocked"/> and their acknowledgements back, and
 /// everything else to <paramref name="inner"/>.</summary>
-public sealed class AuditingWork(IAgentWork inner, CoreAgentAdminAudit audit) : IAgentWork
+public sealed class AuditingWork(IAgentWork inner, CoreAgentAdminAudit audit, Network.BlockedConnectionAudit? blocked = null) : IAgentWork
 {
     /// <inheritdoc />
     public IReadOnlyList<AttemptRef> InFlight => inner.InFlight;
@@ -185,11 +150,16 @@ public sealed class AuditingWork(IAgentWork inner, CoreAgentAdminAudit audit) : 
     {
         await inner.OnSessionAsync(send, cancellation).ConfigureAwait(false);
         await audit.OnSessionAsync(send).ConfigureAwait(false);
+        if (blocked is not null)
+        {
+            await blocked.OnSessionAsync(send).ConfigureAwait(false);
+        }
     }
 
     /// <inheritdoc />
     public void OnSessionEnded()
     {
+        blocked?.OnSessionEnded();
         audit.OnSessionEnded();
         inner.OnSessionEnded();
     }
@@ -206,4 +176,11 @@ public sealed class AuditingWork(IAgentWork inner, CoreAgentAdminAudit audit) : 
 
     /// <inheritdoc />
     public Task OnLogAckAsync(LogAck ack, CancellationToken cancellation) => inner.OnLogAckAsync(ack, cancellation);
+
+    /// <inheritdoc />
+    public Task OnConnectionBlockedAckAsync(ConnectionBlockedAck ack, CancellationToken cancellation)
+    {
+        blocked?.Acknowledged(ack);
+        return Task.CompletedTask;
+    }
 }

@@ -57,7 +57,7 @@ public sealed class CliInstallTests
     }
 
     [Fact]
-    public void DEC_115_install_agent_grants_only_the_slot_rights_creates_the_slots_and_hands_their_passwords_to_the_agent()
+    public void DEC_115_DEC_143_install_agent_grants_the_slot_rights_and_the_security_log_creates_the_slots_and_hands_their_passwords_to_the_agent()
     {
         var (code, output, error) = Cli("install", "agent", "--binary", @"C:\arp\automatrpa-agent.exe", "--slots", "2", "--state", @"C:\arp\agent",
             "--allow", "10.0.0.5", "--python", @"C:\Python312\python.exe");
@@ -68,6 +68,7 @@ public sealed class CliInstallTests
             @"binary C:\arp\automatrpa-agent.exe",
             @"service AutomatRpaAgent C:\arp\automatrpa-agent.exe | run --service --state C:\arp\agent --slot-account arp-slot-1 --slot-account arp-slot-2 --python C:\Python312\python.exe",
             "rights S-1-5-80-AutomatRpaAgent SeAssignPrimaryTokenPrivilege,SeIncreaseQuotaPrivilege",
+            "audit blocked S-1-5-80-AutomatRpaAgent",
             @"secure C:\arp\agent for S-1-5-80-AutomatRpaAgent",
             "slot arp-slot-1",
             "slot arp-slot-2",
@@ -214,6 +215,8 @@ public sealed class CliInstallTests
         }
 
         public void GrantRights(string sid, IReadOnlyCollection<string> rights) => Steps.Add($"rights {sid} {string.Join(',', rights)}");
+
+        public void AuditBlockedConnections(string agentSid) => Steps.Add($"audit blocked {agentSid}");
 
         public void AllowInbound(string ruleName, string description, string executable, IReadOnlyCollection<int> ports) =>
             Steps.Add($"inbound {ruleName} {string.Join(',', ports)}");
