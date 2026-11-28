@@ -247,6 +247,26 @@
       "expression": "MIT AND PSF-2.0",
       "scope": "development",
       "reason": "Dependency of playwright in the interpreter of the M3 demonstration's web scenario (CI only, tests/AutomatRpa.Hosts.Tests/demo-requirements.txt). MIT for greenlet, PSF-2.0 for the few files derived from Stackless Python (licenses/LICENSE says which); both permissive, PSF-2.0 is not in the allowed list, so this test-only use is reviewed. Never shipped with the product; the homologated catalog of M6 reviews it again."
+    },
+    {
+      "ecosystem": "pypi",
+      "package": "pg8000",
+      "version": "1.31.6",
+      "license_file": "licenses/LICENSE",
+      "sha256": "f63e001d98a1bff7a5ed37d87e3ecee239979b00b9176acc8cea8338f3bd0523",
+      "expression": "BSD-3-Clause",
+      "scope": "development",
+      "reason": "PostgreSQL driver for the tests of std.sql.postgresql (RF-014, DEC-40, DEC-133). Its metadata names the license in words only; the file is the BSD 3-Clause text. Installed only by the python-sdk job; on an agent it comes from the homologated catalog (RF-024)."
+    },
+    {
+      "ecosystem": "pypi",
+      "package": "scramp",
+      "version": "1.5.0",
+      "license_file": "licenses/LICENSE",
+      "sha256": "2429a638bd9df049495c9f153dc504c4c5c9fda5803d9f8843e21baf5d2b00a3",
+      "expression": "MIT-0",
+      "scope": "development",
+      "reason": "Dependency of pg8000 (SCRAM authentication) for the tests of std.sql.postgresql (DEC-133). MIT No Attribution is permissive, without even the notice condition of MIT, but it is not in the allowed list, so this test-only use is reviewed. Never shipped with the product."
     }
   ]
 }

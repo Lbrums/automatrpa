@@ -38,11 +38,14 @@ Last update: 28/11/2026.
     `/ide/flows/{id}`, `/ide/step-types/new`) with the lazy CodeMirror editor, the core's diagnostics,
     completion from the flow schema, the catalog and the manifests, runs of the flow or of one step and the
     run's screenshots; a Playwright test types a flow in real Chromium under the reference CSP.
+  - SQL on external databases (DEC-133, provisional; RF-014, DEC-40): `std.sql.postgresql` and
+    `std.sql.sqlserver` with drivers of the catalog, bound `:name` parameters and TLS always; PostgreSQL tested
+    against a real throwaway server in the python-sdk job on Linux, SQL Server through a double of its driver.
 - Next: #130 (close, version 0.4). Then the PR with manual CI.
 - Not verified on Windows: the slot ACL of the catalog folder (inherited from the step type cache), the
   embeddable interpreter and Chromium's sandbox under the slot's Low integrity; to check on Windows Server 2022 and 2025 in CI or an Azure VM (student
   subscription, authorized 28/11/2026 with a spending-conscious use).
-- Human actions pending: confirm DEC-120 to DEC-132; push the tags `v0.2.0` and `v0.3.0`.
+- Human actions pending: confirm DEC-120 to DEC-133 and the test-only license reviews of pg8000 and scramp; push the tags `v0.2.0` and `v0.3.0`.
 
 ## Current state (28/11/2026): M5 delivered
 

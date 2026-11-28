@@ -5,15 +5,19 @@ agent. Credentials and addresses are obviously fake."""
 from __future__ import annotations
 
 import base64
+import importlib.util
 import json
+import os
 import shutil
 import socket
 import socketserver
 import ssl
 import subprocess
+import tempfile
 import threading
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -858,3 +862,384 @@ def test_mail_is_never_sent_in_clear_text() -> None:
         closed = probe.getsockname()[1]
     down = local.run(step("std.mail.send"), {**base, "port": closed, "timeout_ms": 2000})
     assert (down.status, down.category) == ("failed", "transient")
+
+
+# -- SQL on external databases (DEC-40): PostgreSQL for real, SQL Server through a double of its driver -----------
+
+PG_PASSWORD = "senha-falsa-de-teste"
+
+
+def _postgres_bin() -> Path | None:
+    configured = os.environ.get("ARP_POSTGRES_BIN")
+    candidates = [Path(configured)] if configured else sorted(Path("/usr/lib/postgresql").glob("*/bin"), reverse=True)
+    return next((c for c in candidates if (c / "initdb").exists()), None)
+
+
+def _needs(what: str) -> None:
+    if os.environ.get("ARP_SQL_TESTS") == "required":
+        pytest.fail(f"{what} is needed for the SQL tests (ARP_SQL_TESTS=required)")
+    pytest.skip(f"{what} is needed for the SQL tests")
+
+
+@dataclass
+class Postgres:
+    port: int
+    ca_pem: str
+    run_sql: Callable[[str], None]
+
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+@pytest.fixture
+def postgres() -> Iterator[Postgres]:
+    """A throwaway PostgreSQL cluster that only accepts TLS with a password, its certificate signed by a CA made
+    for the test. Under root (a sandbox), the server runs as nobody, since PostgreSQL refuses root."""
+    binaries = _postgres_bin()
+    if binaries is None:
+        _needs("PostgreSQL (initdb, pg_ctl)")
+    assert binaries is not None
+    if importlib.util.find_spec("pg8000") is None:
+        _needs("pg8000 (requirements-sql.txt)")
+    openssl = shutil.which("openssl")
+    if openssl is None:  # pragma: no cover - present on the Linux runners
+        _needs("openssl")
+    assert openssl is not None
+    # A folder of its own under the system's temporary folder, which the server's account can reach.
+    root = Path(tempfile.mkdtemp(prefix="arp-pg-"))
+    as_user: list[str] = []
+    if os.geteuid() == 0:  # pragma: no cover - CI runs as an ordinary user
+        as_user = ["runuser", "-u", "nobody", "--"]
+    tls = root / "tls"
+    tls.mkdir()
+
+    def openssl_run(*args: str) -> None:
+        subprocess.run([openssl, *args], check=True, capture_output=True)  # noqa: S603 - fixed arguments
+
+    openssl_run(
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-keyout",
+        str(tls / "ca.key"),
+        "-out",
+        str(tls / "ca.pem"),
+        "-days",
+        "2",
+        "-subj",
+        "/CN=AutomatRPA fake test CA",
+        "-addext",
+        "basicConstraints=critical,CA:TRUE",
+        "-addext",
+        "keyUsage=critical,keyCertSign,cRLSign",
+    )
+    openssl_run(
+        "req",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-keyout",
+        str(tls / "server.key"),
+        "-out",
+        str(tls / "server.csr"),
+        "-subj",
+        "/CN=localhost",
+    )
+    (tls / "ext.cnf").write_text("subjectAltName=DNS:localhost\n", encoding="ascii")
+    openssl_run(
+        "x509",
+        "-req",
+        "-in",
+        str(tls / "server.csr"),
+        "-CA",
+        str(tls / "ca.pem"),
+        "-CAkey",
+        str(tls / "ca.key"),
+        "-CAcreateserial",
+        "-out",
+        str(tls / "server.pem"),
+        "-days",
+        "2",
+        "-extfile",
+        str(tls / "ext.cnf"),
+    )
+    (root / "pw").write_text(PG_PASSWORD + "\n", encoding="ascii")
+    data, sockets = root / "data", root / "sock"
+    sockets.mkdir()
+    if as_user:  # pragma: no cover
+        shutil.chown(root, "nobody")
+        for path in [*root.rglob("*")]:
+            shutil.chown(path, "nobody")
+    (tls / "server.key").chmod(0o600)
+
+    def pg(tool: str, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603 - the cluster's own tools, fixed arguments
+            [*as_user, str(binaries / tool), *args], check=True, capture_output=True, text=True
+        )
+
+    pg("initdb", "-D", str(data), "-U", "postgres", "--pwfile", str(root / "pw"), "-E", "UTF8", "--locale=C")
+    (data / "pg_hba.conf").write_text(
+        "local all all trust\nhostssl all all 127.0.0.1/32 scram-sha-256\nhost all all 0.0.0.0/0 reject\n",
+        encoding="ascii",
+    )
+    port = _free_port()
+    with (data / "postgresql.conf").open("a", encoding="ascii") as conf:
+        conf.write(
+            f"listen_addresses = '127.0.0.1'\nport = {port}\nunix_socket_directories = '{sockets}'\n"
+            f"ssl = on\nssl_cert_file = '{tls / 'server.pem'}'\nssl_key_file = '{tls / 'server.key'}'\n"
+            "ssl_min_protocol_version = 'TLSv1.2'\n"
+        )
+    pg("pg_ctl", "-D", str(data), "-l", str(root / "log"), "-w", "start")
+
+    def run_sql(sql: str) -> None:
+        pg("psql", "-h", str(sockets), "-p", str(port), "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-c", sql)
+
+    try:
+        run_sql(
+            "CREATE TABLE people (name text, age int, balance numeric(10,2), born date, seen timestamptz);"
+            "INSERT INTO people VALUES ('Ana', 30, 10.50, '1996-01-02', '2026-11-20T12:00:00Z'),"
+            "('Bia', 25, 0.10, '2001-05-06', NULL);"
+        )
+        yield Postgres(port, (tls / "ca.pem").read_text(encoding="ascii"), run_sql)
+    finally:
+        pg("pg_ctl", "-D", str(data), "-m", "fast", "-w", "stop")
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def _pg_inputs(db: Postgres, statement: str, **more: Any) -> dict[str, Any]:
+    return {
+        "host": "localhost",
+        "port": db.port,
+        "database": "postgres",
+        "statement": statement,
+        "ca_certificate_pem": db.ca_pem,
+        "timeout_ms": 10000,
+        **more,
+    }
+
+
+PG_ACCOUNT = {"database": {"kind": "username_password", "username": "postgres", "password": PG_PASSWORD}}
+
+
+def test_ca_014_3_postgresql_parameters_are_data_never_commands(postgres: Postgres) -> None:
+    attacks = ["Ana' OR '1'='1", "x'; DROP TABLE people; --", "') UNION SELECT name, 1 FROM people --"]
+    for attack in attacks:
+        found = local.run(
+            step("std.sql.postgresql"),
+            _pg_inputs(postgres, "SELECT name, age FROM people WHERE name = :name", parameters={"name": attack}),
+            PG_ACCOUNT,
+        )
+        assert (found.status, found.outputs.get("rows")) == ("succeeded", []), (attack, found.message)
+    stored = local.run(
+        step("std.sql.postgresql"),
+        _pg_inputs(postgres, "INSERT INTO people (name) VALUES (:v)", mode="command", parameters={"v": attacks[1]}),
+        PG_ACCOUNT,
+    )
+    assert (stored.status, stored.outputs["rows_affected"]) == ("succeeded", 1), stored.message
+    read = local.run(
+        step("std.sql.postgresql"),
+        _pg_inputs(postgres, "SELECT name FROM people WHERE name = :v", parameters={"v": attacks[1]}),
+        PG_ACCOUNT,
+    )
+    assert read.outputs["rows"] == [{"name": attacks[1]}]
+    # One statement only, and a query never writes: both refused by the server, the table still there.
+    for statement, kind in (("SELECT 1; DROP TABLE people", "query"), ("DELETE FROM people", "query")):
+        refused = local.run(step("std.sql.postgresql"), _pg_inputs(postgres, statement, mode=kind), PG_ACCOUNT)
+        assert (refused.status, refused.category) == ("failed", "permanent"), (statement, refused.message)
+    count = local.run(step("std.sql.postgresql"), _pg_inputs(postgres, "SELECT count(*) AS n FROM people"), PG_ACCOUNT)
+    assert count.outputs["rows"] == [{"n": 3}]
+    missing = local.run(step("std.sql.postgresql"), _pg_inputs(postgres, "SELECT :absent"), PG_ACCOUNT)
+    assert (missing.status, missing.category) == ("failed", "permanent")
+
+
+def test_sql_postgresql_gives_rows_in_the_contract_encoding_and_commits_commands(postgres: Postgres) -> None:
+    found = local.run(
+        step("std.sql.postgresql"),
+        _pg_inputs(
+            postgres,
+            "SELECT name, age, balance, born, seen FROM people WHERE age >= :min ORDER BY name",
+            parameters={"min": 20},
+        ),
+        PG_ACCOUNT,
+    )
+    assert found.status == "succeeded", found.message
+    assert found.outputs["columns"] == ["name", "age", "balance", "born", "seen"]
+    assert found.outputs["rows"][0] == {
+        "name": "Ana",
+        "age": 30,
+        "balance": "10.50",
+        "born": "1996-01-02",
+        "seen": "2026-11-20T12:00:00+00:00",
+    }
+    assert found.outputs["rows"][1]["seen"] is None
+    changed = local.run(
+        step("std.sql.postgresql"),
+        _pg_inputs(
+            postgres, "UPDATE people SET age = age + 1 WHERE age < :max", mode="command", parameters={"max": 100}
+        ),
+        PG_ACCOUNT,
+    )
+    assert (changed.status, changed.outputs["rows_affected"]) == ("succeeded", 2), changed.message
+    again = local.run(step("std.sql.postgresql"), _pg_inputs(postgres, "SELECT sum(age) AS s FROM people"), PG_ACCOUNT)
+    assert again.outputs["rows"] == [{"s": 57}]
+    limited = local.run(
+        step("std.sql.postgresql"), _pg_inputs(postgres, "SELECT name FROM people", max_rows=1), PG_ACCOUNT
+    )
+    assert (limited.status, limited.category) == ("failed", "permanent")
+
+
+def test_sql_postgresql_needs_a_trusted_certificate_and_the_right_account(postgres: Postgres) -> None:
+    # The test CA is not among the machine's: without it the server is not trusted, and nothing is sent.
+    untrusted = local.run(
+        step("std.sql.postgresql"), {**_pg_inputs(postgres, "SELECT 1"), "ca_certificate_pem": None}, PG_ACCOUNT
+    )
+    assert (untrusted.status, untrusted.category) == ("failed", "permanent")
+    assert "not trusted" in (untrusted.message or "")
+    # The certificate names localhost only: the same server reached by its address is not trusted either.
+    wrong_name = local.run(
+        step("std.sql.postgresql"), {**_pg_inputs(postgres, "SELECT 1"), "host": "127.0.0.1"}, PG_ACCOUNT
+    )
+    assert (wrong_name.status, wrong_name.category) == ("failed", "permanent")
+    assert "not trusted" in (wrong_name.message or "")
+    wrong = {"database": {**PG_ACCOUNT["database"], "password": "errada-falsa"}}
+    refused = local.run(step("std.sql.postgresql"), _pg_inputs(postgres, "SELECT 1"), wrong)
+    assert (refused.status, refused.category) == ("failed", "permanent"), refused.message
+    assert "errada" not in (refused.message or "")
+    down = local.run(step("std.sql.postgresql"), {**_pg_inputs(postgres, "SELECT 1"), "port": _free_port()}, PG_ACCOUNT)
+    assert (down.status, down.category) == ("failed", "transient")
+    no_account = local.run(step("std.sql.postgresql"), _pg_inputs(postgres, "SELECT 1"))
+    assert no_account.status == "failed"
+
+
+FAKE_PYTDS = '''
+"""A double of python-tds for the tests: it records what the step sends and answers like a server."""
+import json, os
+from decimal import Decimal
+import datetime
+
+class Error(Exception):
+    def __init__(self, message="", number=0):
+        super().__init__(message)
+        self.message, self.number = message, number
+class InterfaceError(Error): pass
+class DatabaseError(Error): pass
+class LoginError(DatabaseError): pass
+
+def _log(entry):
+    with open(os.environ["FAKE_PYTDS_LOG"], "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\\n")
+
+class Cursor:
+    description = None
+    rowcount = -1
+    def execute(self, operation, params=None):
+        _log({"execute": operation, "params": params})
+        if "deadlock" in operation:
+            raise DatabaseError("Transaction was deadlocked", 1205)
+        if operation.lstrip().upper().startswith("SELECT"):
+            self.description = [("name",), ("balance",), ("born",)]
+            self._rows = [("Ana", Decimal("10.50"), datetime.date(1996, 1, 2))]
+        else:
+            self.description, self._rows, self.rowcount = None, [], 3
+    def fetchmany(self, n):
+        return self._rows[:n]
+
+class Connection:
+    def cursor(self):
+        return Cursor()
+    def commit(self):
+        _log({"commit": True})
+    def rollback(self):
+        _log({"rollback": True})
+    def close(self):
+        pass
+
+def connect(**kwargs):
+    with open(kwargs["cafile"], encoding="ascii") as f:
+        kwargs["cafile_text"] = f.read()
+    _log({"connect": {k: v for k, v in kwargs.items() if k != "password"}})
+    if kwargs["password"] == "errada-falsa":
+        raise LoginError("Login failed", 18456)
+    return Connection()
+'''
+
+FAKE_CA = "-----BEGIN CERTIFICATE-----\nZmFrZQ==\n-----END CERTIFICATE-----\n"
+MSSQL_ACCOUNT = {"database": {"kind": "username_password", "username": "robo", "password": "senha-falsa"}}
+
+
+@pytest.fixture
+def fake_pytds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    package = tmp_path / "fake-drivers" / "pytds"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text(FAKE_PYTDS, encoding="utf-8")
+    log = tmp_path / "pytds.log"
+    monkeypatch.setenv("PYTHONPATH", str(package.parent))
+    monkeypatch.setenv("FAKE_PYTDS_LOG", str(log))
+    return log
+
+
+def _calls(log: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+
+def test_ca_014_3_sqlserver_values_go_as_bound_parameters_of_an_encrypted_connection(fake_pytds: Path) -> None:
+    attack = "x'; DROP TABLE people; --"
+    inputs = {
+        "host": "sql.fake.invalid",
+        "database": "finance",
+        "statement": (
+            "SELECT name, balance, born FROM people WHERE name = :name AND note LIKE '50%' -- :not_a_parameter"
+        ),
+        "parameters": {"name": attack},
+        "ca_certificate_pem": FAKE_CA,
+    }
+    found = local.run(step("std.sql.sqlserver"), inputs, MSSQL_ACCOUNT)
+    assert found.status == "succeeded", found.message
+    assert found.outputs["rows"] == [{"name": "Ana", "balance": "10.50", "born": "1996-01-02"}]
+    calls = _calls(fake_pytds)
+    connect = calls[0]["connect"]
+    assert connect["cafile_text"] == FAKE_CA
+    assert (connect["validate_host"], connect["enc_login_only"], connect["autocommit"]) == (True, False, False)
+    assert connect["port"] == 1433
+    sent = calls[1]
+    # The value never enters the text: the driver gets %(name)s and the value apart (sp_executesql).
+    assert sent["execute"] == (
+        "SELECT name, balance, born FROM people WHERE name = %(name)s AND note LIKE '50%%' -- :not_a_parameter"
+    )
+    assert sent["params"] == {"name": attack}
+    assert attack not in sent["execute"]
+    assert calls[2] == {"rollback": True}
+
+    command = local.run(
+        step("std.sql.sqlserver"),
+        {**inputs, "statement": "UPDATE people SET age = age + 1", "parameters": None, "mode": "command"},
+        MSSQL_ACCOUNT,
+    )
+    assert (command.status, command.outputs["rows_affected"]) == ("succeeded", 3)
+    assert _calls(fake_pytds)[-2:] == [{"execute": "UPDATE people SET age = age + 1", "params": {}}, {"commit": True}]
+
+
+def test_sql_sqlserver_classifies_failures_and_never_runs_unencrypted(fake_pytds: Path) -> None:
+    base = {"host": "sql.fake.invalid", "database": "finance", "statement": "SELECT 1", "ca_certificate_pem": FAKE_CA}
+    deadlock = local.run(step("std.sql.sqlserver"), {**base, "statement": "SELECT deadlock"}, MSSQL_ACCOUNT)
+    assert (deadlock.status, deadlock.category) == ("failed", "transient")
+    wrong = {"database": {**MSSQL_ACCOUNT["database"], "password": "errada-falsa"}}
+    login = local.run(step("std.sql.sqlserver"), base, wrong)
+    assert (login.status, login.category) == ("failed", "permanent")
+    for refused_inputs in (
+        {**base, "ca_certificate_pem": "not a certificate"},
+        {**base, "statement": "SELECT :absent"},
+        {**base, "statement": "SELECT 'open"},
+        {**base, "parameters": {"bad name": 1}},
+        {**base, "parameters": {"v": [1, 2]}},
+        {**base, "mode": "script"},
+    ):
+        refused = local.run(step("std.sql.sqlserver"), refused_inputs, MSSQL_ACCOUNT)
+        assert (refused.status, refused.category) == ("failed", "permanent"), refused_inputs
+    # Only the deadlock and the refused login reached the driver: every refusal above came before connecting.
+    assert sum("connect" in call for call in _calls(fake_pytds)) == 2

@@ -1,0 +1,88 @@
+{
+  "manifest_version": 1,
+  "name": "std.sql.sqlserver",
+  "version": "1.0.0",
+  "contract_version": 1,
+  "description": "One SQL statement on a SQL Server database, over TLS with the server's certificate checked against the given CA, with the account of the vault and bound parameters only: a query gives rows, a command gives the rows affected (RF-014, CA-014.3, DEC-40)",
+  "runtime": {
+    "language": "python",
+    "version": "3.12"
+  },
+  "entry_point": {
+    "path": "main.py"
+  },
+  "inputs": {
+    "host": {
+      "type": "string",
+      "required": true
+    },
+    "port": {
+      "type": "int",
+      "default": 1433
+    },
+    "database": {
+      "type": "string",
+      "required": true
+    },
+    "statement": {
+      "type": "string",
+      "required": true,
+      "description": "One statement; values come from parameters, as :name"
+    },
+    "parameters": {
+      "type": "object",
+      "description": "The values of the statement's :name parameters, always bound, never written into the text"
+    },
+    "mode": {
+      "type": "string",
+      "default": "query",
+      "description": "query (in a transaction rolled back at the end, gives rows) or command (gives the rows affected, committed)"
+    },
+    "ca_certificate_pem": {
+      "type": "string",
+      "required": true,
+      "description": "The CA that signed the server's certificate, in PEM: the connection is always encrypted and checked"
+    },
+    "max_rows": {
+      "type": "int",
+      "default": 100000
+    },
+    "timeout_ms": {
+      "type": "int",
+      "default": 30000
+    }
+  },
+  "outputs": {
+    "columns": {
+      "type": "list<string>"
+    },
+    "rows": {
+      "type": "list<object>"
+    },
+    "row_count": {
+      "type": "int"
+    },
+    "rows_affected": {
+      "type": "int"
+    }
+  },
+  "credentials": {
+    "database": {
+      "kinds": [
+        "username_password"
+      ],
+      "required": true,
+      "description": "The database account"
+    }
+  },
+  "dependencies": [
+    {
+      "name": "python-tds",
+      "version": "1.17.1"
+    },
+    {
+      "name": "pyOpenSSL",
+      "version": "26.4.0"
+    }
+  ]
+}

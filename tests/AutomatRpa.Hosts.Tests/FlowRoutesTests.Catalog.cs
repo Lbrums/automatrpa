@@ -266,3 +266,33 @@ public sealed partial class FlowRoutesTests
         return memory.ToArray();
     }
 }
+
+/// <summary>The standard SQL steps on external databases (RF-014, DEC-40, DEC-133) take their drivers from the
+/// homologated catalog: the core publishes them only once an administrator has added the drivers (CA-024.2).</summary>
+public sealed partial class FlowRoutesTests
+{
+    [Fact]
+    public async Task CA_024_2_a_standard_sql_step_waits_for_its_drivers_in_the_catalog()
+    {
+        await Start();
+        var root = Directory.CreateDirectory(Path.Combine(directory, "initial-catalog")).FullName;
+        foreach (var name in new[] { "std.sql.postgresql", "std.sql.sqlserver" })
+        {
+            var target = Directory.CreateDirectory(Path.Combine(root, name, "1.0.0")).FullName;
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(Repository, "catalog", name, "1.0.0")))
+            {
+                File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+            }
+        }
+
+        var log = new List<string>();
+        Assert.Empty(CoreHost::AutomatRpa.Core.Host.InitialCatalog.Publish(root, core!.StepTypes!, [development], log.Add));
+        Assert.Contains(log, l => l.Contains("std.sql.postgresql@1.0.0 is not published: the catalog lacks pg8000==1.31.6", StringComparison.Ordinal));
+        Assert.Contains(log, l => l.Contains("std.sql.sqlserver@1.0.0 is not published: the catalog lacks python-tds==1.17.1, pyopenssl==26.4.0", StringComparison.Ordinal));
+
+        CatalogWheel("pg8000", "1.31.6");
+
+        Assert.Equal(["std.sql.postgresql@1.0.0"], CoreHost::AutomatRpa.Core.Host.InitialCatalog.Publish(root, core.StepTypes!, [development], log.Add));
+        Assert.NotNull(core.StepTypes!.Listing(development, "std.sql.postgresql", "1.0.0"));
+    }
+}
