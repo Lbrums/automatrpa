@@ -39,6 +39,10 @@ public static class AdminCommands
           automatrpa vault rotate-master-key
           automatrpa agent enrollment-code --environment <name>
           automatrpa agent revoke <agent id>
+          automatrpa mode set mixed --admin <user name>
+          automatrpa audit retention [--days <30 or more> | --keep-all]
+          automatrpa directory show | clear
+          automatrpa directory set --host <domain controller>... [--port 636] --base-dn <DN> --domain <UPN suffix>
         """ + "\n" + SetupCommands.Help + CatalogCommands.Help + """
           (on Windows: [--admin-pipe <name>] [--core-service <name>], an elevated terminal;
            on Linux, for development: [--admin-socket <path>])
@@ -98,11 +102,20 @@ public static class AdminCommands
             ["vault", "rotate-master-key"] => client => RotateMasterKey(client, output),
             ["agent", "enrollment-code", "--environment", var environment] => client => EnrollmentCode(client, environment, output, error),
             ["agent", "revoke", var agentId] when !agentId.StartsWith("--", StringComparison.Ordinal) => client => Revoke(client, agentId, output),
+            ["mode", "set", var mode, "--admin", var administrator] => client => ChangeMode(client, mode, administrator, output),
+            ["audit", "retention"] => client => AuditRetention(client, null, output),
+            ["audit", "retention", "--days", var days] when uint.TryParse(days, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) =>
+                client => AuditRetention(client, parsed, output),
+            ["audit", "retention", "--keep-all"] => client => AuditRetention(client, 0, output),
+            ["directory", "show"] => client => Directory(client, null, output),
+            ["directory", "clear"] => client => Directory(client, new DirectorySettings(), output),
+            ["directory", "set", .. var options] when DirectoryOptions(options) is { } settings => client => Directory(client, settings, output),
+            ["mode", "set", "--admin", var administrator, var mode] => client => ChangeMode(client, mode, administrator, output),
             var other => SetupCommands.TryParse(other, input, output, error) ?? CatalogCommands.TryParse(other, output, error),
         };
         if (command is null)
         {
-            return args is ["admin" or "vault" or "agent", ..] ? Program.Usage : null;
+            return args is ["admin" or "vault" or "agent" or "mode" or "audit" or "directory", ..] ? Program.Usage : null;
         }
 
         return OperatingSystem.IsWindows()
@@ -235,6 +248,75 @@ public static class AdminCommands
     {
         await client.RevokeAgentAsync(new RevokeAgentRequest { AgentId = agentId }, Deadline()).ConfigureAwait(false);
         output.WriteLine($"agent {agentId} revoked");
+        return Program.Ok;
+    }
+
+    /// <summary>Changes the installation's mode (RF-026, DEC-35, DEC-134), audited with the operating-system user.</summary>
+    private static async Task<int> ChangeMode(LocalAdmin.LocalAdminClient client, string mode, string administrator, TextWriter output)
+    {
+        var changed = await client.ChangeModeAsync(new ChangeModeRequest { Mode = mode, Administrator = administrator }, Deadline()).ConfigureAwait(false);
+        output.WriteLine($"the installation is now in {changed.Mode} mode; environment '{changed.AddedEnvironment}' added, administered by {administrator}");
+        return Program.Ok;
+    }
+
+    /// <summary>Shows or sets the audit trail's retention (RF-020, DEC-135); 0 keeps every record.</summary>
+    private static async Task<int> AuditRetention(LocalAdmin.LocalAdminClient client, uint? days, TextWriter output)
+    {
+        var retention = days is null
+            ? await client.GetAuditRetentionAsync(new GetAuditRetentionRequest(), Deadline()).ConfigureAwait(false)
+            : await client.SetAuditRetentionAsync(new AuditRetention { Days = days.Value }, Deadline()).ConfigureAwait(false);
+        output.WriteLine(retention.Days == 0
+            ? "the audit trail keeps every record"
+            : string.Create(CultureInfo.InvariantCulture, $"the audit trail keeps each record for {retention.Days} days"));
+        return Program.Ok;
+    }
+
+    /// <summary>The settings of <c>directory set</c>, or null when an option is missing, repeated or unknown.</summary>
+    private static DirectorySettings? DirectoryOptions(string[] options)
+    {
+        if (options.Length % 2 != 0)
+        {
+            return null;
+        }
+
+        var settings = new DirectorySettings();
+        for (var i = 0; i < options.Length; i += 2)
+        {
+            var value = options[i + 1];
+            switch (options[i])
+            {
+                case "--host":
+                    settings.Hosts.Add(value);
+                    break;
+                case "--port" when settings.Port == 0 && uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var port) && port is > 0 and <= 65535:
+                    settings.Port = port;
+                    break;
+                case "--base-dn" when settings.BaseDn.Length == 0:
+                    settings.BaseDn = value;
+                    break;
+                case "--domain" when settings.Domain.Length == 0:
+                    settings.Domain = value;
+                    break;
+                default:
+                    return null;
+            }
+        }
+
+        return Complete(settings);
+
+        static DirectorySettings? Complete(DirectorySettings settings) =>
+            settings.Hosts.Count > 0 && settings.BaseDn.Length > 0 && settings.Domain.Length > 0 ? settings : null;
+    }
+
+    /// <summary>Shows, sets or clears the Active Directory people log in with (RF-019, DEC-137).</summary>
+    private static async Task<int> Directory(LocalAdmin.LocalAdminClient client, DirectorySettings? settings, TextWriter output)
+    {
+        var current = settings is null
+            ? await client.GetDirectoryAsync(new GetDirectoryRequest(), Deadline()).ConfigureAwait(false)
+            : await client.SetDirectoryAsync(settings, Deadline()).ConfigureAwait(false);
+        output.WriteLine(current.Hosts.Count == 0
+            ? "no directory: people log in with local accounts only"
+            : string.Create(CultureInfo.InvariantCulture, $"directory {string.Join(", ", current.Hosts)} port {current.Port} base {current.BaseDn} domain {current.Domain} (LDAPS)"));
         return Program.Ok;
     }
 

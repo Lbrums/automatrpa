@@ -106,3 +106,17 @@ rpc automatrpa.admin.v1.LocalAdmin.ApproveCatalogPackages (stream automatrpa.adm
 rpc automatrpa.admin.v1.LocalAdmin.ImportCatalogVulnerabilities (stream automatrpa.admin.v1.VulnerabilityBatch) returns (automatrpa.admin.v1.ImportCatalogVulnerabilitiesResponse)
 rpc automatrpa.admin.v1.LocalAdmin.ListCatalog (automatrpa.admin.v1.ListCatalogRequest) returns (automatrpa.admin.v1.CatalogEntries)
 rpc automatrpa.admin.v1.LocalAdmin.RemoveCatalogEntry (automatrpa.admin.v1.RemoveCatalogEntryRequest) returns (automatrpa.admin.v1.RemoveCatalogEntryResponse)
+field automatrpa.admin.v1.ChangeModeRequest.administrator = 2 : string
+field automatrpa.admin.v1.ChangeModeRequest.mode = 1 : string
+field automatrpa.admin.v1.ChangeModeResponse.added_environment = 2 : string
+field automatrpa.admin.v1.ChangeModeResponse.mode = 1 : string
+rpc automatrpa.admin.v1.LocalAdmin.ChangeMode (automatrpa.admin.v1.ChangeModeRequest) returns (automatrpa.admin.v1.ChangeModeResponse)
+field automatrpa.admin.v1.AuditRetention.days = 1 : uint32
+rpc automatrpa.admin.v1.LocalAdmin.GetAuditRetention (automatrpa.admin.v1.GetAuditRetentionRequest) returns (automatrpa.admin.v1.AuditRetention)
+rpc automatrpa.admin.v1.LocalAdmin.SetAuditRetention (automatrpa.admin.v1.AuditRetention) returns (automatrpa.admin.v1.AuditRetention)
+field automatrpa.admin.v1.DirectorySettings.base_dn = 3 : string
+field automatrpa.admin.v1.DirectorySettings.domain = 4 : string
+field automatrpa.admin.v1.DirectorySettings.hosts = 1 : repeated string
+field automatrpa.admin.v1.DirectorySettings.port = 2 : uint32
+rpc automatrpa.admin.v1.LocalAdmin.GetDirectory (automatrpa.admin.v1.GetDirectoryRequest) returns (automatrpa.admin.v1.DirectorySettings)
+rpc automatrpa.admin.v1.LocalAdmin.SetDirectory (automatrpa.admin.v1.DirectorySettings) returns (automatrpa.admin.v1.DirectorySettings)

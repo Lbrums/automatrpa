@@ -29,6 +29,8 @@ tags:
     description: Login, logout and the identity of the caller (RF-019).
   - name: Users
     description: Local users and role grants per environment and folder (RF-019, DEC-37).
+  - name: ServiceAccounts
+    description: Service accounts of external systems and their scoped, expiring tokens (RF-017, RF-019).
   - name: Installation
     description: Mode and environments of the installation (RF-026).
   - name: Flows
@@ -53,6 +55,8 @@ tags:
     description: Liveness of the core (RNF-006).
   - name: Catalog
     description: The homologated catalog, read only, and the step types with their versions and files (RF-004, RF-024).
+  - name: Audit
+    description: The append-only audit trail, read and exported by the Auditor (RF-020).
 security:
   - cookieAuth: []
   - bearerAuth: []
@@ -255,7 +259,9 @@ paths:
       summary: Log in and open a browser session
       description: |
         Sets the session cookie. Repeated failures lock the account (CA-019.3). The first administrator cannot be
-        created here (CA-019.6).
+        created here (CA-019.6). A name that is not a local account logs in through the Active Directory over LDAPS
+        when the local CLI set one (DEC-137); with the directory down it answers 503 `auth.directory_unavailable`,
+        and local accounts keep logging in (CA-019.9).
       security: []
       x-permission: none
       x-audit: auth.login
@@ -507,12 +513,221 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /service-accounts:
+    get:
+      tags: [ServiceAccounts]
+      operationId: listServiceAccounts
+      summary: Service accounts of the installation
+      description: |
+        RF-019, DEC-136. Every service account, by name. The caller needs `users.manage` on the whole of some
+        environment. A service account has no role: each of its tokens carries its own scope.
+      x-permission: users.manage
+      responses:
+        '200':
+          description: The accounts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceAccountList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [ServiceAccounts]
+      operationId: createServiceAccount
+      summary: Create a service account for an external system
+      description: |
+        RF-017, RF-019, DEC-136. The name has 2 to 64 lowercase letters, digits, dots, dashes and underscores; a
+        name in use answers 409 `service_account.exists`.
+      x-permission: users.manage
+      x-audit: service_account.create
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewServiceAccount' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceAccount' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /service-accounts/{accountId}:
+    parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema: { type: string, maxLength: 64 }
+    get:
+      tags: [ServiceAccounts]
+      operationId: getServiceAccount
+      summary: One service account
+      x-permission: users.manage
+      responses:
+        '200':
+          description: The account, with its version in `ETag`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceAccount' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    patch:
+      tags: [ServiceAccounts]
+      operationId: updateServiceAccount
+      summary: Change the description or disable and enable the account
+      description: |
+        DEC-136. A disabled account's tokens are refused from the next request on (CA-019.4). The caller needs
+        `users.manage` in every environment the account's active tokens reach.
+      x-permission: users.manage
+      x-audit: service_account.update
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ServiceAccountChange' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceAccount' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [ServiceAccounts]
+      operationId: deleteServiceAccount
+      summary: Remove the account and every token of it
+      description: DEC-136. The caller needs `users.manage` in every environment the account's active tokens reach.
+      x-permission: users.manage
+      x-audit: service_account.delete
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Removed.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /service-accounts/{accountId}/tokens:
+    parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema: { type: string, maxLength: 64 }
+    get:
+      tags: [ServiceAccounts]
+      operationId: listServiceAccountTokens
+      summary: The tokens of an account, revoked ones included, never their values
+      x-permission: users.manage
+      responses:
+        '200':
+          description: The tokens, newest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceTokenList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [ServiceAccounts]
+      operationId: createServiceAccountToken
+      summary: Issue a token with a scope and an expiry; its value appears only in this answer
+      description: |
+        RF-017, CA-017.4, CA-019.5, Q-AP.6, DEC-136. Each scope entry gives one of `run.trigger`, `history.view`,
+        `data.view` or `metrics.read` in one environment, on one flow (`flowId`), one folder (`folderId`) or, with
+        neither, the whole environment; the caller needs `users.manage` on the whole of each environment named. The
+        token expires within 366 days. The value has the form `arp_<prefix>_<secret>`; the core keeps only the
+        prefix and the SHA-256 of the secret, and the audit record keeps the scope, never the value.
+      x-permission: users.manage
+      x-audit: service_account.token_create
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewServiceToken' }
+      responses:
+        '201':
+          description: Issued, with its value, which is never shown again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssuedServiceToken' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /service-accounts/{accountId}/tokens/{tokenId}:
+    parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema: { type: string, maxLength: 64 }
+      - name: tokenId
+        in: path
+        required: true
+        schema: { type: string, maxLength: 64 }
+    delete:
+      tags: [ServiceAccounts]
+      operationId: revokeServiceAccountToken
+      summary: Revoke a token, with immediate effect
+      description: |
+        CA-019.4, DEC-136. The next request with the token answers 401, and an open event or log stream of it ends
+        at its next check. The caller needs `users.manage` in every environment of the token's scope. Revoking a
+        revoked token answers 204 again.
+      x-permission: users.manage
+      x-audit: auth.token.revoke
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Revoked.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /installation:
     get:
       tags: [Installation]
       operationId: getInstallation
       summary: Mode, environments, API and product versions
-      description: Tells the client whether the environment parameter is required (mixed mode).
+      description: |
+        Tells the client whether the environment parameter is required (mixed mode). The mode changes only through
+        the local CLI of the server (DEC-35, DEC-134): every write method on `/installation` answers 405
+        `mode.local_only` and is audited (CA-026.4).
       x-permission: none
       responses:
         '200':
@@ -522,6 +737,68 @@ paths:
               schema: { $ref: '#/components/schemas/Installation' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /audit/events:
+    get:
+      tags: [Audit]
+      operationId: listAuditEvents
+      summary: Audit records, newest first
+      description: |
+        Every field the trail keeps, with the hashes of the chain (RF-020, DEC-135). The records of an environment need
+        `audit.read` there; the records of the installation (logins, local commands, the mode) need it in every
+        environment. `environment=none` gives only the installation's records. No route changes or removes a record
+        (CA-020.2).
+      x-permission: audit.read
+      parameters:
+        - { $ref: '#/components/parameters/AuditEnvironment' }
+        - { $ref: '#/components/parameters/AuditAction' }
+        - { $ref: '#/components/parameters/AuditActor' }
+        - { $ref: '#/components/parameters/AuditResult' }
+        - { $ref: '#/components/parameters/AuditTargetKind' }
+        - { $ref: '#/components/parameters/AuditTargetId' }
+        - { $ref: '#/components/parameters/AuditFrom' }
+        - { $ref: '#/components/parameters/AuditTo' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+      responses:
+        '200':
+          description: A page of records.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditEventList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /audit/events/export:
+    get:
+      tags: [Audit]
+      operationId: exportAuditEvents
+      summary: Every matching audit record, oldest first, as NDJSON
+      description: |
+        One JSON object per line, the same as an item of `GET /audit/events`, so the chain of hashes can be checked
+        away from the core. The export is itself audited as `audit.export`, with its filter.
+      x-permission: audit.read
+      parameters:
+        - { $ref: '#/components/parameters/AuditEnvironment' }
+        - { $ref: '#/components/parameters/AuditAction' }
+        - { $ref: '#/components/parameters/AuditActor' }
+        - { $ref: '#/components/parameters/AuditResult' }
+        - { $ref: '#/components/parameters/AuditTargetKind' }
+        - { $ref: '#/components/parameters/AuditTargetId' }
+        - { $ref: '#/components/parameters/AuditFrom' }
+        - { $ref: '#/components/parameters/AuditTo' }
+      responses:
+        '200':
+          description: The records.
+          content:
+            application/x-ndjson:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /folders:
@@ -1518,6 +1795,7 @@ paths:
               schema: { $ref: '#/components/schemas/SecretPage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
@@ -1525,6 +1803,9 @@ paths:
       tags: [Secrets]
       operationId: createSecret
       summary: Create a secret (the value is write-only)
+      description: |
+        The value is read from the request bytes and zeroed after it reaches the vault; the body has at most
+        64 KiB. Every flow must be authorized separately: the API creates no free list (DEC-138, provisional).
       x-permission: secrets.write
       x-audit: secret.create
       requestBody:
@@ -1537,12 +1818,16 @@ paths:
       responses:
         '201':
           description: Created. The value is not in the answer.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Secret' }
+        '400': { $ref: '#/components/responses/Malformed' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
         '422': { $ref: '#/components/responses/Invalid' }
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -1567,6 +1852,8 @@ paths:
       responses:
         '200':
           description: Replaced. The answer carries the new revision, never the value.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Secret' }
@@ -1574,6 +1861,9 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
@@ -2676,6 +2966,43 @@ components:
       name: limit
       in: query
       schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    AuditEnvironment:
+      name: environment
+      in: query
+      description: An environment's name, or `none` for the installation's records.
+      schema: { type: string, maxLength: 64 }
+    AuditAction:
+      name: action
+      in: query
+      description: The action's code; ending with a dot, every action of that family.
+      schema: { type: string, maxLength: 100 }
+    AuditActor:
+      name: actor
+      in: query
+      description: The identity's name at the time.
+      schema: { type: string, maxLength: 200 }
+    AuditResult:
+      name: result
+      in: query
+      schema: { type: string, enum: [allowed, denied, failed] }
+    AuditTargetKind:
+      name: targetKind
+      in: query
+      schema: { type: string, maxLength: 50 }
+    AuditTargetId:
+      name: targetId
+      in: query
+      schema: { type: string, maxLength: 100 }
+    AuditFrom:
+      name: from
+      in: query
+      description: From this moment, included (RFC 3339 with offset).
+      schema: { type: string, maxLength: 40 }
+    AuditTo:
+      name: to
+      in: query
+      description: Until this moment, excluded (RFC 3339 with offset).
+      schema: { type: string, maxLength: 40 }
     Cursor:
       name: cursor
       in: query
@@ -2797,6 +3124,11 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    TooLarge:
+      description: The body is larger than the operation accepts (`request.too_large`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     Malformed:
       description: The body is not a JSON object; request.malformed.
       content:
@@ -2851,6 +3183,41 @@ components:
         line: { type: integer, minimum: 1 }
         column: { type: integer, minimum: 1 }
         path: { type: string, description: 'For example steps[0].retry.max.' }
+
+    AuditEventList:
+      type: object
+      required: [items, page]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }
+        page: { $ref: '#/components/schemas/PageInfo' }
+    AuditEvent:
+      type: object
+      required: [id, at, actor, action, source, result, detail, hash]
+      properties:
+        id: { type: integer }
+        at: { type: string }
+        actor:
+          type: object
+          required: [kind, label]
+          properties:
+            kind: { type: string, enum: [user, service_account, system, os_user, agent] }
+            id: { type: [string, 'null'] }
+            label: { type: string }
+        action: { type: string }
+        target:
+          type: [object, 'null']
+          properties:
+            kind: { type: [string, 'null'] }
+            id: { type: [string, 'null'] }
+            label: { type: [string, 'null'] }
+        environment: { type: [string, 'null'] }
+        source: { type: string, enum: [ui, api, cli, agent, system] }
+        sourceAddress: { type: [string, 'null'] }
+        result: { type: string, enum: [allowed, denied, failed] }
+        correlationId: { type: [string, 'null'] }
+        detail: { type: object, additionalProperties: true }
+        previousHash: { type: [string, 'null'] }
+        hash: { type: string }
 
     PageInfo:
       type: object
@@ -3824,13 +4191,93 @@ components:
           type: [string, 'null']
           maxLength: 254
           description: The address notifications go to (RF-015, DEC-43); a plain address, without a display name.
+    ServiceAccount:
+      type: object
+      required: [id, name, status, createdBy, createdAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 2, maxLength: 64 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        status: { type: string, enum: [active, disabled] }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    ServiceAccountList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ServiceAccount' }
+    NewServiceAccount:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 64 }
+        description: { type: [string, 'null'], maxLength: 500 }
+    ServiceAccountChange:
+      type: object
+      properties:
+        description: { type: [string, 'null'], maxLength: 500 }
+        status: { type: string, enum: [active, disabled] }
+    TokenScope:
+      type: object
+      required: [permission, environment]
+      properties:
+        permission: { type: string, enum: [run.trigger, history.view, data.view, metrics.read] }
+        environment: { $ref: '#/components/schemas/EnvironmentName' }
+        flowId: { type: [string, 'null'], format: uuid }
+        folderId: { type: [string, 'null'], format: uuid }
+    NewServiceToken:
+      type: object
+      required: [name, expiresAt, scopes]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 64 }
+        expiresAt: { type: string, format: date-time }
+        scopes:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: '#/components/schemas/TokenScope' }
+    ServiceToken:
+      type: object
+      required: [id, name, prefix, createdBy, createdAt, expiresAt, scopes]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        prefix: { type: string, minLength: 16, maxLength: 16 }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        revokedAt: { type: [string, 'null'], format: date-time }
+        lastUsedAt: { type: [string, 'null'], format: date-time }
+        scopes:
+          type: array
+          items: { $ref: '#/components/schemas/TokenScope' }
+    ServiceTokenList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ServiceToken' }
+    IssuedServiceToken:
+      allOf:
+        - $ref: '#/components/schemas/ServiceToken'
+        - type: object
+          required: [value]
+          properties:
+            value: { type: string, description: 'arp_<prefix>_<secret>; shown only here.' }
     RoleGrant:
       type: object
-      description: A role of a person in an environment and, optionally, one folder of it (RF-019, DEC-37).
+      description: |
+        A role of a person, or of a directory group (DEC-36, DEC-137), in an environment and, optionally, one folder
+        of it (RF-019, DEC-37). Exactly one of `userId` and `groupSid` is set.
       required: [id, userId, role, environment, folderId, grantedBy, grantedAt]
       properties:
         id: { type: string, format: uuid }
-        userId: { type: string, format: uuid }
+        userId: { type: [string, 'null'], format: uuid }
+        groupSid: { type: [string, 'null'], maxLength: 184, description: 'The SID of the directory group, for a grant to a group.' }
         role: { $ref: '#/components/schemas/Role' }
         environment: { $ref: '#/components/schemas/EnvironmentName' }
         folderId: { type: [string, 'null'], format: uuid, description: 'Null: the whole environment.' }
@@ -3846,9 +4293,13 @@ components:
         page: { $ref: '#/components/schemas/PageInfo' }
     NewRoleGrant:
       type: object
-      required: [userId, role]
+      description: |
+        Exactly one of `userId` (a person) and `groupSid` (a directory group, DEC-137: its members hold the role from
+        their next login, CA-019.8).
+      required: [role]
       properties:
         userId: { type: string, format: uuid }
+        groupSid: { type: string, pattern: '^S-1-[0-9]+(-[0-9]+)*$', maxLength: 184 }
         role: { $ref: '#/components/schemas/Role' }
         environment:
           $ref: '#/components/schemas/EnvironmentName'

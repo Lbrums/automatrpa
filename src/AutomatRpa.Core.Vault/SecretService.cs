@@ -18,6 +18,14 @@ namespace AutomatRpa.Core.Vault;
 /// <param name="AllFlowsAllowed">Every flow may use it (development environments only).</param>
 public sealed record SecretMetadata(string Id, string EnvironmentId, string Name, string Kind, int Revision, bool AllFlowsAllowed);
 
+/// <summary>A secret as the administration routes list it: its metadata with its description and dates, never the
+/// value (RF-011, CA-011.1).</summary>
+/// <param name="Metadata">What a flow binds.</param>
+/// <param name="Description">The administrator's note, or null.</param>
+/// <param name="CreatedAt">When it was created, in Unix milliseconds.</param>
+/// <param name="ReplacedAt">When its value was last replaced, in Unix milliseconds, or null.</param>
+public sealed record SecretDetails(SecretMetadata Metadata, string? Description, long CreatedAt, long? ReplacedAt);
+
 /// <summary>The secrets of the vault module (RF-011): their metadata in the platform database (<c>secrets</c>,
 /// <c>secret_flows</c>), their values in the vault store (ADR-012), and their delivery to the step runs that may
 /// receive them. Every change and every delivery is audited without the value (RF-020, CA-011.6), in the same
@@ -38,16 +46,22 @@ public sealed partial class SecretService(
     /// <param name="value">The value, a JSON object with the fields of <paramref name="kind"/>. The caller zeroes it.</param>
     /// <param name="allFlows">Every flow may use it; refused outside a development environment.</param>
     /// <param name="actor">Who creates it.</param>
+    /// <param name="description">The administrator's note: at most 500 characters, or null.</param>
     /// <returns>The new secret's id.</returns>
-    /// <exception cref="ArgumentException">A bad name, type or value, or a free list outside development.</exception>
+    /// <exception cref="ArgumentException">A bad name, type, value or description, or a free list outside development.</exception>
     /// <exception cref="InvalidOperationException">The vault is not open, or the name is taken.</exception>
-    public string Create(string environmentId, string name, string kind, ReadOnlySpan<byte> value, bool allFlows, AuditActor actor)
+    public string Create(string environmentId, string name, string kind, ReadOnlySpan<byte> value, bool allFlows, AuditActor actor, string? description = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(environmentId);
         ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrEmpty(name) || !NamePattern().IsMatch(name))
         {
             throw new ArgumentException("a secret name has lowercase letters, digits, '_', '.' and '-', and starts with a letter or a digit", nameof(name));
+        }
+
+        if (description is { Length: > MaxDescription } || (description is not null && description.Any(char.IsControl)))
+        {
+            throw new ArgumentException($"a description has at most {MaxDescription} characters and no control characters", nameof(description));
         }
 
         CheckValue(kind, value);
@@ -65,9 +79,9 @@ public sealed partial class SecretService(
 
         var id = Guid.CreateVersion7(clock.GetUtcNow()).ToString();
         Execute(tx, """
-            INSERT INTO secrets (id, environment_id, name, type, all_flows_allowed, revision, created_by, created_at)
-            VALUES (@id, @environment, @name, @type, @all, 1, @by, @at);
-            """, ("@id", id), ("@environment", environmentId), ("@name", name), ("@type", kind), ("@all", allFlows ? 1 : 0),
+            INSERT INTO secrets (id, environment_id, name, type, description, all_flows_allowed, revision, created_by, created_at)
+            VALUES (@id, @environment, @name, @type, @description, @all, 1, @by, @at);
+            """, ("@id", id), ("@environment", environmentId), ("@name", name), ("@type", kind), ("@description", description), ("@all", allFlows ? 1 : 0),
             ("@by", actor.Id ?? actor.Label), ("@at", clock.GetUtcNow().ToUnixTimeMilliseconds()));
         var revision = store.Put(new SecretRef(id, environmentId, kind), value);
         Execute(tx, "UPDATE secrets SET revision = @revision WHERE id = @id;", ("@revision", revision), ("@id", id));
@@ -140,6 +154,16 @@ public sealed partial class SecretService(
         store.Delete(secret.Id);
         return true;
     }
+
+    /// <summary>The longest description of a secret.</summary>
+    public const int MaxDescription = 500;
+
+    /// <summary>The secrets of an environment by name, with their details. Never a value (CA-011.1).</summary>
+    public IReadOnlyList<SecretDetails> List(string environmentId) =>
+        Details(PlatformDatabase.CurrentTransaction(connection), "environment_id = @key ORDER BY name", environmentId);
+
+    /// <summary>A secret by its id, with its details, or null. Never the value (CA-011.1).</summary>
+    public SecretDetails? Get(string id) => Details(PlatformDatabase.CurrentTransaction(connection), "id = @key", id).FirstOrDefault();
 
     /// <summary>The metadata of a secret, or null. Never the value (CA-011.1).</summary>
     public SecretMetadata? Metadata(string environmentId, string name) => Find(PlatformDatabase.CurrentTransaction(connection), environmentId, name);
@@ -323,6 +347,23 @@ public sealed partial class SecretService(
         return rows.Read()
             ? new SecretMetadata(rows.GetString(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetInt32(4), rows.GetInt64(5) == 1)
             : null;
+    }
+
+    private List<SecretDetails> Details(SqliteTransaction? tx, string where, string key)
+    {
+        using var command = Command(tx, $"""
+            SELECT id, environment_id, name, type, revision, all_flows_allowed, description, created_at, replaced_at FROM secrets WHERE {where};
+            """, ("@key", key));
+        using var rows = command.ExecuteReader();
+        var list = new List<SecretDetails>();
+        while (rows.Read())
+        {
+            list.Add(new SecretDetails(
+                new SecretMetadata(rows.GetString(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetInt32(4), rows.GetInt64(5) == 1),
+                rows.IsDBNull(6) ? null : rows.GetString(6), rows.GetInt64(7), rows.IsDBNull(8) ? null : rows.GetInt64(8)));
+        }
+
+        return list;
     }
 
     private void Audit(AuditActor actor, string action, string? secretId, string name, string environmentId, string result, string? correlation, JsonObject detail) =>

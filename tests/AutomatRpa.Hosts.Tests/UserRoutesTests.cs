@@ -26,12 +26,14 @@ namespace AutomatRpa.Hosts.Tests;
 /// (CA-019.1, part), grants per environment in mixed mode (CA-019.2), a grant that takes effect at the next request,
 /// the password policy (DEC-100), idempotent creation (CA-017.2), the audit records of every change and refusal
 /// (RF-020) and that no password ever leaves the core or enters its records (RF-011).</summary>
-public sealed class UserRoutesTests : IAsyncDisposable
+public sealed partial class UserRoutesTests : IAsyncDisposable
 {
     private const string Password = "fake-User-pass-0001";
     private const string NewPassword = "fake-New-pass-0002";
 
-    private static readonly string[] DeniedOperations = ["user.list", "user.read", "user.create", "role_grant.list", "role_grant.create", "role_grant.delete"];
+    // A creation from a caller without users.manage anywhere is refused by the API before the route (DEC-138), which
+    // records the operation as its method and path; the routes record their own action.
+    private static readonly string[] DeniedOperations = ["user.list", "user.read", "POST /users", "role_grant.list", "POST /role-grants", "role_grant.delete"];
 
     private readonly string directory = Directory.CreateTempSubdirectory("arp-users-").FullName;
     private readonly Dictionary<string, Caller> callers = new(StringComparer.Ordinal);
@@ -65,7 +67,7 @@ public sealed class UserRoutesTests : IAsyncDisposable
 
     /// <summary>Starts an installation, mixed by default, with the product's routes: the first administrator
     /// <c>root.admin</c> (Administrator in every environment, by the initial setup) and a folder in each environment.</summary>
-    private async Task Start(string mode = "mixed")
+    private async Task Start(string mode = "mixed", IDirectory? people = null)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the Unix socket is the Linux development transport of the administration channel");
         core = await CoreRuntime.StartAsync(new CoreOptions(Data, "1.2.3-test")
@@ -74,6 +76,7 @@ public sealed class UserRoutesTests : IAsyncDisposable
             ApiEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
             AdminSocket = Socket,
             AdminCallers = new FixedCallers(new AdminCaller("FAKE\\admin", "S-1-5-21-1-2-3-500", "interactive", 77, 1, true, true, false, false)),
+            Directory = people,
         }, cancellation: TestContext.Current.CancellationToken);
         using (var output = new StringWriter())
         using (var error = new StringWriter())
@@ -194,7 +197,9 @@ public sealed class UserRoutesTests : IAsyncDisposable
 
         var response = await caller.Client.SendAsync(request, TestContext.Current.CancellationToken);
         var answer = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        return new Reply(response.StatusCode, answer.TrimStart().StartsWith('{') ? JsonNode.Parse(answer)!.AsObject() : null, answer, response);
+        // A stream of JSON lines (an export) is read as text.
+        var lines = response.Content.Headers.ContentType?.MediaType == "application/x-ndjson";
+        return new Reply(response.StatusCode, !lines && answer.TrimStart().StartsWith('{') ? JsonNode.Parse(answer)!.AsObject() : null, answer, response);
     }
 
     private List<(string Action, string Result, string? Actor, string? Target, string? Environment, string Detail)> Audit(string prefix)
@@ -359,11 +364,11 @@ public sealed class UserRoutesTests : IAsyncDisposable
         Assert.Null(created.Body["lastLoginAt"]);
         Assert.Equal("\"1\"", created.Response.Headers.ETag?.Tag);
 
-        // The new person logs in with no role: it sees nothing and creates nothing.
+        // The new person logs in with no role: it sees nothing and creates nothing (DEC-138: refused before the body).
         var developer = await Login("new.dev", NewPassword);
         callers["new.dev"] = developer;
         var before = await Send(developer, HttpMethod.Post, "flows", new { environment = "development", folderId = folderA, content = Flow("first_flow") });
-        Assert.Equal(HttpStatusCode.NotFound, before.Status);
+        Assert.Equal(HttpStatusCode.Forbidden, before.Status);
 
         var grant = await Send(admin, HttpMethod.Post, "role-grants", new { userId, role = "developer", environment = "development" });
         Assert.Equal(HttpStatusCode.Created, grant.Status);
@@ -383,7 +388,7 @@ public sealed class UserRoutesTests : IAsyncDisposable
 
         // A revocation also takes effect at once.
         Assert.Equal(HttpStatusCode.NoContent, (await Send(admin, HttpMethod.Delete, $"role-grants/{grantId}")).Status);
-        Assert.Equal(HttpStatusCode.NotFound,
+        Assert.Equal(HttpStatusCode.Forbidden,
             (await Send(developer, HttpMethod.Post, "flows", new { environment = "development", folderId = folderA, content = Flow("second_flow") })).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(admin, HttpMethod.Delete, $"role-grants/{grantId}")).Status);
 
@@ -629,6 +634,8 @@ public sealed class UserRoutesTests : IAsyncDisposable
         var app = WebApplication.CreateSlimBuilder().Build();
         UserRoutes.Map(app.MapGroup(string.Empty), new UserRouteServices(connection, core.Setup.Current, TimeProvider.System));
         var mapped = ((IEndpointRouteBuilder)app).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
+            // The writes to /installation only answer 405 mode.local_only (CA-026.4), as the specification says.
+            .Where(e => e.RoutePattern.RawText != "/installation")
             .Select(e => $"{e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Single()} {e.RoutePattern.RawText}").Order(StringComparer.Ordinal).ToList();
         await app.DisposeAsync();
 

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using AutomatRpa.Abstractions;
+using AutomatRpa.Abstractions.Audit;
 using AutomatRpa.Core.Audit;
 using AutomatRpa.Core.Catalog;
 using AutomatRpa.Core.Catalog.Libraries;
@@ -58,6 +59,10 @@ public sealed record CoreOptions(string DataDirectory, string ProductVersion)
 
     /// <summary>The limits of the browser sessions and the login (RF-019).</summary>
     public Identity.AuthenticationPolicy SessionLimits { get; init; } = new();
+
+    /// <summary>The directory people log in with; by default Active Directory over LDAPS as the local CLI set it
+    /// (DEC-137). Tests give a fake one.</summary>
+    public Identity.IDirectory? Directory { get; init; }
 
     /// <summary>On Linux, for development: the Unix socket of the local administration channel.</summary>
     public string? AdminSocket { get; init; }
@@ -145,6 +150,16 @@ public sealed class CoreRuntime : IAsyncDisposable
             Setup = Setup,
             Catalog = Libraries,
             Configured = _ => StartOperationAsync(),
+            EnvironmentAdded = added =>
+            {
+                Identity.DefaultFolders.Ensure(setupConnection, [added.Id], clock);
+                if (options.CatalogRoot is { } root && StepTypes is { } types)
+                {
+                    InitialCatalog.Publish(root, types, [added.Id], options.Log.WriteLine);
+                }
+
+                options.Log.WriteLine($"the installation is now in mixed mode with the {added.Name} environment (DEC-134)");
+            },
             Log = options.Log.WriteLine,
         };
     }
@@ -353,6 +368,7 @@ public sealed class CoreRuntime : IAsyncDisposable
                         {
                             lastPurge = now;
                             purge.Pass();
+                            AuditPurge(engineConnection, now);
                         }
 
                         // RF-007: the schedules whose next fire has come.
@@ -427,6 +443,14 @@ public sealed class CoreRuntime : IAsyncDisposable
         }
     }
 
+    /// <summary>Each route of the public API while it runs, as <c>METHOD /path</c> without the <c>/api/v1</c> prefix;
+    /// for the tests that walk the specification (CA-019.1).</summary>
+    internal IReadOnlyList<string> ApiOperations() => api is null
+        ? []
+        : [.. ((Microsoft.AspNetCore.Routing.IEndpointRouteBuilder)api).DataSources.SelectMany(d => d.Endpoints).OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+            .SelectMany(e => (e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IHttpMethodMetadata>()?.HttpMethods ?? []).Select(m => $"{m} {e.RoutePattern.RawText}"))
+            .Select(o => o.Replace(" /api/v1/", " /", StringComparison.Ordinal))];
+
     /// <summary>The address of the public API while it runs; null otherwise.</summary>
     public Uri? ApiAddress { get; private set; }
 
@@ -449,9 +473,23 @@ public sealed class CoreRuntime : IAsyncDisposable
         try
         {
             var connection = Open();
-            var authentication = new Identity.LocalAuthentication(connection, new AuditTrail(connection, clock), clock, options.SessionLimits);
+            var authentication = new Identity.LocalAuthentication(connection, new AuditTrail(connection, clock), clock, options.SessionLimits)
+            {
+                Directory = options.Directory ?? new Setup.LdapsDirectory(() =>
+                {
+                    lock (PlatformDatabase.Gate(connection))
+                    {
+                        return Setup.Current() is { } installation ? new ConfigValues(connection, clock).Directory(installation.Id) : null;
+                    }
+                }),
+            };
             var context = new Api.PublicApiContext(options.ProductVersion, authentication, new Identity.RoleGrants(connection), Setup.Current, options.Maintenance,
-                options.WebRoot);
+                options.WebRoot)
+            {
+                ServiceAccounts = new Identity.ServiceAccounts(connection, new AuditTrail(connection, clock), clock),
+                OperationPermissions = Api.OperationPermissions.All,
+                Audit = RefusalTrail(connection),
+            };
             api = await Api.PublicApi.StartAsync(options.ApiEndpoint, certificate, context, ApiRoutes ?? ProductRoutes()).ConfigureAwait(false);
             serverCertificates.Add(certificate);
             var listening = api.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
@@ -465,6 +503,51 @@ public sealed class CoreRuntime : IAsyncDisposable
         }
     }
 
+    /// <summary>The audit trail's retention purge (RF-020, DEC-135): only when a retention is set with the local
+    /// CLI, at most once an hour, in one transaction with its own record.</summary>
+    private void AuditPurge(SqliteConnection connection, DateTimeOffset now)
+    {
+        if (now - lastAuditPurge < TimeSpan.FromHours(1) || Setup.Current() is not { } installation)
+        {
+            return;
+        }
+
+        lastAuditPurge = now;
+        lock (PlatformDatabase.Gate(connection))
+        {
+            if (new ConfigValues(connection, clock).AuditRetentionDays(installation.Id) is not { } days)
+            {
+                return;
+            }
+
+            using var tx = PlatformDatabase.BeginShared(connection);
+            var removed = new AuditTrail(connection, clock).Purge(now.AddDays(-days).ToUnixTimeMilliseconds(), new AuditActor("system", null, "core", "system"));
+            tx.Commit();
+            if (removed > 0)
+            {
+                options.Log.WriteLine($"the audit retention of {days} days removed {removed} record(s)");
+            }
+        }
+    }
+
+    private DateTimeOffset lastAuditPurge = DateTimeOffset.MinValue;
+
+    /// <summary>Appends a refusal of the public API to the audit trail on <paramref name="connection"/>, under its
+    /// gate, in a transaction of its own (RF-020).</summary>
+    private Action<AutomatRpa.Abstractions.Audit.AuditEntry> RefusalTrail(SqliteConnection connection)
+    {
+        var trail = new AuditTrail(connection, clock);
+        return entry =>
+        {
+            lock (PlatformDatabase.Gate(connection))
+            {
+                using var transaction = PlatformDatabase.BeginShared(connection);
+                trail.Append(entry);
+                transaction.Commit();
+            }
+        };
+    }
+
     /// <summary>Replaces the routes of the resources beyond the session; tests only. Null serves the product's
     /// routes (<see cref="ProductRoutes"/>).</summary>
     public Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder>? ApiRoutes { get; set; }
@@ -473,7 +556,7 @@ public sealed class CoreRuntime : IAsyncDisposable
 
     /// <summary>The product's resource routes (RF-017): flows and flow versions, runs, step runs, attempts, logs,
     /// the event stream (ADR-009), local users and role grants (RF-019), the configuration values and retention settings of an environment (RF-010),
-    /// persistent variables (RF-028), business calendars (RF-022), schedules (RF-007), the homologated catalog and the step types (RF-024, RF-004), the metrics and the detailed health (RF-015, RNF-006), each with its own connection; the hub of events lives as long as the core.</summary>
+    /// persistent variables (RF-028), business calendars (RF-022), schedules (RF-007), the homologated catalog and the step types (RF-024, RF-004), the metrics and the detailed health (RF-015, RNF-006), the audit trail for the Auditor (RF-020), each with its own connection; the hub of events lives as long as the core.</summary>
     private Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder> ProductRoutes()
     {
         events ??= Api.RunEventHub.Start(DatabasePath, Setup.Current, clock);
@@ -490,8 +573,14 @@ public sealed class CoreRuntime : IAsyncDisposable
         var scheduleConnection = Open();
         var schedules = new Api.ScheduleRouteServices(scheduleConnection, Setup.Current, clock) { Calendars = new Calendars(scheduleConnection, clock) };
         var catalog = new Api.CatalogRouteServices(Open(), Setup.Current, options.DataDirectory, clock);
+        var auditing = new Api.AuditRouteServices(Open(), Setup.Current, clock);
+        var serviceAccounts = new Api.ServiceAccountRouteServices(Open(), Setup.Current, clock);
+        var secrets = new Api.SecretRouteServices(Open(), Setup.Current, () => vault, clock);
         return group =>
         {
+            Api.SecretRoutes.Map(group, secrets);
+            Api.AuditRoutes.Map(group, auditing);
+            Api.ServiceAccountRoutes.Map(group, serviceAccounts);
             Api.CatalogRoutes.Map(group, catalog);
             Api.RunRoutes.Map(group, runs);
             Api.FlowRoutes.Map(group, flows);

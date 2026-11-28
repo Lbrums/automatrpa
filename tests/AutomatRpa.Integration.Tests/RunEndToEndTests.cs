@@ -112,7 +112,7 @@ public sealed class RunEndToEndTests : IDisposable
 
     /// <summary>The core's side: catalog, publication, queue, engine and scheduling loop, each on its own
     /// connection as the host would give them.</summary>
-    private (SchedulingLoop Loop, RunQueueStore Queue, string FlowId, string VersionId) Core(CoreServer core, string flow, bool authorize)
+    private (SchedulingLoop Loop, RunQueueStore Queue, string FlowId, string VersionId) Core(CoreServer core, string flow, bool authorize, string secretEnvironment = "env-dev")
     {
         var clock = TimeProvider.System;
         using (var seed = Open(core).CreateCommand())
@@ -129,7 +129,7 @@ public sealed class RunEndToEndTests : IDisposable
         var published = new FlowPublisher(Open(core), new InMemoryStepTypeCatalog([StepTypeManifest.Parse(Echo), StepTypeManifest.Parse(Add)]), clock)
             .Publish(new FlowPublishRequest("env-dev", "folder", "greet.flow.yaml", Encoding.UTF8.GetBytes(flow), FlowOrigin.Cli, "tester"));
         Assert.True(published.IsPublished);
-        var secrets = Secrets(Open(core), published.FlowId!, authorize);
+        var secrets = Secrets(Open(core), published.FlowId!, authorize, secretEnvironment);
 
         var queue = new RunQueueStore(Open(core), transitions, clock, core.Data);
         var engineConnection = Open(core);
@@ -142,7 +142,7 @@ public sealed class RunEndToEndTests : IDisposable
 
     /// <summary>A real vault store with the secret <c>erp-api</c>, a token, authorized for the flow only when
     /// <paramref name="authorize"/> (RF-011). The protector is an RSA key held by the test.</summary>
-    private SecretService Secrets(SqliteConnection connection, string flowId, bool authorize)
+    private SecretService Secrets(SqliteConnection connection, string flowId, bool authorize, string environmentId)
     {
         var clock = TimeProvider.System;
         var path = Path.Combine(vaultDirectory, VaultStore.FileName);
@@ -150,10 +150,10 @@ public sealed class RunEndToEndTests : IDisposable
         vault = VaultStore.Open(path, new Keys(protector), clock);
         var service = new SecretService(connection, vault, new AuditTrail(connection, clock), new EnvironmentKinds(connection), clock);
         var admin = new AuditActor("os_user", null, "FAKE\\admin", "cli");
-        service.Create("env-dev", "erp-api", "token", Encoding.UTF8.GetBytes($$"""{"token":"{{FakeToken}}"}"""), allFlows: false, admin);
-        if (authorize)
+        service.Create(environmentId, "erp-api", "token", Encoding.UTF8.GetBytes($$"""{"token":"{{FakeToken}}"}"""), allFlows: false, admin);
+        if (authorize && environmentId == "env-dev")
         {
-            service.Authorize("env-dev", "erp-api", flowId, admin);
+            service.Authorize(environmentId, "erp-api", flowId, admin);
         }
 
         return service;
@@ -173,9 +173,9 @@ public sealed class RunEndToEndTests : IDisposable
         }
     }
 
-    private async Task<string> RunToTheEnd(CoreServer core, string name, string? flow = null, bool authorize = true, IStepLogSink? logs = null)
+    private async Task<string> RunToTheEnd(CoreServer core, string name, string? flow = null, bool authorize = true, IStepLogSink? logs = null, string secretEnvironment = "env-dev")
     {
-        var (loop, queue, flowId, versionId) = Core(core, flow ?? Flow, authorize);
+        var (loop, queue, flowId, versionId) = Core(core, flow ?? Flow, authorize, secretEnvironment);
         var runId = queue.Enqueue(Request(flowId, versionId, name));
         var launcher = new StepProcessLauncher(new FlowSteps(), attempts, logs ?? new NoLogs(), TimeProvider.System);
         var agent = core.Agent(CoreServer.AgentA, new AttemptRunner(launcher, new AgentStateStore(agentState), 2, TimeProvider.System));
@@ -281,6 +281,22 @@ public sealed class RunEndToEndTests : IDisposable
             core.Scalar($"SELECT failure_category FROM step_runs WHERE run_id = '{runId}' AND node_id = 'greet'")));
         Assert.Equal(0L, core.Scalar($"SELECT count(*) FROM attempts a JOIN step_runs s ON s.id = a.step_run_id WHERE s.run_id = '{runId}'"));
         Assert.Equal(1L, core.Scalar("SELECT count(*) FROM audit_events WHERE action = 'secret.deliver' AND result = 'denied'"));
+    }
+
+    [Fact]
+    public async Task CA_026_1_a_development_run_naming_a_credential_that_exists_only_in_production_fails_without_its_value()
+    {
+        await using var core = await CoreServer.StartAsync();
+        core.Scalar("INSERT INTO environments (id, kind, name) VALUES ('env-prod', 'production', 'prod');");
+
+        // The secret exists only in production (RF-026, mixed mode): the development run names it all the same.
+        var runId = await RunToTheEnd(core, "Ana", FlowWithCredential, secretEnvironment: "env-prod");
+
+        Assert.Equal(("failed", "permanent"), (core.Scalar($"SELECT state FROM runs WHERE id = '{runId}'"), core.Scalar($"SELECT failure_category FROM runs WHERE id = '{runId}'")));
+        Assert.Equal(0L, core.Scalar($"SELECT count(*) FROM attempts a JOIN step_runs s ON s.id = a.step_run_id WHERE s.run_id = '{runId}'"));
+        Assert.Equal(1L, core.Scalar("SELECT count(*) FROM audit_events WHERE action = 'secret.deliver' AND result = 'denied' AND environment_id = 'env-dev'"));
+        Assert.Equal(0L, core.Scalar("SELECT count(*) FROM audit_events WHERE action = 'secret.deliver' AND result = 'allowed'"));
+        Assert.DoesNotContain(FakeToken, Dump(core, runId), StringComparison.Ordinal);
     }
 
     /// <summary>The states of the run, its steps and attempts, for a failure message.</summary>

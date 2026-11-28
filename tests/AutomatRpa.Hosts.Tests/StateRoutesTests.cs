@@ -387,7 +387,7 @@ public sealed class StateRoutesTests : IAsyncDisposable
         var refused = await Send(await As("reader"), HttpMethod.Post, "state/variables", new { scope = "nonsense" });
 
         Assert.Equal((HttpStatusCode.Forbidden, "permission.denied"), (refused.Status, Code(refused)));
-        Assert.Equal("state.variable.declare", (string?)JsonNode.Parse(Assert.Single(Audit("authorization.denied")).Detail)!["operation"]);
+        Assert.Equal("POST /state/variables", (string?)JsonNode.Parse(Assert.Single(Audit("authorization.denied")).Detail)!["operation"]);
     }
 
     [Fact]

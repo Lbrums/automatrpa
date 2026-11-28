@@ -151,6 +151,13 @@ public sealed partial class LocalUsers(SqliteConnection connection, IAuditTrail 
         return Read("WHERE id = @id", ("@id", id)).SingleOrDefault();
     }
 
+    /// <summary>The user named <paramref name="username"/>, in any letter case, or null.</summary>
+    public UserRecord? FindByUsername(string username)
+    {
+        ArgumentNullException.ThrowIfNull(username);
+        return Read("WHERE username = @username", ("@username", username)).SingleOrDefault();
+    }
+
     /// <summary>Whether a user named <paramref name="username"/> exists, in any letter case (<c>COLLATE NOCASE</c>).</summary>
     public bool Exists(string username)
     {

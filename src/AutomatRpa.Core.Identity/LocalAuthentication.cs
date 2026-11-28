@@ -33,6 +33,22 @@ public sealed class LocalAuthentication
     public LoginResult Login(string username, ReadOnlySpan<char> password, bool personToken = false)
     {
         ArgumentNullException.ThrowIfNull(username);
+        // A name that is not a local account goes to the directory, outside the gate (DEC-36, DEC-137). A local
+        // account never does, so the local administrator logs in with the directory down (CA-019.9).
+        if (Directory is { Configured: true } directory && username.Length is > 0 and <= 256)
+        {
+            string? kind;
+            lock (PlatformDatabase.Gate(connection))
+            {
+                kind = Scalar("SELECT kind FROM users WHERE username = @name COLLATE NOCASE", ("@name", username)) as string;
+            }
+
+            if (kind != "local")
+            {
+                return DirectoryLogin(username, directory.Authenticate(username, password), personToken);
+            }
+        }
+
         lock (PlatformDatabase.Gate(connection))
         {
             using var tx = PlatformDatabase.BeginShared(connection);
@@ -74,41 +90,112 @@ public sealed class LocalAuthentication
                 Execute("UPDATE users SET password_hash = @hash WHERE id = @id", ("@hash", PasswordHasher.Hash(password)), ("@id", user.Identity.Id));
             }
 
-            var secret = Base64Url(RandomNumberGenerator.GetBytes(32));
-            var expires = now + (personToken ? policy.PersonTokenLifetime : policy.SessionIdle);
-            string? csrf = null;
-            string credential;
-            if (personToken)
+            var result = Issue(user.Identity, now, personToken, new { });
+            tx.Commit();
+            return result;
+        }
+    }
+
+    /// <summary>Issues the cookie or the person token of a login that succeeded, with its audit record, in the
+    /// open transaction.</summary>
+    private LoginResult Issue(AuthenticatedUser user, DateTimeOffset now, bool personToken, object loginDetail)
+    {
+        var secret = Base64Url(RandomNumberGenerator.GetBytes(32));
+        var expires = now + (personToken ? policy.PersonTokenLifetime : policy.SessionIdle);
+        string? csrf = null;
+        string credential;
+        if (personToken)
+        {
+            string prefix;
+            do
             {
-                string prefix;
-                do
-                {
-                    prefix = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
-                }
-                while ((long)Scalar("SELECT COUNT(*) FROM api_tokens WHERE prefix = @prefix", ("@prefix", prefix))! != 0);
-                credential = $"arp_{prefix}_{secret}";
+                prefix = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
+            }
+            while ((long)Scalar("SELECT COUNT(*) FROM api_tokens WHERE prefix = @prefix", ("@prefix", prefix))! != 0);
+            credential = $"arp_{prefix}_{secret}";
+            var id = Guid.CreateVersion7(now).ToString();
+            Execute("""
+                INSERT INTO api_tokens (id, owner_user_id, name, prefix, secret_hash, created_by, created_at, expires_at)
+                VALUES (@id, @user, 'CLI login', @prefix, @hash, @user, @at, @expires)
+                """, ("@id", id), ("@user", user.Id), ("@prefix", prefix), ("@hash", Hash(secret)),
+                ("@at", now.ToUnixTimeMilliseconds()), ("@expires", expires.ToUnixTimeMilliseconds()));
+            Record(user, "auth.token.issue", "allowed", new { tokenId = id });
+        }
+        else
+        {
+            credential = secret;
+            csrf = Csrf(secret);
+            Execute("""
+                INSERT INTO sessions (id_hash, user_id, csrf_hash, created_at, last_activity_at, expires_at)
+                VALUES (@hash, @user, @csrf, @at, @at, @expires)
+                """, ("@hash", Hash(secret)), ("@user", user.Id), ("@csrf", Hash(csrf)),
+                ("@at", now.ToUnixTimeMilliseconds()), ("@expires", expires.ToUnixTimeMilliseconds()));
+            Record(user, "auth.login", "allowed", loginDetail);
+        }
+        return new(user, credential, csrf, expires, null);
+    }
+
+    /// <summary>The directory used for the names that are not local accounts (DEC-36); null for local logins
+    /// only.</summary>
+    public IDirectory? Directory { get; init; }
+
+    /// <summary>Completes a login the directory answered: a refusal or an outage is audited and refused; an
+    /// accepted person gets its user row (kind <c>directory</c>, by SID) and the groups it is in now, so its roles
+    /// follow the groups at every login (CA-019.8). A disabled directory user stays refused.</summary>
+    private LoginResult DirectoryLogin(string username, DirectoryLogin answer, bool personToken)
+    {
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var tx = PlatformDatabase.BeginShared(connection);
+            var now = clock.GetUtcNow();
+            if (answer.Outcome != DirectoryOutcome.Authenticated || answer.Sid is null || answer.Username is null)
+            {
+                var code = answer.Outcome == DirectoryOutcome.Unavailable ? "auth.directory_unavailable" : "auth.invalid_credentials";
+                audit.Append(new AuditEntry("system", null, "unknown", "auth.login.failed", "user", null, username.Length > 64 ? username[..64] : username, null, "api",
+                    answer.Outcome == DirectoryOutcome.Unavailable ? "failed" : "denied", null, JsonSerializer.Serialize(new { code, directory = true })));
+                tx.Commit();
+                return new(null, null, null, null, code);
+            }
+
+            var bySid = Find("directory_sid = @value", answer.Sid);
+            var byName = bySid is null ? Find("username = @value COLLATE NOCASE", answer.Username) : null;
+            // A local account of the same name is never taken over by the directory.
+            if (byName is not null || bySid is { Status: not "active" })
+            {
+                Record(bySid?.Identity ?? byName?.Identity, "auth.login.failed", "denied", new { code = "auth.invalid_credentials", directory = true });
+                tx.Commit();
+                return new(null, null, null, null, "auth.invalid_credentials");
+            }
+
+            var displayName = string.IsNullOrWhiteSpace(answer.DisplayName) ? answer.Username : answer.DisplayName.Length > 200 ? answer.DisplayName[..200] : answer.DisplayName;
+            AuthenticatedUser user;
+            if (bySid is null)
+            {
                 var id = Guid.CreateVersion7(now).ToString();
-                Execute("""
-                    INSERT INTO api_tokens (id, owner_user_id, name, prefix, secret_hash, created_by, created_at, expires_at)
-                    VALUES (@id, @user, 'CLI login', @prefix, @hash, @user, @at, @expires)
-                    """, ("@id", id), ("@user", user.Identity.Id), ("@prefix", prefix), ("@hash", Hash(secret)),
-                    ("@at", now.ToUnixTimeMilliseconds()), ("@expires", expires.ToUnixTimeMilliseconds()));
-                Record(user.Identity, "auth.token.issue", "allowed", new { tokenId = id });
+                Execute("INSERT INTO users (id, username, display_name, kind, directory_sid, created_at) VALUES (@id, @name, @display, 'directory', @sid, @at)",
+                    ("@id", id), ("@name", answer.Username), ("@display", displayName), ("@sid", answer.Sid), ("@at", now.ToUnixTimeMilliseconds()));
+                user = new AuthenticatedUser(id, answer.Username, displayName);
+                Record(user, "user.directory_create", "allowed", new { sid = answer.Sid });
             }
             else
             {
-                credential = secret;
-                csrf = Csrf(secret);
-                Execute("""
-                    INSERT INTO sessions (id_hash, user_id, csrf_hash, created_at, last_activity_at, expires_at)
-                    VALUES (@hash, @user, @csrf, @at, @at, @expires)
-                    """, ("@hash", Hash(secret)), ("@user", user.Identity.Id), ("@csrf", Hash(csrf)),
-                    ("@at", now.ToUnixTimeMilliseconds()), ("@expires", expires.ToUnixTimeMilliseconds()));
-                Record(user.Identity, "auth.login", "allowed", new { });
+                Execute("UPDATE users SET username = @name, display_name = @display WHERE id = @id",
+                    ("@name", answer.Username), ("@display", displayName), ("@id", bySid.Identity.Id));
+                user = bySid.Identity with { Username = answer.Username, DisplayName = displayName };
             }
 
+            Execute("UPDATE users SET last_login_at = @at WHERE id = @id", ("@at", now.ToUnixTimeMilliseconds()), ("@id", user.Id));
+            Execute("DELETE FROM directory_memberships WHERE user_id = @id", ("@id", user.Id));
+            var groups = (answer.Groups ?? []).DistinctBy(g => g.Sid, StringComparer.OrdinalIgnoreCase).Take(1000).ToList();
+            foreach (var group in groups)
+            {
+                Execute("INSERT INTO directory_memberships (user_id, group_sid, group_name, refreshed_at) VALUES (@id, @sid, @name, @at)",
+                    ("@id", user.Id), ("@sid", group.Sid), ("@name", group.Name.Length > 256 ? group.Name[..256] : group.Name), ("@at", now.ToUnixTimeMilliseconds()));
+            }
+
+            var result = Issue(user, now, personToken, new { directory = true, groups = groups.Count });
             tx.Commit();
-            return new(user.Identity, credential, csrf, expires, null);
+            return result;
         }
     }
 

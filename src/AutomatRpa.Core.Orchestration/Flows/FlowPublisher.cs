@@ -80,6 +80,28 @@ public sealed record FlowPublication(
     public bool IsPublished => VersionId is not null;
 }
 
+/// <summary>The outcome of <see cref="FlowPublisher.Activate"/>.</summary>
+public enum FlowActivation
+{
+    /// <summary>The version is now the active one.</summary>
+    Activated,
+
+    /// <summary>It was the active version already; nothing changed.</summary>
+    Unchanged,
+
+    /// <summary>No such flow.</summary>
+    NotFound,
+
+    /// <summary>The version is not one of this flow.</summary>
+    NotOfFlow,
+
+    /// <summary>The flow changed since the caller read it.</summary>
+    Stale,
+
+    /// <summary>The flow is not in a development environment: activation there comes from promotion.</summary>
+    NotDevelopment,
+}
+
 /// <summary>Publishes flow versions (RF-001, CA-001.1). The file goes through the single flow validator of ADR-005
 /// (CA-001.3); a valid file becomes a new immutable version of its flow, whose id is a UUIDv7 and whose content is
 /// the normalized text with its hash (ADR-005, Data model D4). The version, its references and, for a first
@@ -187,6 +209,64 @@ public sealed class FlowPublisher(SqliteConnection connection, IStepTypeCatalog 
 
         own?.Commit();
         return new FlowPublication([], flowId, versionId, number, result.ContentHash, Created: true, FlowKey: key);
+    }
+
+    /// <summary>Makes an existing version of <paramref name="flowId"/> its active version, in a development
+    /// environment only (RF-027: production activates through promotion), in the shared transaction of the caller,
+    /// with its <c>flow_activations</c> row (reason <c>revert</c>: a version saved before). Runs already queued keep their pinned version; no content changes.</summary>
+    /// <param name="flowId">The flow.</param>
+    /// <param name="versionId">One of its versions.</param>
+    /// <param name="expected">The flow's resource version the caller read (<c>If-Match</c>).</param>
+    /// <param name="by">Who activates it.</param>
+    /// <returns>What happened; <see cref="FlowActivation.Unchanged"/> when the version was active already.</returns>
+    public FlowActivation Activate(string flowId, string versionId, long expected, string by)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(flowId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(versionId);
+        var transaction = PlatformDatabase.CurrentTransaction(connection)
+            ?? throw new InvalidOperationException("activation runs in the caller's shared transaction");
+        string environmentId;
+        string? active;
+        long version;
+        using (var flow = Command(transaction, "SELECT environment_id, active_version_id, version FROM flows WHERE id = @flow;", ("@flow", flowId)))
+        using (var reader = flow.ExecuteReader())
+        {
+            if (!reader.Read())
+            {
+                return FlowActivation.NotFound;
+            }
+
+            (environmentId, active, version) = (reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.GetInt64(2));
+        }
+
+        if (environments?.IsDevelopment(environmentId) != true)
+        {
+            return FlowActivation.NotDevelopment;
+        }
+
+        if (Scalar<string>(transaction, "SELECT id FROM flow_versions WHERE id = @version AND flow_id = @flow;", ("@version", versionId), ("@flow", flowId)) is null)
+        {
+            return FlowActivation.NotOfFlow;
+        }
+
+        if (version != expected)
+        {
+            return FlowActivation.Stale;
+        }
+
+        if (active == versionId)
+        {
+            return FlowActivation.Unchanged;
+        }
+
+        var now = clock.GetUtcNow();
+        Execute(transaction, "UPDATE flows SET active_version_id = @version, version = version + 1 WHERE id = @flow;", ("@version", versionId), ("@flow", flowId));
+        Execute(transaction, """
+            INSERT INTO flow_activations (id, flow_id, flow_version_id, reason, promotion_request_id, activated_by, activated_at)
+            VALUES (@id, @flow, @version, 'revert', NULL, @by, @at);
+            """,
+            ("@id", Guid.CreateVersion7(now).ToString()), ("@flow", flowId), ("@version", versionId), ("@by", by), ("@at", now.ToUnixTimeMilliseconds()));
+        return FlowActivation.Activated;
     }
 
     /// <summary>What the version uses, by name, in every block and the final action: step types and subflows

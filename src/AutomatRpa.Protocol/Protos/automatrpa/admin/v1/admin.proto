@@ -60,6 +60,47 @@ service LocalAdmin {
 
   // Imports advisories of the configurable vulnerability base, in the OSV format, in batches (P-03, DEC-53).
   rpc ImportCatalogVulnerabilities(stream VulnerabilityBatch) returns (ImportCatalogVulnerabilitiesResponse);
+
+  // Changes the installation's mode (RF-026, DEC-35, CA-026.4): only to mixed, which adds the missing
+  // environment, where the named local user becomes its Administrator (DEC-134). A change that would remove an
+  // environment is FAILED_PRECONDITION, as is the same mode; NOT_FOUND when there is no such user. Exclusive.
+  rpc ChangeMode(ChangeModeRequest) returns (ChangeModeResponse);
+
+  // The audit trail's retention (RF-020, DEC-135): how many days a record is kept, 0 for every record (the
+  // default). Setting it is audited; fewer than 30 days is INVALID_ARGUMENT. FAILED_PRECONDITION before the setup.
+  rpc GetAuditRetention(GetAuditRetentionRequest) returns (AuditRetention);
+  rpc SetAuditRetention(AuditRetention) returns (AuditRetention);
+  // The Active Directory people log in with, over LDAPS (RF-019, DEC-36, DEC-137); no credential is kept.
+  rpc GetDirectory(GetDirectoryRequest) returns (DirectorySettings);
+  rpc SetDirectory(DirectorySettings) returns (DirectorySettings);
+}
+
+message GetAuditRetentionRequest {}
+
+message GetDirectoryRequest {}
+
+// No hosts: no directory (local accounts only).
+message DirectorySettings {
+  repeated string hosts = 1;
+  uint32 port = 2;
+  string base_dn = 3;
+  string domain = 4;
+}
+
+message AuditRetention {
+  uint32 days = 1;
+}
+
+message ChangeModeRequest {
+  string mode = 1;
+  // The user name of the person who administers the added environment.
+  string administrator = 2;
+}
+
+message ChangeModeResponse {
+  string mode = 1;
+  // The environment the change added.
+  string added_environment = 2;
 }
 
 // One part of a catalog upload: the header of a package, then its bytes.

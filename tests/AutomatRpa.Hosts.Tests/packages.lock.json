@@ -464,7 +464,8 @@
           "AutomatRpa.Flow": "[1.0.0, )",
           "AutomatRpa.Platform.Windows": "[1.0.0, )",
           "AutomatRpa.Protocol": "[1.0.0, )",
-          "Grpc.AspNetCore": "[2.84.0, )"
+          "Grpc.AspNetCore": "[2.84.0, )",
+          "System.DirectoryServices.Protocols": "[10.0.15, )"
         }
       },
       "automatrpa.core.identity": {
@@ -612,6 +613,12 @@
         "requested": "[3.3.3, )",
         "resolved": "3.3.3",
         "contentHash": "EwouHZv99j5hraq34yQqvCQGDR59dynxPHlxFm2vY/sw2N2aR8cFel29ZxPqohjBWp9Qsnld7QCY+7uZ2PESGg=="
+      },
+      "System.DirectoryServices.Protocols": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.15, )",
+        "resolved": "10.0.15",
+        "contentHash": "VEiti20nQKFx5SjmlxaLJ3mPpDInxH6D2J2jislLF1pmp3aKyrh87E/pqczt1P9f0Pdc5QbpySnEJcniDKjmCg=="
       },
       "YamlDotNet": {
         "type": "CentralTransitive",

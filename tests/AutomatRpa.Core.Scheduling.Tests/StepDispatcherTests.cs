@@ -208,6 +208,29 @@ public sealed class StepDispatcherTests
     }
 
     [Fact]
+    public async Task CA_026_2_a_development_agent_never_gets_a_production_step_and_a_production_agent_never_gets_a_development_one()
+    {
+        using var db = new SessionDatabase();
+        db.Execute("""
+            INSERT INTO environments (id, kind, name) VALUES ('env-prod', 'production', 'prod');
+            INSERT INTO agents (id, environment_id, name, created_at) VALUES ('agent-p', 'env-prod', 'p', 0);
+            INSERT INTO agent_credentials (id, agent_id, fingerprint, issued_by_os_user, issued_at, expires_at, revoked_at) VALUES ('cred-p', 'agent-p', 'fp-agent-p', 'admin', 0, 9999999999999, NULL);
+            """);
+        db.Connect();
+        db.Connect("fp-agent-p");
+        var development = Enumerable.Range(0, 2).Select(_ => Step(db)).ToArray();
+        var production = Enumerable.Range(0, 2).Select(_ => Step(db, "env-prod")).ToArray();
+        var sent = new Sent();
+
+        // Both agents have room for every step: only the environment decides (RF-026, mixed mode).
+        await new StepDispatcher(new FakeEngine([.. production, .. development]), db.Hub, new FakeStepTypes(), sent.Send).DispatchReadyAsync();
+
+        Assert.Equal(4, sent.Messages.Count);
+        Assert.All(sent.Messages.Where(m => production.Any(p => p.StepRunId == m.StepRun)), m => Assert.Equal("agent-p", m.Agent));
+        Assert.All(sent.Messages.Where(m => development.Any(d => d.StepRunId == m.StepRun)), m => Assert.Equal("agent-a", m.Agent));
+    }
+
+    [Fact]
     public async Task RF_008_steps_go_to_the_least_busy_agent_and_never_beyond_its_slots()
     {
         using var db = new SessionDatabase();

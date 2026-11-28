@@ -52,6 +52,106 @@ public sealed class CoreSetup(string dataDirectory, SqliteConnection connection,
         }
     }
 
+    /// <summary>Changes the installation's mode for the local CLI (RF-026, DEC-35, DEC-134): only to Mixed, which adds
+    /// the missing environment, and <paramref name="administrator"/> becomes the Administrator of that environment,
+    /// so it never starts without one. One transaction, with the audit records of both changes (CA-026.4).</summary>
+    /// <param name="mode">The new mode.</param>
+    /// <param name="administrator">The user name of an existing person.</param>
+    /// <param name="actor">The operating-system user of the local CLI.</param>
+    /// <returns>The installation in its new mode and the added environment.</returns>
+    /// <exception cref="ArgumentException">A bad mode.</exception>
+    /// <exception cref="KeyNotFoundException">No such user.</exception>
+    /// <exception cref="InvalidOperationException">The change is refused.</exception>
+    public (Installation Installation, InstallationEnvironment Added) ChangeMode(string mode, string administrator, AuditActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var tx = PlatformDatabase.BeginShared(connection);
+            var user = (string.IsNullOrWhiteSpace(administrator) ? null : users.FindByUsername(administrator.Trim()))
+                ?? throw new KeyNotFoundException("no user with that name: name the person who administers the added environment");
+            var (changed, added) = installation.ChangeMode(mode, actor);
+            var at = clock.GetUtcNow();
+            var grant = new RoleGrants(connection).Create(user.Id, "administrator", added.Id, null, actor.Id ?? actor.Label, at);
+            trail.Append(new AuditEntry(actor.Kind, actor.Id, actor.Label, "role_grant.create", "role_grant", grant.Id, $"{user.Username}:administrator", added.Id,
+                actor.Source, "allowed", null, new System.Text.Json.Nodes.JsonObject { ["user"] = user.Id, ["role"] = "administrator" }.ToJsonString()));
+            tx.Commit();
+            return (changed, added);
+        }
+    }
+
+    /// <summary>The audit trail's retention in days, or null when it keeps every record (RF-020, DEC-135).</summary>
+    /// <exception cref="InvalidOperationException">The installation is not set up.</exception>
+    public int? AuditRetention()
+    {
+        lock (PlatformDatabase.Gate(connection))
+        {
+            var current = installation.Current() ?? throw new InvalidOperationException("the installation is not set up");
+            return new ConfigValues(connection, clock).AuditRetentionDays(current.Id);
+        }
+    }
+
+    /// <summary>Sets the audit trail's retention for the local CLI, audited with the previous and the new value
+    /// (RF-020, DEC-135): only the server's administrator decides how long the trail keeps its evidence, never a
+    /// role of the application.</summary>
+    /// <param name="days">Days, at least 30, or null to keep every record.</param>
+    /// <param name="actor">The operating-system user of the local CLI.</param>
+    /// <exception cref="ArgumentException">Fewer than 30 days.</exception>
+    /// <exception cref="InvalidOperationException">The installation is not set up.</exception>
+    public void SetAuditRetention(int? days, AuditActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var tx = PlatformDatabase.BeginShared(connection);
+            var current = installation.Current() ?? throw new InvalidOperationException("the installation is not set up");
+            var values = new ConfigValues(connection, clock);
+            var before = values.AuditRetentionDays(current.Id);
+            values.SetAuditRetention(current.Id, days, actor.Label);
+            trail.Append(new AuditEntry(actor.Kind, actor.Id, actor.Label, "audit.retention_set", "installation", current.Id, current.Name, null, actor.Source, "allowed",
+                null, new System.Text.Json.Nodes.JsonObject { ["before_days"] = before, ["days"] = days }.ToJsonString()));
+            tx.Commit();
+        }
+    }
+
+    /// <summary>The Active Directory people log in with, or null (DEC-36, DEC-137).</summary>
+    /// <exception cref="InvalidOperationException">The installation is not set up.</exception>
+    public DirectorySettings? Directory()
+    {
+        lock (PlatformDatabase.Gate(connection))
+        {
+            var current = installation.Current() ?? throw new InvalidOperationException("the installation is not set up");
+            return new ConfigValues(connection, clock).Directory(current.Id);
+        }
+    }
+
+    /// <summary>Sets or removes the directory for the local CLI, audited as <c>directory.set</c> with the previous
+    /// and the new settings (RF-019, RF-020, DEC-137). The settings hold no credential.</summary>
+    /// <exception cref="ArgumentException">The settings are not valid.</exception>
+    /// <exception cref="InvalidOperationException">The installation is not set up.</exception>
+    public void SetDirectory(DirectorySettings? settings, AuditActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var tx = PlatformDatabase.BeginShared(connection);
+            var current = installation.Current() ?? throw new InvalidOperationException("the installation is not set up");
+            var values = new ConfigValues(connection, clock);
+            var before = values.Directory(current.Id);
+            values.SetDirectory(current.Id, settings, actor.Label);
+            static System.Text.Json.Nodes.JsonNode? Json(DirectorySettings? d) => d is null ? null : new System.Text.Json.Nodes.JsonObject
+            {
+                ["hosts"] = new System.Text.Json.Nodes.JsonArray([.. d.Hosts.Select(h => (System.Text.Json.Nodes.JsonNode)h)]),
+                ["port"] = d.Port,
+                ["baseDn"] = d.BaseDn,
+                ["domain"] = d.Domain,
+            };
+            trail.Append(new AuditEntry(actor.Kind, actor.Id, actor.Label, "directory.set", "installation", current.Id, current.Name, null, actor.Source, "allowed",
+                null, new System.Text.Json.Nodes.JsonObject { ["before"] = Json(before), ["after"] = Json(settings) }.ToJsonString()));
+            tx.Commit();
+        }
+    }
+
     /// <summary>The fingerprint of the stored TLS key, or null when no certificate is stored.</summary>
     public string? TlsKeyFingerprint()
     {

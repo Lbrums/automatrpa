@@ -38,6 +38,10 @@
     <!-- MIT. The logging contract of .NET (ILogger and the LoggerMessage source generator): structured logs
          with correlation ids (RNF-006); the core modules log through it and the host chooses the sink. -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.12" />
+    <!-- MIT. The LDAP client of .NET: Active Directory over LDAPS for the login of people (RF-019, DEC-36,
+         DEC-137; RNF-002: TLS only). Only the core host references it, behind the IDirectory interface of the
+         identity module. On Linux it needs the system's OpenLDAP library at run time (development only). -->
+    <PackageVersion Include="System.DirectoryServices.Protocols" Version="10.0.15" />
     <!-- Test only. Apache-2.0 (xUnit v3, DEC-82). Runs on Microsoft.Testing.Platform, which the .NET 10 SDK
          requires for `dotnet test` (global.json). -->
     <PackageVersion Include="xunit.v3" Version="4.0.2" />

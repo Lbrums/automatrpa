@@ -51,6 +51,7 @@ O token tem a forma `arp_<prefixo>_<segredo>`. O servidor guarda só o prefixo e
 4. **Recurso fora do alcance responde 404, não 403**, para não revelar que ele existe. Uma permissão que falta num recurso visível responde 403 (Q-AP.11).
 5. Todo acesso recusado é registrado na auditoria (RF-019, RF-020). Para o registro não virar um meio de encher a trilha, recusas repetidas da mesma identidade na mesma janela são agregadas num só registro, com a contagem.
 6. A interface esconde ações por conveniência, e a API as recusa (CA-016.2).
+7. A autorização vem antes do julgamento do corpo (DEC-138, provisório): uma escrita sem id no caminho de quem não tem a permissão da operação em nenhum ambiente responde 403 antes de o corpo ser lido, e uma rota de um recurso procura o recurso e confere a permissão (regra 4) antes de validar o corpo. As listas continuam filtrando o que o chamador vê.
 
 ### 2.5 Erros
 
@@ -60,13 +61,14 @@ Formato RFC 9457 (`application/problem+json`), com os campos `type`, `title`, `s
 | --- | --- |
 | 400 | `request.malformed` |
 | 401 | `auth.invalid_credentials`, `auth.token_expired`, `auth.token_revoked`, `auth.second_factor_required`, `auth.session_expired` |
-| 403 | `permission.denied`, `csrf.invalid`, `run.environment_not_allowed` (IDE em instalação de Produção, CA-026.3), `promotion.self_approval_disabled` |
+| 403 | `permission.denied`, `csrf.invalid`, `run.environment_not_allowed` (IDE em instalação de Produção, CA-026.3), `promotion.self_approval_disabled`, `auth.invalid_credentials` e `auth.local_user_required` na troca da própria senha (DEC-138, provisório) |
 | 404 | `resource.not_found` |
 | 405 | `catalog.local_only`, `mode.local_only`, `credentials.local_only` (administração local, seção 1) |
-| 409 | `resource.name_taken`, `run.not_cancellable`, `run.not_resumable`, `run.dropped_by_overlap_policy`, `promotion.validation_failed`, `role_grant.exists`, `role_grant.last_administrator`, `step_type.version_exists` (DEC-129, provisório) |
+| 409 | `resource.name_taken`, `run.not_cancellable`, `run.not_resumable`, `run.dropped_by_overlap_policy`, `promotion.validation_failed`, `role_grant.exists`, `role_grant.last_administrator`, `step_type.version_exists` (DEC-129, provisório), `flow.activation_requires_promotion` (DEC-138, provisório) |
 | 410 | `run.data_purged` (dados além da retenção, CA-010.5) |
 | 412 | `concurrency.stale` |
-| 422 | `validation.failed`, `flow.invalid`, `params.invalid` (CA-010.1), `idempotency_key_reused`, `state.value_wrong_type`, `state.value_too_large`, `state.writer_unknown` (RF-028, provisório), `step_type.invalid`, `catalog.dependency_missing` (CA-024.2, DEC-129, provisório) |
+| 413 | `request.too_large` (corpo de segredo acima de 64 KiB, DEC-138, provisório) |
+| 422 | `validation.failed`, `flow.invalid`, `params.invalid` (CA-010.1), `idempotency_key_reused`, `state.value_wrong_type`, `state.value_too_large`, `state.writer_unknown` (RF-028, provisório), `step_type.invalid`, `catalog.dependency_missing` (CA-024.2, DEC-129, provisório), `auth.password_policy` (DEC-138, provisório) |
 | 423 | `auth.account_locked` (CA-019.3) |
 | 428 | `concurrency.required` (falta `If-Match`) |
 | 429 | `rate.limited`, `stream.limit` |
@@ -160,9 +162,9 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `DELETE /tokens/{id}` | Revogar um token (efeito imediato) | `users.manage`; o dono, o próprio | CA-019.4 | |
 | `GET, POST /users`; `GET, PATCH /users/{id}` | Contas locais e do AD. No M3 só `GET, POST /users` e `GET /users/{id}`, de contas locais; `PATCH` e as contas do AD vêm depois (nota abaixo) | `users.manage` | RF-019 | ✔ (M3) |
 | `POST /users/{id}/unlock`, `/password-reset` | Desbloquear conta; redefinir senha | `users.manage` | CA-019.3 | |
-| `GET, POST /service-accounts`; `GET, PATCH, DELETE /service-accounts/{id}` | Contas de serviço | `users.manage` | RF-019 | |
-| `GET, POST /service-accounts/{id}/tokens` | Tokens com escopo e validade; o valor aparece só na criação | `users.manage` | RF-017, CA-019.5 | |
-| `GET, POST /role-grants`; `DELETE /role-grants/{id}` | Concessões por ambiente e pasta, a pessoas ou a grupos do AD. No M3 só a pessoas (nota abaixo) | `users.manage` | RF-019, DEC-37 | ✔ (M3) |
+| `GET, POST /service-accounts`; `GET, PATCH, DELETE /service-accounts/{id}` | Contas de serviço; desativar ou remover recusa os tokens na requisição seguinte (DEC-136) | `users.manage` | RF-019, DEC-136 | ✔ |
+| `GET, POST /service-accounts/{id}/tokens`; `DELETE /service-accounts/{id}/tokens/{tokenId}` | Tokens com escopo e validade de até 366 dias; o valor aparece só na criação; a revogação tem efeito imediato (DEC-136) | `users.manage` | RF-017, CA-017.4, CA-019.4, CA-019.5, DEC-136 | ✔ |
+| `GET, POST /role-grants`; `DELETE /role-grants/{id}` | Concessões por ambiente e pasta, a pessoas (`userId`) ou a grupos do AD (`groupSid`, DEC-137) | `users.manage` | RF-019, DEC-37, DEC-137 | ✔ |
 | `GET /directory/groups` | Buscar grupos do AD para conceder papéis | `users.manage` | DEC-36 | |
 | `GET, POST /folders`; `PATCH, DELETE /folders/{id}` | Pastas (leitura: `history.view`); no M3 só a leitura `GET /folders` (DEC-117) | `settings.manage` | DEC-37 | |
 
@@ -180,6 +182,7 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | Método e caminho | Descrição | Perm. | Requisitos | OA |
 | --- | --- | --- | --- | --- |
 | `GET /installation` | Modo, ambientes, versões | nenhuma | RF-026 | ✔ |
+| `PUT, PATCH, POST, DELETE /installation` | Recusadas: 405 `mode.local_only`, auditadas; o modo muda só pela CLI local (DEC-134) | nenhuma | RF-026, CA-026.4 | ✔ |
 | `GET /settings`; `PUT /settings/{key}` | Retenção, limites, prazos, autoaprovação; no M4 só as três chaves de retenção em dias (`retention.data_days`, `retention.detail_days`, `retention.summary_days`, DEC-79) | `settings.manage` | RF-010, RF-027 | ✔ |
 | `GET, PUT, DELETE /settings/notifications/mail` | Servidor de correio das notificações, da instalação inteira: host, porta, TLS implícito ou STARTTLS obrigatório, remetente, endereço da interface para os links e o nome do segredo do cofre com a credencial, nunca a senha (DEC-126) | `settings.manage` em todos os ambientes | RF-015, RNF-002 | ✔ |
 | `GET /configs`; `PUT, DELETE /configs/{name}` | Valores de configuração do ambiente, lidos pelos fluxos como `config.<nome>`; mudança auditada com nome e versões, nunca o valor | `config.read`; escrita `settings.manage` | RF-010, CA-010.6 | ✔ |
@@ -293,7 +296,7 @@ O cadastro de um agente e a emissão ou revogação da credencial dele são coma
 
 | Método e caminho | Descrição | Perm. | Requisitos | OA |
 | --- | --- | --- | --- | --- |
-| `GET /audit/events`; `GET /audit/events/export` | Consultar e exportar em formato estruturado (NDJSON) | `audit.read` | RF-020 | |
+| `GET /audit/events`; `GET /audit/events/export` | Consultar (mais recentes primeiro, por páginas) e exportar em formato estruturado (NDJSON, mais antigos primeiro, com os hashes da cadeia); filtros por ambiente (`none` para os registros da instalação), ação (prefixo terminado em ponto), ator, resultado, alvo e período; a exportação é auditada com o filtro (DEC-135) | `audit.read` | RF-020, DEC-135 | ✔ |
 | `GET /metrics` | Métricas em formato aberto | `metrics.read` | RF-015, CA-015.6 | ✔ |
 | `GET /health/live` | O core está vivo, sem detalhes | nenhuma (RNF-002, Q-AP.8) | RNF-006 | ✔ |
 | `GET /health` | Saúde do core, do banco e dos agentes | `metrics.read` | RNF-006 | ✔ |

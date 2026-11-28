@@ -185,8 +185,7 @@ public sealed partial class FlowRoutesTests
     public async Task CA_017_1_every_flow_operation_of_the_specification_is_served_with_its_permission()
     {
         await Start();
-        // PUT /flows/{flowId}/active-version is in the document but not served by the flow routes yet (RF-027).
-        var specified = RunRoutesTests.Operations().Where(o => o.Tags.Contains("Flows") && o.Path != "/flows/{flowId}/active-version")
+        var specified = RunRoutesTests.Operations().Where(o => o.Tags.Contains("Flows"))
             .ToDictionary(o => $"{o.Method} {o.Path}", o => o.Permission, StringComparer.Ordinal);
 
         var app = WebApplication.CreateSlimBuilder().Build();

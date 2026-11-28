@@ -7,7 +7,33 @@ requirements, decisions and criteria stay where `docs/README.md` says.
 
 Last update: 28/11/2026.
 
-## Current state (28/11/2026, latest): M6 delivered
+## Current state (28/11/2026, latest): M7 in progress
+
+- M6 closed (PR #132, `95c6793`). M7 is GitHub milestone 5, issues #133 to #138.
+- Done on `claude/project-thread-ncum3g` (first M7 PR):
+  - #133 RF-026 (DEC-134): `automatrpa mode set mixed --admin <user>` over the admin channel; writes to
+    `/installation` answer 405 `mode.local_only`; tests CA-026.1 to 4;
+  - #136 RF-020 (DEC-135): `GET /audit/events` and `/audit/events/export` (NDJSON with the hashes, the
+    export audited), origin and client address in each record and its hash, retention by the local CLI
+    (`audit retention`), purge with anchor; tests CA-020.2, CA-020.4;
+  - #134 RF-019, part (DEC-136, DEC-137): service accounts and scoped tokens (CA-017.4, CA-019.4, CA-019.5),
+    Active Directory over LDAPS with roles per group and the CLI `directory set|show|clear` (CA-019.8,
+    CA-019.9, fake directory in tests; the LDAPS adapter is not validated against a real AD), new dependency
+    `System.DirectoryServices.Protocols` 10.0.15 (MIT).
+  - PR #139 opened with the three items above (manual CI dispatched).
+  - #134, CA-019.1 (DEC-138): every operation of the OpenAPI document, with each role in both environments
+    of mixed mode, is allowed or refused as the matrix says, and the test fails when an operation has no
+    route; writes without an id are refused before the body for a caller without the permission anywhere;
+    the routes that were missing are served: `GET`/`POST /secrets`, `PUT /secrets/{id}/value`,
+    `POST /session/password`, `PUT /flows/{id}/active-version`. Not yet in the API: the free list and the
+    authorized flows of a secret (`PATCH /secrets/{id}`, `PUT /secrets/{id}/flows`), connections.
+- Next: #134 rest (optional second factor, CA-019.6), #135 RF-027 promotion (ADR-010), #137 RF-029,
+  CA-020.1 and CA-020.3 at the end, #138 close.
+- Human actions pending: confirm DEC-120 to DEC-138 and the license reviews of pg8000 and scramp; push the
+  tags `v0.2.0` (`5f1b285`), `v0.3.0` (`d9b5b9f`), `v0.4.0` (`95c6793`); the Windows checks of the M6 report;
+  SQL Server and Active Directory against real servers.
+
+## Earlier state (28/11/2026): M6 delivered
 
 - PR #131 merged (`d30cb22`) after CI run 133 of `build` and run 114 of `docs` went green on Linux, Windows
   Server 2022 and 2025 (changed lines 92.4%). The first run (131) failed in `python-sdk`: mypy before
