@@ -26,7 +26,7 @@ namespace AutomatRpa.Hosts.Tests;
 /// (CA-019.1, part), grants per environment in mixed mode (CA-019.2), a grant that takes effect at the next request,
 /// the password policy (DEC-100), idempotent creation (CA-017.2), the audit records of every change and refusal
 /// (RF-020) and that no password ever leaves the core or enters its records (RF-011).</summary>
-public sealed class UserRoutesTests : IAsyncDisposable
+public sealed partial class UserRoutesTests : IAsyncDisposable
 {
     private const string Password = "fake-User-pass-0001";
     private const string NewPassword = "fake-New-pass-0002";
@@ -194,7 +194,9 @@ public sealed class UserRoutesTests : IAsyncDisposable
 
         var response = await caller.Client.SendAsync(request, TestContext.Current.CancellationToken);
         var answer = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        return new Reply(response.StatusCode, answer.TrimStart().StartsWith('{') ? JsonNode.Parse(answer)!.AsObject() : null, answer, response);
+        // A stream of JSON lines (an export) is read as text.
+        var lines = response.Content.Headers.ContentType?.MediaType == "application/x-ndjson";
+        return new Reply(response.StatusCode, !lines && answer.TrimStart().StartsWith('{') ? JsonNode.Parse(answer)!.AsObject() : null, answer, response);
     }
 
     private List<(string Action, string Result, string? Actor, string? Target, string? Environment, string Detail)> Audit(string prefix)
@@ -629,6 +631,8 @@ public sealed class UserRoutesTests : IAsyncDisposable
         var app = WebApplication.CreateSlimBuilder().Build();
         UserRoutes.Map(app.MapGroup(string.Empty), new UserRouteServices(connection, core.Setup.Current, TimeProvider.System));
         var mapped = ((IEndpointRouteBuilder)app).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
+            // The writes to /installation only answer 405 mode.local_only (CA-026.4), as the specification says.
+            .Where(e => e.RoutePattern.RawText != "/installation")
             .Select(e => $"{e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Single()} {e.RoutePattern.RawText}").Order(StringComparer.Ordinal).ToList();
         await app.DisposeAsync();
 

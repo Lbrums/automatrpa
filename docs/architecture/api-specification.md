@@ -180,6 +180,7 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | Método e caminho | Descrição | Perm. | Requisitos | OA |
 | --- | --- | --- | --- | --- |
 | `GET /installation` | Modo, ambientes, versões | nenhuma | RF-026 | ✔ |
+| `PUT, PATCH, POST, DELETE /installation` | Recusadas: 405 `mode.local_only`, auditadas; o modo muda só pela CLI local (DEC-134) | nenhuma | RF-026, CA-026.4 | ✔ |
 | `GET /settings`; `PUT /settings/{key}` | Retenção, limites, prazos, autoaprovação; no M4 só as três chaves de retenção em dias (`retention.data_days`, `retention.detail_days`, `retention.summary_days`, DEC-79) | `settings.manage` | RF-010, RF-027 | ✔ |
 | `GET, PUT, DELETE /settings/notifications/mail` | Servidor de correio das notificações, da instalação inteira: host, porta, TLS implícito ou STARTTLS obrigatório, remetente, endereço da interface para os links e o nome do segredo do cofre com a credencial, nunca a senha (DEC-126) | `settings.manage` em todos os ambientes | RF-015, RNF-002 | ✔ |
 | `GET /configs`; `PUT, DELETE /configs/{name}` | Valores de configuração do ambiente, lidos pelos fluxos como `config.<nome>`; mudança auditada com nome e versões, nunca o valor | `config.read`; escrita `settings.manage` | RF-010, CA-010.6 | ✔ |
@@ -293,7 +294,7 @@ O cadastro de um agente e a emissão ou revogação da credencial dele são coma
 
 | Método e caminho | Descrição | Perm. | Requisitos | OA |
 | --- | --- | --- | --- | --- |
-| `GET /audit/events`; `GET /audit/events/export` | Consultar e exportar em formato estruturado (NDJSON) | `audit.read` | RF-020 | |
+| `GET /audit/events`; `GET /audit/events/export` | Consultar (mais recentes primeiro, por páginas) e exportar em formato estruturado (NDJSON, mais antigos primeiro, com os hashes da cadeia); filtros por ambiente (`none` para os registros da instalação), ação (prefixo terminado em ponto), ator, resultado, alvo e período; a exportação é auditada com o filtro (DEC-135) | `audit.read` | RF-020, DEC-135 | ✔ |
 | `GET /metrics` | Métricas em formato aberto | `metrics.read` | RF-015, CA-015.6 | ✔ |
 | `GET /health/live` | O core está vivo, sem detalhes | nenhuma (RNF-002, Q-AP.8) | RNF-006 | ✔ |
 | `GET /health` | Saúde do core, do banco e dos agentes | `metrics.read` | RNF-006 | ✔ |

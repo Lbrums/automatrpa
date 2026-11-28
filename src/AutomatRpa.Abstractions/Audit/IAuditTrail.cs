@@ -13,9 +13,11 @@ namespace AutomatRpa.Abstractions.Audit;
 /// <param name="Result"><c>allowed</c>, <c>denied</c> or <c>failed</c>.</param>
 /// <param name="CorrelationId">Joins related records, such as the run of a delivery.</param>
 /// <param name="DetailJson">A JSON object with the action's details. Never a secret value (RF-011).</param>
+/// <param name="SourceAddress">The network address of the client; null takes the one of the current
+/// <see cref="AuditOrigin"/>, if any.</param>
 public sealed record AuditEntry(
     string ActorKind, string? ActorId, string ActorLabel, string Action, string? TargetKind, string? TargetId, string? TargetLabel,
-    string? EnvironmentId, string Source, string Result, string? CorrelationId, string DetailJson = "{}");
+    string? EnvironmentId, string Source, string Result, string? CorrelationId, string DetailJson = "{}", string? SourceAddress = null);
 
 /// <summary>The append-only audit trail, owned by the audit module (RF-020). It joins the shared transaction of
 /// the caller (<c>PlatformDatabase.BeginShared</c>), so a change and its record commit together (Data model,

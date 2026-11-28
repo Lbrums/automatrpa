@@ -3,6 +3,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using AutomatRpa.Abstractions.Audit;
 using AutomatRpa.Core.Configuration;
 using AutomatRpa.Core.Identity;
 using Microsoft.AspNetCore.Builder;
@@ -141,6 +142,9 @@ public static partial class PublicApi
             http.Response.Headers[CorrelationHeader] = correlation;
             http.Response.Headers.XContentTypeOptions = "nosniff";
             http.Response.Headers.CacheControl = "no-store";
+            // The browser's session carries no Authorization header; a bearer token or another client does (RF-020).
+            using var origin = AuditOrigin.Enter(new AuditOrigin(http.Request.Headers.Authorization.Count > 0 ? "api" : "ui",
+                http.Connection.RemoteIpAddress?.ToString()));
             try
             {
                 await next(http).ConfigureAwait(false);

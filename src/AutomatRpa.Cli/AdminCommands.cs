@@ -39,6 +39,8 @@ public static class AdminCommands
           automatrpa vault rotate-master-key
           automatrpa agent enrollment-code --environment <name>
           automatrpa agent revoke <agent id>
+          automatrpa mode set mixed --admin <user name>
+          automatrpa audit retention [--days <30 or more> | --keep-all]
         """ + "\n" + SetupCommands.Help + CatalogCommands.Help + """
           (on Windows: [--admin-pipe <name>] [--core-service <name>], an elevated terminal;
            on Linux, for development: [--admin-socket <path>])
@@ -98,11 +100,17 @@ public static class AdminCommands
             ["vault", "rotate-master-key"] => client => RotateMasterKey(client, output),
             ["agent", "enrollment-code", "--environment", var environment] => client => EnrollmentCode(client, environment, output, error),
             ["agent", "revoke", var agentId] when !agentId.StartsWith("--", StringComparison.Ordinal) => client => Revoke(client, agentId, output),
+            ["mode", "set", var mode, "--admin", var administrator] => client => ChangeMode(client, mode, administrator, output),
+            ["audit", "retention"] => client => AuditRetention(client, null, output),
+            ["audit", "retention", "--days", var days] when uint.TryParse(days, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) =>
+                client => AuditRetention(client, parsed, output),
+            ["audit", "retention", "--keep-all"] => client => AuditRetention(client, 0, output),
+            ["mode", "set", "--admin", var administrator, var mode] => client => ChangeMode(client, mode, administrator, output),
             var other => SetupCommands.TryParse(other, input, output, error) ?? CatalogCommands.TryParse(other, output, error),
         };
         if (command is null)
         {
-            return args is ["admin" or "vault" or "agent", ..] ? Program.Usage : null;
+            return args is ["admin" or "vault" or "agent" or "mode" or "audit", ..] ? Program.Usage : null;
         }
 
         return OperatingSystem.IsWindows()
@@ -235,6 +243,26 @@ public static class AdminCommands
     {
         await client.RevokeAgentAsync(new RevokeAgentRequest { AgentId = agentId }, Deadline()).ConfigureAwait(false);
         output.WriteLine($"agent {agentId} revoked");
+        return Program.Ok;
+    }
+
+    /// <summary>Changes the installation's mode (RF-026, DEC-35, DEC-134), audited with the operating-system user.</summary>
+    private static async Task<int> ChangeMode(LocalAdmin.LocalAdminClient client, string mode, string administrator, TextWriter output)
+    {
+        var changed = await client.ChangeModeAsync(new ChangeModeRequest { Mode = mode, Administrator = administrator }, Deadline()).ConfigureAwait(false);
+        output.WriteLine($"the installation is now in {changed.Mode} mode; environment '{changed.AddedEnvironment}' added, administered by {administrator}");
+        return Program.Ok;
+    }
+
+    /// <summary>Shows or sets the audit trail's retention (RF-020, DEC-135); 0 keeps every record.</summary>
+    private static async Task<int> AuditRetention(LocalAdmin.LocalAdminClient client, uint? days, TextWriter output)
+    {
+        var retention = days is null
+            ? await client.GetAuditRetentionAsync(new GetAuditRetentionRequest(), Deadline()).ConfigureAwait(false)
+            : await client.SetAuditRetentionAsync(new AuditRetention { Days = days.Value }, Deadline()).ConfigureAwait(false);
+        output.WriteLine(retention.Days == 0
+            ? "the audit trail keeps every record"
+            : string.Create(CultureInfo.InvariantCulture, $"the audit trail keeps each record for {retention.Days} days"));
         return Program.Ok;
     }
 

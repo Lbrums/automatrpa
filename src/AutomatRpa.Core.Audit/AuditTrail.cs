@@ -24,6 +24,12 @@ public sealed class AuditTrail(SqliteConnection connection, TimeProvider clock) 
     public long Append(AuditEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        // A record of a request takes the request's origin: the interface or the API, with the client's address (RF-020).
+        if (AuditOrigin.Current is { } origin && entry.Source is "api" or "ui")
+        {
+            entry = entry with { Source = origin.Source, SourceAddress = entry.SourceAddress ?? origin.Address };
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(entry.ActorLabel);
         ArgumentException.ThrowIfNullOrWhiteSpace(entry.Action);
         Check(entry.ActorKind, ActorKinds, nameof(entry.ActorKind));
@@ -45,7 +51,7 @@ public sealed class AuditTrail(SqliteConnection connection, TimeProvider clock) 
             INSERT INTO audit_events (at, actor_kind, actor_id, actor_label, action, target_kind, target_id, target_label, environment_id,
                                       source, source_address, result, correlation_id, detail, prev_hash, hash)
             VALUES (@at, @actorKind, @actorId, @actorLabel, @action, @targetKind, @targetId, @targetLabel, @environment,
-                    @source, NULL, @result, @correlation, @detail, @prev, @hash)
+                    @source, @address, @result, @correlation, @detail, @prev, @hash)
             RETURNING id;
             """;
         Add(command, "@at", at);
@@ -58,12 +64,72 @@ public sealed class AuditTrail(SqliteConnection connection, TimeProvider clock) 
         Add(command, "@targetLabel", entry.TargetLabel);
         Add(command, "@environment", entry.EnvironmentId);
         Add(command, "@source", entry.Source);
+        Add(command, "@address", entry.SourceAddress);
         Add(command, "@result", entry.Result);
         Add(command, "@correlation", entry.CorrelationId);
         Add(command, "@detail", entry.DetailJson);
         Add(command, "@prev", previous);
         Add(command, "@hash", hash);
         return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The retention purge (RF-020, DEC-135), in the caller's shared transaction: removes every record
+    /// written before <paramref name="before"/>, keeps the last removed hash in <c>audit_anchors</c> so the chain
+    /// goes on, and records the purge itself. The trail's trigger lets a delete through only while the
+    /// <c>audit_purge</c> mark is up, and the mark comes down in the same transaction.</summary>
+    /// <param name="before">Unix milliseconds: records strictly older go.</param>
+    /// <param name="actor">Who purges: the core itself.</param>
+    /// <returns>How many records were removed.</returns>
+    public long Purge(long before, AuditActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        var transaction = PlatformDatabase.CurrentTransaction(connection)
+            ?? throw new InvalidOperationException("the audit trail is purged inside a shared transaction");
+        long? last;
+        string? lastHash;
+        using (var find = connection.CreateCommand())
+        {
+            find.Transaction = transaction;
+            find.CommandText = "SELECT id, hash FROM audit_events WHERE at < @before ORDER BY id DESC LIMIT 1;";
+            find.Parameters.AddWithValue("@before", before);
+            using var row = find.ExecuteReader();
+            (last, lastHash) = row.Read() ? (row.GetInt64(0), row.GetString(1)) : ((long?)null, (string?)null);
+        }
+
+        if (last is null)
+        {
+            return 0;
+        }
+
+        long removed;
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO maintenance_flags (name, on_) VALUES ('audit_purge', 1) ON CONFLICT (name) DO UPDATE SET on_ = 1;
+                DELETE FROM audit_events WHERE id <= @last;
+                """;
+            command.Parameters.AddWithValue("@last", last.Value);
+            removed = command.ExecuteNonQuery() - 1;
+        }
+
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = """
+                UPDATE maintenance_flags SET on_ = 0 WHERE name = 'audit_purge';
+                INSERT INTO audit_anchors (last_purged_id, last_purged_hash, purged_at, purged_by) VALUES (@last, @hash, @at, @by);
+                """;
+            command.Parameters.AddWithValue("@last", last.Value);
+            command.Parameters.AddWithValue("@hash", lastHash);
+            command.Parameters.AddWithValue("@at", clock.GetUtcNow().ToUnixTimeMilliseconds());
+            command.Parameters.AddWithValue("@by", actor.Label);
+            command.ExecuteNonQuery();
+        }
+
+        Append(new AuditEntry(actor.Kind, actor.Id, actor.Label, "audit.purge", "audit_trail", null, null, null, actor.Source, "allowed", null,
+            new JsonObject { ["removed"] = removed, ["last_purged_id"] = last.Value, ["before"] = before }.ToJsonString()));
+        return removed;
     }
 
     /// <summary>Checks the chain of every record still in the trail.</summary>
@@ -74,7 +140,7 @@ public sealed class AuditTrail(SqliteConnection connection, TimeProvider clock) 
         command.Transaction = PlatformDatabase.CurrentTransaction(connection);
         command.CommandText = """
             SELECT id, at, actor_kind, actor_id, actor_label, action, target_kind, target_id, target_label, environment_id,
-                   source, result, correlation_id, detail, prev_hash, hash
+                   source, result, correlation_id, detail, prev_hash, hash, source_address
             FROM audit_events ORDER BY id;
             """;
         using var rows = command.ExecuteReader();
@@ -84,7 +150,7 @@ public sealed class AuditTrail(SqliteConnection connection, TimeProvider clock) 
         {
             string? Text(int i) => rows.IsDBNull(i) ? null : rows.GetString(i);
             var entry = new AuditEntry(rows.GetString(2), Text(3), rows.GetString(4), rows.GetString(5), Text(6), Text(7), Text(8), Text(9),
-                rows.GetString(10), rows.GetString(11), Text(12), rows.GetString(13));
+                rows.GetString(10), rows.GetString(11), Text(12), rows.GetString(13), Text(16));
             var previous = Text(14);
             // The first record left after a purge links to the anchor, which this check takes as given.
             if ((!first && previous != expectedPrevious) || Hash(previous, rows.GetInt64(1), entry) != Text(15))
@@ -115,11 +181,13 @@ public sealed class AuditTrail(SqliteConnection connection, TimeProvider clock) 
     {
         using var buffer = new MemoryStream();
         Span<byte> length = stackalloc byte[4];
-        foreach (var field in new[]
-        {
+        string?[] fields =
+        [
             previous, at.ToString(CultureInfo.InvariantCulture), entry.ActorKind, entry.ActorId, entry.ActorLabel, entry.Action, entry.TargetKind,
             entry.TargetId, entry.TargetLabel, entry.EnvironmentId, entry.Source, entry.Result, entry.CorrelationId, entry.DetailJson,
-        })
+        ];
+        // The address joins the hash only when there is one, so the records written before it was kept still check.
+        foreach (var field in entry.SourceAddress is null ? fields : [.. fields, entry.SourceAddress])
         {
             // -1 marks a null field, so null and the empty text differ.
             var bytes = field is null ? [] : Encoding.UTF8.GetBytes(field);

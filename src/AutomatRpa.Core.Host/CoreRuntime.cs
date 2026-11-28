@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using AutomatRpa.Abstractions;
+using AutomatRpa.Abstractions.Audit;
 using AutomatRpa.Core.Audit;
 using AutomatRpa.Core.Catalog;
 using AutomatRpa.Core.Catalog.Libraries;
@@ -145,6 +146,16 @@ public sealed class CoreRuntime : IAsyncDisposable
             Setup = Setup,
             Catalog = Libraries,
             Configured = _ => StartOperationAsync(),
+            EnvironmentAdded = added =>
+            {
+                Identity.DefaultFolders.Ensure(setupConnection, [added.Id], clock);
+                if (options.CatalogRoot is { } root && StepTypes is { } types)
+                {
+                    InitialCatalog.Publish(root, types, [added.Id], options.Log.WriteLine);
+                }
+
+                options.Log.WriteLine($"the installation is now in mixed mode with the {added.Name} environment (DEC-134)");
+            },
             Log = options.Log.WriteLine,
         };
     }
@@ -353,6 +364,7 @@ public sealed class CoreRuntime : IAsyncDisposable
                         {
                             lastPurge = now;
                             purge.Pass();
+                            AuditPurge(engineConnection, now);
                         }
 
                         // RF-007: the schedules whose next fire has come.
@@ -465,6 +477,35 @@ public sealed class CoreRuntime : IAsyncDisposable
         }
     }
 
+    /// <summary>The audit trail's retention purge (RF-020, DEC-135): only when a retention is set with the local
+    /// CLI, at most once an hour, in one transaction with its own record.</summary>
+    private void AuditPurge(SqliteConnection connection, DateTimeOffset now)
+    {
+        if (now - lastAuditPurge < TimeSpan.FromHours(1) || Setup.Current() is not { } installation)
+        {
+            return;
+        }
+
+        lastAuditPurge = now;
+        lock (PlatformDatabase.Gate(connection))
+        {
+            if (new ConfigValues(connection, clock).AuditRetentionDays(installation.Id) is not { } days)
+            {
+                return;
+            }
+
+            using var tx = PlatformDatabase.BeginShared(connection);
+            var removed = new AuditTrail(connection, clock).Purge(now.AddDays(-days).ToUnixTimeMilliseconds(), new AuditActor("system", null, "core", "system"));
+            tx.Commit();
+            if (removed > 0)
+            {
+                options.Log.WriteLine($"the audit retention of {days} days removed {removed} record(s)");
+            }
+        }
+    }
+
+    private DateTimeOffset lastAuditPurge = DateTimeOffset.MinValue;
+
     /// <summary>Replaces the routes of the resources beyond the session; tests only. Null serves the product's
     /// routes (<see cref="ProductRoutes"/>).</summary>
     public Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder>? ApiRoutes { get; set; }
@@ -473,7 +514,7 @@ public sealed class CoreRuntime : IAsyncDisposable
 
     /// <summary>The product's resource routes (RF-017): flows and flow versions, runs, step runs, attempts, logs,
     /// the event stream (ADR-009), local users and role grants (RF-019), the configuration values and retention settings of an environment (RF-010),
-    /// persistent variables (RF-028), business calendars (RF-022), schedules (RF-007), the homologated catalog and the step types (RF-024, RF-004), the metrics and the detailed health (RF-015, RNF-006), each with its own connection; the hub of events lives as long as the core.</summary>
+    /// persistent variables (RF-028), business calendars (RF-022), schedules (RF-007), the homologated catalog and the step types (RF-024, RF-004), the metrics and the detailed health (RF-015, RNF-006), the audit trail for the Auditor (RF-020), each with its own connection; the hub of events lives as long as the core.</summary>
     private Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder> ProductRoutes()
     {
         events ??= Api.RunEventHub.Start(DatabasePath, Setup.Current, clock);
@@ -490,8 +531,10 @@ public sealed class CoreRuntime : IAsyncDisposable
         var scheduleConnection = Open();
         var schedules = new Api.ScheduleRouteServices(scheduleConnection, Setup.Current, clock) { Calendars = new Calendars(scheduleConnection, clock) };
         var catalog = new Api.CatalogRouteServices(Open(), Setup.Current, options.DataDirectory, clock);
+        var auditing = new Api.AuditRouteServices(Open(), Setup.Current, clock);
         return group =>
         {
+            Api.AuditRoutes.Map(group, auditing);
             Api.CatalogRoutes.Map(group, catalog);
             Api.RunRoutes.Map(group, runs);
             Api.FlowRoutes.Map(group, flows);

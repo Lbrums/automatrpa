@@ -36,6 +36,11 @@ public sealed record LocalAdminContext(string ProductVersion, VaultStore? Vault,
     /// <summary>The homologated library catalog (RF-024), or null when this process does not offer it.</summary>
     public AutomatRpa.Core.Catalog.Libraries.LibraryCatalog? Catalog { get; init; }
 
+    /// <summary>Called once a mode change committed, with the added environment, so the running core gives it what
+    /// a start gives every environment (its default folder and the standard step types). A failure here never
+    /// fails the change.</summary>
+    public Action<AutomatRpa.Core.Configuration.InstallationEnvironment>? EnvironmentAdded { get; init; }
+
     /// <summary>The core's log, for what the channel cannot report in a response.</summary>
     public Action<string>? Log { get; init; }
 }
@@ -298,6 +303,81 @@ public sealed class LocalAdminService(LocalAdminContext core, ExclusiveCommands 
             {
                 core.Log?.Invoke($"could not delete the upload folder {folder}");
             }
+        }
+    }
+
+    /// <inheritdoc />
+    public override Task<ChangeModeResponse> ChangeMode(ChangeModeRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var setup = Setup();
+        using var command = exclusive.TryEnter("change_mode")
+            ?? throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, $"another exclusive command is running: {exclusive.Running}"));
+        AutomatRpa.Core.Configuration.Installation changed;
+        AutomatRpa.Core.Configuration.InstallationEnvironment added;
+        try
+        {
+            (changed, added) = setup.ChangeMode(request.Mode, request.Administrator, Actor(context));
+        }
+        catch (ArgumentException invalid)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.InvalidArgument, Sentence(invalid)));
+        }
+        catch (KeyNotFoundException missing)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.NotFound, missing.Message));
+        }
+        catch (InvalidOperationException refused)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, refused.Message));
+        }
+
+        try
+        {
+            core.EnvironmentAdded?.Invoke(added);
+        }
+#pragma warning disable CA1031 // The change committed; what the running core adds next is reported, never undone.
+        catch (Exception failed)
+#pragma warning restore CA1031
+        {
+            core.Log?.Invoke($"the {added.Name} environment was added, but preparing it failed until the next start: {failed.Message}");
+        }
+
+        return Task.FromResult(new ChangeModeResponse { Mode = changed.Mode, AddedEnvironment = added.Name });
+    }
+
+    /// <inheritdoc />
+    public override Task<AuditRetention> GetAuditRetention(GetAuditRetentionRequest request, ServerCallContext context)
+    {
+        try
+        {
+            return Task.FromResult(new AuditRetention { Days = (uint)(Setup().AuditRetention() ?? 0) });
+        }
+        catch (InvalidOperationException refused)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, refused.Message));
+        }
+    }
+
+    /// <inheritdoc />
+    public override Task<AuditRetention> SetAuditRetention(AuditRetention request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var setup = Setup();
+        try
+        {
+            setup.SetAuditRetention(request.Days == 0 ? null : checked((int)request.Days), Actor(context));
+            return Task.FromResult(new AuditRetention { Days = (uint)(setup.AuditRetention() ?? 0) });
+        }
+        catch (Exception invalid) when (invalid is ArgumentException or OverflowException)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.InvalidArgument, "the audit trail keeps its records for at least 30 days, or every record with 0"));
+        }
+        catch (InvalidOperationException refused)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, refused.Message));
         }
     }
 

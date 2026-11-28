@@ -68,6 +68,8 @@ public static class UserRoutes
         api.MapGet("/role-grants", (HttpContext http) => handlers.ListGrants(http));
         api.MapPost("/role-grants", Task<IResult> (HttpContext http) => handlers.CreateGrant(http));
         api.MapDelete("/role-grants/{grantId}", (HttpContext http, string grantId) => handlers.DeleteGrant(http, grantId));
+        // The mode changes only through the local CLI (DEC-35, CA-026.4): any write to the installation answers 405.
+        api.MapMethods("/installation", ["PUT", "PATCH", "POST", "DELETE"], (HttpContext http) => handlers.ModeLocalOnly(http));
     }
 
     private sealed class Handlers(UserRouteServices services)
@@ -643,6 +645,22 @@ public static class UserRoutes
 
         /// <summary>Refuses the caller without <c>users.manage</c>: 403, audited as <c>authorization.denied</c> with
         /// the refused route action in the detail (API specification, section 2.4, rules 4 and 5; api-security.md).</summary>
+        /// <summary>A write to the installation: refused and audited (CA-026.4).</summary>
+        public IResult ModeLocalOnly(HttpContext http)
+        {
+            var caller = ApiCaller.Of(http)!;
+            lock (PlatformDatabase.Gate(connection))
+            {
+                using var tx = PlatformDatabase.BeginShared(connection);
+                Audit(http, caller, "authorization.denied", "installation", services.Installation()?.Id, null, null, "denied",
+                    new JsonObject { ["code"] = "mode.local_only", ["operation"] = $"{http.Request.Method} {http.Request.Path}" });
+                tx.Commit();
+            }
+
+            return PublicApi.ProblemResult(http, 405, "mode.local_only", "The installation's mode changes only through the local CLI of the server",
+                "An administrator of the server runs 'automatrpa mode set' (RF-026)");
+        }
+
         private IResult Denied(HttpContext http, ApiPrincipal caller, string action, string? targetKind, string? targetId, string? environmentId)
         {
             lock (PlatformDatabase.Gate(connection))

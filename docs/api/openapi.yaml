@@ -53,6 +53,8 @@ tags:
     description: Liveness of the core (RNF-006).
   - name: Catalog
     description: The homologated catalog, read only, and the step types with their versions and files (RF-004, RF-024).
+  - name: Audit
+    description: The append-only audit trail, read and exported by the Auditor (RF-020).
 security:
   - cookieAuth: []
   - bearerAuth: []
@@ -512,7 +514,10 @@ paths:
       tags: [Installation]
       operationId: getInstallation
       summary: Mode, environments, API and product versions
-      description: Tells the client whether the environment parameter is required (mixed mode).
+      description: |
+        Tells the client whether the environment parameter is required (mixed mode). The mode changes only through
+        the local CLI of the server (DEC-35, DEC-134): every write method on `/installation` answers 405
+        `mode.local_only` and is audited (CA-026.4).
       x-permission: none
       responses:
         '200':
@@ -522,6 +527,68 @@ paths:
               schema: { $ref: '#/components/schemas/Installation' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /audit/events:
+    get:
+      tags: [Audit]
+      operationId: listAuditEvents
+      summary: Audit records, newest first
+      description: |
+        Every field the trail keeps, with the hashes of the chain (RF-020, DEC-135). The records of an environment need
+        `audit.read` there; the records of the installation (logins, local commands, the mode) need it in every
+        environment. `environment=none` gives only the installation's records. No route changes or removes a record
+        (CA-020.2).
+      x-permission: audit.read
+      parameters:
+        - { $ref: '#/components/parameters/AuditEnvironment' }
+        - { $ref: '#/components/parameters/AuditAction' }
+        - { $ref: '#/components/parameters/AuditActor' }
+        - { $ref: '#/components/parameters/AuditResult' }
+        - { $ref: '#/components/parameters/AuditTargetKind' }
+        - { $ref: '#/components/parameters/AuditTargetId' }
+        - { $ref: '#/components/parameters/AuditFrom' }
+        - { $ref: '#/components/parameters/AuditTo' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+      responses:
+        '200':
+          description: A page of records.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditEventList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /audit/events/export:
+    get:
+      tags: [Audit]
+      operationId: exportAuditEvents
+      summary: Every matching audit record, oldest first, as NDJSON
+      description: |
+        One JSON object per line, the same as an item of `GET /audit/events`, so the chain of hashes can be checked
+        away from the core. The export is itself audited as `audit.export`, with its filter.
+      x-permission: audit.read
+      parameters:
+        - { $ref: '#/components/parameters/AuditEnvironment' }
+        - { $ref: '#/components/parameters/AuditAction' }
+        - { $ref: '#/components/parameters/AuditActor' }
+        - { $ref: '#/components/parameters/AuditResult' }
+        - { $ref: '#/components/parameters/AuditTargetKind' }
+        - { $ref: '#/components/parameters/AuditTargetId' }
+        - { $ref: '#/components/parameters/AuditFrom' }
+        - { $ref: '#/components/parameters/AuditTo' }
+      responses:
+        '200':
+          description: The records.
+          content:
+            application/x-ndjson:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /folders:
@@ -2676,6 +2743,43 @@ components:
       name: limit
       in: query
       schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    AuditEnvironment:
+      name: environment
+      in: query
+      description: An environment's name, or `none` for the installation's records.
+      schema: { type: string, maxLength: 64 }
+    AuditAction:
+      name: action
+      in: query
+      description: The action's code; ending with a dot, every action of that family.
+      schema: { type: string, maxLength: 100 }
+    AuditActor:
+      name: actor
+      in: query
+      description: The identity's name at the time.
+      schema: { type: string, maxLength: 200 }
+    AuditResult:
+      name: result
+      in: query
+      schema: { type: string, enum: [allowed, denied, failed] }
+    AuditTargetKind:
+      name: targetKind
+      in: query
+      schema: { type: string, maxLength: 50 }
+    AuditTargetId:
+      name: targetId
+      in: query
+      schema: { type: string, maxLength: 100 }
+    AuditFrom:
+      name: from
+      in: query
+      description: From this moment, included (RFC 3339 with offset).
+      schema: { type: string, maxLength: 40 }
+    AuditTo:
+      name: to
+      in: query
+      description: Until this moment, excluded (RFC 3339 with offset).
+      schema: { type: string, maxLength: 40 }
     Cursor:
       name: cursor
       in: query
@@ -2851,6 +2955,41 @@ components:
         line: { type: integer, minimum: 1 }
         column: { type: integer, minimum: 1 }
         path: { type: string, description: 'For example steps[0].retry.max.' }
+
+    AuditEventList:
+      type: object
+      required: [items, page]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }
+        page: { $ref: '#/components/schemas/PageInfo' }
+    AuditEvent:
+      type: object
+      required: [id, at, actor, action, source, result, detail, hash]
+      properties:
+        id: { type: integer }
+        at: { type: string }
+        actor:
+          type: object
+          required: [kind, label]
+          properties:
+            kind: { type: string, enum: [user, service_account, system, os_user, agent] }
+            id: { type: [string, 'null'] }
+            label: { type: string }
+        action: { type: string }
+        target:
+          type: [object, 'null']
+          properties:
+            kind: { type: [string, 'null'] }
+            id: { type: [string, 'null'] }
+            label: { type: [string, 'null'] }
+        environment: { type: [string, 'null'] }
+        source: { type: string, enum: [ui, api, cli, agent, system] }
+        sourceAddress: { type: [string, 'null'] }
+        result: { type: string, enum: [allowed, denied, failed] }
+        correlationId: { type: [string, 'null'] }
+        detail: { type: object, additionalProperties: true }
+        previousHash: { type: [string, 'null'] }
+        hash: { type: string }
 
     PageInfo:
       type: object

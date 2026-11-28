@@ -103,6 +103,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit records, newest first
+         * @description Every field the trail keeps, with the hashes of the chain (RF-020, DEC-135). The records of an environment need
+         *     `audit.read` there; the records of the installation (logins, local commands, the mode) need it in every
+         *     environment. `environment=none` gives only the installation's records. No route changes or removes a record
+         *     (CA-020.2).
+         */
+        get: operations["listAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit/events/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every matching audit record, oldest first, as NDJSON
+         * @description One JSON object per line, the same as an item of `GET /audit/events`, so the chain of hashes can be checked
+         *     away from the core. The export is itself audited as `audit.export`, with its filter.
+         */
+        get: operations["exportAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calendars": {
         parameters: {
             query?: never;
@@ -639,7 +683,9 @@ export interface paths {
         };
         /**
          * Mode, environments, API and product versions
-         * @description Tells the client whether the environment parameter is required (mixed mode).
+         * @description Tells the client whether the environment parameter is required (mixed mode). The mode changes only through
+         *     the local CLI of the server (DEC-35, DEC-134): every write method on `/installation` answers 405
+         *     `mode.local_only` and is audited (CA-026.4).
          */
         get: operations["getInstallation"];
         put?: never;
@@ -1547,6 +1593,38 @@ export interface components {
         };
         /** @enum {string} */
         AttemptState: "dispatched" | "running" | "succeeded" | "failed" | "cancelled" | "refused";
+        AuditEvent: {
+            action: string;
+            actor: {
+                id?: string | null;
+                /** @enum {string} */
+                kind: "user" | "service_account" | "system" | "os_user" | "agent";
+                label: string;
+            };
+            at: string;
+            correlationId?: string | null;
+            detail: {
+                [key: string]: unknown;
+            };
+            environment?: string | null;
+            hash: string;
+            id: number;
+            previousHash?: string | null;
+            /** @enum {string} */
+            result: "allowed" | "denied" | "failed";
+            /** @enum {string} */
+            source: "ui" | "api" | "cli" | "agent" | "system";
+            sourceAddress?: string | null;
+            target?: {
+                id?: string | null;
+                kind?: string | null;
+                label?: string | null;
+            } | null;
+        };
+        AuditEventList: {
+            items: components["schemas"]["AuditEvent"][];
+            page: components["schemas"]["PageInfo"];
+        };
         Calendar: components["schemas"]["CalendarSummary"] & {
             holidays: components["schemas"]["Holiday"][];
         };
@@ -2590,6 +2668,19 @@ export interface components {
     parameters: {
         ArtifactId: string;
         AttemptId: string;
+        /** @description The action's code; ending with a dot, every action of that family. */
+        AuditAction: string;
+        /** @description The identity's name at the time. */
+        AuditActor: string;
+        /** @description An environment's name, or `none` for the installation's records. */
+        AuditEnvironment: string;
+        /** @description From this moment, included (RFC 3339 with offset). */
+        AuditFrom: string;
+        AuditResult: "allowed" | "denied" | "failed";
+        AuditTargetId: string;
+        AuditTargetKind: string;
+        /** @description Until this moment, excluded (RFC 3339 with offset). */
+        AuditTo: string;
         /** @description Marks a refetch caused by an event notice. It does not renew the idle timeout of the session (ADR-009). */
         Background: "1";
         CalendarId: string;
@@ -2780,6 +2871,85 @@ export interface operations {
             404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
+        };
+    };
+    listAuditEvents: {
+        parameters: {
+            query?: {
+                /** @description The action's code; ending with a dot, every action of that family. */
+                action?: components["parameters"]["AuditAction"];
+                /** @description The identity's name at the time. */
+                actor?: components["parameters"]["AuditActor"];
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description An environment's name, or `none` for the installation's records. */
+                environment?: components["parameters"]["AuditEnvironment"];
+                /** @description From this moment, included (RFC 3339 with offset). */
+                from?: components["parameters"]["AuditFrom"];
+                limit?: components["parameters"]["Limit"];
+                result?: components["parameters"]["AuditResult"];
+                targetId?: components["parameters"]["AuditTargetId"];
+                targetKind?: components["parameters"]["AuditTargetKind"];
+                /** @description Until this moment, excluded (RFC 3339 with offset). */
+                to?: components["parameters"]["AuditTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    exportAuditEvents: {
+        parameters: {
+            query?: {
+                /** @description The action's code; ending with a dot, every action of that family. */
+                action?: components["parameters"]["AuditAction"];
+                /** @description The identity's name at the time. */
+                actor?: components["parameters"]["AuditActor"];
+                /** @description An environment's name, or `none` for the installation's records. */
+                environment?: components["parameters"]["AuditEnvironment"];
+                /** @description From this moment, included (RFC 3339 with offset). */
+                from?: components["parameters"]["AuditFrom"];
+                result?: components["parameters"]["AuditResult"];
+                targetId?: components["parameters"]["AuditTargetId"];
+                targetKind?: components["parameters"]["AuditTargetKind"];
+                /** @description Until this moment, excluded (RFC 3339 with offset). */
+                to?: components["parameters"]["AuditTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
         };
     };
     listCalendars: {

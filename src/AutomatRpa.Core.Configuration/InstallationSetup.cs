@@ -19,8 +19,8 @@ public sealed record Installation(string Id, string Name, string Mode, IReadOnly
 public sealed record InstallationEnvironment(string Id, string Kind, string Name);
 
 /// <summary>The initial setup of the installation (RF-026, DEC-26): <c>installation</c> and <c>environments</c>.
-/// The mode is chosen once here, by the local CLI; changing it later is another local command with its own
-/// rules (CA-026.4, M7). Changes join the caller's shared transaction when one is open.</summary>
+/// The mode is chosen here, by the local CLI; <see cref="ChangeMode"/> is the other local command that changes
+/// it (CA-026.4, DEC-134). Changes join the caller's shared transaction when one is open.</summary>
 public sealed class InstallationSetup(SqliteConnection connection, IAuditTrail audit, TimeProvider clock)
 {
     /// <summary>The three installation modes.</summary>
@@ -119,6 +119,50 @@ public sealed class InstallationSetup(SqliteConnection connection, IAuditTrail a
                 tx.Dispose();
             }
         }
+    }
+
+    /// <summary>Changes the mode of the installation, for the local CLI only (DEC-35, CA-026.4), in the caller's
+    /// shared transaction, which commits. Only a change that adds an environment is taken (DEC-134): Production
+    /// or Development to Mixed. A change that would remove an environment, with its flows, credentials, agents
+    /// and history, is refused: a separate installation and a promotion take its place (RF-027).</summary>
+    /// <param name="mode">The new mode.</param>
+    /// <param name="actor">The operating-system user of the local CLI.</param>
+    /// <returns>The installation in its new mode and the environment the change added.</returns>
+    /// <exception cref="ArgumentException">A bad mode.</exception>
+    /// <exception cref="InvalidOperationException">No shared transaction, no installation, the same mode, or a
+    /// change that would remove an environment.</exception>
+    public (Installation Installation, InstallationEnvironment Added) ChangeMode(string mode, AuditActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        if (!Modes.Contains(mode, StringComparer.Ordinal))
+        {
+            throw new ArgumentException("the mode is production, development or mixed", nameof(mode));
+        }
+
+        var tx = PlatformDatabase.CurrentTransaction(connection) ?? throw new InvalidOperationException("the mode changes inside a shared transaction");
+        var current = Current() ?? throw new InvalidOperationException("the installation is not set up");
+        if (current.Mode == mode)
+        {
+            throw new InvalidOperationException($"the installation is already in {mode} mode");
+        }
+
+        if (mode != "mixed")
+        {
+            var removed = current.Mode != "mixed" ? current.Mode : mode == "production" ? "development" : "production";
+            throw new InvalidOperationException(
+                $"changing from {current.Mode} to {mode} would remove the {removed} environment with its flows, credentials, agents and history: set up a separate installation and promote to it instead");
+        }
+
+        var kind = current.Mode == "production" ? "development" : "production";
+        var now = clock.GetUtcNow();
+        var at = now.ToUnixTimeMilliseconds();
+        var environmentId = Guid.CreateVersion7(now).ToString();
+        Execute(tx, "INSERT INTO environments (id, kind, name) VALUES (@id, @kind, @name);", ("@id", environmentId), ("@kind", kind), ("@name", kind));
+        Execute(tx, "UPDATE installation SET mode = @mode, mode_changed_at = @at WHERE singleton = 1;", ("@mode", mode), ("@at", at));
+        audit.Append(new AuditEntry(actor.Kind, actor.Id, actor.Label, "installation.mode_change", "installation", current.Id, current.Name, null, actor.Source, "allowed",
+            null, new JsonObject { ["from"] = current.Mode, ["to"] = mode, ["added_environment"] = kind }.ToJsonString()));
+        var changed = Current()!;
+        return (changed, changed.Environments.Single(e => e.Id == environmentId));
     }
 
     private void Execute(SqliteTransaction transaction, string sql, params (string Name, object Value)[] parameters)

@@ -117,6 +117,39 @@ public sealed class ConfigValues(SqliteConnection connection, TimeProvider clock
         command.ExecuteNonQuery();
     }
 
+    /// <summary>The setting that keeps the audit trail's retention, for the installation (RF-020, DEC-135).</summary>
+    public const string AuditRetentionKey = "audit.retention_days";
+
+    /// <summary>How many days the audit trail keeps a record, or null to keep every record (the default, DEC-135).</summary>
+    public int? AuditRetentionDays(string installationId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(installationId);
+        using var command = Command("SELECT value FROM settings WHERE scope_id = @scope AND key = @key;", ("@scope", installationId), ("@key", AuditRetentionKey));
+        return command.ExecuteScalar() is string text && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var days) && days >= 1 ? days : null;
+    }
+
+    /// <summary>Sets the audit trail's retention in whole days, at least 30, or keeps every record with null, in the
+    /// caller's transaction.</summary>
+    /// <exception cref="ArgumentException">Fewer than 30 days.</exception>
+    public void SetAuditRetention(string installationId, int? days, string by)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(installationId);
+        if (days is < 30)
+        {
+            throw new ArgumentException("the audit trail keeps its records for at least 30 days", nameof(days));
+        }
+
+        using var command = days is null
+            ? Command("DELETE FROM settings WHERE scope_id = @scope AND key = @key;", ("@scope", installationId), ("@key", AuditRetentionKey))
+            : Command("""
+                INSERT INTO settings (scope_id, key, value, updated_by, updated_at) VALUES (@scope, @key, @value, @by, @at)
+                ON CONFLICT (scope_id, key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at,
+                  version = version + 1;
+                """, ("@scope", installationId), ("@key", AuditRetentionKey), ("@value", days.Value.ToString(CultureInfo.InvariantCulture)), ("@by", by),
+                ("@at", clock.GetUtcNow().ToUnixTimeMilliseconds()));
+        command.ExecuteNonQuery();
+    }
+
     private SqliteCommand Command(string sql, params (string Name, object? Value)[] parameters)
     {
         var command = connection.CreateCommand();
