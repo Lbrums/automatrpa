@@ -34,6 +34,9 @@ export interface RecordedRequest {
   search: string;
   csrf: string | null;
   background: string | null;
+  ifMatch: string | null;
+  contentType: string | null;
+  body: unknown;
 }
 
 export const IDS = {
@@ -388,6 +391,9 @@ export class FakeCore {
       search: req.query.toString(),
       csrf: req.header('X-CSRF-Token'),
       background: req.header('X-Arp-Background'),
+      ifMatch: req.header('If-Match'),
+      contentType: req.header('Content-Type'),
+      body: req.body,
     });
     const p = req.path.replace(/^\/api\/v1/, '');
     if (this.down) {
