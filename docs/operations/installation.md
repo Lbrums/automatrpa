@@ -58,6 +58,14 @@ automatrpa agent enroll --core https://<core>:7443 --name <agent name>
   type needs `playwright` with its Chromium inside the package (`PLAYWRIGHT_BROWSERS_PATH=0` when installing).
 - `automatrpa slot status` shows the slots; the agent logs to `logs\agent.log` in its state folder and runs
   no attempt until it is enrolled and every slot has its password.
+- The destinations the steps may reach are the environment's allowed list (RF-029, DEC-141), set by the
+  Administrator with `PUT /api/v1/network-allowlist?environment=<name>` (`{"items": [{"host": "erp.example",
+  "port": 443}]}`). The agent receives it from the core; on the agent's server an administrator then runs
+  `automatrpa slot firewall show` to see it and `automatrpa slot firewall apply` to write it into the slot rule
+  (host names are resolved at that moment: apply again when their addresses change). The agent starts an
+  attempt only when the applied rule names the same list as the dispatch; the rule of `install agent --allow`
+  names no list, so with `--allow` no attempt starts until the first `apply` (fail closed, DEC-96). With no
+  `--allow` and an empty list, attempts start at once and reach nothing.
 
 ## 4. Use
 

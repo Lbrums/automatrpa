@@ -6,6 +6,7 @@ using AutomatRpa.Core.Audit;
 using AutomatRpa.Core.Scheduling.Agents;
 using AutomatRpa.Core.Scheduling.Dispatch;
 using AutomatRpa.Protocol.Agent.V1;
+using AllowedDestination = AutomatRpa.Abstractions.Environments.AllowedDestination;
 using DispatchMessage = AutomatRpa.Protocol.Agent.V1.Dispatch;
 
 namespace AutomatRpa.Core.Scheduling.Tests;
@@ -172,6 +173,34 @@ public sealed class StepDispatcherTests
         await new StepDispatcher(new FakeEngine(Step(db)), db.Hub, new FakeStepTypes(), sent.Send, config: new FakeConfig(configured)).DispatchReadyAsync();
 
         Assert.Equal(expected, Assert.Single(sent.Messages).Message.AllowedPaths);
+    }
+
+    /// <summary>The allowed destinations of each environment, fixed by the test.</summary>
+    internal sealed class FakeNetwork(params AllowedDestination[] allowed) : INetworkAllowlists
+    {
+        public List<string> Asked { get; } = [];
+
+        public NetworkAllowlistSnapshot Allowed(string environmentId)
+        {
+            Asked.Add(environmentId);
+            return new NetworkAllowlistSnapshot(allowed, NetworkAllowlistDigest.Of(allowed));
+        }
+    }
+
+    [Fact]
+    public async Task RF_029_the_dispatch_carries_the_allowed_destinations_of_the_environment_and_their_digest()
+    {
+        using var db = new SessionDatabase();
+        db.Connect();
+        var sent = new Sent();
+        var network = new FakeNetwork(new AllowedDestination("10.0.0.5", 1433), new AllowedDestination("erp.fake.example", 443, "ERP"));
+
+        await new StepDispatcher(new FakeEngine(Step(db)), db.Hub, new FakeStepTypes(), sent.Send, network: network).DispatchReadyAsync();
+
+        var list = Assert.Single(sent.Messages).Message.NetworkAllowlist;
+        Assert.Equal(["10.0.0.5:1433", "erp.fake.example:443"], list.Destinations.Select(d => $"{d.Host}:{d.Port}"));
+        Assert.Equal(NetworkAllowlistDigest.Of([("10.0.0.5", 1433), ("erp.fake.example", 443)]), list.Digest);
+        Assert.Equal(["env-dev"], network.Asked);
     }
 
     [Fact]

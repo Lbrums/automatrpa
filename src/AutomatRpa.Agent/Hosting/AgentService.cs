@@ -15,6 +15,9 @@ public sealed record AgentServiceOptions(string AgentVersion, uint Slots, IReadO
 
     /// <summary>First wait before reconnecting to the core (ADR-007 Part 1, rule 10).</summary>
     public TimeSpan ReconnectDelay { get; init; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Where the allowed network destinations of each Welcome go (RF-029), or null.</summary>
+    public AutomatRpa.Agent.Connection.NetworkAllowlistCache? Network { get; init; }
 }
 
 /// <summary>The long-running agent: one connection to the core with the enrolled credential (AP-03, RF-012), and
@@ -47,6 +50,7 @@ public sealed class AgentService(AgentCredentialManager credentials, IAgentWork 
             ReconnectDelay = options.ReconnectDelay,
             ClientCertificateSource = Certificate,
             Welcomed = _ => OnWelcome(),
+            Network = options.Network,
         }, work, clock);
         Connection = connection;
         Write($"agent {state.AgentId} connecting to {state.Core}");

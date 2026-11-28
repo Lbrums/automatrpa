@@ -111,14 +111,15 @@ public static class Program
     /// <param name="clock">The clock.</param>
     /// <param name="log">The agent's log.</param>
     /// <param name="source">Overrides where the step type files come from; tests only.</param>
+    /// <param name="network">Keeps the allowed destinations of the dispatches for the local CLI (RF-029).</param>
     public static IAgentWork Attempts(
         string state, uint slots, IReadOnlyList<string> slotAccounts, string? python, AgentCredentialManager credentials, AttemptLogShipper logs, TimeProvider clock, TextWriter log,
-        IStepTypeSource? source = null)
+        IStepTypeSource? source = null, NetworkAllowlistCache? network = null)
     {
         ArgumentNullException.ThrowIfNull(slotAccounts);
         ArgumentNullException.ThrowIfNull(log);
         AutomatRpa.Abstractions.Isolation.IStepHost host;
-        Func<string?>? readiness = null;
+        Func<string, string?>? readiness = null;
         var stepTypes = Directory.CreateDirectory(Path.Combine(state, "step-types")).FullName;
         if (OperatingSystem.IsWindows())
         {
@@ -138,7 +139,7 @@ public static class Program
 
         var cache = new StepTypeCache(stepTypes, source ?? new CoreStepTypeSource(credentials), python);
         var launcher = new StepTypeFetchingLauncher(cache, new StepProcessLauncher(cache, Path.Combine(state, "attempts"), logs, clock, host));
-        return new LogShippingWork(new AttemptRunner(launcher, new AgentStateStore(state), slots, clock, readiness, new CoreAttemptFileUploader(credentials)), logs);
+        return new LogShippingWork(new AttemptRunner(launcher, new AgentStateStore(state), slots, clock, readiness, new CoreAttemptFileUploader(credentials), network), logs);
     }
 
     /// <summary><c>enroll</c> (DEC-94, rules 1 to 3): the token comes on the standard input, as a secret must
@@ -299,12 +300,13 @@ public static class Program
         // audited to the core over the agent protocol.
         var audit = new CoreAgentAdminAudit(state, clock, error);
         var credentials = new AgentCredentialManager(state, keys, clock);
+        var network = new NetworkAllowlistCache(clock);
         Microsoft.AspNetCore.Builder.WebApplication? admin = null;
         StoredSlotPasswords? passwords = null;
         if (OperatingSystem.IsWindows())
         {
             passwords = new StoredSlotPasswords(new SlotPasswordStore(Path.Combine(state, "slots.json")), slotAccounts);
-            var options = new AgentAdminOptions(ProductVersion(), passwords, new ChannelEnrollment(credentials)) { Log = error.WriteLine };
+            var options = new AgentAdminOptions(ProductVersion(), passwords, new ChannelEnrollment(credentials)) { Log = error.WriteLine, Network = network };
             admin = AgentAdminHost.StartNamedPipeAsync(options, audit, adminPipe, stop).GetAwaiter().GetResult();
         }
 
@@ -355,7 +357,7 @@ public static class Program
 
             try
             {
-                attempts = Attempts(state, slots, slotAccounts, python, credentials, logs, clock, error);
+                attempts = Attempts(state, slots, slotAccounts, python, credentials, logs, clock, error, network: network);
             }
             catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException
                 or System.Security.Cryptography.CryptographicException)
@@ -378,7 +380,7 @@ public static class Program
 
         using var flushing = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var flush = logs.RunAsync(TimeSpan.FromMilliseconds(500), flushing.Token);
-        using var service = new AgentService(credentials, new AuditingWork(attempts, audit), new AgentServiceOptions(ProductVersion(), slots, []), error, clock);
+        using var service = new AgentService(credentials, new AuditingWork(attempts, audit), new AgentServiceOptions(ProductVersion(), slots, []) { Network = network }, error, clock);
         try
         {
             var stopped = service.RunAsync(stop).GetAwaiter().GetResult();

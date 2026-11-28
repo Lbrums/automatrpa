@@ -1,5 +1,7 @@
+using AutomatRpa.Abstractions.Environments;
 using AutomatRpa.Core.Scheduling.Agents;
 using AutomatRpa.Protocol.Agent.V1;
+using AllowedDestination = AutomatRpa.Abstractions.Environments.AllowedDestination;
 using DispatchMessage = AutomatRpa.Protocol.Agent.V1.Dispatch;
 
 namespace AutomatRpa.Core.Scheduling.Tests;
@@ -67,6 +69,21 @@ public class AgentSessionTests
             db.Scalar("SELECT status FROM agents WHERE id = 'agent-b'"), db.Scalar("SELECT version FROM agents WHERE id = 'agent-b'"),
             db.Scalar("SELECT slots_total FROM agents WHERE id = 'agent-b'"), db.Scalar("SELECT capabilities FROM agents WHERE id = 'agent-b'")));
         Assert.Equal("connected", db.Scalar("SELECT to_state FROM state_transitions WHERE entity_kind = 'agent' AND entity_id = 'agent-b' AND cause = 'hello'"));
+    }
+
+    [Fact]
+    public void RF_029_the_welcome_carries_the_allowed_destinations_of_the_agent_environment()
+    {
+        using var db = new SessionDatabase();
+        var network = new StepDispatcherTests.FakeNetwork(new AllowedDestination("erp.fake.example", 443));
+        var hub = new AgentSessionHub(db.Connection, db.Ledger, new AutomatRpa.Core.Orchestration.Attempts.AgentStateHistory(db.Connection, db.Clock), db.Logs, new AgentSessionOptions(), db.Clock, network: network);
+
+        var list = hub.Open("fp-agent-b", SessionDatabase.Hello()).Replies[0].Welcome.NetworkAllowlist;
+
+        Assert.Equal(("erp.fake.example", 443u, NetworkAllowlistDigest.Of([("erp.fake.example", 443)])), (Assert.Single(list.Destinations).Host, list.Destinations[0].Port, list.Digest));
+        Assert.Equal(["env-dev"], network.Asked);
+        // Without the configuration module the welcome carries no list, and the agent starts no attempt (DEC-96).
+        Assert.Null(db.Hub.Open("fp-agent-a", SessionDatabase.Hello()).Replies[0].Welcome.NetworkAllowlist);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using AutomatRpa.Agent.Attempts;
+using AutomatRpa.Agent.Connection;
 using AutomatRpa.Protocol.Agent.V1;
 
 namespace AutomatRpa.Agent.Tests;
@@ -212,7 +213,7 @@ public sealed class AttemptRunnerTests : IDisposable
     public async Task DEC_98_while_the_slot_firewall_rule_is_not_in_place_every_dispatch_is_refused_before_any_process_starts()
     {
         string? notReady = "the firewall rule 'AutomatRPA slot egress' of the slots does not exist";
-        var runner = new AttemptRunner(launcher, new AgentStateStore(directory), 2, TimeProvider.System, () => notReady);
+        var runner = new AttemptRunner(launcher, new AgentStateStore(directory), 2, TimeProvider.System, _ => notReady);
         var sent = new Sent();
 
         await runner.OnDispatchAsync(Dispatch(1), true, sent.Send, TestContext.Current.CancellationToken);
@@ -226,6 +227,41 @@ public sealed class AttemptRunnerTests : IDisposable
         notReady = null;
         await runner.OnDispatchAsync(Dispatch(2, "step-2"), true, sent.Send, TestContext.Current.CancellationToken);
         Assert.Single(launcher.Started);
+    }
+
+    [Fact]
+    public async Task DEC_141_the_readiness_is_checked_for_the_digest_of_the_dispatch_and_the_agent_keeps_the_list_for_the_cli()
+    {
+        var asked = new List<string>();
+        var network = new NetworkAllowlistCache(TimeProvider.System);
+        var runner = new AttemptRunner(launcher, new AgentStateStore(directory), 2, TimeProvider.System,
+            digest =>
+            {
+                asked.Add(digest);
+                return digest == "sha256:applied" ? null : "the environment's allowed list changed since the firewall rule was applied";
+            },
+            network: network);
+        var sent = new Sent();
+
+        // A core before M7 sends no list: no rule names it, and nothing starts (fail closed, DEC-96).
+        await runner.OnDispatchAsync(Dispatch(1), true, sent.Send, TestContext.Current.CancellationToken);
+        Assert.Null(network.Latest);
+
+        var stale = Dispatch(2, "step-2");
+        stale.NetworkAllowlist = new NetworkAllowlist { Digest = "sha256:new" };
+        stale.NetworkAllowlist.Destinations.Add(new AllowedDestination { Host = "erp.fake.example", Port = 443 });
+        await runner.OnDispatchAsync(stale, true, sent.Send, TestContext.Current.CancellationToken);
+        Assert.Equal("sha256:new", network.Latest!.Value.List.Digest);
+        Assert.Equal("erp.fake.example", network.Latest.Value.List.Destinations[0].Host);
+
+        var current = Dispatch(3, "step-3");
+        current.NetworkAllowlist = new NetworkAllowlist { Digest = "sha256:applied" };
+        await runner.OnDispatchAsync(current, true, sent.Send, TestContext.Current.CancellationToken);
+
+        Assert.Equal([string.Empty, "sha256:new", "sha256:applied"], asked);
+        Assert.Equal([RefusalReason.StartFailed, RefusalReason.StartFailed], sent.Messages.Where(m => m.Refused is not null).Select(m => m.Refused.Reason));
+        Assert.Single(launcher.Started);
+        Assert.Equal("sha256:applied", network.Latest!.Value.List.Digest);
     }
 
     [Fact]

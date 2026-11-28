@@ -43,10 +43,20 @@ Last update: 28/11/2026.
     tests CA-027.2 (tamper suite and the round trip inside one mixed installation). Not yet: the CNG key run on
     Windows, an import screen, the self-approval alert in the interface, the authorized-flow list of a
     credential checked at promotion.
-- Next: #137 RF-029, optional second factor, CA-020.1 and CA-020.3 at the end, #138 close.
-- Human actions pending: confirm DEC-120 to DEC-140 and the license reviews of pg8000 and scramp; push the
+  - PR #140 with the second-PR items above, merged (`7444ce0`) after build run 137 and docs run 118.
+- Third M7 PR (branch restarted from `7444ce0`): #137 RF-029 (DEC-141): the allowed network destinations of
+  each environment (`GET`/`PUT /network-allowlist`, `network.manage`, the digest as ETag, every change audited
+  with what was added and removed, CA-029.3); the list and its digest in the `Welcome` and each `Dispatch`;
+  the agent keeps the latest one and refuses an attempt unless the slot rule names the dispatch's digest (fail
+  closed, DEC-96); `automatrpa slot firewall show|apply` on the agent's server (names resolved at apply
+  time; per allowed address, TCP blocked outside its ports and all UDP blocked); tests CA-029.3 and, on
+  Windows only, CA-029.2 and the blocking part of CA-029.1. Not yet: the record of each blocked connection
+  (CA-029.1, the audit part), planned from the Windows Filtering Platform events.
+- Next: the audit of blocked connections (CA-029.1), optional second factor, CA-020.1 and CA-020.3, #138 close.
+- Human actions pending: confirm DEC-120 to DEC-141 and the license reviews of pg8000 and scramp; push the
   tags `v0.2.0` (`5f1b285`), `v0.3.0` (`d9b5b9f`), `v0.4.0` (`95c6793`); the Windows checks of the M6 report;
-  SQL Server and Active Directory against real servers.
+  SQL Server and Active Directory against real servers; the CNG promotion key and the slot firewall commands
+  on a real Windows Server.
 
 ## Earlier state (28/11/2026): M6 delivered
 

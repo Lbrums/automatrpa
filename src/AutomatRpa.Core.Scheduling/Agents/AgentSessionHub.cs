@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AutomatRpa.Abstractions.Audit;
 using AutomatRpa.Abstractions.Attempts;
+using AutomatRpa.Abstractions.Environments;
 using AutomatRpa.Core.Persistence;
 using AutomatRpa.Protocol.Agent.V1;
 using Microsoft.Data.Sqlite;
@@ -119,6 +120,7 @@ public sealed partial class AgentSessionHub
     private readonly AgentSessionOptions options;
     private readonly TimeProvider clock;
     private readonly IAuditTrail? audit;
+    private readonly INetworkAllowlists? network;
     private readonly Dictionary<string, AgentSession> byAgent = new(StringComparer.Ordinal);
     private readonly Lock gate;
     private readonly DateTimeOffset started;
@@ -127,7 +129,7 @@ public sealed partial class AgentSessionHub
     /// <summary>Creates the hub.</summary>
     public AgentSessionHub(
         SqliteConnection connection, IAttemptLedger attempts, IAgentStateHistory history, IAttemptLogStore logs, AgentSessionOptions options, TimeProvider clock,
-        IAuditTrail? audit = null)
+        IAuditTrail? audit = null, INetworkAllowlists? network = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (options.LeaseMs >= options.LostAfterMs)
@@ -144,6 +146,7 @@ public sealed partial class AgentSessionHub
         this.options = options;
         this.clock = clock;
         this.audit = audit;
+        this.network = network;
         started = clock.GetUtcNow();
     }
 
@@ -218,6 +221,7 @@ public sealed partial class AgentSessionHub
                         LeaseMs = options.LeaseMs,
                         LostAfterMs = options.LostAfterMs,
                         Limits = options.Limits,
+                        NetworkAllowlist = network is null ? null : NetworkAllowlistMessage.Of(network.Allowed(agent.EnvironmentId!)),
                     },
                 },
             };

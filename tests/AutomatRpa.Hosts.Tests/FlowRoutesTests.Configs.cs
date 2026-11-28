@@ -172,13 +172,16 @@ public sealed partial class FlowRoutesTests
 
         var app = WebApplication.CreateSlimBuilder().Build();
         ConfigRoutes.Map(app.MapGroup(string.Empty), new ConfigRouteServices(PlatformDatabase.Open(core!.DatabasePath), core.Setup.Current, TimeProvider.System));
+        // The allowed network destinations are configuration of the environment too (RF-029, DEC-141).
+        NetworkRoutes.Map(app.MapGroup(string.Empty), new NetworkRouteServices(PlatformDatabase.Open(core.DatabasePath), core.Setup.Current, TimeProvider.System));
         var mapped = ((IEndpointRouteBuilder)app).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
             .Select(e => $"{e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IHttpMethodMetadata>()!.HttpMethods.Single()} {e.RoutePattern.RawText}")
             .Order(StringComparer.Ordinal).ToList();
         await app.DisposeAsync();
 
         Assert.Equal(specified.Keys.Order(StringComparer.Ordinal), mapped);
-        Assert.Equal(specified.OrderBy(p => p.Key, StringComparer.Ordinal), ConfigRoutes.Permissions.OrderBy(p => p.Key, StringComparer.Ordinal));
+        Assert.Equal(specified.OrderBy(p => p.Key, StringComparer.Ordinal),
+            ConfigRoutes.Permissions.Concat(NetworkRoutes.Permissions).OrderBy(p => p.Key, StringComparer.Ordinal));
     }
 
     [Fact]

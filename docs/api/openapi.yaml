@@ -2584,6 +2584,68 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /network-allowlist:
+    get:
+      tags: [Configuration]
+      operationId: getNetworkAllowlist
+      summary: Allowed network destinations of an environment
+      description: |
+        RF-029, DEC-141: the destinations the slots of the environment's attempts may reach, each a DNS name or an IP
+        address and a TCP port; everything else is blocked by the per-slot firewall rule (ADR-006). The digest names
+        the exact list and is the ETag. The list reaches the agents in the session welcome and in each dispatch; an
+        agent starts no attempt until its local CLI applied the slot rule for the same digest (fail closed).
+      x-permission: network.manage
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+      responses:
+        '200':
+          description: The list, ordered by host and port.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NetworkAllowlist' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      tags: [Configuration]
+      operationId: putNetworkAllowlist
+      summary: Replace the allowed network destinations of an environment
+      description: |
+        CA-029.3: only the Administrator (`network.manage`), audited in the same transaction with the destinations
+        added and removed and the digests before and after. The whole list is replaced; at most 1000 destinations,
+        no wildcard, range, URL or entry for one flow (DEC-141). With `If-Match`, a stale ETag is a 412. Cookie
+        authentication needs CSRF.
+      x-permission: network.manage
+      x-audit: network.allowlist.replace
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/Environment'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NetworkAllowlistUpdate' }
+      responses:
+        '200':
+          description: The list as stored, with its digest as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NetworkAllowlist' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /settings:
     get:
       tags: [Configuration]
@@ -3719,6 +3781,41 @@ components:
       properties:
         value: { description: 'Any JSON value but null, of at most 64 KiB.' }
         description: { type: [string, 'null'], maxLength: 500 }
+
+    NetworkAllowlist:
+      type: object
+      required: [environment, digest, items]
+      properties:
+        environment: { type: string }
+        digest: { type: string, pattern: '^sha256:[0-9a-f]{64}$' }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AllowedDestination' }
+
+    NetworkAllowlistUpdate:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            required: [host, port]
+            additionalProperties: false
+            properties:
+              host: { type: string, maxLength: 253, description: 'A DNS name or an IP address; stored in lower case or canonical form.' }
+              port: { type: integer, minimum: 1, maximum: 65535 }
+              description: { type: [string, 'null'], maxLength: 200 }
+
+    AllowedDestination:
+      type: object
+      required: [host, port, description]
+      properties:
+        host: { type: string }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        description: { type: [string, 'null'] }
 
     Setting:
       type: object

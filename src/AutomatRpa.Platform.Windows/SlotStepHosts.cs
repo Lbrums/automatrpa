@@ -11,10 +11,11 @@ public static class SlotStepHosts
     /// <param name="passwordStore">The file of the agent's slot password store.</param>
     /// <param name="slotAccounts">The slot accounts, by name.</param>
     /// <param name="readableFolder">A folder the slots must read: the step type files.</param>
-    /// <returns>The host, and the check that says why no attempt may start now, or null when they may.</returns>
+    /// <returns>The host, and the check that says why no attempt may start now, given the digest of the allowed list
+    /// the dispatch carries (DEC-141), or null when they may.</returns>
     /// <exception cref="InvalidOperationException">The agent's account lacks the rights to run attempts under
     /// slot accounts.</exception>
-    public static (IStepHost Host, Func<string?> Readiness) Create(string passwordStore, IReadOnlyList<string> slotAccounts, string readableFolder)
+    public static (IStepHost Host, Func<string, string?> Readiness) Create(string passwordStore, IReadOnlyList<string> slotAccounts, string readableFolder)
     {
         ArgumentNullException.ThrowIfNull(slotAccounts);
         var store = new SlotPasswordStore(passwordStore);
@@ -23,6 +24,6 @@ public static class SlotStepHosts
         SlotReadAccess.Grant(readableFolder, sids);
         // ADR-006 rule 3 (F-10): the attempts inherit this process's window station and desktop.
         SlotWindowStation.Grant(sids);
-        return (new JobObjectStepHost(accounts), () => SlotFirewall.Verify(sids));
+        return (new JobObjectStepHost(accounts), digest => SlotFirewall.Verify(sids, digest));
     }
 }

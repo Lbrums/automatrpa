@@ -41,6 +41,9 @@ public sealed record AgentConnectionOptions(
     /// <summary>Called when a session opens, with its Welcome: the core accepted the certificate it was opened
     /// with.</summary>
     public Action<Welcome>? Welcomed { get; init; }
+
+    /// <summary>Where the allowed network destinations of each Welcome go (RF-029), or null.</summary>
+    public NetworkAllowlistCache? Network { get; init; }
 }
 
 /// <summary>What the agent does with the core's work. The step runner (ADR-007 Part 2) implements it; until then
@@ -311,6 +314,7 @@ public sealed class AgentConnection(AgentConnectionOptions options, IAgentWork w
                         return new AgentStop(message.Reject.Reason, message.Reject.Detail);
                     case CoreMessage.BodyOneofCase.Welcome:
                         Session = message.Welcome;
+                        options.Network?.Update(message.Welcome.NetworkAllowlist);
                         options.Welcomed?.Invoke(message.Welcome);
                         leaseMs = message.Welcome.LeaseMs;
                         heartbeats = HeartbeatsAsync(Send, TimeSpan.FromMilliseconds(message.Welcome.HeartbeatIntervalMs), ended.Token);
