@@ -166,7 +166,8 @@ function EnvironmentScope({ children }: { children: ReactNode }) {
     const environments = installation.data?.environments ?? [];
     const mixed = installation.data?.mode === 'mixed';
     const environment = mixed ? (chosen ?? environments[0]) : undefined;
-    return { environment, environments, mixed, setEnvironment: setChosen };
+    const current = environment ?? environments[0];
+    return { environment, current, environments, mixed, setEnvironment: setChosen };
   }, [installation.data, chosen]);
   if (installation.isPending) return <Loading />;
   if (installation.isError)

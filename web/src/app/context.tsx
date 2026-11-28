@@ -28,6 +28,8 @@ export function useServices(): AppServices {
 export interface EnvironmentState {
   /** The environment parameter to send: only in mixed mode (api-specification 2.2). */
   environment: EnvironmentName | undefined;
+  /** The environment the screens are about: the chosen one in mixed mode, the only one otherwise. */
+  current: EnvironmentName | undefined;
   environments: readonly EnvironmentName[];
   mixed: boolean;
   setEnvironment: (environment: EnvironmentName) => void;
@@ -35,6 +37,7 @@ export interface EnvironmentState {
 
 export const EnvironmentContext = createContext<EnvironmentState>({
   environment: undefined,
+  current: undefined,
   environments: [],
   mixed: false,
   setEnvironment: () => undefined,
