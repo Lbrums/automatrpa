@@ -10,8 +10,11 @@ namespace AutomatRpa.Core.Catalog;
 /// <summary>The step type versions of the catalog with their files (RF-004, RF-024; Data model, section 6.4):
 /// <c>step_types</c>, <c>step_type_versions</c> and <c>step_type_files</c>, and the bytes in the content-addressed
 /// store <c>blobs/sha256/&lt;ab&gt;/&lt;hash&gt;</c> of the data folder (Q-DM.8). Versions are immutable: publishing
-/// the same version with the same content does nothing, with another content it is refused.</summary>
-public sealed class StepTypeStore(SqliteConnection connection, string dataDirectory, IAuditTrail audit, TimeProvider clock) : IStepTypeFiles
+/// the same version with the same content does nothing, with another content it is refused. With the library
+/// catalog, a version whose dependencies or interpreter are not homologated is refused with the list of what is
+/// missing (CA-024.2), and the entries it depends on are recorded in <c>step_type_libraries</c>, so they cannot be
+/// removed while it exists.</summary>
+public sealed class StepTypeStore(SqliteConnection connection, string dataDirectory, IAuditTrail audit, TimeProvider clock, Libraries.LibraryCatalog? libraries = null) : IStepTypeFiles
 {
     /// <summary>Largest file of a step type, in bytes.</summary>
     public const long MaxFileBytes = 64L * 1024 * 1024;
@@ -30,6 +33,7 @@ public sealed class StepTypeStore(SqliteConnection connection, string dataDirect
     /// <returns>The version id and its content hash.</returns>
     /// <exception cref="ArgumentException">A bad manifest, path or size, or a missing entry point.</exception>
     /// <exception cref="InvalidOperationException">The version exists with another content.</exception>
+    /// <exception cref="Libraries.CatalogRefusedException">A dependency or the interpreter is not in the catalog.</exception>
     public (string VersionId, string ContentHash) Publish(string environmentId, string manifestJson, IReadOnlyDictionary<string, byte[]> files, string origin, AuditActor actor)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(environmentId);
@@ -82,6 +86,12 @@ public sealed class StepTypeStore(SqliteConnection connection, string dataDirect
             throw new ArgumentException("two file paths differ only by case", nameof(files));
         }
 
+        var (missing, catalogEntries) = libraries?.Check(manifest) ?? ([], []);
+        if (missing.Count > 0)
+        {
+            throw new Libraries.CatalogRefusedException($"{name} {version} depends on what the catalog does not have: {string.Join(", ", missing)}", missing);
+        }
+
         var contentHash = StepTypeContent.Hash(manifestJson, listed);
         var idempotent = manifest["idempotent"]?.GetValueKind() == JsonValueKind.True;
         var capabilities = (manifest["capabilities"] as JsonArray)?.ToJsonString() ?? "[]";
@@ -125,6 +135,11 @@ public sealed class StepTypeStore(SqliteConnection connection, string dataDirect
             {
                 Execute(tx, "INSERT INTO step_type_files (step_type_version_id, path, sha256, size_bytes) VALUES (@version, @path, @sha, @size);",
                     ("@version", versionId), ("@path", file.Path), ("@sha", file.Sha256), ("@size", file.SizeBytes));
+            }
+
+            foreach (var library in catalogEntries.Distinct(StringComparer.Ordinal))
+            {
+                Execute(tx, "INSERT INTO step_type_libraries (step_type_version_id, catalog_entry_id) VALUES (@version, @entry);", ("@version", versionId), ("@entry", library));
             }
 
             audit.Append(new AuditEntry(actor.Kind, actor.Id, actor.Label, "step_type.publish", "step_type_version", versionId, $"{name} {version}", environmentId, actor.Source, "allowed", null,

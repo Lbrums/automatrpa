@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AutomatRpa.Core.Catalog.Tests</RootNamespace>
+    <Description>Tests of the catalog module: the homologated library catalog (RF-024) on a real platform database, PEP 440 versions, PEP 508 requirements and markers, wheel metadata and OSV advisories.</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="coverlet.MTP" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Catalog\AutomatRpa.Core.Catalog.csproj" />
+    <ProjectReference Include="..\..\src\AutomatRpa.Core.Audit\AutomatRpa.Core.Audit.csproj" />
+  </ItemGroup>
+</Project>
