@@ -158,6 +158,38 @@ export class FakeCore {
     ],
   ]);
 
+  /** Kept files by run; `forbidden` answers 403 as for a user without data.view on the folder. */
+  readonly artifacts = new Map<string, S['Artifact'][] | 'forbidden'>([
+    [IDS.runQueued, 'forbidden'],
+    [
+      IDS.runDone,
+      [
+        {
+          id: '0190a000-0000-7000-8000-000000000d01',
+          runId: IDS.runDone,
+          stepRunId: IDS.step,
+          attemptId: IDS.attempt,
+          name: '<b>falha</b>.png',
+          kind: 'screenshot',
+          mediaType: 'image/png',
+          sizeBytes: 2048,
+          sha256: 'a'.repeat(64),
+        },
+        {
+          id: '0190a000-0000-7000-8000-000000000d02',
+          runId: IDS.runDone,
+          stepRunId: IDS.step,
+          attemptId: IDS.attempt,
+          name: 'trace.zip',
+          kind: 'trace',
+          mediaType: 'application/zip',
+          sizeBytes: 4096,
+          sha256: 'b'.repeat(64),
+        },
+      ],
+    ],
+  ]);
+
   readonly logs = new Map<string, S['LogLine'][]>([
     [
       IDS.attempt,
@@ -463,6 +495,12 @@ export class FakeCore {
       return items
         ? { status: 200, body: { items, position: this.position() } satisfies S['StepRunList'] }
         : problem(404, 'resource.not_found');
+    }
+    m = /^\/runs\/([^/]+)\/artifacts$/.exec(p);
+    if (m) {
+      const items = this.artifacts.get(m[1] ?? '');
+      if (items === 'forbidden') return problem(403, 'permission.denied');
+      return items ? { status: 200, body: { items } } : problem(404, 'resource.not_found');
     }
     m = /^\/attempts\/([^/]+)\/logs$/.exec(p);
     if (m) {

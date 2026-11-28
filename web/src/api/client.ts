@@ -73,6 +73,14 @@ export function streamUrl(
   pathParams: Record<string, string>,
   query: Record<string, string | number | undefined>,
 ): string {
+  return routeUrl(path, pathParams, query);
+}
+
+function routeUrl(
+  path: keyof paths,
+  pathParams: Record<string, string>,
+  query: Record<string, string | number | undefined>,
+): string {
   const resolved = path.replace(/\{(\w+)\}/g, (_, name: string) => {
     const value = pathParams[name];
     if (value === undefined) throw new Error(`missing path parameter ${name}`);
@@ -84,6 +92,17 @@ export function streamUrl(
   }
   const qs = search.toString();
   return API_PREFIX + resolved + (qs ? `?${qs}` : '');
+}
+
+/**
+ * URL of an artifact's bytes, for an `<img>` or a download link: the browser reads it itself, with the session
+ * cookie, and the core serves it only to users who may see the run's data (CA-013.3, RF-019).
+ */
+export function contentUrl(
+  path: Extract<keyof paths, '/artifacts/{artifactId}/content'>,
+  artifactId: string,
+): string {
+  return routeUrl(path, { artifactId }, {});
 }
 
 /** An answer of the API other than success, with the stable machine code of RFC 9457 (section 2.5). */

@@ -38,6 +38,7 @@ from .values import IDENTIFIER, RELATIVE_PATH, ContractValueError, encode
 __all__ = [
     "PROTOCOL_VERSION",
     "CancelledError",
+    "CatalogBrowser",
     "Credential",
     "PermanentError",
     "StepContext",
@@ -102,6 +103,16 @@ class Credential:
 
     def __str__(self) -> str:
         return f"Credential({self.name}, {self.kind})"
+
+
+@dataclass(frozen=True)
+class CatalogBrowser:
+    """A browser of the homologated catalog that the agent expanded for this attempt (RF-013): a folder the step
+    reads and runs, never writes. ``automatrpa.browser`` launches it."""
+
+    name: str
+    version: str
+    path: Path
 
 
 class _Channel:
@@ -177,6 +188,11 @@ class StepContext:
         self.heartbeat_interval_ms: int = context["heartbeat_interval_ms"]
         # RF-014, CA-014.4: folders outside the attempt directory that the environment allows the file steps to use.
         self.allowed_paths: tuple[Path, ...] = tuple(Path(p) for p in context.get("allowed_paths") or ())
+        # RF-013, CA-013.4: the browsers of the homologated catalog the step type depends on, by name.
+        self.browsers: Mapping[str, CatalogBrowser] = {
+            str(b["name"]): CatalogBrowser(str(b["name"]), str(b["version"]), Path(b["path"]))
+            for b in context.get("browsers") or ()
+        }
         self.inputs: Mapping[str, Any] = dict(start.get("inputs") or {})
         self.credentials: Mapping[str, Credential] = {
             name: Credential(name, str(value.get("kind", "")), {k: v for k, v in value.items() if k != "kind"})
@@ -409,6 +425,9 @@ def run(
         except Exception as error:  # noqa: BLE001 - any other failure of step code is permanent (RF-003)
             traceback.print_exc(file=stderr)
             message = {"type": "error", "category": "permanent", "message": f"{type(error).__name__}: {error}"[:16384]}
+        if message["type"] == "error" and context.extra_artifacts:
+            # Evidence of the failure, such as the page's screenshot, stays with the attempt (RF-013, CA-013.3).
+            message["artifacts"] = context.extra_artifacts
         if replaced:
             sys.stdout.flush()
         finished.set()  # the agent closes stdin once it has the report: that is not a stop request

@@ -25,6 +25,9 @@ internal sealed record OutputVerdict(string? FailureCategory, string Cause, IRea
 
     /// <summary>The outputs are already in the run store, written with their files (RF-010).</summary>
     public bool Stored { get; init; }
+
+    /// <summary>The ids of the artifacts written with the outputs, for their location (DEC-131).</summary>
+    public IReadOnlyList<string> ArtifactIds { get; init; } = [];
 }
 
 /// <summary>Checks a step's outputs against the manifest of its step type version (CA-004.6, DEC-89), with the

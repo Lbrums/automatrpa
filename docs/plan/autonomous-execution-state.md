@@ -26,11 +26,17 @@ Last update: 28/11/2026.
     pytest tests with doubles (HTTP, HTTPS and SMTP servers) are now read by the traceability check
     (`test_ca_ttt_n_...`). Pending in RF-014: SQL on external databases (drivers in the catalog), XLSX with a
     password and persistent flow tables in the local SQL.
-- Next: #128 (browser), #129 (web IDE), #130 (close, version 0.4). Then the PR with manual CI.
-- Not verified on Windows: the slot ACL of the catalog folder (inherited from the step type cache) and the
-  embeddable interpreter; to check on Windows Server 2022 and 2025 in CI or an Azure VM (student
+  - #128 browser and evidence (DEC-131, provisional; CA-013.2 to 5): kept files of a failed attempt as its
+    evidence, `artifact_locations` (migration 3), the artifact routes and the run screen's files section,
+    browsers of the catalog expanded by the agent and named in `context.browsers`, the SDK module
+    `automatrpa.browser` (fresh context per attempt, failure screenshot, trace stopped before a secret, session
+    from a vault `generic` secret); CA-013.2 runs real Chromium in the python-sdk job on Linux
+    (`requirements-browser.txt`). CA-013.1 stays with the M3 demonstration on Windows.
+- Next: #129 (web IDE), #130 (close, version 0.4). Then the PR with manual CI.
+- Not verified on Windows: the slot ACL of the catalog folder (inherited from the step type cache), the
+  embeddable interpreter and Chromium's sandbox under the slot's Low integrity; to check on Windows Server 2022 and 2025 in CI or an Azure VM (student
   subscription, authorized 28/11/2026 with a spending-conscious use).
-- Human actions pending: confirm DEC-120 to DEC-130; push the tags `v0.2.0` and `v0.3.0`.
+- Human actions pending: confirm DEC-120 to DEC-131; push the tags `v0.2.0` and `v0.3.0`.
 
 ## Current state (28/11/2026): M5 delivered
 

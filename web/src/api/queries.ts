@@ -44,6 +44,7 @@ export const queryKeys = {
   run: (runId: string) => ['run', runId] as const,
   stepRunsAll: ['stepRuns'] as const,
   stepRuns: (runId: string) => ['stepRuns', runId] as const,
+  artifacts: (runId: string) => ['artifacts', runId] as const,
   logs: (attemptId: string, level: string | undefined, q: string | undefined) =>
     ['logs', attemptId, level ?? '', q ?? ''] as const,
   folders: (environment: EnvironmentName | undefined) => ['folders', environment ?? ''] as const,
@@ -310,6 +311,25 @@ export function stepRunsQuery(client: ApiClient, runId: string) {
           },
         }),
       ),
+  });
+}
+
+/** The kept files of a run (CA-013.3): readable only with data.view on the run's folder. */
+export function runArtifactsQuery(client: ApiClient, runId: string) {
+  return queryOptions({
+    queryKey: queryKeys.artifacts(runId),
+    queryFn: async ({ signal, queryKey }) =>
+      unwrap(
+        await client.GET('/runs/{runId}/artifacts', {
+          signal,
+          params: {
+            path: { runId },
+            header: isBackgroundFetch(queryKey) ? { 'X-Arp-Background': '1' } : {},
+          },
+        }),
+      ),
+    // A refusal (403) or a purged run is an answer, not a fault to retry.
+    retry: false,
   });
 }
 

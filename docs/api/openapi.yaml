@@ -1030,6 +1030,58 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /runs/{runId}/artifacts:
+    get:
+      tags: [Logs and artifacts]
+      operationId: listRunArtifacts
+      summary: Artifacts of a run
+      description: |
+        The files the run's steps produced or kept, including the evidence of a failed attempt such as the page's
+        screenshot (RF-013, CA-013.3, DEC-131). Names come from the step: render them as text only (T-09).
+      x-permission: data.view
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Background'
+      responses:
+        '200':
+          description: The artifacts, by step run and attempt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Artifact' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Purged' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
+  /artifacts/{artifactId}:
+    get:
+      tags: [Logs and artifacts]
+      operationId: getArtifact
+      summary: Read the metadata of an artifact
+      x-permission: data.view
+      parameters:
+        - $ref: '#/components/parameters/ArtifactId'
+      responses:
+        '200':
+          description: The artifact's metadata; the bytes are at its content.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Artifact' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Purged' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
   /attempts/{attemptId}/logs:
     get:
       tags: [Logs and artifacts]
@@ -1108,8 +1160,9 @@ paths:
       summary: Download an artifact
       description: |
         Always an attachment with `X-Content-Type-Options: nosniff` and a sandboxing `Content-Security-Policy`,
-        because the content is untrusted (T-09). Screenshots of the IDE (CA-025.5) are the only type served
-        inline, after the core checked the bytes. Every download is audited (RNF-016).
+        because the content is untrusted (T-09). Screenshots (kind `screenshot`, such as the page of a failed
+        browser step, CA-013.3, and those of the IDE, CA-025.5) are the only type served inline, as `image/png`,
+        after the core checked that the bytes are a PNG. Every download is audited (RNF-016).
       x-permission: data.view
       x-audit: artifact.download
       parameters:
@@ -3386,6 +3439,20 @@ components:
               reason: { type: string, enum: [obsolete, wrong_agent, wrong_state] }
               receivedAt: { type: string, format: date-time }
         version: { type: integer }
+
+    Artifact:
+      type: object
+      required: [id, runId, attemptId, name, kind, mediaType, sizeBytes, sha256]
+      properties:
+        id: { type: string, format: uuid }
+        runId: { type: string, format: uuid }
+        stepRunId: { type: [string, 'null'], format: uuid }
+        attemptId: { type: string, format: uuid }
+        name: { type: string, description: 'Chosen by the step: untrusted text. Render as text only.' }
+        kind: { type: string, enum: [file, screenshot, trace, table_export, other] }
+        mediaType: { type: string, description: 'Declared by the step; the download is never served with it, except a checked PNG screenshot.' }
+        sizeBytes: { type: integer, minimum: 0 }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
 
     StepRunList:
       type: object

@@ -57,6 +57,10 @@ internal static class AttemptStaging
 /// name; a crash leaves at most a temporary file. Nothing commits in the platform database: the result does.</summary>
 public sealed class RunStoreFiles(SqliteConnection connection, RunDataRoot data, AttemptFileLimits? limits = null) : IAttemptFileStore
 {
+    /// <summary>The file of a stored artifact in its run's directory; the name is the platform's id, never the step's.</summary>
+    public static string ArtifactFile(string runDirectory, string artifactId) =>
+        Guid.TryParse(artifactId, out _) ? AttemptStaging.ArtifactFile(runDirectory, artifactId) : throw new ArgumentException("an artifact id is a UUID", nameof(artifactId));
+
     private readonly AttemptFileLimits limits = limits ?? new AttemptFileLimits();
 
     /// <inheritdoc />

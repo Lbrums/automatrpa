@@ -66,6 +66,26 @@ public sealed class CatalogEnvironmentTests : IDisposable
     }
 
     [Fact]
+    public async Task RF_013_a_cataloged_browser_is_expanded_into_its_own_folder_and_named_for_the_start_context()
+    {
+        var shell = File("browser", "chromium-headless-shell", Zip(("chrome-headless-shell-win64/chrome-headless-shell.exe", "fake browser"), ("chrome-headless-shell-win64/resources.pak", "r")));
+        var wheel = File("library", "fake-a", Zip(("fake_a/__init__.py", "A = 1\n")));
+        var environments = Environments(new Source(shell, wheel));
+        var cancellation = TestContext.Current.CancellationToken;
+
+        var listed = await environments.ListAsync(Version, cancellation);
+        Assert.Throws<StepTypeException>(() => environments.Resolve(listed));
+        await environments.EnsureAsync(Version, listed, cancellation);
+        var resolved = environments.Resolve(listed);
+
+        var browser = Assert.Single(resolved.Browsers);
+        Assert.Equal(("chromium-headless-shell", "1.0"), (browser.Name, browser.Version));
+        Assert.Equal(Path.Combine(root, "catalog", "browsers", shell.Entry.Sha256), browser.Folder);
+        Assert.Equal("fake browser", await System.IO.File.ReadAllTextAsync(Path.Combine(browser.Folder, "chrome-headless-shell-win64", "chrome-headless-shell.exe"), cancellation));
+        Assert.NotNull(resolved.Site);
+    }
+
+    [Fact]
     public async Task RF_024_the_cataloged_interpreter_is_expanded_and_found_in_its_folder()
     {
         var python = File("python", "cpython", Zip(("python.exe", "fake interpreter"), ("python312.zip", "fake stdlib")));
@@ -131,7 +151,7 @@ public sealed class CatalogEnvironmentTests : IDisposable
         var good = File("library", "fake-a", bytes);
         var lists = new[]
         {
-            new[] { (new CatalogFileEntry(good.Entry) { Kind = "browser" }, bytes) },
+            new[] { (new CatalogFileEntry(good.Entry) { Kind = "font" }, bytes) },
             new[] { (new CatalogFileEntry(good.Entry) { Sha256 = "ABC" }, bytes) },
             new[] { (new CatalogFileEntry(good.Entry) { SizeBytes = -1 }, bytes) },
             new[] { good, good },

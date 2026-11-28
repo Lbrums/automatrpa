@@ -107,7 +107,7 @@ internal static class AttemptFileIntake
 
             foreach (var kept in KeptArtifacts(result.ArtifactsJson))
             {
-                if (Artifact(runDirectory, stepRunId, attemptId, files, kept, null, "other", "application/octet-stream", artifacts) is null)
+                if (Artifact(runDirectory, stepRunId, attemptId, files, kept, null, KeptKind(kept), "application/octet-stream", artifacts) is null)
                 {
                     return Missing((string?)kept["path"] ?? string.Empty);
                 }
@@ -150,8 +150,67 @@ internal static class AttemptFileIntake
         }
 
         Discard(runDirectory, attemptId);
-        return matched with { Outputs = outputs, Stored = true };
+        return matched with { Outputs = outputs, Stored = true, ArtifactIds = [.. artifacts.Select(a => a.Artifact.Id)] };
     }
+
+    /// <summary>Keeps the evidence of a failed attempt (RF-013, CA-013.3, DEC-131): the files the step kept, such as
+    /// the page's screenshot, each uploaded with its announced size and hash, become artifacts of the attempt. The
+    /// failure stays what the step reported: a file that is missing, damaged or not an artifact value is left out,
+    /// never a new failure. Nothing else of a failed attempt is kept (outputs, tables).</summary>
+    /// <returns>The ids of the artifacts kept.</returns>
+    public static IReadOnlyList<string> StoreEvidence(string runDirectory, string stepRunId, AttemptResult result, DateTimeOffset now)
+    {
+        var attemptId = result.Attempt.AttemptId;
+        var files = (result.Files ?? []).GroupBy(f => f.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+        var artifacts = new List<(StoredArtifact Artifact, string Source)>();
+        try
+        {
+            IEnumerable<JsonObject> kept;
+            try
+            {
+                kept = KeptArtifacts(result.ArtifactsJson);
+            }
+            catch (TableRowException)
+            {
+                kept = [];
+            }
+
+            foreach (var item in kept)
+            {
+                _ = Artifact(runDirectory, stepRunId, attemptId, files, item, null, KeptKind(item), "application/octet-stream", artifacts);
+            }
+
+            if (artifacts.Count > 0)
+            {
+                using (var store = RunStore.Open(runDirectory))
+                {
+                    store.WriteOutputs(stepRunId, [], [], [.. artifacts.Select(a => a.Artifact)], now);
+                }
+
+                foreach (var (artifact, source) in artifacts)
+                {
+                    var target = AttemptStaging.ArtifactFile(runDirectory, artifact.Id);
+                    if (source != target && File.Exists(source))
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        File.Move(source, target, overwrite: true);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            Discard(runDirectory, attemptId);
+        }
+
+        return [.. artifacts.Select(a => a.Artifact.Id)];
+    }
+
+    /// <summary>The kind of a kept file: an image is a screenshot, a file named as a trace is a trace (RF-013).</summary>
+    private static string KeptKind(JsonObject kept) =>
+        ((string?)kept["media_type"] ?? string.Empty).StartsWith("image/", StringComparison.Ordinal) ? "screenshot"
+        : ((string?)kept["name"] ?? (string?)kept["path"] ?? string.Empty).Contains("trace", StringComparison.OrdinalIgnoreCase) ? "trace"
+        : "other";
 
     /// <summary>The table outputs of the step run already in the run store.</summary>
     private static HashSet<string> Loaded(string runDirectory, string stepRunId)

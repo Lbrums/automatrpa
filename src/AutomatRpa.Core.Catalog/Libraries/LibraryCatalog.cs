@@ -379,7 +379,7 @@ public sealed class LibraryCatalog(SqliteConnection connection, string dataDirec
     }
 
     /// <summary>What a step type manifest needs that the catalog lacks (CA-024.2): its <c>dependencies</c> by exact
-    /// version, and its Python interpreter once the catalog holds any interpreter (until then the agents run the
+    /// version (libraries, and browsers of kind <c>browser</c>, CA-013.4), and its Python interpreter once the catalog holds any interpreter (until then the agents run the
     /// interpreter they are given, P-12). Empty when the catalog has everything.</summary>
     /// <returns>The missing items and the entry ids the manifest depends on.</returns>
     public (IReadOnlyList<string> Missing, IReadOnlyList<string> EntryIds) Check(JsonObject manifest)
@@ -390,12 +390,14 @@ public sealed class LibraryCatalog(SqliteConnection connection, string dataDirec
         var ids = new List<string>();
         foreach (var dependency in (manifest["dependencies"] as JsonArray ?? []).OfType<JsonObject>())
         {
-            var name = Requirement.Normalize((string?)dependency["name"] ?? string.Empty);
+            // A browser is named with kind browser (RF-013, CA-013.4); a step runs no browser outside the catalog.
+            var kind = (string?)dependency["kind"] == "browser" ? "browser" : "library";
+            var name = Normalize(kind, (string?)dependency["name"] ?? string.Empty);
             var version = (string?)dependency["version"] ?? string.Empty;
-            var entry = entries.FirstOrDefault(e => e.Kind == "library" && e.Name == name && SameVersion(e.Version, version));
+            var entry = entries.FirstOrDefault(e => e.Kind == kind && e.Name == name && SameVersion(e.Version, version));
             if (entry is null)
             {
-                missing.Add($"{name}=={version}");
+                missing.Add(kind == "browser" ? $"browser {name} {version}" : $"{name}=={version}");
             }
             else
             {

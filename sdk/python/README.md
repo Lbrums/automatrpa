@@ -26,6 +26,8 @@ if __name__ == "__main__":
 - `ctx.cancelled`, `ctx.wait_cancelled()` and `ctx.raise_if_cancelled()` follow `cancel`; stdin closing ends the process at once.
 - `ctx.table()` writes a table output as JSON lines and `ctx.artifact()` / `ctx.keep()` name files in the attempt directory, the only place a step may write.
 - `print` goes to the attempt's log as plain lines.
+- Files kept with `ctx.keep()` before an error travel with it as the failed attempt's evidence (CA-013.3).
+- `automatrpa.browser.open_browser(ctx, name, session=None, trace=False)` launches a browser of the homologated catalog that the manifest names as a dependency of kind `browser`, headless and with a context of its own for the attempt (CA-013.2); a failure keeps `failure.png` (and `trace.zip` when asked); `fill_secret()` stops the trace before typing a secret; `session` names a vault `generic` secret holding a saved browser state (CA-013.5, DEC-131). Playwright comes from the catalog as a library of the step type.
 
 Named time zones need the IANA database: Windows has none, so `zoneinfo` reads it from the `tzdata` package.
 

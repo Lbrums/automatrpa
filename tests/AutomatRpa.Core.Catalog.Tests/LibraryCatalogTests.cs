@@ -229,6 +229,28 @@ public sealed class LibraryCatalogTests : IDisposable
     }
 
     [Fact]
+    public void CA_013_4_a_browser_outside_the_catalog_cannot_be_used_and_a_cataloged_one_travels_to_the_agents()
+    {
+        static string WithBrowser(string name)
+        {
+            var manifest = JsonNode.Parse(Manifest(name, []))!.AsObject();
+            manifest["dependencies"] = new JsonArray(new JsonObject { ["kind"] = "browser", ["name"] = "Chromium-Headless-Shell", ["version"] = "140.0.7339.16" });
+            return manifest.ToJsonString();
+        }
+
+        // The interpreters stay out of the way: none is cataloged, so only the browser is checked.
+        var refused = Assert.Throws<CatalogRefusedException>(() => stepTypes.Publish("env-dev", WithBrowser("fake.web.before"), Files(), "custom", Admin));
+        Assert.Equal(["browser chromium-headless-shell 140.0.7339.16"], refused.Missing);
+
+        catalog.Approve([Archive("browser", "chromium-headless-shell", "140.0.7339.16", "fake browser")], Admin);
+        stepTypes.Publish("env-dev", WithBrowser("fake.web.after"), Files(), "custom", Admin);
+
+        var library = Assert.Single(stepTypes.Libraries("env-dev", "fake.web.after", "1.0.0")!);
+        Assert.Equal(("browser", "chromium-headless-shell", "140.0.7339.16"), (library.Kind, library.Name, library.Version));
+        Assert.Throws<CatalogRefusedException>(() => catalog.Remove("browser", "chromium-headless-shell", "140.0.7339.16", Admin));
+    }
+
+    [Fact]
     public void CA_024_2_once_the_catalog_holds_an_interpreter_the_step_type_runtime_must_be_one_of_them()
     {
         Assert.NotNull(stepTypes.Publish("env-dev", Manifest("fake.any.before", []), Files(), "custom", Admin).VersionId);

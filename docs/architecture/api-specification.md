@@ -230,7 +230,7 @@ A publicação de um tipo de etapa (DEC-129 provisória) recebe um ZIP com `mani
 | `GET /attempts/{id}` | Uma tentativa, com os resultados recusados | `history.view` | CA-015.7 | ✔ |
 | `GET /attempts/{id}/logs` | Linhas, filtro por nível e busca por texto | `data.view` | RF-015 | ✔ |
 | `GET /attempts/{id}/logs/stream` | Acompanhar ao vivo, retomado pela posição | `data.view` | ADR-009 | ✔ |
-| `GET /runs/{id}/artifacts`; `GET /artifacts/{id}` | Artefatos; metadados | `data.view` | RF-010 | |
+| `GET /runs/{id}/artifacts`; `GET /artifacts/{id}` | Artefatos; metadados | `data.view` | RF-010, CA-013.3 (DEC-131) | ✔ |
 | `GET /artifacts/{id}/content` | Baixar (auditado) | `data.view` | RNF-016 | ✔ |
 | `POST /step-executions` | IDE: executar uma etapa isolada, com entradas informadas ou capturadas de uma etapa anterior. Só em desenvolvimento | `run.trigger` | RF-025, CA-025.3, CA-025.4 | |
 

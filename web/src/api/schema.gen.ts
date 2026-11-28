@@ -4,6 +4,23 @@
 // npm run check:api fails when this file is out of date.
 
 export interface paths {
+    "/artifacts/{artifactId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the metadata of an artifact */
+        get: operations["getArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/artifacts/{artifactId}/content": {
         parameters: {
             query?: never;
@@ -14,8 +31,9 @@ export interface paths {
         /**
          * Download an artifact
          * @description Always an attachment with `X-Content-Type-Options: nosniff` and a sandboxing `Content-Security-Policy`,
-         *     because the content is untrusted (T-09). Screenshots of the IDE (CA-025.5) are the only type served
-         *     inline, after the core checked the bytes. Every download is audited (RNF-016).
+         *     because the content is untrusted (T-09). Screenshots (kind `screenshot`, such as the page of a failed
+         *     browser step, CA-013.3, and those of the IDE, CA-025.5) are the only type served inline, as `image/png`,
+         *     after the core checked that the bytes are a PNG. Every download is audited (RNF-016).
          */
         get: operations["downloadArtifact"];
         put?: never;
@@ -756,6 +774,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{runId}/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Artifacts of a run
+         * @description The files the run's steps produced or kept, including the evidence of a failed attempt such as the page's
+         *     screenshot (RF-013, CA-013.3, DEC-131). Names come from the step: render them as text only (T-09).
+         */
+        get: operations["listRunArtifacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs/{runId}/cancel": {
         parameters: {
             query?: never;
@@ -1440,6 +1479,24 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Artifact: {
+            /** Format: uuid */
+            attemptId: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "file" | "screenshot" | "trace" | "table_export" | "other";
+            /** @description Declared by the step; the download is never served with it, except a checked PNG screenshot. */
+            mediaType: string;
+            /** @description Chosen by the step: untrusted text. Render as text only. */
+            name: string;
+            /** Format: uuid */
+            runId: string;
+            sha256: string;
+            sizeBytes: number;
+            /** Format: uuid */
+            stepRunId?: string | null;
+        };
         Attempt: {
             /** @description Agent name. */
             agent?: string;
@@ -2550,6 +2607,34 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifactId: components["parameters"]["ArtifactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The artifact's metadata; the bytes are at its content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            410: components["responses"]["Purged"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
     downloadArtifact: {
         parameters: {
             query?: never;
@@ -4090,6 +4175,39 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listRunArtifacts: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Marks a refetch caused by an event notice. It does not renew the idle timeout of the session (ADR-009). */
+                "X-Arp-Background"?: components["parameters"]["Background"];
+            };
+            path: {
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The artifacts, by step run and attempt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Artifact"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            410: components["responses"]["Purged"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };

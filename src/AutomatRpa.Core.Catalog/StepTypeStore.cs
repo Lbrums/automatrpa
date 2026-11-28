@@ -245,14 +245,14 @@ public sealed class StepTypeStore(SqliteConnection connection, string dataDirect
             }
 
             // The entries the version names and everything they depend on (CA-024.7): the interpreter first, then
-            // the libraries by name, so every agent builds the same environment.
+            // the browsers, then the libraries by name, so every agent builds the same environment (RF-013).
             using var command = connection.CreateCommand();
             command.CommandText = """
                 WITH RECURSIVE closure (id) AS (
                     SELECT catalog_entry_id FROM step_type_libraries WHERE step_type_version_id = @version
                     UNION SELECT d.depends_on_entry_id FROM catalog_dependencies d JOIN closure c ON c.id = d.entry_id)
                 SELECT e.kind, e.name, e.version, e.sha256 FROM catalog_entries e JOIN closure c ON c.id = e.id
-                WHERE e.kind IN ('python', 'library') ORDER BY e.kind = 'library', e.name, e.version;
+                WHERE e.kind IN ('python', 'browser', 'library') ORDER BY e.kind = 'library', e.kind, e.name, e.version;
                 """;
             command.Parameters.AddWithValue("@version", versionId);
             var found = new List<StepTypeLibrary>();

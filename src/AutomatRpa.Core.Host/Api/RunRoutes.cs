@@ -61,7 +61,13 @@ public static class RunRoutes
         ["GET /attempts/{attemptId}/logs"] = Identity.Permissions.DataView,
         ["GET /attempts/{attemptId}/logs/stream"] = Identity.Permissions.DataView,
         ["GET /events"] = Identity.Permissions.HistoryView,
+        ["GET /runs/{runId}/artifacts"] = Identity.Permissions.DataView,
+        ["GET /artifacts/{artifactId}"] = Identity.Permissions.DataView,
+        ["GET /artifacts/{artifactId}/content"] = Identity.Permissions.DataView,
     };
+
+    /// <summary>The first bytes of every PNG file (ISO/IEC 15948).</summary>
+    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     private static readonly HashSet<string> RunStates = new(StateMachine.RunStates, StringComparer.Ordinal);
     private static readonly HashSet<string> TriggerKinds = new(StringComparer.Ordinal) { "manual", "schedule", "api", "subflow", "retry_run", "ide" };
@@ -89,6 +95,9 @@ public static class RunRoutes
         api.MapGet("/attempts/{attemptId}/logs", routes.ListLogs);
         api.MapGet("/attempts/{attemptId}/logs/stream", routes.StreamLogs);
         api.MapGet("/events", routes.StreamEvents);
+        api.MapGet("/runs/{runId}/artifacts", routes.ListArtifacts);
+        api.MapGet("/artifacts/{artifactId}", routes.GetArtifact);
+        api.MapGet("/artifacts/{artifactId}/content", routes.DownloadArtifact);
     }
 
     private sealed class Handlers
@@ -777,6 +786,172 @@ public static class RunRoutes
                 : new ApiPrincipal(credential.User.Id, credential.User.Username, credential.User.DisplayName, context.Roles.Of(credential.User.Id),
                     credential.CsrfToken, credential.ExpiresAt);
         }
+
+        // ----- artifacts (RF-010, RF-013, CA-013.3, DEC-131) -----
+
+        public IResult ListArtifacts(HttpContext http, string runId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            lock (Gate)
+            {
+                if (Visible(caller, runId) is not { } run)
+                {
+                    return NotFound(http);
+                }
+
+                if (ArtifactRefusal(http, caller, run) is { } refused)
+                {
+                    return refused;
+                }
+
+                var items = StoredArtifacts(run.Id)?.Values ?? [];
+                return Json(new JsonObject
+                {
+                    ["items"] = new JsonArray([.. items.OrderBy(a => a.StepRunId, StringComparer.Ordinal).ThenBy(a => a.AttemptId, StringComparer.Ordinal)
+                        .ThenBy(a => a.Name, StringComparer.Ordinal).Select(a => (JsonNode)ArtifactJson(run.Id, a))]),
+                });
+            }
+        }
+
+        public IResult GetArtifact(HttpContext http, string artifactId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            lock (Gate)
+            {
+                return FindArtifact(http, caller, artifactId, out var run, out var artifact) ?? Json(ArtifactJson(run!.Id, artifact!));
+            }
+        }
+
+        /// <summary>The bytes of an artifact (RNF-016: audited). The content is untrusted (T-09): always an attachment
+        /// that the browser may not sniff nor run, except a screenshot whose bytes are a PNG, shown inline as an
+        /// image in a sandbox (CA-013.3).</summary>
+        public IResult DownloadArtifact(HttpContext http, string artifactId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            string file;
+            StoredArtifact? artifact;
+            RunView? run;
+            lock (Gate)
+            {
+                if (FindArtifact(http, caller, artifactId, out run, out artifact) is { } refused)
+                {
+                    return refused;
+                }
+
+                file = RunStoreFiles.ArtifactFile(data.RunDirectory(StorePath(run!.Id)!), artifact!.Id);
+                if (!File.Exists(file))
+                {
+                    return PublicApi.ProblemResult(http, 410, "run.data_purged", "The data of the run was erased", null);
+                }
+
+                using var tx = PlatformDatabase.BeginShared(connection);
+                audit.Append(new AuditEntry("user", caller.UserId, caller.Username, "artifact.download", "artifact", artifact.Id, null,
+                    run.EnvironmentId, "api", "allowed", http.TraceIdentifier,
+                    new JsonObject { ["runId"] = run.Id, ["attemptId"] = artifact.AttemptId, ["sizeBytes"] = artifact.SizeBytes }.ToJsonString()));
+                tx.Commit();
+            }
+
+            var inline = artifact.Kind == "screenshot" && artifact.MediaType == "image/png" && StartsWith(file, PngSignature);
+            var headers = http.Response.Headers;
+            headers.XContentTypeOptions = "nosniff";
+            headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+            headers.CacheControl = "private, no-store";
+            var name = SafeFileName(artifact.Name);
+            headers.ContentDisposition = $"{(inline ? "inline" : "attachment")}; filename=\"{AsciiName(name)}\"; filename*=UTF-8''{Uri.EscapeDataString(name)}";
+            return Results.Stream(File.OpenRead(file), inline ? "image/png" : "application/octet-stream");
+        }
+
+        private IResult? FindArtifact(HttpContext http, ApiPrincipal caller, string artifactId, out RunView? run, out StoredArtifact? artifact)
+        {
+            run = null;
+            artifact = null;
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT run_id FROM artifact_locations WHERE artifact_id = @id;";
+            command.Parameters.AddWithValue("@id", artifactId);
+            if (command.ExecuteScalar() is not string runId || Visible(caller, runId) is not { } found)
+            {
+                return NotFound(http);
+            }
+
+            run = found;
+            if (ArtifactRefusal(http, caller, found) is { } refused)
+            {
+                return refused;
+            }
+
+            if (StoredArtifacts(found.Id) is not { } stored || !stored.TryGetValue(artifactId, out artifact))
+            {
+                return PublicApi.ProblemResult(http, 410, "run.data_purged", "The data of the run was erased", null);
+            }
+
+            return null;
+        }
+
+        private static IResult? ArtifactRefusal(HttpContext http, ApiPrincipal caller, RunView run)
+        {
+            if (!Visible(caller, run.EnvironmentId, run.FolderId, Identity.Permissions.DataView))
+            {
+                return PublicApi.ProblemResult(http, 403, "permission.denied", "Permission denied", "data.view is required");
+            }
+
+            return run.DataPurged ? PublicApi.ProblemResult(http, 410, "run.data_purged", "The data of the run was erased", null) : null;
+        }
+
+        private string? StorePath(string runId)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT store_path FROM runs WHERE id = @id;";
+            command.Parameters.AddWithValue("@id", runId);
+            return command.ExecuteScalar() as string;
+        }
+
+        private IReadOnlyDictionary<string, StoredArtifact>? StoredArtifacts(string runId)
+        {
+            if (StorePath(runId) is not { } storePath)
+            {
+                return null;
+            }
+
+            try
+            {
+                using var store = RunStore.Open(data.RunDirectory(storePath));
+                return store.Artifacts();
+            }
+            catch (FileNotFoundException)
+            {
+                return null;
+            }
+        }
+
+        private static JsonObject ArtifactJson(string runId, StoredArtifact artifact) => new()
+        {
+            ["id"] = artifact.Id,
+            ["runId"] = runId,
+            ["stepRunId"] = artifact.StepRunId,
+            ["attemptId"] = artifact.AttemptId,
+            ["name"] = artifact.Name,
+            ["kind"] = artifact.Kind,
+            ["mediaType"] = artifact.MediaType,
+            ["sizeBytes"] = artifact.SizeBytes,
+            ["sha256"] = artifact.Sha256,
+        };
+
+        private static bool StartsWith(string file, byte[] prefix)
+        {
+            using var stream = File.OpenRead(file);
+            var head = new byte[prefix.Length];
+            return stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) == head.Length && head.AsSpan().SequenceEqual(prefix);
+        }
+
+        /// <summary>The last part of a name the step chose, without characters a file name or a header cannot hold.</summary>
+        private static string SafeFileName(string name)
+        {
+            var last = name.Replace('\\', '/').Split('/').LastOrDefault(p => p.Length > 0) ?? "artifact";
+            var clean = new string([.. last.Where(c => !char.IsControl(c) && c is not ('"' or ';' or ':' or '*' or '?' or '<' or '>' or '|'))]).Trim();
+            return clean.Length is 0 or > 200 ? "artifact" : clean;
+        }
+
+        private static string AsciiName(string name) => new([.. name.Select(c => c is >= ' ' and <= '~' ? c : '_')]);
 
         // ----- helpers -----
 

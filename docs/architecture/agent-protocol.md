@@ -41,6 +41,7 @@ O protocolo da PoC era descartável (DEC-50). Estas são as diferenças, cada um
 - **Credenciais.** `Dispatch.credentials` leva só as credenciais que a etapa declara e que o fluxo pode usar (RF-011, CA-004.7, Q-AG.4).
 - **Prazos da tentativa.** O `Dispatch` traz o tempo limite (RF-003), o tempo sem sinal de vida da etapa (CA-004.5) e o prazo entre o pedido de cancelamento e o encerramento à força (CA-004.4).
 - **Caminhos permitidos.** `Dispatch.allowed_paths` (campo 14, compatível) traz as pastas fora do diretório da tentativa que o valor de configuração `files_allowed_paths` do ambiente permite às etapas padrão de arquivos; o agente as repassa no contexto do `start` (RF-014, CA-014.4, DEC-130, provisória).
+- **Navegadores e evidência.** Um navegador do catálogo (`kind` `browser` nas dependências) chega pelo mesmo `GetStepTypeLibraries`/`GetCatalogFile` das bibliotecas; o agente o expande numa pasta só de leitura e o nomeia no contexto do `start`. Uma falha `transient` ou `permanent` leva no `StepResult` os arquivos guardados pela etapa (`artifacts_json` e arquivos, como no sucesso), que o core registra como evidência da tentativa sem mudar a categoria (RF-013, CA-013.3, DEC-131, provisória).
 - **Enumerações.** Categorias de falha (RF-003), motivos de recusa, de rejeição e de cancelamento.
 - **Sem a interface de controle da PoC.** O `PocAdmin` servia só ao experimento. O produto dispara execuções pela API pública (RF-017) e administra pelo canal local (ADR-013).
 

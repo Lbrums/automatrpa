@@ -254,7 +254,7 @@ public sealed class StepTypeCache(string root, IStepTypeSource source, string? p
 
     private StepProgram CatalogProgram(CatalogEnvironment environment, string file, IReadOnlyDictionary<string, string>? outputs) =>
         new(environment.Interpreter ?? python ?? throw new StepTypeException("this agent has no Python interpreter configured for python step types"),
-            ["-I", "-S", catalog.Bootstrap, environment.Site ?? string.Empty, file], outputs);
+            ["-I", "-S", catalog.Bootstrap, environment.Site ?? string.Empty, file], outputs, environment.Browsers);
 }
 
 /// <summary>A step type version cannot be used: the start of the attempt is refused (ADR-007, rule 9).</summary>

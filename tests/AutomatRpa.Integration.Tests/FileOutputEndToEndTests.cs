@@ -148,11 +148,89 @@ public sealed class FileOutputEndToEndTests : IDisposable
         // The artifact output, the kept screenshot and the text over the inline limit are artifacts of the run.
         var artifacts = store.Artifacts();
         Assert.Equal("fake report", File.ReadAllText(Path.Combine(runDirectory, "artifacts", outputs["report"].ArtifactId!)));
-        Assert.Contains(artifacts.Values, a => a is { Name: "screen", Kind: "other", MediaType: "image/png" });
+        Assert.Contains(artifacts.Values, a => a is { Name: "screen", Kind: "screenshot", MediaType: "image/png" });
         Assert.Equal("artifact", outputs["text"].Type);
         Assert.Equal(1500000, ((string)JsonNode.Parse(File.ReadAllText(Path.Combine(runDirectory, "artifacts", outputs["text"].ArtifactId!)))!).Length);
         Assert.Equal(3, artifacts.Count);
         Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(agentState, "outbox")));
+    }
+
+    private const string Evidence = """
+        {"manifest_version":1,"name":"test.evidence","version":"1.0.0","contract_version":1,
+         "runtime":{"language":"python","version":"3.12"},"entry_point":{"path":"main.py"},"outputs":{"text":{"type":"string"}}}
+        """;
+
+    [Fact]
+    public async Task CA_013_3_a_failed_step_keeps_its_screenshot_as_an_artifact_of_the_attempt_end_to_end()
+    {
+        await using var core = await CoreServer.StartAsync();
+        var clock = TimeProvider.System;
+        using (var seed = Open(core).CreateCommand())
+        {
+            seed.CommandText = $"""
+                INSERT INTO step_types (id, environment_id, name, origin, created_at) VALUES ('st-ev', 'env-dev', 'test.evidence', 'custom', 0);
+                INSERT INTO step_type_versions (id, step_type_id, version, manifest, manifest_hash, content_hash, contract_version, created_by, created_at)
+                  VALUES ('stv-ev', 'st-ev', '1.0.0', '{Evidence}', 'h', 'h', '1', 't', 0);
+                """;
+            seed.ExecuteNonQuery();
+        }
+
+        var flow = "schema: automatrpa/flow/v1\nid: evidence\nsteps:\n  - id: page\n    uses: test.evidence@1.0.0\n";
+        var transitions = new StateTransitions(clock, NullLogger<StateTransitions>.Instance);
+        var published = new FlowPublisher(Open(core), new InMemoryStepTypeCatalog([StepTypeManifest.Parse(Evidence)]), clock)
+            .Publish(new FlowPublishRequest("env-dev", "folder", "evidence.flow.yaml", Encoding.UTF8.GetBytes(flow), FlowOrigin.Cli, "tester"));
+        Assert.True(published.IsPublished, string.Join("; ", published.Diagnostics.Select(d => d.ToString())));
+        var queue = new RunQueueStore(Open(core), transitions, clock, core.Data);
+        var engineConnection = Open(core);
+        var engine = new RunEngine(engineConnection, transitions, new CatalogStepTypes(engineConnection), new CelExpressionEvaluator(), core.Data, clock,
+            NullLogger<RunEngine>.Instance);
+        var loop = new SchedulingLoop(new RunDispatcher(queue, new DispatchLimits(4)),
+            new StepDispatcher(engine, core.Hub, new CatalogStepTypes(engineConnection), core.Channel.DispatchAsync), () => core.Channel.CheckLostAsync());
+        var runId = queue.Enqueue(new RunRequest("env-dev", published.FlowId!, published.VersionId!, RunPriority.Normal, TriggerKind.Api, "tester", "sha256:00", []));
+        var launcher = new StepProcessLauncher(new FixtureStep("evidence_step.py"), Path.Combine(agentState, "attempts"), new RunEndToEndTests.NoLogs(), clock);
+        var runner = new AttemptRunner(launcher, new AgentStateStore(agentState), 2, clock, uploader: new DirectUploader(core.Address));
+        var agent = core.Agent(CoreServer.AgentA, runner);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var agentRunning = agent.RunAsync(stop.Token);
+        var loopRunning = loop.RunAsync(TimeSpan.FromMilliseconds(100), stop.Token);
+        try
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(120);
+            while (core.Scalar($"SELECT state FROM runs WHERE id = '{runId}'") is not ("succeeded" or "failed"))
+            {
+                Assert.True(DateTime.UtcNow < deadline, "the run did not end");
+                await Task.Delay(100, TestContext.Current.CancellationToken);
+            }
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await agentRunning;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loopRunning);
+        }
+
+        // The failure stays the step's: permanent, with its message; the screenshot is an artifact of the attempt.
+        Assert.Equal("failed", core.Scalar($"SELECT state FROM runs WHERE id = '{runId}'"));
+        Assert.Equal("permanent", core.Scalar($"SELECT failure_category FROM step_runs WHERE run_id = '{runId}'"));
+        var runDirectory = core.Data.RunDirectory((string)core.Scalar($"SELECT store_path FROM runs WHERE id = '{runId}'")!);
+        using var store = RunStore.Open(runDirectory);
+        var shot = Assert.Single(store.Artifacts().Values);
+        Assert.Equal(("screenshot", "screenshot", "image/png"), (shot.Name, shot.Kind, shot.MediaType));
+        Assert.Equal(core.Scalar($"SELECT a.id FROM attempts a JOIN step_runs s ON s.id = a.step_run_id WHERE s.run_id = '{runId}'"), shot.AttemptId);
+        Assert.Equal("\x89PNG\r\n\x1a\nfake screenshot", Encoding.Latin1.GetString(File.ReadAllBytes(RunStoreFiles.ArtifactFile(runDirectory, shot.Id))));
+        // The API finds it by its id (DEC-131); nothing else of the failed attempt is kept.
+        Assert.Equal(runId, core.Scalar($"SELECT run_id FROM artifact_locations WHERE artifact_id = '{shot.Id}'"));
+        Assert.False(Directory.Exists(Path.Combine(runDirectory, "attempt-files")) && Directory.EnumerateFileSystemEntries(Path.Combine(runDirectory, "attempt-files")).Any());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(agentState, "outbox")));
+    }
+
+    /// <summary>An SDK step of the test's <c>Steps</c> folder, run by the machine's Python.</summary>
+    private sealed class FixtureStep(string file) : IStepProgramResolver
+    {
+        public StepProgram Resolve(Dispatch dispatch) =>
+            new RunEndToEndTests.FlowSteps().Resolve(dispatch) is var flow
+                ? new StepProgram(flow.FileName, ["-I", Path.Combine(AppContext.BaseDirectory, "Steps", file)])
+                : throw new InvalidOperationException();
     }
 
     /// <summary>The SDK step <c>Steps/table_step.py</c>, with the output types of its manifest.</summary>

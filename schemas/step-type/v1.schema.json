@@ -51,7 +51,7 @@
       }
     },
     "dependencies": {
-      "description": "Catalog libraries the step needs, with exact versions (RF-024, DEC-23). Resolved against the installation's catalog at publication (CA-024.2).",
+      "description": "Catalog libraries and browsers the step needs, with exact versions (RF-024, DEC-23; RF-013, CA-013.4). Resolved against the installation's catalog at publication (CA-024.2).",
       "type": "array",
       "maxItems": 200,
       "uniqueItems": true,
@@ -60,6 +60,10 @@
         "required": ["name", "version"],
         "additionalProperties": false,
         "properties": {
+          "kind": {
+            "description": "library (the default) or browser: a browser archive of the catalog, which the agent expands and names in the start context (RF-013, DEC-131). Added in M6, a compatible change.",
+            "enum": ["library", "browser"]
+          },
           "name": { "type": "string", "pattern": "^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$", "maxLength": 128 },
           "version": { "type": "string", "pattern": "^[0-9A-Za-z.+!-]+$", "maxLength": 64 }
         }

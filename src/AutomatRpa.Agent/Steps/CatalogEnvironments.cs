@@ -15,7 +15,15 @@ namespace AutomatRpa.Agent.Steps;
 /// has none.</summary>
 /// <param name="Interpreter">The interpreter's executable.</param>
 /// <param name="Site">The folder the libraries are installed in.</param>
-public sealed record CatalogEnvironment(string? Interpreter, string? Site);
+/// <param name="Browsers">The cataloged browsers of the version, expanded (RF-013).</param>
+public sealed record CatalogEnvironment(string? Interpreter, string? Site, IReadOnlyList<CatalogBrowser> Browsers);
+
+/// <summary>A browser of the homologated catalog, expanded on the agent from its archive (RF-013, CA-013.4): a
+/// folder the step processes read and run, and never write.</summary>
+/// <param name="Name">Its catalog name, for example <c>chromium-headless-shell</c>.</param>
+/// <param name="Version">Its catalog version.</param>
+/// <param name="Folder">The folder the archive was expanded into.</param>
+public sealed record CatalogBrowser(string Name, string Version, string Folder);
 
 /// <summary>Builds the environments of step type versions from the files of the homologated catalog (RF-024),
 /// under the step type cache, which step processes read and never write (the slot accounts get read access only,
@@ -92,7 +100,7 @@ public sealed class CatalogEnvironments(string root, IStepTypeSource source)
             throw new StepTypeException($"the core did not give the catalog files of {stepType.Name} {stepType.Version}: {e.Message}", e);
         }
 
-        if (files.Any(f => f.Kind is not ("library" or "python") || !IsSha256(f.Sha256) || f.SizeBytes < 0)
+        if (files.Any(f => f.Kind is not ("library" or "python" or "browser") || !IsSha256(f.Sha256) || f.SizeBytes < 0)
             || files.Count(f => f.Kind == "python") > 1
             || files.Select(f => f.Sha256).Distinct(StringComparer.Ordinal).Count() != files.Count)
         {
@@ -134,8 +142,10 @@ public sealed class CatalogEnvironments(string root, IStepTypeSource source)
         ArgumentNullException.ThrowIfNull(files);
         var python = files.FirstOrDefault(f => f.Kind == "python");
         var libraries = files.Where(f => f.Kind == "library").ToList();
+        var browsers = files.Where(f => f.Kind == "browser").ToList();
         if ((python is null || File.Exists(Path.Combine(InterpreterFolder(python.Sha256), Complete)))
-            && (libraries.Count == 0 || File.Exists(Path.Combine(LibraryFolder(libraries), Complete))))
+            && (libraries.Count == 0 || File.Exists(Path.Combine(LibraryFolder(libraries), Complete)))
+            && browsers.All(b => File.Exists(Path.Combine(BrowserFolder(b.Sha256), Complete))))
         {
             return;
         }
@@ -148,6 +158,11 @@ public sealed class CatalogEnvironments(string root, IStepTypeSource source)
         if (python is not null)
         {
             await OnceAsync(InterpreterFolder(python.Sha256), folder => Expand([python], folder, wheels: false), cancellation).ConfigureAwait(false);
+        }
+
+        foreach (var browser in browsers)
+        {
+            await OnceAsync(BrowserFolder(browser.Sha256), folder => Expand([browser], folder, wheels: false), cancellation).ConfigureAwait(false);
         }
 
         if (libraries.Count > 0)
@@ -187,12 +202,26 @@ public sealed class CatalogEnvironments(string root, IStepTypeSource source)
             site = Path.Combine(folder, "site");
         }
 
-        return new CatalogEnvironment(interpreter, site);
+        var browsers = new List<CatalogBrowser>();
+        foreach (var browser in files.Where(f => f.Kind == "browser"))
+        {
+            var folder = BrowserFolder(browser.Sha256);
+            if (!File.Exists(Path.Combine(folder, Complete)))
+            {
+                throw new StepTypeException($"the cataloged browser {browser.Name} {browser.Version} is not on this agent");
+            }
+
+            browsers.Add(new CatalogBrowser(browser.Name, browser.Version, folder));
+        }
+
+        return new CatalogEnvironment(interpreter, site, browsers);
     }
 
     private string BlobPath(string sha256) => Path.Combine(root, "blobs", sha256);
 
     private string InterpreterFolder(string sha256) => Path.Combine(root, "python", sha256);
+
+    private string BrowserFolder(string sha256) => Path.Combine(root, "browsers", sha256);
 
     /// <summary>One folder per set of libraries, named after their hashes in ordinal order.</summary>
     private string LibraryFolder(IEnumerable<CatalogFileEntry> libraries) =>
@@ -365,7 +394,7 @@ public sealed class CatalogEnvironments(string root, IStepTypeSource source)
 
                 if (!OperatingSystem.IsWindows() && (entry.ExternalAttributes >> 16 & 0x40) != 0)
                 {
-                    // A development interpreter keeps its executable bit (Unix mode in the archive).
+                    // A development interpreter or browser keeps its executable bit (Unix mode in the archive).
                     File.SetUnixFileMode(destination, File.GetUnixFileMode(destination) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
                 }
             }

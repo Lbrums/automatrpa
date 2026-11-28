@@ -288,6 +288,27 @@ public sealed class PythonSdkConformanceTests : StepConformanceTests
         Assert.Equal([share], JsonNode.Parse(outcome.OutputsJson)!["allowed"]!.AsArray().Select(p => (string)p!));
         Assert.Empty(JsonNode.Parse(without.OutputsJson)!["allowed"]!.AsArray());
     }
+
+    [Fact]
+    public async Task CA_013_4_the_start_context_names_only_the_cataloged_browsers_of_the_version()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "fake-browsers", "0123");
+        var launcher = new StepProcessLauncher(new BrowserFixture(StepFile, [new CatalogBrowser("chromium-headless-shell", "140.0", folder)]), Root, Logs, TimeProvider.System, new PlainStepHost());
+        var outcome = await (await launcher.StartAsync(NewDispatch(new JsonObject { ["mode"] = "browsers" }), TestContext.Current.CancellationToken))
+            .Completion.WaitAsync(TimeSpan.FromSeconds(150), TestContext.Current.CancellationToken);
+        var without = await (await new StepProcessLauncher(new PythonFixture(StepFile), Root, Logs, TimeProvider.System, new PlainStepHost())
+            .StartAsync(NewDispatch(new JsonObject { ["mode"] = "browsers" }), TestContext.Current.CancellationToken))
+            .Completion.WaitAsync(TimeSpan.FromSeconds(150), TestContext.Current.CancellationToken);
+
+        Assert.Equal(Outcome.Succeeded, outcome.Outcome);
+        Assert.Equal(["chromium-headless-shell 140.0 " + folder], JsonNode.Parse(outcome.OutputsJson)!["browsers"]!.AsArray().Select(p => (string)p!));
+        Assert.Empty(JsonNode.Parse(without.OutputsJson)!["browsers"]!.AsArray());
+    }
+
+    private sealed class BrowserFixture(string stepFile, IReadOnlyList<CatalogBrowser> browsers) : IStepProgramResolver
+    {
+        public StepProgram Resolve(Dispatch dispatch) => new PythonFixture(stepFile).Resolve(dispatch) with { Browsers = browsers };
+    }
 }
 
 /// <summary>CA-004.2: a minimal step without any SDK passes the same suite, with no change to the agent.</summary>

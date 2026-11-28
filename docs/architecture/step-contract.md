@@ -80,14 +80,14 @@ O transporte é o da ADR-007, Parte 2: uma mensagem JSON por linha.
 
 | Direção | Mensagem | Quando |
 | --- | --- | --- |
-| Agente → etapa | `start` | Primeira linha da entrada padrão. Traz o marcador (128 bits em hexadecimal), a versão do protocolo, o contexto (execução, etapa, tentativa, diretório, tempo restante, intervalo do sinal de vida e, opcional, os caminhos permitidos às etapas padrão de arquivos, DEC-130), as entradas e as credenciais declaradas |
+| Agente → etapa | `start` | Primeira linha da entrada padrão. Traz o marcador (128 bits em hexadecimal), a versão do protocolo, o contexto (execução, etapa, tentativa, diretório, tempo restante, intervalo do sinal de vida e, opcionais, os caminhos permitidos às etapas padrão de arquivos, DEC-130, e os navegadores do catálogo da versão, DEC-131), as entradas e as credenciais declaradas |
 | Agente → etapa | `cancel` | Pedido de encerramento gracioso, com o prazo. Depois do prazo, o agente encerra o processo (CA-004.4). Fechar a entrada padrão significa "pare agora" |
 | Etapa → agente | `hello` | Primeira linha do protocolo, com a versão. Uma versão incompatível encerra a tentativa antes de começar (CA-004.3) |
 | Etapa → agente | `log` | Nível, mensagem e campos |
 | Etapa → agente | `progress` | Fração opcional de 0 a 1, com mensagem |
 | Etapa → agente | `heartbeat` | Pelo menos no intervalo do contexto. O silêncio pelo tempo configurado, contado a partir do `hello`, encerra a tentativa como "tempo esgotado" (CA-004.5); até o `hello`, vale o prazo de partida, igual ao prazo do sinal de vida e nunca menor que 1 minuto (DEC-95) |
 | Etapa → agente | `result` | Saídas na codificação acima, mais artefatos extras, como capturas e rastros |
-| Etapa → agente | `error` | Categoria `transient` ou `permanent`, mensagem e detalhes (Q-ST.2) |
+| Etapa → agente | `error` | Categoria `transient` ou `permanent`, mensagem e detalhes (Q-ST.2); opcional, os artefatos guardados antes da falha, como a captura da página (CA-013.3, DEC-131) |
 
 As credenciais chegam só no `start`. O agente mascara os valores delas em tudo o que a etapa escreve (CA-011.4) e as apaga ao fim da tentativa (RF-011).
 

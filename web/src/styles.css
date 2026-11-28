@@ -275,6 +275,19 @@ button {
   margin: 0.25rem 0 0;
   padding-left: 1rem;
 }
+.artifacts {
+  margin: 0;
+  padding-left: 1rem;
+}
+.artifacts figure {
+  margin: 0.5rem 0 1rem;
+}
+.screenshot {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border, #ccc);
+}
 .rejected {
   margin: 0;
   color: var(--bad);

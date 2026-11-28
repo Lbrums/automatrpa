@@ -169,12 +169,14 @@ def run(
     heartbeat_interval_ms: int = 5000,
     work_dir: Path | None = None,
     allowed_paths: Sequence[Path] = (),
+    browsers: Sequence[tuple[str, str, Path]] = (),
 ) -> LocalResult:
     """Runs the step of ``folder`` once, as an agent would, and returns what it reported (CA-005.1).
 
     The process gets the start message on stdin with a fresh marker, a temporary work directory and the given
     inputs and credentials (``work_dir`` keeps the files for a look afterwards; ``allowed_paths`` stands for the
-    folders an environment allows the standard file steps, RF-014); its protocol lines are read from stdout and
+    folders an environment allows the standard file steps, RF-014; ``browsers`` for the cataloged browsers as
+    ``(name, version, folder)``, RF-013); its protocol lines are read from stdout and
     every other line is a log line. Nothing is sent to the core."""
     manifest = read_manifest(folder)
     inputs = dict(inputs or {})
@@ -219,6 +221,11 @@ def run(
                 "timeout_ms": int(timeout_s * 1000),
                 "heartbeat_interval_ms": heartbeat_interval_ms,
                 **({"allowed_paths": [str(p) for p in allowed_paths]} if allowed_paths else {}),
+                **(
+                    {"browsers": [{"name": n, "version": v, "path": str(p)} for n, v, p in browsers]}
+                    if browsers
+                    else {}
+                ),
             },
             "inputs": inputs,
             "credentials": credentials,

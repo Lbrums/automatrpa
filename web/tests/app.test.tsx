@@ -146,6 +146,33 @@ describe('web interface over the fake core', () => {
     await expectAccessible(view.container);
   });
 
+  it('CA_013_3_the_failure_screenshot_is_shown_with_the_run_and_other_files_only_as_downloads', async () => {
+    const core = new FakeCore();
+    const { view } = start(core);
+    await login();
+    act(() => navigate(`/runs/${IDS.runDone}`));
+    await screen.findByRole('heading', { level: 2, name: 'Arquivos da execução' });
+    // The step's name is text, never markup (T-09).
+    const shot = await screen.findByRole('img', { name: 'Captura de tela <b>falha</b>.png' });
+    expect(shot.getAttribute('src')).toBe('/api/v1/artifacts/0190a000-0000-7000-8000-000000000d01/content');
+    expect(view.container.querySelector('b')).toBeNull();
+    // The trace is a download only: no image, no inline rendering.
+    const trace = screen.getByRole('link', { name: 'Baixar trace.zip' });
+    expect(trace.getAttribute('href')).toBe('/api/v1/artifacts/0190a000-0000-7000-8000-000000000d02/content');
+    expect(trace.hasAttribute('download')).toBe(true);
+    expect(screen.getAllByRole('img')).toHaveLength(1);
+    await expectAccessible(view.container);
+  });
+
+  it('CA_013_3_a_user_without_data_view_sees_the_run_but_not_its_files', async () => {
+    const core = new FakeCore();
+    start(core);
+    await login();
+    act(() => navigate(`/runs/${IDS.runQueued}`));
+    expect(await screen.findByText('Você não tem permissão para ver os dados desta execução.')).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
   it('T_09_attempt_logs_are_text_and_an_ended_attempt_is_not_followed', async () => {
     const core = new FakeCore();
     const { sources, view } = start(core);
