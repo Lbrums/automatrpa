@@ -178,6 +178,13 @@ public static class UserRoutes
                 return Invalid(http, nameProblem);
             }
 
+            // RF-015: the address notifications go to; optional, a plain address only.
+            var email = Text(body, "email");
+            if (body["email"] is not null && (email is null || !LocalUsers.ValidEmail(email)))
+            {
+                return Invalid(http, "email is a plain mail address such as name@example.test, or null");
+            }
+
             if (PasswordHasher.Problem(password) is { } passwordProblem)
             {
                 return PublicApi.ProblemResult(http, 422, "auth.password_policy", "The password does not follow the password policy", passwordProblem);
@@ -226,7 +233,7 @@ public static class UserRoutes
                         }
                         else if (transaction is not null)
                         {
-                            var created = users.CreateLocal(username, displayName, hash!);
+                            var created = users.CreateLocal(username, displayName, hash!, email);
                             if (claim is not null)
                             {
                                 keys.Record(claim, "user", created.Id, transaction);
@@ -511,6 +518,7 @@ public static class UserRoutes
             ["id"] = user.Id,
             ["username"] = user.Username,
             ["displayName"] = user.DisplayName,
+            ["email"] = user.Email,
             ["kind"] = user.Kind,
             ["status"] = user.Status,
             ["createdAt"] = RunRoutes.Time(user.CreatedAt),

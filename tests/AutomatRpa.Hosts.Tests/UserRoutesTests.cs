@@ -456,6 +456,24 @@ public sealed class UserRoutesTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task RF_015_a_user_gets_the_mail_address_notifications_go_to_and_a_header_or_command_cannot_hide_in_it()
+    {
+        await Start();
+        var admin = await As("root.admin");
+        var created = await Send(admin, HttpMethod.Post, "users", new { username = "mail.user", displayName = "Mail", password = NewPassword, email = "mail.user@example.test" });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        Assert.Equal("mail.user@example.test", (string?)created.Body!["email"]);
+        Assert.Equal("mail.user@example.test", (string?)(await Send(admin, HttpMethod.Get, $"users/{created.Body["id"]}")).Body!["email"]);
+        var without = await Send(admin, HttpMethod.Post, "users", new { username = "no.mail", displayName = "None", password = NewPassword });
+        Assert.Null(without.Body!["email"]);
+        foreach (var bad in new object[] { "Mail <m@example.test>", "m@example.test\r\nBcc: x@example.test", "no-at-sign", 5, new string('a', 250) + "@example.test" })
+        {
+            var refused = await Send(admin, HttpMethod.Post, "users", new { username = "bad.mail", displayName = "Bad", password = NewPassword, email = bad });
+            Assert.Equal((HttpStatusCode.UnprocessableEntity, "validation.failed"), (refused.Status, (string?)refused.Body!["code"]));
+        }
+    }
+
+    [Fact]
     public async Task CA_017_2_user_and_grant_creation_with_the_same_idempotency_key_returns_the_first_result()
     {
         await Start();

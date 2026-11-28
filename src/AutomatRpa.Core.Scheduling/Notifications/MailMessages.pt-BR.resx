@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="subject.run_failed" xml:space="preserve"><value>[AutomatRPA] Falha na execução do fluxo {0}</value></data>
+  <data name="subject.run_expired" xml:space="preserve"><value>[AutomatRPA] Execução do fluxo {0} expirou na fila</value></data>
+  <data name="subject.schedule_missed" xml:space="preserve"><value>[AutomatRPA] Disparo perdido da agenda {1} do fluxo {0}</value></data>
+  <data name="intro.run_failed" xml:space="preserve"><value>Uma execução do fluxo {0} falhou.</value></data>
+  <data name="intro.run_expired" xml:space="preserve"><value>Uma execução do fluxo {0} esperou na fila além da espera máxima e expirou.</value></data>
+  <data name="intro.schedule_missed" xml:space="preserve"><value>Um disparo da agenda {1} do fluxo {0} foi perdido.</value></data>
+  <data name="line.flow" xml:space="preserve"><value>Fluxo: {0}</value></data>
+  <data name="line.run" xml:space="preserve"><value>Execução: {0}</value></data>
+  <data name="line.state" xml:space="preserve"><value>Estado: {0}</value></data>
+  <data name="line.step" xml:space="preserve"><value>Etapa que falhou: {0}</value></data>
+  <data name="line.category" xml:space="preserve"><value>Categoria da falha: {0}</value></data>
+  <data name="line.requested" xml:space="preserve"><value>Disparada em: {0} UTC</value></data>
+  <data name="line.finished" xml:space="preserve"><value>Encerrada em: {0} UTC</value></data>
+  <data name="line.schedule" xml:space="preserve"><value>Agenda: {0}</value></data>
+  <data name="line.link" xml:space="preserve"><value>Detalhes: {0}</value></data>
+  <data name="footer" xml:space="preserve"><value>Esta mensagem foi enviada pela plataforma por uma regra de notificação do fluxo. Ela não traz saídas, parâmetros nem segredos da execução.</value></data>
+</root>

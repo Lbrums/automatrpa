@@ -715,6 +715,63 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /flows/{flowId}/notifications:
+    get:
+      tags: [Flows]
+      operationId: getFlowNotifications
+      summary: Who is told by mail about a flow
+      description: |
+        The notification rules of the flow (RF-015, DEC-43): for each event, the users who get a mail when a run fails
+        or expires, or when a fire of one of its schedules is missed. A rule shows whether the user has an address,
+        never the address. Directory groups come with the Active Directory integration (M7).
+      x-permission: flow.settings.manage
+      parameters:
+        - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: The rules.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowNotifications' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    put:
+      tags: [Flows]
+      operationId: replaceFlowNotifications
+      summary: Replace who is told by mail about a flow
+      description: |
+        Replaces every rule of the flow. A rule names an event and a user of the installation; an unknown user is a
+        422. A rule with `groupSid` answers 422 `notification.groups_not_supported` until the Active Directory
+        integration (M7). The mail carries the flow, the run, the failed step and a link to the run, never outputs,
+        parameters or secrets (CA-015.5). Cookie authentication needs CSRF.
+      x-permission: flow.settings.manage
+      x-audit: flow.notifications.update
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FlowNotificationsUpdate' }
+      responses:
+        '200':
+          description: The rules as stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowNotifications' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /flows/{flowId}/versions:
     get:
       tags: [Flows]
@@ -801,6 +858,10 @@ paths:
         - name: trigger
           in: query
           schema: { $ref: '#/components/schemas/TriggerKind' }
+        - name: schedule
+          in: query
+          description: Only the runs fired by this schedule (RF-007).
+          schema: { type: string, format: uuid }
         - name: requestedFrom
           in: query
           schema: { type: string, format: date-time }
@@ -1384,6 +1445,67 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503':
           description: Not alive.
+
+  /metrics:
+    get:
+      tags: [Health]
+      operationId: getMetrics
+      summary: Metrics in the Prometheus text format
+      description: |
+        Runs by environment, flow and state, durations, failure ratio by flow, queue size, slot use, agents and the
+        notification backlog (RF-015), in the Prometheus text exposition format 0.0.4. Runs are counted with the
+        conditions of `GET /runs`: the environment, the folders the caller reads, and `requestedFrom` and
+        `requestedTo` on the time the run was requested, so the numbers match the history for the same period
+        (CA-015.6). Agents, available slots and the notification backlog appear only for an environment the caller
+        reads as a whole.
+      x-permission: metrics.read
+      parameters:
+        - name: environment
+          in: query
+          description: Only this environment; all the caller reads when left out.
+          schema: { $ref: '#/components/schemas/EnvironmentName' }
+        - name: requestedFrom
+          in: query
+          schema: { type: string, format: date-time }
+        - name: requestedTo
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: The metrics.
+          content:
+            text/plain:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Health of the core, the database, the agents and the notifications
+      description: |
+        `up`, `degraded` (an environment without a connected agent, a notification that gave up, or one pending
+        for more than 15 minutes) or `down` (the database does not answer, with 503) (RNF-006). Agents appear for the
+        environments the caller reads as a whole.
+      x-permission: metrics.read
+      responses:
+        '200':
+          description: The health.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503':
+          description: The database does not answer, or maintenance mode.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
 
   /configs:
     get:
@@ -2305,6 +2427,40 @@ components:
         maxQueueWaitMs: { type: [integer, 'null'], minimum: 1, description: 'A queued run that waits longer ends as `expired` (CA-008.6).' }
         defaultPriority: { $ref: '#/components/schemas/Priority' }
 
+    NotificationEvent:
+      type: string
+      enum: [run_failed, run_expired, schedule_missed]
+    FlowNotifications:
+      type: object
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          items:
+            type: object
+            required: [event, userId, username, displayName, hasEmail]
+            properties:
+              event: { $ref: '#/components/schemas/NotificationEvent' }
+              userId: { type: string, format: uuid }
+              username: { type: [string, 'null'] }
+              displayName: { type: [string, 'null'] }
+              hasEmail: { type: boolean, description: 'Whether the user has an address; a user without one gets no mail.' }
+    FlowNotificationsUpdate:
+      type: object
+      additionalProperties: false
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [event, userId]
+            properties:
+              event: { $ref: '#/components/schemas/NotificationEvent' }
+              userId: { type: string, format: uuid }
+
     FlowVersionSummary:
       type: object
       required: [id, number, contentHash, createdAt]
@@ -2586,6 +2742,46 @@ components:
       properties:
         status: { type: string, enum: [ok] }
 
+    Health:
+      type: object
+      required: [status, version, checkedAt, core, database, environments, notifications]
+      properties:
+        status: { type: string, enum: [up, degraded, down] }
+        version: { type: string }
+        checkedAt: { type: string, format: date-time }
+        core:
+          type: object
+          properties:
+            status: { type: string, enum: [up] }
+        database:
+          type: object
+          properties:
+            status: { type: string, enum: [up, down] }
+        environments:
+          type: array
+          items:
+            type: object
+            required: [environment, status, agents]
+            properties:
+              environment: { $ref: '#/components/schemas/EnvironmentName' }
+              status: { type: string, enum: [up, degraded] }
+              agents:
+                type: object
+                properties:
+                  connected: { type: integer }
+                  disconnected: { type: integer }
+                  lost: { type: integer }
+                  draining: { type: integer }
+                  slots: { type: integer, description: Slots of the connected agents that take new attempts. }
+        notifications:
+          type: object
+          properties:
+            status: { type: string, enum: [up, degraded, unknown] }
+            mailConfigured: { type: boolean }
+            pending: { type: [integer, 'null'] }
+            failed: { type: [integer, 'null'] }
+            oldestPendingAt: { type: [string, 'null'], format: date-time }
+
     Folder:
       type: object
       required: [id, environment, name]
@@ -2622,6 +2818,7 @@ components:
         id: { type: string, format: uuid }
         username: { type: string }
         displayName: { type: string }
+        email: { type: [string, 'null'], description: 'The address notifications go to (RF-015, DEC-43).' }
         kind: { type: string, enum: [local, directory] }
         status: { type: string, enum: [active, disabled] }
         createdAt: { type: string, format: date-time }
@@ -2655,6 +2852,10 @@ components:
           minLength: 12
           maxLength: 256
           description: Provisional policy (DEC-99, DEC-100); never returned or audited.
+        email:
+          type: [string, 'null']
+          maxLength: 254
+          description: The address notifications go to (RF-015, DEC-43); a plain address, without a display name.
     RoleGrant:
       type: object
       description: A role of a person in an environment and, optionally, one folder of it (RF-019, DEC-37).

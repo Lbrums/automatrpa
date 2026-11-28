@@ -29,7 +29,7 @@ public sealed record SecretMetadata(string Id, string EnvironmentId, string Name
 /// keeps a value no secret points to; replacing or deleting a secret of the same id is never possible again, so
 /// the value is unreachable, and a later cleanup of the vault store removes it.</remarks>
 public sealed partial class SecretService(
-    SqliteConnection connection, VaultStore? vault, IAuditTrail audit, IEnvironmentKinds environments, TimeProvider clock) : ISecretDelivery
+    SqliteConnection connection, VaultStore? vault, IAuditTrail audit, IEnvironmentKinds environments, TimeProvider clock) : ISecretDelivery, IPlatformCredentials
 {
     /// <summary>Creates a secret with its first value.</summary>
     /// <param name="environmentId">The environment it belongs to.</param>
@@ -205,6 +205,59 @@ public sealed partial class SecretService(
         catch
         {
             Wipe(released);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>A secret the core uses itself belongs to no flow: its list of authorized flows is not consulted. The
+    /// release, or its refusal, is audited as <c>secret.deliver</c> with the purpose and without the value
+    /// (CA-011.6), and the value is returned only after the record commits.</remarks>
+    public DeliveredCredential? Release(string environmentId, string secretName, string kind, string purpose)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(environmentId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(secretName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+        ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
+        byte[]? value = null;
+        try
+        {
+            lock (PlatformDatabase.Gate(connection))
+            {
+                using var tx = PlatformDatabase.BeginShared(connection);
+                var secret = Find(tx, environmentId, secretName);
+                string? code = secret is null ? "secret_not_found" : secret.Kind != kind ? "secret_kind_not_accepted" : vault is null ? "vault_unavailable" : null;
+                if (code is null)
+                {
+                    try
+                    {
+                        value = vault!.Read(new SecretRef(secret!.Id, secret.EnvironmentId, secret.Kind));
+                    }
+                    catch (VaultException)
+                    {
+                        code = "secret_unreadable";
+                    }
+                }
+
+                var detail = new JsonObject { ["purpose"] = purpose };
+                if (code is not null)
+                {
+                    detail["code"] = code;
+                }
+
+                Audit(AuditActor.Core, "secret.deliver", secret?.Id, secretName, environmentId,
+                    code is null ? "allowed" : code is "secret_not_found" or "secret_kind_not_accepted" ? "denied" : "failed", null, detail);
+                tx.Commit();
+                return value is null ? null : new DeliveredCredential(secretName, kind, value);
+            }
+        }
+        catch
+        {
+            if (value is not null)
+            {
+                CryptographicOperations.ZeroMemory(value);
+            }
+
             throw;
         }
     }

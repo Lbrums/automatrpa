@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="subject.run_failed" xml:space="preserve"><value>[AutomatRPA] Run of the flow {0} failed</value></data>
+  <data name="subject.run_expired" xml:space="preserve"><value>[AutomatRPA] Run of the flow {0} expired in the queue</value></data>
+  <data name="subject.schedule_missed" xml:space="preserve"><value>[AutomatRPA] A fire of the schedule {1} of the flow {0} was missed</value></data>
+  <data name="intro.run_failed" xml:space="preserve"><value>A run of the flow {0} failed.</value></data>
+  <data name="intro.run_expired" xml:space="preserve"><value>A run of the flow {0} waited in the queue past its maximum wait and expired.</value></data>
+  <data name="intro.schedule_missed" xml:space="preserve"><value>A fire of the schedule {1} of the flow {0} was missed.</value></data>
+  <data name="line.flow" xml:space="preserve"><value>Flow: {0}</value></data>
+  <data name="line.run" xml:space="preserve"><value>Run: {0}</value></data>
+  <data name="line.state" xml:space="preserve"><value>State: {0}</value></data>
+  <data name="line.step" xml:space="preserve"><value>Failed step: {0}</value></data>
+  <data name="line.category" xml:space="preserve"><value>Failure category: {0}</value></data>
+  <data name="line.requested" xml:space="preserve"><value>Triggered at: {0} UTC</value></data>
+  <data name="line.finished" xml:space="preserve"><value>Ended at: {0} UTC</value></data>
+  <data name="line.schedule" xml:space="preserve"><value>Schedule: {0}</value></data>
+  <data name="line.link" xml:space="preserve"><value>Details: {0}</value></data>
+  <data name="footer" xml:space="preserve"><value>This message was sent by the platform because of a notification rule of the flow. It carries no output, parameter or secret of the run.</value></data>
+</root>

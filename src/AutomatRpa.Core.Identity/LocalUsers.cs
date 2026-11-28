@@ -16,7 +16,9 @@ namespace AutomatRpa.Core.Identity;
 /// <param name="CreatedAt">When it was created, in Unix milliseconds.</param>
 /// <param name="LastLoginAt">The last successful login, in Unix milliseconds.</param>
 /// <param name="Version">The row version (ETag).</param>
-public sealed record UserRecord(string Id, string Username, string DisplayName, string Kind, string Status, long CreatedAt, long? LastLoginAt, long Version);
+/// <param name="Email">The mail address that notifications go to (RF-015, DEC-43), or null.</param>
+public sealed record UserRecord(
+    string Id, string Username, string DisplayName, string Kind, string Status, long CreatedAt, long? LastLoginAt, long Version, string? Email = null);
 
 /// <summary>The keyset position of a user list: after the user created at <paramref name="CreatedAt"/> with
 /// <paramref name="Id"/>.</summary>
@@ -31,6 +33,15 @@ public sealed partial class LocalUsers(SqliteConnection connection, IAuditTrail 
 
     [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9._@-]{1,63}\z")]
     private static partial Regex UsernamePattern();
+
+    // A plain address only (RFC 5321 dot-atom on both sides): no display name, quotes, comments, spaces or line
+    // breaks, so an address can never inject a header or a command into a notification mail (RF-015).
+    [GeneratedRegex(@"\A[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+\z")]
+    private static partial Regex EmailPattern();
+
+    /// <summary>Whether <paramref name="email"/> is a plain mail address of at most 254 characters (RFC 5321), the
+    /// only form a user's address takes (RF-015).</summary>
+    public static bool ValidEmail(string? email) => email is { Length: <= 254 } && EmailPattern().IsMatch(email);
 
     /// <summary>How many users exist.</summary>
     public long Count()
@@ -165,11 +176,17 @@ public sealed partial class LocalUsers(SqliteConnection connection, IAuditTrail 
     /// <param name="displayName">The person's name.</param>
     /// <param name="passwordHash">The password's hash, from <see cref="PasswordHasher.Hash"/>, computed by the
     /// caller before it takes the gate: PBKDF2 never runs inside the write transaction.</param>
+    /// <param name="email">The address notifications go to (RF-015), or null.</param>
     /// <returns>The new user.</returns>
     /// <exception cref="ArgumentException">A bad user name, display name or hash.</exception>
     /// <exception cref="InvalidOperationException">No shared transaction is open.</exception>
-    public UserRecord CreateLocal(string username, string displayName, string passwordHash)
+    public UserRecord CreateLocal(string username, string displayName, string passwordHash, string? email = null)
     {
+        if (email is not null && !ValidEmail(email))
+        {
+            throw new ArgumentException("a mail address is a plain address such as name@example.test", nameof(email));
+        }
+
         if (PasswordHasher.NeedsRehash(passwordHash))
         {
             throw new ArgumentException("the password hash is not one of this version", nameof(passwordHash));
@@ -189,8 +206,9 @@ public sealed partial class LocalUsers(SqliteConnection connection, IAuditTrail 
         var now = clock.GetUtcNow();
         var id = Guid.CreateVersion7(now).ToString();
         Execute(tx, """
-            INSERT INTO users (id, username, display_name, kind, password_hash, created_at) VALUES (@id, @username, @display, 'local', @hash, @at);
-            """, ("@id", id), ("@username", username), ("@display", displayName.Trim()), ("@hash", passwordHash), ("@at", now.ToUnixTimeMilliseconds()));
+            INSERT INTO users (id, username, display_name, email, kind, password_hash, created_at) VALUES (@id, @username, @display, @email, 'local', @hash, @at);
+            """, ("@id", id), ("@username", username), ("@display", displayName.Trim()), ("@email", (object?)email ?? DBNull.Value), ("@hash", passwordHash),
+            ("@at", now.ToUnixTimeMilliseconds()));
         return Find(id)!;
     }
 
@@ -210,7 +228,7 @@ public sealed partial class LocalUsers(SqliteConnection connection, IAuditTrail 
     {
         using var command = connection.CreateCommand();
         command.Transaction = PlatformDatabase.CurrentTransaction(connection);
-        command.CommandText = "SELECT id, username, display_name, kind, status, created_at, last_login_at, version FROM users " + tail + ";";
+        command.CommandText = "SELECT id, username, display_name, kind, status, created_at, last_login_at, version, email FROM users " + tail + ";";
         foreach (var (name, value) in parameters)
         {
             command.Parameters.AddWithValue(name, value);
@@ -221,7 +239,7 @@ public sealed partial class LocalUsers(SqliteConnection connection, IAuditTrail 
         while (rows.Read())
         {
             list.Add(new UserRecord(rows.GetString(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetString(4), rows.GetInt64(5),
-                rows.IsDBNull(6) ? null : rows.GetInt64(6), rows.GetInt64(7)));
+                rows.IsDBNull(6) ? null : rows.GetInt64(6), rows.GetInt64(7), rows.IsDBNull(8) ? null : rows.GetString(8)));
         }
 
         return list;

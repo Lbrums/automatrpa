@@ -130,6 +130,27 @@ public sealed partial class FlowRoutesTests
         Assert.Equal(specified.OrderBy(p => p.Key, StringComparer.Ordinal), ConfigRoutes.Permissions.OrderBy(p => p.Key, StringComparer.Ordinal));
     }
 
+    [Fact]
+    public async Task CA_017_1_every_flow_operation_of_the_specification_is_served_with_its_permission()
+    {
+        await Start();
+        // PUT /flows/{flowId}/active-version is in the document but not served by the flow routes yet (RF-027).
+        var specified = RunRoutesTests.Operations().Where(o => o.Tags.Contains("Flows") && o.Path != "/flows/{flowId}/active-version")
+            .ToDictionary(o => $"{o.Method} {o.Path}", o => o.Permission, StringComparer.Ordinal);
+
+        var app = WebApplication.CreateSlimBuilder().Build();
+        using var connection = PlatformDatabase.Open(core!.DatabasePath);
+        FlowRoutes.Map(app.MapGroup(string.Empty), new FlowRouteServices(connection, core.Setup.Current, TimeProvider.System,
+            System.Globalization.CultureInfo.GetCultureInfo("pt-BR")));
+        var mapped = ((IEndpointRouteBuilder)app).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
+            .Select(e => $"{e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IHttpMethodMetadata>()!.HttpMethods.Single()} {e.RoutePattern.RawText}")
+            .Order(StringComparer.Ordinal).ToList();
+        await app.DisposeAsync();
+
+        Assert.Equal(specified.Keys.Order(StringComparer.Ordinal), mapped);
+        Assert.Equal(specified.OrderBy(p => p.Key, StringComparer.Ordinal), FlowRoutes.Permissions.OrderBy(p => p.Key, StringComparer.Ordinal));
+    }
+
     private List<string> AuditDetails(string prefix)
     {
         using var connection = PlatformDatabase.Open(core!.DatabasePath);

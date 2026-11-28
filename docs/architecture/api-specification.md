@@ -197,7 +197,7 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `GET /flows/{id}` | Fluxo, versão ativa e configuração | `history.view` | RF-016 | ✔ |
 | `PATCH /flows/{id}` | Mover de pasta, descrever, arquivar | `ide.use` | RF-019 | |
 | `GET, PUT /flows/{id}/settings` | Limite de simultâneas, sobreposição, espera máxima, prioridade | `flow.settings.manage` | RF-008 | ✔ |
-| `GET, PUT /flows/{id}/notifications` | Quem é avisado em falha, expiração ou agenda perdida | `flow.settings.manage` | DEC-43 | |
+| `GET, PUT /flows/{id}/notifications` | Quem é avisado em falha, expiração ou agenda perdida | `flow.settings.manage` | DEC-43 | ✔ |
 | `GET, POST /flows/{id}/versions` | Listar; salvar versão | `definition.read`; `ide.use` | CA-001.1, CA-025.6 | ✔ |
 | `GET /flow-versions/{id}`; `GET /flow-versions/{id}/content` | Uma versão; o texto (`text/yaml`), para a exportação compatível com Git (DEC-28) | `definition.read` | RF-025 | ✔ |
 | `GET /flows/{id}/activations` | Histórico de versões ativas | `definition.read` | CA-027.5 | |
@@ -291,9 +291,9 @@ O cadastro de um agente e a emissão ou revogação da credencial dele são coma
 | Método e caminho | Descrição | Perm. | Requisitos | OA |
 | --- | --- | --- | --- | --- |
 | `GET /audit/events`; `GET /audit/events/export` | Consultar e exportar em formato estruturado (NDJSON) | `audit.read` | RF-020 | |
-| `GET /metrics` | Métricas em formato aberto | `metrics.read` | RF-015, CA-015.6 | |
+| `GET /metrics` | Métricas em formato aberto | `metrics.read` | RF-015, CA-015.6 | ✔ |
 | `GET /health/live` | O core está vivo, sem detalhes | nenhuma (RNF-002, Q-AP.8) | RNF-006 | ✔ |
-| `GET /health` | Saúde do core, do banco e dos agentes | `metrics.read` | RNF-006 | |
+| `GET /health` | Saúde do core, do banco e dos agentes | `metrics.read` | RNF-006 | ✔ |
 | `GET /events` | Avisos em tempo real | `history.view` | ADR-009, CA-015.1, CA-015.4 | ✔ |
 
 ## 5. Eventos em tempo real
