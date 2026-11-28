@@ -411,8 +411,8 @@ public sealed class ContainmentSuiteTests(SlotAccountsFixture slots) : IClassFix
         SlotFirewall.Apply([slots.Slots[0].Sid], [new AutomatRpa.Abstractions.Environments.SlotDestination(IPAddress.Parse("1.1.1.1"), [443])], digest, rule);
         try
         {
-            Assert.Null(SlotFirewall.Verify([slots.Slots[0].Sid], digest, rule));
-            Assert.Contains("changed since", SlotFirewall.Verify([slots.Slots[0].Sid], "sha256:other", rule), StringComparison.Ordinal);
+            Assert.Null(SlotFirewall.VerifyList([slots.Slots[0].Sid], digest, rule));
+            Assert.Contains("changed since", SlotFirewall.VerifyList([slots.Slots[0].Sid], "sha256:other", rule), StringComparison.Ordinal);
             var outcome = await Run(new JobObjectStepHost([slots.Slots[0]]), new JsonObject { ["mode"] = "connect", ["targets"] = new JsonArray(allowed, otherPort, forbidden) });
 
             Assert.Equal(Outcome.Succeeded, outcome.Outcome);
@@ -427,7 +427,7 @@ public sealed class ContainmentSuiteTests(SlotAccountsFixture slots) : IClassFix
             SlotFirewall.Remove(rule);
         }
 
-        Assert.Contains("does not exist", SlotFirewall.Verify([slots.Slots[0].Sid], digest, rule), StringComparison.Ordinal);
+        Assert.Contains("does not exist", SlotFirewall.VerifyList([slots.Slots[0].Sid], digest, rule), StringComparison.Ordinal);
         AssertLeftNothing(slots.Slots[0]);
     }
 

@@ -287,7 +287,7 @@ public sealed class ServiceInstallerTests : IDisposable
                 (SecurityIdentifier)new NTAccount(Environment.MachineName, "arpd-1").Translate(typeof(SecurityIdentifier)),
                 (SecurityIdentifier)new NTAccount(Environment.MachineName, "arpd-2").Translate(typeof(SecurityIdentifier)),
             ];
-            Assert.Null(SlotFirewall.Verify(slotSids, firewall!.Split(' ')[2].TrimEnd(',')));
+            Assert.Null(SlotFirewall.VerifyList(slotSids, firewall!.Split(' ')[2].TrimEnd(',')));
         }
 
         // The developer, from the CLI: login, the folder, three flows.

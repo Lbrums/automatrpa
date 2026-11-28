@@ -24,6 +24,6 @@ public static class SlotStepHosts
         SlotReadAccess.Grant(readableFolder, sids);
         // ADR-006 rule 3 (F-10): the attempts inherit this process's window station and desktop.
         SlotWindowStation.Grant(sids);
-        return (new JobObjectStepHost(accounts), digest => SlotFirewall.Verify(sids, digest));
+        return (new JobObjectStepHost(accounts), digest => SlotFirewall.VerifyList(sids, digest));
     }
 }

@@ -113,10 +113,19 @@ public static class SlotFirewall
     /// the main rule was applied for <paramref name="digest"/>, the digest of the list the core sent. Reads only;
     /// any account may run it.</summary>
     /// <param name="slots">The agent's slot accounts.</param>
-    /// <param name="digest">The digest of the environment's list; null checks the rules only.</param>
+    /// <param name="digest">The digest of the environment's list, as the dispatch carries it.</param>
     /// <param name="ruleName">The main rule's name.</param>
     /// <returns>Null when the rules are in place, otherwise why not, in a sentence.</returns>
-    public static string? Verify(IReadOnlyCollection<SecurityIdentifier> slots, string? digest, string ruleName = DefaultRuleName)
+    public static string? VerifyList(IReadOnlyCollection<SecurityIdentifier> slots, string digest, string ruleName = DefaultRuleName)
+    {
+        ArgumentNullException.ThrowIfNull(digest);
+        return Check(slots, digest, ruleName);
+    }
+
+    /// <summary>Checks the rules the agent depends on without comparing the list (DEC-98).</summary>
+    public static string? Verify(IReadOnlyCollection<SecurityIdentifier> slots, string ruleName = DefaultRuleName) => Check(slots, null, ruleName);
+
+    private static string? Check(IReadOnlyCollection<SecurityIdentifier> slots, string? digest, string ruleName)
     {
         ArgumentNullException.ThrowIfNull(slots);
         ArgumentException.ThrowIfNullOrWhiteSpace(ruleName);
@@ -144,9 +153,6 @@ public static class SlotFirewall
 
         return null;
     }
-
-    /// <summary>Checks the rule the agent depends on without comparing the list (DEC-98).</summary>
-    public static string? Verify(IReadOnlyCollection<SecurityIdentifier> slots, string ruleName = DefaultRuleName) => Verify(slots, null, ruleName);
 
     /// <summary>The digest and the number of port rules the main rule's description records.</summary>
     public static (string? Digest, int PortRules) Applied(string? description)

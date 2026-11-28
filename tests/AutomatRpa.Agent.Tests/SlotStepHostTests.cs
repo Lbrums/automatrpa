@@ -438,21 +438,21 @@ public sealed class SlotStepHostTests(SlotAccountsFixture slots) : IClassFixture
         try
         {
             // The installer's rule names no list of the core.
-            Assert.Contains("not applied for the environment's allowed list", SlotFirewall.Verify(both, digest, rule), StringComparison.Ordinal);
+            Assert.Contains("not applied for the environment's allowed list", SlotFirewall.VerifyList(both, digest, rule), StringComparison.Ordinal);
             SlotFirewall.Apply(both, [new SlotDestination(System.Net.IPAddress.Parse("10.0.0.1"), [443, 8443]), new SlotDestination(System.Net.IPAddress.Parse("10.0.0.2"), [1433])],
                 digest, rule);
-            Assert.Null(SlotFirewall.Verify(both, digest, rule));
-            Assert.Contains("changed since", SlotFirewall.Verify(both, NetworkAllowlistDigest.Of([("10.0.0.1", 443)]), rule), StringComparison.Ordinal);
+            Assert.Null(SlotFirewall.VerifyList(both, digest, rule));
+            Assert.Contains("changed since", SlotFirewall.VerifyList(both, NetworkAllowlistDigest.Of([("10.0.0.1", 443)]), rule), StringComparison.Ordinal);
 
             dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2", throwOnError: true)!)!;
             Assert.Equal("1-442,444-8442,8444-65535", (string)policy.Rules.Item(rule + " ports 1").RemotePorts);
             // A port rule disabled by hand is a rule out of place (fail closed).
             policy.Rules.Item(rule + " ports 2").Enabled = false;
-            Assert.Contains("is disabled", SlotFirewall.Verify(both, digest, rule), StringComparison.Ordinal);
+            Assert.Contains("is disabled", SlotFirewall.VerifyList(both, digest, rule), StringComparison.Ordinal);
 
             // Applying a shorter list removes the port rules it no longer needs.
             SlotFirewall.Apply(both, [], NetworkAllowlistDigest.Of(Array.Empty<(string Host, int Port)>()), rule);
-            Assert.Null(SlotFirewall.Verify(both, NetworkAllowlistDigest.Of(Array.Empty<(string Host, int Port)>()), rule));
+            Assert.Null(SlotFirewall.VerifyList(both, NetworkAllowlistDigest.Of(Array.Empty<(string Host, int Port)>()), rule));
             Assert.ThrowsAny<Exception>(() => (object)policy.Rules.Item(rule + " ports 1"));
         }
         finally
