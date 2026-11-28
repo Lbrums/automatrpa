@@ -231,12 +231,7 @@ public sealed class ServiceInstallerTests : IDisposable
         var code = CoreAdmin(null, "agent", "enrollment-code", "--environment", "development");
         Assert.True(code.Code == 0, code.Error);
 
-        // The agent as a service with two slots, the demonstration's interpreter and only the local server allowed.
-        var installAgent = Cli("install", "agent", "--binary", Path.Combine(bin, "AutomatRpa.Agent.exe"), "--slots", "2", "--slot-prefix", "arpd-",
-            "--state", Path.Combine(root, "agent state"), "--python", python, "--allow", "127.0.0.1");
-        Assert.True(installAgent.Code == 0, $"install agent: {installAgent.Output}\n{installAgent.Error}");
-        var enroll = Domain(code.Output.Trim() + "\n", "agent", "enroll", "--core", "https://localhost:7443", "--name", "demo-agent");
-        Assert.True(enroll.Code == 0, $"enroll: {enroll.Output}\n{enroll.Error}\nagent log:\n{ReadShared(Path.Combine(root, "agent state", "logs", "agent.log"))}");
+        await using var site = await DemoSite.StartAsync(ct);
 
         // The administrator signs in and makes a developer (RF-019: the administrator role does not publish).
         var login = WaitFor(() => Domain(password + "\n", "login", "--server", "https://localhost:8443", "--user", "demo.admin", "--pin", pin) is { Code: 0 } l ? l.Output : null);
@@ -260,7 +255,30 @@ public sealed class ServiceInstallerTests : IDisposable
                 ["environment"] = "development",
             }), ct);
             Assert.True(granted.StatusCode == System.Net.HttpStatusCode.Created, $"POST /role-grants: {granted.StatusCode} {await granted.Content.ReadAsStringAsync(ct)}");
+
+            // The environment's allowed destinations: the demonstration's site only (RF-029, DEC-141).
+            var siteUri = new Uri(site.Url);
+            using var allowed = await admin.PutAsync("network-allowlist?environment=development", Json(new System.Text.Json.Nodes.JsonObject
+            {
+                ["items"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["host"] = siteUri.Host, ["port"] = siteUri.Port, ["description"] = "demo site" }),
+            }), ct);
+            Assert.True(allowed.StatusCode == System.Net.HttpStatusCode.OK, $"PUT /network-allowlist: {allowed.StatusCode} {await allowed.Content.ReadAsStringAsync(ct)}");
         }
+
+        // The agent as a service with two slots, the demonstration's interpreter and only the local server allowed.
+        var installAgent = Cli("install", "agent", "--binary", Path.Combine(bin, "AutomatRpa.Agent.exe"), "--slots", "2", "--slot-prefix", "arpd-",
+            "--state", Path.Combine(root, "agent state"), "--python", python, "--allow", "127.0.0.1");
+        Assert.True(installAgent.Code == 0, $"install agent: {installAgent.Output}\n{installAgent.Error}");
+        var enroll = Domain(code.Output.Trim() + "\n", "agent", "enroll", "--core", "https://localhost:7443", "--name", "demo-agent");
+        Assert.True(enroll.Code == 0, $"enroll: {enroll.Output}\n{enroll.Error}\nagent log:\n{ReadShared(Path.Combine(root, "agent state", "logs", "agent.log"))}");
+
+        // The agent got the list in its welcome; the administrator of its server applies it to the slot rule, and
+        // only then do attempts start (DEC-141, fail closed).
+        var firewall = WaitFor(() => Cli2("slot", "firewall", "show") is { Code: 0 } f ? f.Output : null);
+        Assert.True(firewall?.Contains($"  {new Uri(site.Url).Host}:{new Uri(site.Url).Port}", StringComparison.Ordinal) == true,
+            $"slot firewall show: {firewall}\nagent log:\n{ReadShared(Path.Combine(root, "agent state", "logs", "agent.log"))}");
+        var apply = Cli2("slot", "firewall", "apply");
+        Assert.True(apply.Code == 0, $"slot firewall apply: {apply.Output}\n{apply.Error}");
 
         // The developer, from the CLI: login, the folder, three flows.
         Assert.Equal(0, Domain(developerPassword + "\n", "login", "--server", "https://localhost:8443", "--user", "demo.dev", "--pin", pin).Code);
@@ -269,7 +287,6 @@ public sealed class ServiceInstallerTests : IDisposable
         var folders = System.Text.Json.Nodes.JsonNode.Parse(await api.GetStringAsync("folders?environment=development", ct))!;
         var folder = (string)folders["items"]!.AsArray().Single(f => (string?)f!["name"] == "default")!["id"]!;
 
-        await using var site = await DemoSite.StartAsync(ct);
         var flows = new Dictionary<string, (string Flow, string[] Params, string Log)>
         {
             ["demo_api"] = ("""
