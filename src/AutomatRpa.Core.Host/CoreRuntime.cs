@@ -301,7 +301,8 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var engineOptions = new RunEngineOptions();
                 var ledger = new AttemptLedger(sessions, transitions, new CatalogStepTypes(sessions), clock, NullLogger<AttemptLedger>.Instance, data,
                     new StepRetries(engineOptions), new FlowState(clock));
-                var hub = new AgentSessionHub(sessions, ledger, new AgentStateHistory(sessions, clock), new RunStoreLogs(sessions, data), options.Sessions, clock, trail);
+                var hub = new AgentSessionHub(sessions, ledger, new AgentStateHistory(sessions, clock), new RunStoreLogs(sessions, data), options.Sessions, clock, trail,
+                    new NetworkAllowlists(sessions, clock));
                 var credentials = new AgentCredentials(sessions, trail, clock);
                 var catalogConnection = Local();
                 var stepTypes = new StepTypeStore(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock,
@@ -356,7 +357,7 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var scheduling = new SchedulingLoop(
                     new RunDispatcher(queue, DispatchLimits.InstallerDefault(Environment.ProcessorCount)),
                     new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets, cancel: channel.CancelAsync,
-                        waits: new StepRunWaits(engineConnection), config: new ConfigValues(engineConnection, clock)),
+                        waits: new StepRunWaits(engineConnection), config: new ConfigValues(engineConnection, clock), network: new NetworkAllowlists(engineConnection, clock)),
                     () => channel.CheckLostAsync(),
                     error => options.Log.WriteLine($"a scheduling pass failed: {error.GetType().Name}: {error.Message}"),
                     () =>
@@ -577,11 +578,13 @@ public sealed class CoreRuntime : IAsyncDisposable
         var serviceAccounts = new Api.ServiceAccountRouteServices(Open(), Setup.Current, clock);
         var secrets = new Api.SecretRouteServices(Open(), Setup.Current, () => vault, clock);
         var promotions = new Api.PromotionRouteServices(Open(), Setup.Current, options.DataDirectory, clock);
+        var network = new Api.NetworkRouteServices(Open(), Setup.Current, clock);
         return group =>
         {
             Api.SecretRoutes.Map(group, secrets);
             Api.PromotionRoutes.Map(group, promotions);
             Api.PromotionPackageRoutes.Map(group, promotions);
+            Api.NetworkRoutes.Map(group, network);
             Api.AuditRoutes.Map(group, auditing);
             Api.ServiceAccountRoutes.Map(group, serviceAccounts);
             Api.CatalogRoutes.Map(group, catalog);

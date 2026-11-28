@@ -231,6 +231,23 @@ message Welcome {
   uint32 lease_ms = 5;                  // default 7000
   uint32 lost_after_ms = 6;             // default 10000
   Limits limits = 7;
+  // The allowed network destinations of the agent's environment (RF-029, DEC-141; added in M7, compatible). The
+  // agent keeps the latest list it got here or in a dispatch, for its local CLI to apply to the slot rule.
+  NetworkAllowlist network_allowlist = 8;
+}
+
+// The allowed network destinations of an environment (RF-029, DEC-141). The digest is the one of
+// NetworkAllowlistDigest: sha256 of the sorted lines host:port; the agent compares it with the digest the slot
+// rule was applied for and refuses the attempt while they differ (DEC-96, fail closed).
+message NetworkAllowlist {
+  repeated AllowedDestination destinations = 1;
+  string digest = 2;
+}
+
+// A DNS name in lower case or an IP address, and a TCP port.
+message AllowedDestination {
+  string host = 1;
+  uint32 port = 2;
 }
 
 // Size limits the agent applies before sending (Q-AG.1). Larger outputs travel as artifacts (RF-004).
@@ -278,6 +295,8 @@ message Dispatch {
   // the environment's configuration value files_allowed_paths, absolute paths. Empty: the attempt directory only.
   // The slot account's own rights still bound every step (ADR-006).
   repeated string allowed_paths = 14;
+  // The environment's allowed network destinations at dispatch time (RF-029, DEC-141; added in M7, compatible).
+  NetworkAllowlist network_allowlist = 15;
 }
 
 // A credential delivered to one attempt (RF-011). The agent passes it to the step over stdin only, never

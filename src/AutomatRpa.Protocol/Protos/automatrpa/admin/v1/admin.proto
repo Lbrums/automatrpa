@@ -372,6 +372,11 @@ service AgentAdmin {
   // FAILED_PRECONDITION when the account does not take the current password; NOT_FOUND for an unknown slot.
   rpc CommitSlotPassword(CommitSlotPasswordRequest) returns (CommitSlotPasswordResponse);
 
+  // The latest allowed network destinations of the agent's environment (RF-029, DEC-141), as the core sent them,
+  // with the agent's slot accounts, for the CLI to apply to the slot rule of the firewall. FAILED_PRECONDITION
+  // while the agent has not received a list from the core yet.
+  rpc GetNetworkAllowlist(GetNetworkAllowlistRequest) returns (AgentNetworkAllowlist);
+
   // Enrolls the agent with the core (DEC-94, rules 1 to 3) inside the agent's own service, so its CNG key belongs
   // to the service account (DEC-115). The agent service waits for it after the installer starts it.
   // FAILED_PRECONDITION when the agent is already enrolled, or with the reason when the core refuses the code or
@@ -419,4 +424,18 @@ message EnrollAgentRequest {
 message EnrollAgentResponse {
   string agent_id = 1;
   string environment = 2;
+}
+
+message GetNetworkAllowlistRequest {}
+
+message AgentNetworkAllowlist {
+  repeated AgentAllowedDestination destinations = 1;
+  string digest = 2;              // sha256 of the sorted lines host:port (DEC-141)
+  repeated string slots = 3;      // the agent's slot accounts, by name
+  int64 received_at = 4;          // Unix milliseconds, when the agent got the list
+}
+
+message AgentAllowedDestination {
+  string host = 1;
+  uint32 port = 2;
 }

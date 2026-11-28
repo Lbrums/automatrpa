@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json.Nodes;
+using AutomatRpa.Abstractions.Environments;
 using AutomatRpa.Abstractions.Isolation;
 using AutomatRpa.Agent.Attempts;
 using AutomatRpa.Agent.Steps;
@@ -398,6 +399,66 @@ public sealed class SlotStepHostTests(SlotAccountsFixture slots) : IClassFixture
         }
 
         Assert.Contains("does not exist", Verify(both, rule), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DEC_141_an_allowed_address_is_open_only_on_its_ports_and_the_rule_records_the_digest_of_its_list()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("the Windows Firewall rule is Windows only");
+            return;
+        }
+
+        Assert.Equal("1-442,444-65535", SlotFirewall.BlockedPorts([443]));
+        Assert.Equal("2-79,81-442,444-65534", SlotFirewall.BlockedPorts([443, 1, 80, 65535, 443, 0, 70000]));
+        Assert.Equal("1-65535", SlotFirewall.BlockedPorts([]));
+        Assert.Equal(string.Empty, SlotFirewall.BlockedPorts(Enumerable.Range(1, 65535)));
+
+        Assert.Equal(("sha256:abc", 3), SlotFirewall.Applied("Blocks the AutomatRPA slot accounts (RF-029). list sha256:abc; port rules 3"));
+        Assert.Equal(("installer", 0), SlotFirewall.Applied("... list installer; port rules 0"));
+        // A rule of the installer before DEC-141, or a description changed by hand, names no list.
+        Assert.Equal((null, 0), SlotFirewall.Applied("Blocks the AutomatRPA slot accounts from every destination outside the allowed list (ADR-006, RF-029)."));
+        Assert.Equal((null, 0), SlotFirewall.Applied("list sha256:abc; port rules x"));
+        Assert.Equal((null, 0), SlotFirewall.Applied(null));
+    }
+
+    [Fact]
+    public void DEC_141_the_agent_refuses_attempts_until_the_rule_is_applied_for_the_list_of_the_dispatch()
+    {
+        if (Skipped() || !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var rule = "AutomatRPA test " + Guid.NewGuid().ToString("N")[..8];
+        SecurityIdentifier[] both = [slots.Slots[0].Sid, slots.Slots[1].Sid];
+        var digest = NetworkAllowlistDigest.Of([("10.0.0.1", 443), ("10.0.0.1", 8443), ("10.0.0.2", 1433)]);
+        SlotFirewall.Apply(both, [System.Net.IPAddress.Parse("10.0.0.1")], rule);
+        try
+        {
+            // The installer's rule names no list of the core.
+            Assert.Contains("not applied for the environment's allowed list", SlotFirewall.VerifyList(both, digest, rule), StringComparison.Ordinal);
+            SlotFirewall.Apply(both, [new SlotDestination(System.Net.IPAddress.Parse("10.0.0.1"), [443, 8443]), new SlotDestination(System.Net.IPAddress.Parse("10.0.0.2"), [1433])],
+                digest, rule);
+            Assert.Null(SlotFirewall.VerifyList(both, digest, rule));
+            Assert.Contains("changed since", SlotFirewall.VerifyList(both, NetworkAllowlistDigest.Of([("10.0.0.1", 443)]), rule), StringComparison.Ordinal);
+
+            dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2", throwOnError: true)!)!;
+            Assert.Equal("1-442,444-8442,8444-65535", (string)policy.Rules.Item(rule + " ports 1").RemotePorts);
+            // A port rule disabled by hand is a rule out of place (fail closed).
+            policy.Rules.Item(rule + " ports 2").Enabled = false;
+            Assert.Contains("is disabled", SlotFirewall.VerifyList(both, digest, rule), StringComparison.Ordinal);
+
+            // Applying a shorter list removes the port rules it no longer needs.
+            SlotFirewall.Apply(both, [], NetworkAllowlistDigest.Of(Array.Empty<(string Host, int Port)>()), rule);
+            Assert.Null(SlotFirewall.VerifyList(both, NetworkAllowlistDigest.Of(Array.Empty<(string Host, int Port)>()), rule));
+            Assert.ThrowsAny<Exception>(() => (object)policy.Rules.Item(rule + " ports 1"));
+        }
+        finally
+        {
+            SlotFirewall.Remove(rule);
+        }
     }
 
     [Fact]

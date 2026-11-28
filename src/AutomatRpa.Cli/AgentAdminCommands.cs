@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Net.Sockets;
+using AutomatRpa.Abstractions.Environments;
 using AutomatRpa.Platform.Windows;
 using AutomatRpa.Protocol.Admin.V1;
 using Grpc.Core;
@@ -16,7 +17,15 @@ public delegate void SetSlotAccountPassword(string slot, ReadOnlySpan<char> pass
 /// <param name="SetAccountPassword">Sets it on the Windows account.</param>
 /// <param name="AgentProcess">The process the agent's pipe server must be, in place of the agent service's
 /// process from the service control manager.</param>
-public sealed record SlotCommandServices(Func<char[]> NewPassword, SetSlotAccountPassword SetAccountPassword, Func<uint?>? AgentProcess = null);
+public sealed record SlotCommandServices(Func<char[]> NewPassword, SetSlotAccountPassword SetAccountPassword, Func<uint?>? AgentProcess = null)
+{
+    /// <summary>The addresses of a DNS name now (RF-029, DEC-141).</summary>
+    public Func<string, IReadOnlyList<System.Net.IPAddress>> Resolve { get; init; } = host => System.Net.Dns.GetHostAddresses(host);
+
+    /// <summary>Applies the slot rule of the firewall for the slot accounts, by name, the resolved destinations and
+    /// the digest of the list; null where there is no firewall to change.</summary>
+    public Action<IReadOnlyList<string>, IReadOnlyCollection<SlotDestination>, string>? ApplyFirewall { get; init; }
+}
 
 /// <summary>The agent's local administration commands (ADR-013, item 9; RF-018): calls of the <c>AgentAdmin</c>
 /// service of the agent on the same server, over the agent's pipe, whose server must be the agent service's
@@ -39,6 +48,10 @@ public static class AgentAdminCommands
     public const string Help = """
           automatrpa slot status
           automatrpa slot rotate-password <slot>
+          automatrpa slot firewall show
+          automatrpa slot firewall apply
+            (applies the environment's allowed network destinations, as the core last sent them to the agent, to the
+             slot rule of the Windows Firewall; host names are resolved now, so apply again when their addresses change)
           automatrpa agent enroll --core <https://host:port> --name <agent name>
             (the one-time enrollment code is read from the standard input; the agent service enrolls itself)
           (the agent's channel; on Windows: [--agent-pipe <name>] [--agent-service <name>], an elevated terminal;
@@ -87,10 +100,18 @@ public static class AgentAdminCommands
             ["agent", "enroll", "--name", var name, "--core", var core] => client => Enroll(client, core, name, input ?? Console.In, output, error),
             ["slot", "rotate-password", var slot] when !slot.StartsWith("--", StringComparison.Ordinal) && services is not null =>
                 client => Rotate(client, slot, services, output, error),
+            ["slot", "firewall", "show"] => client => ShowFirewall(client, output),
+            ["slot", "firewall", "apply"] when services?.ApplyFirewall is not null => client => ApplyFirewall(client, services, output, error),
             _ => null,
         };
         if (command is null)
         {
+            if (rest is ["slot", "firewall", "apply"])
+            {
+                error.WriteLine("the slot rule is a rule of the Windows Firewall: it is applied on the agent's Windows server only");
+                return AdminCommands.Unavailable;
+            }
+
             if (rest is ["slot", "rotate-password", _] && services is null)
             {
                 error.WriteLine("rotating a slot password sets a Windows account's password: it runs on the agent's Windows server only");
@@ -165,8 +186,86 @@ public static class AgentAdminCommands
         return Program.Ok;
     }
 
+    /// <summary>The allowed list the agent got from the core (RF-029).</summary>
+    private static async Task<int> ShowFirewall(AgentAdmin.AgentAdminClient client, TextWriter output)
+    {
+        var list = await client.GetNetworkAllowlistAsync(new GetNetworkAllowlistRequest(), Deadline()).ConfigureAwait(false);
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"allowed list {list.Digest}, received {DateTimeOffset.FromUnixTimeMilliseconds(list.ReceivedAt):u}: {list.Destinations.Count} destination(s)"));
+        foreach (var destination in list.Destinations)
+        {
+            output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {destination.Host}:{destination.Port}"));
+        }
+
+        return Program.Ok;
+    }
+
+    /// <summary>DEC-141: the list the agent got from the core, each name resolved now, applied to the slot rule with
+    /// the list's digest, which the agent compares with each dispatch's. A name that does not resolve changes
+    /// nothing.</summary>
+    private static async Task<int> ApplyFirewall(AgentAdmin.AgentAdminClient client, SlotCommandServices services, TextWriter output, TextWriter error)
+    {
+        var list = await client.GetNetworkAllowlistAsync(new GetNetworkAllowlistRequest(), Deadline()).ConfigureAwait(false);
+        if (list.Slots.Count == 0)
+        {
+            error.WriteLine("the agent has no slot account: there is no slot rule to apply");
+            return AdminCommands.Failed;
+        }
+
+        var destinations = new List<SlotDestination>();
+        foreach (var group in list.Destinations.GroupBy(d => d.Host, StringComparer.Ordinal))
+        {
+            IReadOnlyList<System.Net.IPAddress> addresses;
+            if (System.Net.IPAddress.TryParse(group.Key, out var literal))
+            {
+                addresses = [literal];
+            }
+            else
+            {
+                try
+                {
+                    addresses = services.Resolve(group.Key);
+                }
+                catch (SocketException e)
+                {
+                    error.WriteLine($"'{group.Key}' does not resolve ({e.SocketErrorCode}); the slot rule was not changed");
+                    return AdminCommands.Failed;
+                }
+
+                if (addresses.Count == 0)
+                {
+                    error.WriteLine($"'{group.Key}' does not resolve; the slot rule was not changed");
+                    return AdminCommands.Failed;
+                }
+            }
+
+            var ports = group.Select(d => (int)d.Port).ToList();
+            destinations.AddRange(addresses.Select(a => new SlotDestination(a, ports)));
+        }
+
+        services.ApplyFirewall!(list.Slots, destinations, list.Digest);
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"slot rule applied for the allowed list {list.Digest}: {list.Destinations.Count} destination(s), {destinations.Select(d => d.Address).Distinct().Count()} address(es), slots {string.Join(", ", list.Slots)}"));
+        output.WriteLine("host names were resolved now: apply again when their addresses change");
+        return Program.Ok;
+    }
+
     private static SlotCommandServices? WindowsServices() =>
-        OperatingSystem.IsWindows() ? new SlotCommandServices(SlotProvisioning.NewPassword, SetPassword) : null;
+        OperatingSystem.IsWindows() ? new SlotCommandServices(SlotProvisioning.NewPassword, SetPassword) { ApplyFirewall = ApplySlotRule } : null;
+
+    private static void ApplySlotRule(IReadOnlyList<string> slots, IReadOnlyCollection<SlotDestination> destinations, string digest)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var sids = new List<System.Security.Principal.SecurityIdentifier>();
+            foreach (var slot in slots)
+            {
+                sids.Add((System.Security.Principal.SecurityIdentifier)new System.Security.Principal.NTAccount(slot).Translate(typeof(System.Security.Principal.SecurityIdentifier)));
+            }
+
+            SlotFirewall.Apply(sids, destinations, digest);
+        }
+    }
 
     private static void SetPassword(string slot, ReadOnlySpan<char> password)
     {

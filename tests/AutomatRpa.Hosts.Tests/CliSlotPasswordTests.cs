@@ -1,7 +1,11 @@
 extern alias AgentHost;
 extern alias CliHost;
 
+using System.Net;
 using AgentHost::AutomatRpa.Agent.Admin;
+using AgentHost::AutomatRpa.Agent.Connection;
+using AutomatRpa.Abstractions.Environments;
+using AutomatRpa.Protocol.Agent.V1;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using AgentAdminCommands = CliHost::AutomatRpa.Cli.AgentAdminCommands;
@@ -39,7 +43,7 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
 
     private static AgentAdminCaller Root(bool allowed = true) => new("root", "0", "peer", 42, 0, allowed, HighIntegrity: true, System: false, Remote: false);
 
-    private async Task<bool> Start(AgentAdminCaller? caller = null, Action<string>? log = null)
+    private async Task<bool> Start(AgentAdminCaller? caller = null, Action<string>? log = null, NetworkAllowlistCache? network = null)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -47,7 +51,7 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
             return false;
         }
 
-        host = await AgentAdminHost.StartUnixSocketAsync(Socket, new AgentAdminOptions("9.8.7-test", passwords) { Log = log }, new ListAudit(audit),
+        host = await AgentAdminHost.StartUnixSocketAsync(Socket, new AgentAdminOptions("9.8.7-test", passwords) { Log = log, Network = network }, new ListAudit(audit),
             new FixedCallers(caller ?? Root()), TestContext.Current.CancellationToken);
         return true;
     }
@@ -240,6 +244,92 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
         {
             Assert.Contains("caller: 0 (0), logon peer", output, StringComparison.Ordinal);
         }
+    }
+
+    private static NetworkAllowlistCache Received(params (string Host, uint Port)[] destinations)
+    {
+        var list = new NetworkAllowlist { Digest = NetworkAllowlistDigest.Of(destinations.Select(d => (d.Host, (int)d.Port))) };
+        list.Destinations.AddRange(destinations.Select(d => new Protocol.Agent.V1.AllowedDestination { Host = d.Host, Port = d.Port }));
+        var cache = new NetworkAllowlistCache(TimeProvider.System);
+        cache.Update(list);
+        return cache;
+    }
+
+    private sealed record Applied(IReadOnlyList<string> Slots, IReadOnlyCollection<SlotDestination> Destinations, string Digest);
+
+    private SlotCommandServices Firewall(List<Applied> applied, Func<string, IReadOnlyList<IPAddress>>? resolve = null) => Services() with
+    {
+        Resolve = resolve ?? (host => host == "erp.fake.example" ? [IPAddress.Parse("192.0.2.10"), IPAddress.Parse("192.0.2.11")] : []),
+        ApplyFirewall = (slots, destinations, digest) => applied.Add(new Applied(slots, destinations, digest)),
+    };
+
+    [Fact]
+    public async Task DEC_141_apply_resolves_the_names_of_the_list_the_agent_received_and_applies_them_with_its_digest()
+    {
+        var network = Received(("erp.fake.example", 443), ("erp.fake.example", 8443), ("10.0.0.5", 1433));
+        if (!await Start(network: network))
+        {
+            return;
+        }
+
+        var shown = Cli(null, "slot", "firewall", "show");
+        Assert.Equal(0, shown.Code);
+        Assert.Contains($"allowed list {network.Latest!.Value.List.Digest}", shown.Output, StringComparison.Ordinal);
+        Assert.Contains("  erp.fake.example:8443", shown.Output, StringComparison.Ordinal);
+
+        var applied = new List<Applied>();
+        var (code, output, error) = Cli(Firewall(applied), "slot", "firewall", "apply");
+
+        Assert.Equal((0, string.Empty), (code, error));
+        var rule = Assert.Single(applied);
+        Assert.Equal(["arp-slot-1", "arp-slot-2"], rule.Slots);
+        Assert.Equal(network.Latest!.Value.List.Digest, rule.Digest);
+        Assert.Equal(["10.0.0.5:1433", "192.0.2.10:443,8443", "192.0.2.11:443,8443"],
+            rule.Destinations.Select(d => $"{d.Address}:{string.Join(',', d.Ports.Order())}").Order(StringComparer.Ordinal));
+        Assert.Contains("3 destination(s), 3 address(es)", output, StringComparison.Ordinal);
+        Assert.Contains("apply again when their addresses change", output, StringComparison.Ordinal);
+        // Both calls audited on the agent's channel (CA-020.5).
+        Assert.Equal(["agent_admin.get_network_allowlist allowed", "agent_admin.get_network_allowlist allowed"], audit.Select(a => $"{a.Action} {a.Result}"));
+    }
+
+    [Fact]
+    public async Task DEC_141_a_name_that_does_not_resolve_or_a_list_not_yet_received_changes_nothing()
+    {
+        if (!await Start(network: Received(("missing.fake.example", 443))))
+        {
+            return;
+        }
+
+        var applied = new List<Applied>();
+        var (code, _, error) = Cli(Firewall(applied), "slot", "firewall", "apply");
+        Assert.Equal(1, code);
+        Assert.Contains("'missing.fake.example' does not resolve; the slot rule was not changed", error, StringComparison.Ordinal);
+
+        (code, _, error) = Cli(Firewall(applied, _ => throw new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.HostNotFound)), "slot", "firewall", "apply");
+        Assert.Equal(1, code);
+        Assert.Contains("does not resolve (HostNotFound)", error, StringComparison.Ordinal);
+        Assert.Empty(applied);
+
+        // Off Windows there is no firewall to change.
+        (code, _, error) = Cli(null, "slot", "firewall", "apply");
+        Assert.Equal(69, code);
+        Assert.Contains("Windows Firewall", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DEC_141_before_the_first_list_from_the_core_the_agent_has_nothing_to_show_or_apply()
+    {
+        if (!await Start(network: new NetworkAllowlistCache(TimeProvider.System)))
+        {
+            return;
+        }
+
+        var applied = new List<Applied>();
+        var (code, _, error) = Cli(Firewall(applied), "slot", "firewall", "apply");
+        Assert.NotEqual(0, code);
+        Assert.Contains("has not received the environment's allowed list", error, StringComparison.Ordinal);
+        Assert.NotEqual(0, Cli(null, "slot", "firewall", "show").Code);
+        Assert.Empty(applied);
     }
 
     [Fact]

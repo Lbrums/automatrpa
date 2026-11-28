@@ -136,6 +136,21 @@ public sealed class AgentAdminService(AgentAdminOptions options) : AgentAdmin.Ag
     }
 
     /// <inheritdoc />
+    public override Task<AgentNetworkAllowlist> GetNetworkAllowlist(GetNetworkAllowlistRequest request, ServerCallContext context)
+    {
+        if (options.Network?.Latest is not { } latest)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition,
+                "the agent has not received the environment's allowed list from the core yet: start the agent and let it connect"));
+        }
+
+        var answer = new AgentNetworkAllowlist { Digest = latest.List.Digest, ReceivedAt = latest.At.ToUnixTimeMilliseconds() };
+        answer.Destinations.AddRange(latest.List.Destinations.Select(d => new AgentAllowedDestination { Host = d.Host, Port = d.Port }));
+        answer.Slots.AddRange(options.Passwords.Slots.Order(StringComparer.OrdinalIgnoreCase));
+        return Task.FromResult(answer);
+    }
+
+    /// <inheritdoc />
     public override Task<StageSlotPasswordResponse> StageSlotPassword(StageSlotPasswordRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -231,6 +246,9 @@ public sealed record AgentAdminOptions(string ProductVersion, ISlotPasswords Pas
 {
     /// <summary>The agent's log, for a failure the channel cannot report in a response.</summary>
     public Action<string>? Log { get; init; }
+
+    /// <summary>The latest allowed network destinations from the core (RF-029), or null.</summary>
+    public AutomatRpa.Agent.Connection.NetworkAllowlistCache? Network { get; init; }
 }
 
 /// <summary>The enrollment the agent's channel runs inside the agent's process, so the key belongs to the

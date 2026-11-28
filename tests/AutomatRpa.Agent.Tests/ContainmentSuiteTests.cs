@@ -393,6 +393,44 @@ public sealed class ContainmentSuiteTests(SlotAccountsFixture slots) : IClassFix
         AssertLeftNothing(slots.Slots[0]);
     }
 
+    [Fact]
+    public async Task CA_029_2_a_step_reaches_an_allowed_destination_on_its_port_and_nothing_else()
+    {
+        if (CannotStart() || !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // DEC-141: 1.1.1.1 is allowed on TCP 443 only; its port 80 and every other address stay blocked. The rule
+        // names the digest of the list, which the agent compares with each dispatch's (DEC-96).
+        const string allowed = "1.1.1.1:443";
+        const string otherPort = "1.1.1.1:80";
+        const string forbidden = "8.8.8.8:443";
+        var digest = AutomatRpa.Abstractions.Environments.NetworkAllowlistDigest.Of([("1.1.1.1", 443)]);
+        var rule = "AutomatRPA test " + Guid.NewGuid().ToString("N")[..8];
+        SlotFirewall.Apply([slots.Slots[0].Sid], [new AutomatRpa.Abstractions.Environments.SlotDestination(IPAddress.Parse("1.1.1.1"), [443])], digest, rule);
+        try
+        {
+            Assert.Null(SlotFirewall.VerifyList([slots.Slots[0].Sid], digest, rule));
+            Assert.Contains("changed since", SlotFirewall.VerifyList([slots.Slots[0].Sid], "sha256:other", rule), StringComparison.Ordinal);
+            var outcome = await Run(new JobObjectStepHost([slots.Slots[0]]), new JsonObject { ["mode"] = "connect", ["targets"] = new JsonArray(allowed, otherPort, forbidden) });
+
+            Assert.Equal(Outcome.Succeeded, outcome.Outcome);
+            var reached = Outputs(outcome, "reached");
+            Assert.Equal("connected", reached[allowed]);
+            // WSAEACCES: the firewall refused the connection on the machine (CA-029.1, the blocking).
+            Assert.Equal("PermissionError:10013", reached[otherPort]);
+            Assert.Equal("PermissionError:10013", reached[forbidden]);
+        }
+        finally
+        {
+            SlotFirewall.Remove(rule);
+        }
+
+        Assert.Contains("does not exist", SlotFirewall.VerifyList([slots.Slots[0].Sid], digest, rule), StringComparison.Ordinal);
+        AssertLeftNothing(slots.Slots[0]);
+    }
+
     private static async Task<bool> Gone(int pid)
     {
         for (var waited = 0; waited < 10000; waited += 100)

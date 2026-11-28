@@ -55,13 +55,17 @@ public interface IStepLauncher
 /// <param name="store">The agent's durable state.</param>
 /// <param name="slots">How many attempts run at once.</param>
 /// <param name="clock">The clock.</param>
-/// <param name="readiness">Why no attempt may start now, or null when they may: on Windows the check of the slot
-/// firewall rule (DEC-96, DEC-98), so a dispatch is refused while the rule is missing or wrong (fail closed,
+/// <param name="readiness">Why no attempt may start now, or null when they may, given the digest of the allowed
+/// network destinations the dispatch carries: on Windows the check of the slot firewall rule (DEC-96, DEC-98,
+/// DEC-141), so a dispatch is refused while the rule is missing, wrong, or applied for another list (fail closed,
 /// T-03).</param>
 /// <param name="uploader">Uploads the files a result names before the result goes out (RF-010); null sends results
 /// without uploading.</param>
+/// <param name="network">Keeps the allowed destinations each dispatch carries, for the local CLI (RF-029); null
+/// keeps none.</param>
 public sealed class AttemptRunner(
-    IStepLauncher launcher, AgentStateStore store, uint slots, TimeProvider clock, Func<string?>? readiness = null, IAttemptFileUploader? uploader = null) : IAgentWork
+    IStepLauncher launcher, AgentStateStore store, uint slots, TimeProvider clock, Func<string, string?>? readiness = null, IAttemptFileUploader? uploader = null,
+    NetworkAllowlistCache? network = null) : IAgentWork
 {
     private readonly ConcurrentDictionary<string, Running> running = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> delivering = new(StringComparer.Ordinal);
@@ -114,6 +118,7 @@ public sealed class AttemptRunner(
 
     private async Task StartAsync(Dispatch dispatch, bool leaseValid, Func<AgentMessage, Task> send, CancellationToken cancellation)
     {
+        network?.Update(dispatch.NetworkAllowlist);
 
         // Rule 8: a new attempt of a step that still runs here ends the old one first.
         foreach (var older in running.Values.Where(r => r.StepRunId == dispatch.StepRunId && r.Attempt.AttemptId != dispatch.Attempt.AttemptId).ToList())
@@ -124,7 +129,7 @@ public sealed class AttemptRunner(
 
         var refusal = !leaseValid ? (RefusalReason.LeaseExpired, "the lease expired")
             : running.Count >= slots ? (RefusalReason.NoFreeSlot, "every slot is busy")
-            : readiness?.Invoke() is { } notReady ? (RefusalReason.StartFailed, notReady)
+            : readiness?.Invoke(dispatch.NetworkAllowlist?.Digest ?? string.Empty) is { } notReady ? (RefusalReason.StartFailed, notReady)
             : ((RefusalReason, string)?)null;
         if (refusal is null)
         {

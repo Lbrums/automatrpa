@@ -38,7 +38,7 @@ public sealed record StepDispatchOptions
 /// tried again on the next pass, and the lease rules end the attempt if the agent never comes back.</remarks>
 public sealed class StepDispatcher(
     IRunEngine engine, AgentSessionHub hub, IStepTypeFacts stepTypes, Func<string, string, DispatchMessage, Task<bool>> send, StepDispatchOptions? options = null,
-    ISecretDelivery? secrets = null, Func<string, string, Task<bool>>? cancel = null, IStepRunWaits? waits = null, IConfigValues? config = null)
+    ISecretDelivery? secrets = null, Func<string, string, Task<bool>>? cancel = null, IStepRunWaits? waits = null, IConfigValues? config = null, INetworkAllowlists? network = null)
 {
     /// <summary>The configuration value of an environment that lists the folders the standard file steps may use
     /// (RF-014, CA-014.4): a JSON array of absolute paths.</summary>
@@ -179,6 +179,11 @@ public sealed class StepDispatcher(
         };
         message.RequiredCapabilities.AddRange(step.Capabilities);
         message.AllowedPaths.AddRange(AllowedPaths(step.EnvironmentId));
+        if (network is not null)
+        {
+            message.NetworkAllowlist = NetworkAllowlistMessage.Of(network.Allowed(step.EnvironmentId));
+        }
+
         return message;
     }
 }

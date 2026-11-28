@@ -148,3 +148,10 @@ rpc automatrpa.admin.v1.LocalAdmin.GetPromotionKey (automatrpa.admin.v1.GetPromo
 rpc automatrpa.admin.v1.LocalAdmin.ListPromotionOrigins (automatrpa.admin.v1.ListPromotionOriginsRequest) returns (automatrpa.admin.v1.PromotionOrigins)
 rpc automatrpa.admin.v1.LocalAdmin.PinPromotionOrigin (automatrpa.admin.v1.PinPromotionOriginRequest) returns (automatrpa.admin.v1.PromotionOriginInfo)
 rpc automatrpa.admin.v1.LocalAdmin.UnpinPromotionKey (automatrpa.admin.v1.UnpinPromotionKeyRequest) returns (automatrpa.admin.v1.UnpinPromotionKeyResponse)
+field automatrpa.admin.v1.AgentAllowedDestination.host = 1 : string
+field automatrpa.admin.v1.AgentAllowedDestination.port = 2 : uint32
+field automatrpa.admin.v1.AgentNetworkAllowlist.destinations = 1 : repeated automatrpa.admin.v1.AgentAllowedDestination
+field automatrpa.admin.v1.AgentNetworkAllowlist.digest = 2 : string
+field automatrpa.admin.v1.AgentNetworkAllowlist.received_at = 4 : int64
+field automatrpa.admin.v1.AgentNetworkAllowlist.slots = 3 : repeated string
+rpc automatrpa.admin.v1.AgentAdmin.GetNetworkAllowlist (automatrpa.admin.v1.GetNetworkAllowlistRequest) returns (automatrpa.admin.v1.AgentNetworkAllowlist)
