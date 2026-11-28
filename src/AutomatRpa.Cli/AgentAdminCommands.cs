@@ -25,6 +25,10 @@ public sealed record SlotCommandServices(Func<char[]> NewPassword, SetSlotAccoun
     /// <summary>Applies the slot rule of the firewall for the slot accounts, by name, the resolved destinations and
     /// the digest of the list; null where there is no firewall to change.</summary>
     public Action<IReadOnlyList<string>, IReadOnlyCollection<SlotDestination>, string>? ApplyFirewall { get; init; }
+
+    /// <summary>Whether Windows records the connections the slot rule blocks, for their audit (CA-029.1,
+    /// DEC-143); null where it cannot tell.</summary>
+    public Func<bool>? BlockedConnectionsAudited { get; init; }
 }
 
 /// <summary>The agent's local administration commands (ADR-013, item 9; RF-018): calls of the <c>AgentAdmin</c>
@@ -100,7 +104,7 @@ public static class AgentAdminCommands
             ["agent", "enroll", "--name", var name, "--core", var core] => client => Enroll(client, core, name, input ?? Console.In, output, error),
             ["slot", "rotate-password", var slot] when !slot.StartsWith("--", StringComparison.Ordinal) && services is not null =>
                 client => Rotate(client, slot, services, output, error),
-            ["slot", "firewall", "show"] => client => ShowFirewall(client, output),
+            ["slot", "firewall", "show"] => client => ShowFirewall(client, services, output),
             ["slot", "firewall", "apply"] when services?.ApplyFirewall is not null => client => ApplyFirewall(client, services, output, error),
             _ => null,
         };
@@ -187,7 +191,7 @@ public static class AgentAdminCommands
     }
 
     /// <summary>The allowed list the agent got from the core (RF-029).</summary>
-    private static async Task<int> ShowFirewall(AgentAdmin.AgentAdminClient client, TextWriter output)
+    private static async Task<int> ShowFirewall(AgentAdmin.AgentAdminClient client, SlotCommandServices? services, TextWriter output)
     {
         var list = await client.GetNetworkAllowlistAsync(new GetNetworkAllowlistRequest(), Deadline()).ConfigureAwait(false);
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
@@ -195,6 +199,13 @@ public static class AgentAdminCommands
         foreach (var destination in list.Destinations)
         {
             output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {destination.Host}:{destination.Port}"));
+        }
+
+        if (services?.BlockedConnectionsAudited is { } audited)
+        {
+            output.WriteLine(audited()
+                ? "blocked connections are recorded (Security log, event 5157) and audited by the core"
+                : "blocked connections are not recorded: run 'automatrpa slot firewall apply' to turn their audit on");
         }
 
         return Program.Ok;
@@ -247,11 +258,17 @@ public static class AgentAdminCommands
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"slot rule applied for the allowed list {list.Digest}: {list.Destinations.Count} destination(s), {destinations.Select(d => d.Address).Distinct().Count()} address(es), slots {string.Join(", ", list.Slots)}"));
         output.WriteLine("host names were resolved now: apply again when their addresses change");
+        output.WriteLine("blocked connections are recorded (Security log, event 5157) and audited by the core");
         return Program.Ok;
     }
 
     private static SlotCommandServices? WindowsServices() =>
-        OperatingSystem.IsWindows() ? new SlotCommandServices(SlotProvisioning.NewPassword, SetPassword) { ApplyFirewall = ApplySlotRule } : null;
+        OperatingSystem.IsWindows() ? new SlotCommandServices(SlotProvisioning.NewPassword, SetPassword)
+        {
+            ApplyFirewall = ApplySlotRule,
+            BlockedConnectionsAudited = BlockedConnectionLog.AuditEnabled,
+        }
+        : null;
 
     private static void ApplySlotRule(IReadOnlyList<string> slots, IReadOnlyCollection<SlotDestination> destinations, string digest)
     {
@@ -264,6 +281,8 @@ public static class AgentAdminCommands
             }
 
             SlotFirewall.Apply(sids, destinations, digest);
+            // The blocks are recorded, so the agent can have them audited (CA-029.1, DEC-143).
+            BlockedConnectionLog.EnableAudit();
         }
     }
 

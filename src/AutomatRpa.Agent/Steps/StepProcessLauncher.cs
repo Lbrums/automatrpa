@@ -47,7 +47,7 @@ public interface IStepLogSink
 /// files a successful step leaves for the core (tables and artifacts, RF-010) are copied to
 /// <paramref name="filesRoot"/>, where the outbox takes them with the result.</remarks>
 public sealed class StepProcessLauncher(IStepProgramResolver programs, string attemptsRoot, IStepLogSink logs, TimeProvider clock, IStepHost? host = null,
-    AttemptLimits? limits = null, string? filesRoot = null, AttemptFileLimits? fileLimits = null) : IStepLauncher
+    AttemptLimits? limits = null, string? filesRoot = null, AttemptFileLimits? fileLimits = null, Network.AttemptProcesses? processes = null) : IStepLauncher
 {
     private readonly IStepHost host = host ?? new PlainStepHost();
     private readonly AttemptLimits limits = limits ?? AttemptLimits.Default;
@@ -70,6 +70,8 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
         try
         {
             process = host.Start(new StepStart(program.FileName, program.Arguments, workDir, limits));
+            // Its processes, for the blocked connections the system records (DEC-143).
+            processes?.Track(dispatch.Attempt, process);
         }
         catch
         {

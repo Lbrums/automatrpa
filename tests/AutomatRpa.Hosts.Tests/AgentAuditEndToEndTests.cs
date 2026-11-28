@@ -9,6 +9,7 @@ using AgentHost::AutomatRpa.Agent.Admin;
 using AgentHost::AutomatRpa.Agent.Connection;
 using AgentHost::AutomatRpa.Agent.Credentials;
 using AgentHost::AutomatRpa.Agent.Hosting;
+using AgentHost::AutomatRpa.Agent.Network;
 using AutomatRpa.Abstractions.Keys;
 using AutomatRpa.Core.Persistence;
 using CoreHost::AutomatRpa.Core.Host;
@@ -142,7 +143,15 @@ public sealed class AgentAuditEndToEndTests : IAsyncDisposable
         var audit = new CoreAgentAdminAudit(AgentState, TimeProvider.System);
         agentAdmin = await AgentAdminHost.StartUnixSocketAsync(AgentSocket, new AgentAdminOptions("9.8.7-test", new NoSlots()), audit,
             new AgentCallers(new AgentAdminCaller("FAKE\\agent-admin", "S-1-5-21-9-9-9-500", "interactive", 42, 2, true, HighIntegrity: true, System: false, Remote: false)), cancellation);
-        service = new AgentService(credentials, new AuditingWork(new RefusingWork(), audit), new AgentServiceOptions("9.8.7-test", 1, []), TextWriter.Null, TimeProvider.System);
+        // A blocked connection of an attempt this agent was never dispatched waits in its outbox (CA-029.1, DEC-143).
+        var processes = new AttemptProcesses(TimeProvider.System);
+        processes.Track(new AutomatRpa.Protocol.Agent.V1.AttemptRef { AttemptId = Guid.NewGuid().ToString(), DispatchSeq = 1 }, new OneProcess(4242));
+        var log = new OneBlock();
+        var blocked = new BlockedConnectionAudit(AgentState, log, processes, TimeProvider.System);
+        await blocked.PollAsync();
+        log.Ready = true;
+        Assert.Equal(1, await blocked.PollAsync());
+        service = new AgentService(credentials, new AuditingWork(new RefusingWork(), audit, blocked), new AgentServiceOptions("9.8.7-test", 1, []), TextWriter.Null, TimeProvider.System);
         agent = service.RunAsync(stop.Token);
         Assert.Contains(enrolled.AgentId, await Eventually(() => core.AgentChannel!.ConnectedAgents, connected => connected.Contains(enrolled.AgentId)));
 
@@ -159,6 +168,10 @@ public sealed class AgentAuditEndToEndTests : IAsyncDisposable
         Assert.Contains($"\"agent_id\":\"{enrolled.AgentId}\"", record.Detail, StringComparison.Ordinal);
         Assert.Contains("\"process_id\":42", record.Detail, StringComparison.Ordinal);
         Assert.Empty(await Eventually(audit.Pending, pending => pending.Count == 0));
+
+        // The core acknowledged the block and recorded nothing: the attempt was never this agent's.
+        Assert.Empty(await Eventually(blocked.Pending, pending => pending.Count == 0));
+        Assert.Empty(Audit("network.connection_blocked"));
 
         // The enrollment itself is audited on the core's side with the core's administrator.
         Assert.Contains(Audit("agent.enrollment_create"), a => a.Label == "FAKE\\core-admin");
@@ -213,6 +226,43 @@ public sealed class AgentAuditEndToEndTests : IAsyncDisposable
     private sealed class AgentCallers(AgentAdminCaller caller) : IAgentAdminCallerSource
     {
         public AgentAdminCaller? Read(HttpContext context) => caller;
+    }
+
+    private sealed class OneBlock : AutomatRpa.Abstractions.Isolation.IBlockedConnectionSource
+    {
+        public bool Ready { get; set; }
+
+        public long Latest() => 0;
+
+        public IReadOnlyList<AutomatRpa.Abstractions.Isolation.BlockedConnection> After(long recordId, int max) =>
+            Ready && recordId < 1 ? [new(1, DateTimeOffset.UtcNow, 4242, "python.exe", "192.0.2.1", 443, "tcp")] : [];
+    }
+
+    private sealed class OneProcess(int id) : AutomatRpa.Abstractions.Isolation.IHostedStep
+    {
+        public StreamWriter Input => throw new NotSupportedException();
+
+        public StreamReader Output => throw new NotSupportedException();
+
+        public StreamReader ErrorOutput => throw new NotSupportedException();
+
+        public bool HasExited => false;
+
+        public int ExitCode => 0;
+
+        public string? LimitExceeded => null;
+
+        public IReadOnlyCollection<int> ProcessIds => [id];
+
+        public Task WaitForExitAsync(CancellationToken cancellation = default) => Task.Delay(Timeout.Infinite, cancellation);
+
+        public void Kill()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
     }
 
     private sealed class NoSlots : ISlotPasswords

@@ -33,6 +33,10 @@ public interface IServerInstaller
     /// <summary>Grants Windows account rights.</summary>
     void GrantRights(string sid, IReadOnlyCollection<string> rights);
 
+    /// <summary>Lets the agent's account read the connections the slot rule blocks: the account joins Event Log
+    /// Readers and the Windows Filtering Platform records blocked connections (CA-029.1, DEC-143).</summary>
+    void AuditBlockedConnections(string agentSid);
+
     /// <summary>Creates the inbound rule for the executable.</summary>
     void AllowInbound(string ruleName, string description, string executable, IReadOnlyCollection<int> ports);
 
@@ -214,6 +218,8 @@ public static class InstallCommands
             options.Binary, arguments);
         // ADR-006 rule 2: the two rights to start a process with a slot's token; never the administrator role.
         installer.GrantRights(sid, SlotProcessRightsNames);
+        // DEC-143: reading the Security log, for the audit of blocked connections, is its only other right.
+        installer.AuditBlockedConnections(sid);
         installer.SecureFolder(state, sid);
         var slotSids = names.Select(installer.ProvisionSlot).ToList();
         // ADR-006 rule 5: each slot resolves the path of its attempt folder through these two.
@@ -357,7 +363,10 @@ public static class InstallCommands
         {
             if (OperatingSystem.IsWindows() && ServiceInstaller.State(name) is not null)
             {
-                SlotProvisioning.RevokeAllRights(ServiceInstaller.Sid(name));
+                var sid = ServiceInstaller.Sid(name);
+                SlotProvisioning.RevokeAllRights(sid);
+                // The agent's account read the Security log (DEC-143); the core's never joined.
+                SlotProvisioning.LeaveGroup(sid, SlotProvisioning.EventLogReaders);
             }
         }
 
@@ -380,6 +389,15 @@ public static class InstallCommands
             if (OperatingSystem.IsWindows())
             {
                 SlotProvisioning.GrantRights(new SecurityIdentifier(sid), rights);
+            }
+        }
+
+        public void AuditBlockedConnections(string agentSid)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                SlotProvisioning.JoinGroup(new SecurityIdentifier(agentSid), SlotProvisioning.EventLogReaders);
+                BlockedConnectionLog.EnableAudit();
             }
         }
 

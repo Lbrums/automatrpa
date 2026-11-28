@@ -35,6 +35,8 @@ public sealed class PlainStepHost : IStepHost
 
     private sealed class Hosted(Process process) : IHostedStep
     {
+        private readonly int id = process.Id;
+
         public StreamWriter Input => process.StandardInput;
 
         public StreamReader Output => process.StandardOutput;
@@ -46,6 +48,9 @@ public sealed class PlainStepHost : IStepHost
         public int ExitCode => process.ExitCode;
 
         public string? LimitExceeded => null;
+
+        // Only the step's own process: the plain host of development knows nothing of what it starts.
+        public IReadOnlyCollection<int> ProcessIds => [id];
 
         public Task WaitForExitAsync(CancellationToken cancellation = default) => process.WaitForExitAsync(cancellation);
 

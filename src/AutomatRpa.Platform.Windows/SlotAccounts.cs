@@ -446,6 +446,71 @@ public static class SlotProvisioning
         WithPolicy(sid, (policy, account) => LsaRemoveAccountRights(policy, account, allRights: true, null, 0));
     }
 
+    /// <summary>The local group Event Log Readers, whose members read the Security log: the agent's account
+    /// joins it to read the connections the slot rule blocked (CA-029.1, DEC-143).</summary>
+    public static readonly SecurityIdentifier EventLogReaders = new("S-1-5-32-573");
+
+    /// <summary>Makes <paramref name="sid"/> a member of the local group <paramref name="group"/>; nothing happens
+    /// when it is one already.</summary>
+    public static void JoinGroup(SecurityIdentifier sid, SecurityIdentifier group)
+    {
+        var status = Members(sid, group, add: true);
+        if (status is not 0 and not MemberInAlias)
+        {
+            throw new Win32Exception(status);
+        }
+    }
+
+    /// <summary>Takes <paramref name="sid"/> out of the local group <paramref name="group"/>; nothing happens when
+    /// it is not a member.</summary>
+    public static void LeaveGroup(SecurityIdentifier sid, SecurityIdentifier group)
+    {
+        var status = Members(sid, group, add: false);
+        if (status is not 0 and not MemberNotInAlias)
+        {
+            throw new Win32Exception(status);
+        }
+    }
+
+    private static int Members(SecurityIdentifier sid, SecurityIdentifier group, bool add)
+    {
+        ArgumentNullException.ThrowIfNull(sid);
+        ArgumentNullException.ThrowIfNull(group);
+        // The API names the group, whose name is localized (Leitores de Log de Eventos): it comes from its SID.
+        var name = ((NTAccount)group.Translate(typeof(NTAccount))).Value;
+        name = name[(name.IndexOf('\\', StringComparison.Ordinal) + 1)..];
+        var bytes = new byte[sid.BinaryLength];
+        sid.GetBinaryForm(bytes, 0);
+        var pointer = Marshal.AllocHGlobal(bytes.Length);
+        try
+        {
+            Marshal.Copy(bytes, 0, pointer, bytes.Length);
+            var member = new LocalGroupMember { Sid = pointer };
+            return add ? NetLocalGroupAddMembers(null, name, 0, ref member, 1) : NetLocalGroupDelMembers(null, name, 0, ref member, 1);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(pointer);
+        }
+    }
+
+    private const int MemberNotInAlias = 1377;
+    private const int MemberInAlias = 1378;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LocalGroupMember
+    {
+        public IntPtr Sid;
+    }
+
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NetLocalGroupAddMembers(string? server, string group, int level, ref LocalGroupMember members, int count);
+
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NetLocalGroupDelMembers(string? server, string group, int level, ref LocalGroupMember members, int count);
+
     /// <summary>Removes the slot's rights and the account; nothing happens when it does not exist.</summary>
     public static void Remove(string name)
     {
@@ -599,8 +664,13 @@ public static class SlotProcessRights
 
     /// <summary>Enables both rights in the agent's process token; false when its account does not hold one of
     /// them, and attempts under a slot cannot start.</summary>
-    public static bool Enable()
+    public static bool Enable() => Enable(Names);
+
+    /// <summary>Enables the rights <paramref name="names"/> in the process token; false when its account does not
+    /// hold one of them.</summary>
+    public static bool Enable(IReadOnlyList<string> names)
     {
+        ArgumentNullException.ThrowIfNull(names);
         if (!OpenProcessToken(GetCurrentProcess(), TokenAdjustPrivileges | TokenQuery, out var token))
         {
             throw new Win32Exception(Marshal.GetLastPInvokeError());
@@ -608,7 +678,7 @@ public static class SlotProcessRights
 
         using (token)
         {
-            foreach (var name in Names)
+            foreach (var name in names)
             {
                 if (!LookupPrivilegeValueW(null, name, out var luid))
                 {

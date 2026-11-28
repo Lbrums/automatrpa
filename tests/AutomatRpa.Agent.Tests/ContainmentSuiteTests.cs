@@ -47,8 +47,8 @@ public sealed class ContainmentSuiteTests(SlotAccountsFixture slots) : IClassFix
         return true;
     }
 
-    private StepProcessLauncher Launcher(JobObjectStepHost host, AttemptLimits? limits = null) =>
-        new(new FixtureStep(Path.Combine(slots.Steps, "minimal_step.py")), slots.Attempts, logs, TimeProvider.System, host, limits);
+    private StepProcessLauncher Launcher(JobObjectStepHost host, AttemptLimits? limits = null, AutomatRpa.Agent.Network.AttemptProcesses? processes = null) =>
+        new(new FixtureStep(Path.Combine(slots.Steps, "minimal_step.py")), slots.Attempts, logs, TimeProvider.System, host, limits, processes: processes);
 
     private static Dispatch Dispatch(JsonObject inputs, uint timeoutMs = 120000) => new()
     {
@@ -59,9 +59,10 @@ public sealed class ContainmentSuiteTests(SlotAccountsFixture slots) : IClassFix
         CancelGraceMs = 2000,
     };
 
-    private async Task<StepOutcome> Run(JobObjectStepHost host, JsonObject inputs, AttemptLimits? limits = null, uint timeoutMs = 120000)
+    private async Task<StepOutcome> Run(JobObjectStepHost host, JsonObject inputs, AttemptLimits? limits = null, uint timeoutMs = 120000,
+        AutomatRpa.Agent.Network.AttemptProcesses? processes = null)
     {
-        var process = await Launcher(host, limits).StartAsync(Dispatch(inputs, timeoutMs), TestContext.Current.CancellationToken);
+        var process = await Launcher(host, limits, processes).StartAsync(Dispatch(inputs, timeoutMs), TestContext.Current.CancellationToken);
         return await process.Completion.WaitAsync(TimeSpan.FromSeconds(150), TestContext.Current.CancellationToken);
     }
 
@@ -429,6 +430,83 @@ public sealed class ContainmentSuiteTests(SlotAccountsFixture slots) : IClassFix
 
         Assert.Contains("does not exist", SlotFirewall.VerifyList([slots.Slots[0].Sid], digest, rule), StringComparison.Ordinal);
         AssertLeftNothing(slots.Slots[0]);
+    }
+
+    [Fact]
+    public async Task CA_029_1_a_blocked_connection_of_a_step_is_recorded_by_windows_and_told_to_belong_to_its_attempt()
+    {
+        if (CannotStart() || !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // DEC-143: the platform records the block (event 5157) and the agent tells it from the attempt's processes.
+        BlockedConnectionLog.EnableAudit();
+        Assert.True(BlockedConnectionLog.AuditEnabled());
+        const string forbidden = "8.8.8.8:443";
+        var digest = AutomatRpa.Abstractions.Environments.NetworkAllowlistDigest.Of([("1.1.1.1", 443)]);
+        var rule = "AutomatRPA test " + Guid.NewGuid().ToString("N")[..8];
+        var state = Directory.CreateTempSubdirectory("arp-blocked-").FullName;
+        SlotFirewall.Apply([slots.Slots[0].Sid], [new AutomatRpa.Abstractions.Environments.SlotDestination(IPAddress.Parse("1.1.1.1"), [443])], digest, rule);
+        try
+        {
+            var processes = new AutomatRpa.Agent.Network.AttemptProcesses(TimeProvider.System);
+            var audit = new AutomatRpa.Agent.Network.BlockedConnectionAudit(state, new BlockedConnectionLog(), processes, TimeProvider.System);
+            Assert.Equal(0, await audit.PollAsync());
+
+            var outcome = await Run(new JobObjectStepHost([slots.Slots[0]]), new JsonObject { ["mode"] = "connect", ["targets"] = new JsonArray(forbidden) },
+                processes: processes);
+            Assert.Equal("PermissionError:10013", Outputs(outcome, "reached")[forbidden]);
+
+            // The Security log takes a moment to have the event.
+            for (var waited = 0; !audit.Pending().Any(b => b.Destination == "8.8.8.8" && b.Port == 443); waited += 250)
+            {
+                Assert.True(waited < 20000, "no blocked connection of the attempt was read from the Security log");
+                await Task.Delay(250, TestContext.Current.CancellationToken);
+                await audit.PollAsync();
+            }
+
+            var blocked = audit.Pending().First(b => b.Destination == "8.8.8.8");
+            Assert.Equal(("tcp", "python.exe"), (blocked.Protocol, blocked.Application.ToLowerInvariant()));
+            Assert.True(blocked.ProcessId > 0);
+        }
+        finally
+        {
+            SlotFirewall.Remove(rule);
+            Directory.Delete(state, recursive: true);
+        }
+
+        AssertLeftNothing(slots.Slots[0]);
+    }
+
+    [Fact]
+    public void CA_029_1_the_record_of_a_blocked_outbound_connection_is_read_from_its_event()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const string Event = """
+            <Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event">
+              <System><EventID>5157</EventID><EventRecordID>4711</EventRecordID><TimeCreated SystemTime="2026-11-28T12:00:01.5Z"/></System>
+              <EventData>
+                <Data Name="ProcessID">4242</Data><Data Name="Application">\device\harddiskvolume2\python312\python.exe</Data>
+                <Data Name="Direction">%%14593</Data><Data Name="SourceAddress">10.0.0.4</Data><Data Name="SourcePort">50000</Data>
+                <Data Name="DestAddress">8.8.8.8</Data><Data Name="DestPort">443</Data><Data Name="Protocol">6</Data>
+              </EventData>
+            </Event>
+            """;
+        Assert.Equal(new AutomatRpa.Abstractions.Isolation.BlockedConnection(4711, new DateTimeOffset(2026, 11, 28, 12, 0, 1, 500, TimeSpan.Zero), 4242, "python.exe", "8.8.8.8", 443, "tcp"),
+            BlockedConnectionLog.Parse(Event));
+        Assert.Equal("udp", BlockedConnectionLog.Parse(Event.Replace(">6<", ">17<", StringComparison.Ordinal))!.Protocol);
+        Assert.Equal("1", BlockedConnectionLog.Parse(Event.Replace(">6<", ">1<", StringComparison.Ordinal))!.Protocol);
+        // Inbound, another event, a value that does not read and a record that is not XML are not blocks of a step.
+        Assert.Null(BlockedConnectionLog.Parse(Event.Replace("%%14593", "%%14592", StringComparison.Ordinal)));
+        Assert.Null(BlockedConnectionLog.Parse(Event.Replace("<EventID>5157", "<EventID>5156", StringComparison.Ordinal)));
+        Assert.Null(BlockedConnectionLog.Parse(Event.Replace("8.8.8.8", "not-an-address", StringComparison.Ordinal)));
+        Assert.Null(BlockedConnectionLog.Parse(Event.Replace(">443<", ">70000<", StringComparison.Ordinal)));
+        Assert.Null(BlockedConnectionLog.Parse("not xml"));
     }
 
     private static async Task<bool> Gone(int pid)

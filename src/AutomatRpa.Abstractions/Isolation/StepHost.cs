@@ -44,6 +44,11 @@ public interface IHostedStep : IDisposable
 
     /// <summary>Ends the process and everything it started.</summary>
     void Kill();
+
+    /// <summary>The ids of every process the attempt ran, its own and those it started, kept after they end, so a
+    /// blocked connection the system records can be told to belong to the attempt (RF-029, CA-029.1, DEC-143).
+    /// Empty when the host does not know them.</summary>
+    IReadOnlyCollection<int> ProcessIds => [];
 }
 
 /// <summary>Starts the processes of attempts (ADR-006): on Windows, inside a Job Object (and, with the slot

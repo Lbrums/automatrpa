@@ -271,6 +271,8 @@ public sealed partial class AgentSessionHub
                     return [];
                 case AgentMessage.BodyOneofCase.AdminAudit:
                     return AdminAudit(session, message.AdminAudit);
+                case AgentMessage.BodyOneofCase.ConnectionBlocked:
+                    return ConnectionBlocked(session, message.ConnectionBlocked);
                 default:
                     session.IsOpen = false;
                     byAgent.Remove(session.AgentId);
@@ -577,6 +579,67 @@ public sealed partial class AgentSessionHub
         tx.Commit();
         return [new CoreMessage { AdminAuditAck = new AdminAuditAck { RecordId = record.RecordId } }];
     }
+
+    /// <summary>Records a connection of an attempt that the slot rule blocked, as Windows recorded it and the agent
+    /// matched it to the attempt's processes (RF-029, CA-029.1, DEC-143), once per record id, and acknowledges it.
+    /// Only an attempt dispatched to this agent can be named; the record's values are checked as untrusted text
+    /// (T-09). A malformed record ends the session; one of an attempt the agent never had is acknowledged and
+    /// dropped, so it does not stay in the outbox.</summary>
+    private IReadOnlyList<CoreMessage> ConnectionBlocked(AgentSession session, ConnectionBlocked record)
+    {
+        if (!Guid.TryParse(record.RecordId, out _) || record.Attempt is null || !Guid.TryParse(record.Attempt.AttemptId, out _)
+            || !System.Net.IPAddress.TryParse(record.Destination, out var destination) || record.Port > 65535
+            || !BlockedProtocolPattern().IsMatch(record.Protocol) || record.Application.Length > 260 || record.Application.Any(char.IsControl))
+        {
+            session.IsOpen = false;
+            byAgent.Remove(session.AgentId);
+            return [Rejected.Reject(RejectReason.BadMessage, "malformed blocked connection record")];
+        }
+
+        if (audit is null)
+        {
+            return [];
+        }
+
+        var ack = new CoreMessage { ConnectionBlockedAck = new ConnectionBlockedAck { RecordId = record.RecordId } };
+        if (attempts.Origin(session.AgentId, Key(record.Attempt)) is not { } origin)
+        {
+            return [ack];
+        }
+
+        using var tx = PlatformDatabase.BeginShared(connection);
+        using (var seen = connection.CreateCommand())
+        {
+            seen.CommandText = "SELECT 1 FROM audit_events WHERE action = 'network.connection_blocked' AND json_extract(detail, '$.record_id') = $id LIMIT 1;";
+            seen.Parameters.AddWithValue("$id", record.RecordId);
+            if (seen.ExecuteScalar() is not null)
+            {
+                return [ack];
+            }
+        }
+
+        var detail = new JsonObject
+        {
+            ["record_id"] = record.RecordId,
+            ["agent_id"] = session.AgentId,
+            ["run_id"] = origin.RunId,
+            ["step_run_id"] = origin.StepRunId,
+            ["step"] = origin.StepNodeId,
+            ["destination"] = destination.ToString(),
+            ["port"] = record.Port,
+            ["protocol"] = record.Protocol,
+            ["application"] = record.Application,
+            ["process_id"] = record.ProcessId,
+            ["blocked_at"] = record.AtUnixMs,
+        };
+        audit.Append(new AuditEntry("agent", session.AgentId, session.AgentId, "network.connection_blocked", "attempt", record.Attempt.AttemptId,
+            origin.StepNodeId, origin.EnvironmentId, "agent", "denied", origin.RunId, detail.ToJsonString()));
+        tx.Commit();
+        return [ack];
+    }
+
+    [GeneratedRegex("^(tcp|udp|[0-9]{1,3})\\z", RegexOptions.CultureInvariant)]
+    private static partial Regex BlockedProtocolPattern();
 
     [GeneratedRegex("^agent_admin\\.[a-z_]{1,64}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex AdminActionPattern();

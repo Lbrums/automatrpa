@@ -83,6 +83,10 @@ public interface IAgentWork
     /// <summary>The core stored log lines of an attempt: the work can drop them from its buffer. Work that sends
     /// no logs ignores it.</summary>
     Task OnLogAckAsync(LogAck ack, CancellationToken cancellation) => Task.CompletedTask;
+
+    /// <summary>The core recorded a blocked connection of an attempt (DEC-143): the work can drop it from its
+    /// outbox. Work that reports none ignores it.</summary>
+    Task OnConnectionBlockedAckAsync(ConnectionBlockedAck ack, CancellationToken cancellation) => Task.CompletedTask;
 }
 
 /// <summary>An agent that runs no step yet: every dispatch is refused before any process starts (rule 9).</summary>
@@ -337,6 +341,9 @@ public sealed class AgentConnection(AgentConnectionOptions options, IAgentWork w
                         break;
                     case CoreMessage.BodyOneofCase.LogAck:
                         await work.OnLogAckAsync(message.LogAck, cancellation).ConfigureAwait(false);
+                        break;
+                    case CoreMessage.BodyOneofCase.ConnectionBlockedAck:
+                        await work.OnConnectionBlockedAckAsync(message.ConnectionBlockedAck, cancellation).ConfigureAwait(false);
                         break;
                 }
             }

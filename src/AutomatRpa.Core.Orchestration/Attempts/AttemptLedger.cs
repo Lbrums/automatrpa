@@ -79,6 +79,22 @@ public sealed class AttemptLedger(
     }
 
     /// <inheritdoc />
+    public AttemptOrigin? Origin(string agentId, AttemptKey attempt)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
+        return InTransaction(tx =>
+        {
+            var found = ReadAll(tx, """
+                SELECT s.run_id, s.id, r.environment_id, s.node_id FROM attempts a
+                JOIN step_runs s ON s.id = a.step_run_id JOIN runs r ON r.id = s.run_id
+                WHERE a.id = @id AND a.dispatch_seq = @seq AND a.agent_id = @agent;
+                """, r => new AttemptOrigin(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3)),
+                ("@id", attempt.AttemptId), ("@seq", (long)attempt.DispatchSeq), ("@agent", agentId));
+            return found.Count == 0 ? null : found[0];
+        });
+    }
+
+    /// <inheritdoc />
     public bool Started(string agentId, AttemptKey attempt) => InTransaction(tx =>
     {
         var current = Current(tx, agentId, attempt);

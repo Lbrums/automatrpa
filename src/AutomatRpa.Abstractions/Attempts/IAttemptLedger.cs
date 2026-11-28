@@ -12,6 +12,13 @@ public readonly record struct AttemptKey(string AttemptId, ulong DispatchSeq);
 /// <param name="Number">1 for the first try of the step run.</param>
 public sealed record DispatchedAttempt(AttemptKey Key, string RunId, string StepRunId, int Number);
 
+/// <summary>Where an attempt belongs, for its audit records (DEC-143).</summary>
+/// <param name="RunId">Its run.</param>
+/// <param name="StepRunId">Its step run.</param>
+/// <param name="EnvironmentId">The run's environment.</param>
+/// <param name="StepNodeId">The step's id in the flow.</param>
+public sealed record AttemptOrigin(string RunId, string StepRunId, string EnvironmentId, string StepNodeId);
+
 /// <summary>How an attempt ended, as the agent reports it.</summary>
 public enum AttemptOutcome
 {
@@ -102,4 +109,8 @@ public interface IAttemptLedger
     /// it): the attempt fails as interrupted (RF-003). An idempotent step is repeated; another fails with the
     /// category interrupted (CA-009.3).</summary>
     void Interrupt(string agentId, AttemptKey attempt);
+
+    /// <summary>The run, step run and environment of an attempt dispatched to <paramref name="agentId"/>, live or
+    /// ended, or null when no such attempt was dispatched to it (DEC-143).</summary>
+    AttemptOrigin? Origin(string agentId, AttemptKey attempt);
 }

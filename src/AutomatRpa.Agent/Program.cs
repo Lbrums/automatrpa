@@ -112,9 +112,10 @@ public static class Program
     /// <param name="log">The agent's log.</param>
     /// <param name="source">Overrides where the step type files come from; tests only.</param>
     /// <param name="network">Keeps the allowed destinations of the dispatches for the local CLI (RF-029).</param>
+    /// <param name="processes">Keeps the processes of the attempts, for their blocked connections (DEC-143).</param>
     public static IAgentWork Attempts(
         string state, uint slots, IReadOnlyList<string> slotAccounts, string? python, AgentCredentialManager credentials, AttemptLogShipper logs, TimeProvider clock, TextWriter log,
-        IStepTypeSource? source = null, NetworkAllowlistCache? network = null)
+        IStepTypeSource? source = null, NetworkAllowlistCache? network = null, Network.AttemptProcesses? processes = null)
     {
         ArgumentNullException.ThrowIfNull(slotAccounts);
         ArgumentNullException.ThrowIfNull(log);
@@ -138,7 +139,7 @@ public static class Program
         }
 
         var cache = new StepTypeCache(stepTypes, source ?? new CoreStepTypeSource(credentials), python);
-        var launcher = new StepTypeFetchingLauncher(cache, new StepProcessLauncher(cache, Path.Combine(state, "attempts"), logs, clock, host));
+        var launcher = new StepTypeFetchingLauncher(cache, new StepProcessLauncher(cache, Path.Combine(state, "attempts"), logs, clock, host, processes: processes));
         return new LogShippingWork(new AttemptRunner(launcher, new AgentStateStore(state), slots, clock, readiness, new CoreAttemptFileUploader(credentials), network), logs);
     }
 
@@ -301,6 +302,11 @@ public static class Program
         var audit = new CoreAgentAdminAudit(state, clock, error);
         var credentials = new AgentCredentialManager(state, keys, clock);
         var network = new NetworkAllowlistCache(clock);
+        // The connections the slot rule blocks, from the Security log, audited by the core (CA-029.1, DEC-143).
+        var processes = new Network.AttemptProcesses(clock);
+        var blocked = OperatingSystem.IsWindows() && slotAccounts.Count > 0
+            ? new Network.BlockedConnectionAudit(state, new BlockedConnectionLog(), processes, clock, error)
+            : null;
         Microsoft.AspNetCore.Builder.WebApplication? admin = null;
         StoredSlotPasswords? passwords = null;
         if (OperatingSystem.IsWindows())
@@ -357,7 +363,7 @@ public static class Program
 
             try
             {
-                attempts = Attempts(state, slots, slotAccounts, python, credentials, logs, clock, error, network: network);
+                attempts = Attempts(state, slots, slotAccounts, python, credentials, logs, clock, error, network: network, processes: processes);
             }
             catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException
                 or System.Security.Cryptography.CryptographicException)
@@ -380,7 +386,8 @@ public static class Program
 
         using var flushing = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var flush = logs.RunAsync(TimeSpan.FromMilliseconds(500), flushing.Token);
-        using var service = new AgentService(credentials, new AuditingWork(attempts, audit), new AgentServiceOptions(ProductVersion(), slots, []) { Network = network }, error, clock);
+        var watch = blocked?.RunAsync(TimeSpan.FromSeconds(2), flushing.Token) ?? Task.CompletedTask;
+        using var service = new AgentService(credentials, new AuditingWork(attempts, audit, blocked), new AgentServiceOptions(ProductVersion(), slots, []) { Network = network }, error, clock);
         try
         {
             var stopped = service.RunAsync(stop).GetAwaiter().GetResult();
@@ -395,6 +402,7 @@ public static class Program
         {
             flushing.Cancel();
             flush.GetAwaiter().GetResult();
+            watch.GetAwaiter().GetResult();
             admin?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }

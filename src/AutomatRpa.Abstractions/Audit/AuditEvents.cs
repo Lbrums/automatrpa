@@ -26,13 +26,14 @@ public static class AuditEvents
     /// <summary>The prefix of the calls of an agent's administration channel, recorded by the core (CA-020.5).</summary>
     public const string AgentAdministration = "agent_admin.";
 
-    /// <summary>The event types of RF-020, in the order of its list, and the three the core records besides: its
-    /// agents, the local administration channels and the reading of the trail.</summary>
+    /// <summary>The event types of RF-020, in the order of its list, and the four the core records besides: its
+    /// agents, the local administration channels, the reading of the trail and the connections the slot rule
+    /// blocked (RF-029, CA-029.1).</summary>
     public static IReadOnlyList<string> Types { get; } =
     [
         "authentication", "identity", "configuration", "secrets", "vault_keys", "slot_passwords", "library_catalog", "mode",
         "promotion_key", "promotion_origins", "promotion_imports", "versions", "schedules", "runs", "artifact_downloads", "denied_permissions",
-        "agents", "local_administration", "audit_trail",
+        "agents", "local_administration", "audit_trail", "network_egress",
     ];
 
     /// <summary>The actions of the local administration channels whose event type is not
@@ -166,6 +167,7 @@ public static class AuditEvents
             .. Of("agents", ["agent"], true, "agent.enroll", "agent.credential_renew", "agent.credential_revoke", "agent.drain", "agent.undrain"),
             .. Of("agents", ["agent_enrollment"], true, "agent.enrollment_create"),
             .. Of("audit_trail", ["audit_trail"], false, "audit.export"),
+            .. Of("network_egress", ["attempt"], true, "network.connection_blocked"),
         ];
     }
 }

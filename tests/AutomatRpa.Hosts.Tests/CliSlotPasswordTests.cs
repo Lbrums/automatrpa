@@ -279,6 +279,11 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
         Assert.Equal(0, shown.Code);
         Assert.Contains($"allowed list {network.Latest!.Value.List.Digest}", shown.Output, StringComparison.Ordinal);
         Assert.Contains("  erp.fake.example:8443", shown.Output, StringComparison.Ordinal);
+        // Whether Windows records the blocked connections for their audit (CA-029.1, DEC-143).
+        Assert.DoesNotContain("blocked connections", shown.Output, StringComparison.Ordinal);
+        Assert.Contains("audited by the core", Cli(Services() with { BlockedConnectionsAudited = () => true }, "slot", "firewall", "show").Output, StringComparison.Ordinal);
+        Assert.Contains("run 'automatrpa slot firewall apply' to turn their audit on",
+            Cli(Services() with { BlockedConnectionsAudited = () => false }, "slot", "firewall", "show").Output, StringComparison.Ordinal);
 
         var applied = new List<Applied>();
         var (code, output, error) = Cli(Firewall(applied), "slot", "firewall", "apply");
@@ -291,8 +296,8 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
             rule.Destinations.Select(d => $"{d.Address}:{string.Join(',', d.Ports.Order())}").Order(StringComparer.Ordinal));
         Assert.Contains("3 destination(s), 3 address(es)", output, StringComparison.Ordinal);
         Assert.Contains("apply again when their addresses change", output, StringComparison.Ordinal);
-        // Both calls audited on the agent's channel (CA-020.5).
-        Assert.Equal(["agent_admin.get_network_allowlist allowed", "agent_admin.get_network_allowlist allowed"], audit.Select(a => $"{a.Action} {a.Result}"));
+        // Every call audited on the agent's channel (CA-020.5).
+        Assert.Equal(Enumerable.Repeat("agent_admin.get_network_allowlist allowed", 4), audit.Select(a => $"{a.Action} {a.Result}"));
     }
 
     [Fact]

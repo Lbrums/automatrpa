@@ -250,6 +250,7 @@ public abstract class StepConformanceTests : IDisposable
         public bool HasExited => inner.HasExited;
         public int ExitCode => inner.ExitCode;
         public string? LimitExceeded => inner.LimitExceeded;
+        public IReadOnlyCollection<int> ProcessIds => inner.ProcessIds;
         public Task WaitForExitAsync(CancellationToken cancellation = default) => inner.WaitForExitAsync(cancellation);
 
         public void Kill()
@@ -275,7 +276,8 @@ public sealed class PythonSdkConformanceTests : StepConformanceTests
     [Fact]
     public async Task RF_014_the_start_context_carries_the_allowed_folders_of_the_dispatch_to_the_sdk()
     {
-        var launcher = new StepProcessLauncher(new PythonFixture(StepFile), Root, Logs, TimeProvider.System, new PlainStepHost());
+        var processes = new AutomatRpa.Agent.Network.AttemptProcesses(TimeProvider.System);
+        var launcher = new StepProcessLauncher(new PythonFixture(StepFile), Root, Logs, TimeProvider.System, new PlainStepHost(), processes: processes);
         var share = Path.Combine(Path.GetTempPath(), "fake-share");
         var dispatch = NewDispatch(new JsonObject { ["mode"] = "allowed" });
         dispatch.AllowedPaths.Add(share);
@@ -287,6 +289,9 @@ public sealed class PythonSdkConformanceTests : StepConformanceTests
         Assert.Equal(Outcome.Succeeded, outcome.Outcome);
         Assert.Equal([share], JsonNode.Parse(outcome.OutputsJson)!["allowed"]!.AsArray().Select(p => (string)p!));
         Assert.Empty(JsonNode.Parse(without.OutputsJson)!["allowed"]!.AsArray());
+        // The launcher told the attempt's processes, so a blocked connection can be tied to it (CA-029.1, DEC-143).
+        Assert.True(processes.Any);
+        Assert.Null(processes.Find(-1, DateTimeOffset.UtcNow));
     }
 
     [Fact]

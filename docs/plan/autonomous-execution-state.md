@@ -61,8 +61,16 @@ Last update: 28/11/2026.
   record); the tests of every installation scan its audit trail for secrets and credential shapes before
   deleting it (CA-020.3). The audit part of CA-029.1 waits for the maintainer's decision (a new right of the
   agent account: Event Log Readers, for the Windows Filtering Platform events).
-- Next: CA-029.1 audit after the decision, optional second factor, #138 close.
-- Human actions pending: decide the CA-029.1 audit design; confirm DEC-120 to DEC-142 and the license reviews of pg8000 and scramp; push the
+- Fifth M7 PR: CA-029.1, the audit part (DEC-143, approved by the maintainer on 28/11/2026, who chose to read
+  the Windows Filtering Platform audit log): the installer and `slot firewall apply` turn on the failure audit
+  of "Filtering Platform Connection" (event 5157); the agent's account joins Event Log Readers (ADR-006 rule 2
+  and DEC-96 amended); the agent ties each blocked connection to an attempt by the Job's process ids and the
+  time, keeps the first of each destination (20 per attempt) in a durable outbox and sends it until the core
+  acknowledges it (`ConnectionBlocked`, compatible fields of `automatrpa.agent.v1`); the core checks it as
+  untrusted input and audits `network.connection_blocked` once per record. Windows behaviour is checked by the
+  containment suite in CI only.
+- Next: optional second factor, #138 close.
+- Human actions pending: confirm DEC-120 to DEC-142 and the license reviews of pg8000 and scramp; push the
   tags `v0.2.0` (`5f1b285`), `v0.3.0` (`d9b5b9f`), `v0.4.0` (`95c6793`); the Windows checks of the M6 report;
   SQL Server and Active Directory against real servers; the CNG promotion key and the slot firewall commands
   on a real Windows Server.

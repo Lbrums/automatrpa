@@ -60,6 +60,7 @@ Decidido: **M2**. Cada tentativa roda num Job Object, sob a conta local da vaga 
    - O agente faz o logon de cada vaga uma vez, na partida, e guarda o token.
    - Na hora de criar o processo, duplica o token e o rebaixa para integridade baixa.
    - A conta do serviço do agente recebe os direitos de substituir o token de processo e de ajustar cotas, verificados pelo instalador (F-2).
+   - Complemento (DEC-143, aprovado pelo mantenedor em 28/11/2026): a conta do serviço do agente também entra no grupo Event Log Readers, só para ler no log Security as conexões que a regra das vagas bloqueou (evento 5157) e auditá-las (CA-029.1).
 3. **Criação do processo.**
    - O processo é criado suspenso, atribuído ao Job e só então retomado.
    - O ambiente é montado do zero: `TEMP`, `USERPROFILE` e `APPDATA` apontam para o diretório da tentativa, sem segredos (ADR-007).
@@ -134,7 +135,7 @@ M2 é o mecanismo mais restritivo que funciona com toda a pilha da v1, e o custo
 - **Negativas e custos assumidos:**
   - O instalador gerencia contas locais e senhas de vaga (criação, direitos, rotação e remoção na desinstalação).
   - O instalador define e verifica ACLs em vários diretórios.
-  - O agente precisa de dois direitos de usuário além do padrão.
+  - O agente precisa de dois direitos de usuário além do padrão e, pela DEC-143, de ler o log Security (Event Log Readers).
   - As vagas compartilham a estação de janela do agente.
   - Integridade baixa não impede a leitura de arquivos legíveis por qualquer usuário. A proteção de leitura vem das ACLs explícitas, e a suíte da Trilha A precisa confirmá-la.
 - **O que precisa ser feito ou revisado:**
