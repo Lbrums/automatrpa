@@ -279,6 +279,16 @@ public sealed class ServiceInstallerTests : IDisposable
             $"slot firewall show: {firewall}\nagent log:\n{ReadShared(Path.Combine(root, "agent state", "logs", "agent.log"))}");
         var apply = Cli2("slot", "firewall", "apply");
         Assert.True(apply.Code == 0, $"slot firewall apply: {apply.Output}\n{apply.Error}");
+        if (OperatingSystem.IsWindows())
+        {
+            // The rule the agent checks before each attempt now names the list of the dispatches (DEC-96).
+            SecurityIdentifier[] slotSids =
+            [
+                (SecurityIdentifier)new NTAccount(Environment.MachineName, "arpd-1").Translate(typeof(SecurityIdentifier)),
+                (SecurityIdentifier)new NTAccount(Environment.MachineName, "arpd-2").Translate(typeof(SecurityIdentifier)),
+            ];
+            Assert.Null(SlotFirewall.Verify(slotSids, firewall!.Split(' ')[2].TrimEnd(',')));
+        }
 
         // The developer, from the CLI: login, the folder, three flows.
         Assert.Equal(0, Domain(developerPassword + "\n", "login", "--server", "https://localhost:8443", "--user", "demo.dev", "--pin", pin).Code);
@@ -346,7 +356,7 @@ public sealed class ServiceInstallerTests : IDisposable
                 || s.Output.Contains("state: failed", StringComparison.Ordinal)) ? s.Output : null, seconds: 240);
             var logs = await AttemptLogs(api, run, ct);
             Assert.True(shown?.Contains("state: succeeded", StringComparison.Ordinal) == true,
-                $"{key}: {shown ?? "no final state"}\nlogs:\n{logs}\nagent log:\n{ReadShared(Path.Combine(root, "agent state", "logs", "agent.log"))}");
+                $"{key}: {shown ?? "no final state"}\nlogs:\n{logs}\nstep runs:\n{await api.GetStringAsync($"runs/{run}/step-runs", ct)}\nagent log:\n{ReadShared(Path.Combine(root, "agent state", "logs", "agent.log"))}\ncore log:\n{ReadShared(Path.Combine(root, "core data", "logs", "core.log"))}");
             Assert.Contains(flows[key].Log, logs, StringComparison.Ordinal);
             // The state reached the event stream (CA-023.2), the source of the live view (CA-015.1).
             Assert.True(events.Seen($"\"id\":\"{run}\"", "\"to\":\"succeeded\""), $"{key}: no run.state succeeded on the event stream");
