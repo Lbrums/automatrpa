@@ -172,6 +172,11 @@ public static class CalendarRoutes
         public async Task<IResult> Update(HttpContext http, string id)
         {
             var caller = ApiCaller.Of(http)!;
+            if (Reach(http, caller, id, "calendar.update") is { } unreachable)
+            {
+                return unreachable;
+            }
+
             if (await Body(http).ConfigureAwait(false) is not { } body)
             {
                 return Malformed(http);
@@ -251,6 +256,11 @@ public static class CalendarRoutes
         public async Task<IResult> ReplaceHolidays(HttpContext http, string id)
         {
             var caller = ApiCaller.Of(http)!;
+            if (Reach(http, caller, id, "calendar.holidays.replace") is { } unreachable)
+            {
+                return unreachable;
+            }
+
             if (await Body(http).ConfigureAwait(false) is not { } body)
             {
                 return Malformed(http);
@@ -272,6 +282,11 @@ public static class CalendarRoutes
         public async Task<IResult> Import(HttpContext http, string id)
         {
             var caller = ApiCaller.Of(http)!;
+            if (Reach(http, caller, id, "calendar.holidays.import") is { } unreachable)
+            {
+                return unreachable;
+            }
+
             if (await Raw(http, CalendarRules.MaxImportBytes).ConfigureAwait(false) is not { } file)
             {
                 return Invalid(http, $"the file has at most {CalendarRules.MaxImportBytes} bytes");
@@ -295,6 +310,11 @@ public static class CalendarRoutes
         public async Task<IResult> Seed(HttpContext http, string id)
         {
             var caller = ApiCaller.Of(http)!;
+            if (Reach(http, caller, id, "calendar.seed") is { } unreachable)
+            {
+                return unreachable;
+            }
+
             if (await Body(http).ConfigureAwait(false) is not { } body)
             {
                 return Malformed(http);
@@ -319,6 +339,24 @@ public static class CalendarRoutes
                 detail["optionalDaysOff"] = optional;
                 return (result, detail);
             }, Counted);
+        }
+
+        /// <summary>The calendar and the permission, checked before the body is judged (API specification, section
+        /// 2.4): 404 for no such calendar, 403 audited without <c>calendar.manage</c>; null when the change may go on.
+        /// <see cref="Write"/> checks both again with the change.</summary>
+        private IResult? Reach(HttpContext http, ApiPrincipal caller, string id, string action)
+        {
+            lock (Gate)
+            {
+                if (calendars.Get(id) is not { } current)
+                {
+                    return NotFound(http);
+                }
+
+                return Identity.Permissions.Allows(caller.Roles, Identity.Permissions.CalendarManage, current.EnvironmentId)
+                    ? null
+                    : Denied(http, caller, action, current.EnvironmentId);
+            }
         }
 
         /// <summary>One change of an existing calendar: the version check, the permission, the change and its audit

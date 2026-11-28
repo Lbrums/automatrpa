@@ -443,6 +443,14 @@ public sealed class CoreRuntime : IAsyncDisposable
         }
     }
 
+    /// <summary>Each route of the public API while it runs, as <c>METHOD /path</c> without the <c>/api/v1</c> prefix;
+    /// for the tests that walk the specification (CA-019.1).</summary>
+    internal IReadOnlyList<string> ApiOperations() => api is null
+        ? []
+        : [.. ((Microsoft.AspNetCore.Routing.IEndpointRouteBuilder)api).DataSources.SelectMany(d => d.Endpoints).OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+            .SelectMany(e => (e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IHttpMethodMetadata>()?.HttpMethods ?? []).Select(m => $"{m} {e.RoutePattern.RawText}"))
+            .Select(o => o.Replace(" /api/v1/", " /", StringComparison.Ordinal))];
+
     /// <summary>The address of the public API while it runs; null otherwise.</summary>
     public Uri? ApiAddress { get; private set; }
 
@@ -479,6 +487,8 @@ public sealed class CoreRuntime : IAsyncDisposable
                 options.WebRoot)
             {
                 ServiceAccounts = new Identity.ServiceAccounts(connection, new AuditTrail(connection, clock), clock),
+                OperationPermissions = Api.OperationPermissions.All,
+                Audit = RefusalTrail(connection),
             };
             api = await Api.PublicApi.StartAsync(options.ApiEndpoint, certificate, context, ApiRoutes ?? ProductRoutes()).ConfigureAwait(false);
             serverCertificates.Add(certificate);
@@ -522,6 +532,22 @@ public sealed class CoreRuntime : IAsyncDisposable
 
     private DateTimeOffset lastAuditPurge = DateTimeOffset.MinValue;
 
+    /// <summary>Appends a refusal of the public API to the audit trail on <paramref name="connection"/>, under its
+    /// gate, in a transaction of its own (RF-020).</summary>
+    private Action<AutomatRpa.Abstractions.Audit.AuditEntry> RefusalTrail(SqliteConnection connection)
+    {
+        var trail = new AuditTrail(connection, clock);
+        return entry =>
+        {
+            lock (PlatformDatabase.Gate(connection))
+            {
+                using var transaction = PlatformDatabase.BeginShared(connection);
+                trail.Append(entry);
+                transaction.Commit();
+            }
+        };
+    }
+
     /// <summary>Replaces the routes of the resources beyond the session; tests only. Null serves the product's
     /// routes (<see cref="ProductRoutes"/>).</summary>
     public Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder>? ApiRoutes { get; set; }
@@ -549,8 +575,10 @@ public sealed class CoreRuntime : IAsyncDisposable
         var catalog = new Api.CatalogRouteServices(Open(), Setup.Current, options.DataDirectory, clock);
         var auditing = new Api.AuditRouteServices(Open(), Setup.Current, clock);
         var serviceAccounts = new Api.ServiceAccountRouteServices(Open(), Setup.Current, clock);
+        var secrets = new Api.SecretRouteServices(Open(), Setup.Current, () => vault, clock);
         return group =>
         {
+            Api.SecretRoutes.Map(group, secrets);
             Api.AuditRoutes.Map(group, auditing);
             Api.ServiceAccountRoutes.Map(group, serviceAccounts);
             Api.CatalogRoutes.Map(group, catalog);

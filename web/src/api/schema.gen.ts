@@ -1067,7 +1067,11 @@ export interface paths {
          */
         get: operations["listSecrets"];
         put?: never;
-        /** Create a secret (the value is write-only) */
+        /**
+         * Create a secret (the value is write-only)
+         * @description The value is read from the request bytes and zeroed after it reaches the vault; the body has at most
+         *     64 KiB. Every flow must be authorized separately: the API creates no free list (DEC-138, provisional).
+         */
         post: operations["createSecret"];
         delete?: never;
         options?: never;
@@ -2830,6 +2834,15 @@ export interface components {
         RateLimited: {
             headers: {
                 "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The body is larger than the operation accepts (`request.too_large`). */
+        TooLarge: {
+            headers: {
                 [name: string]: unknown;
             };
             content: {
@@ -5053,6 +5066,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };
@@ -5081,15 +5095,18 @@ export interface operations {
             /** @description Created. The value is not in the answer. */
             201: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Secret"];
                 };
             };
+            400: components["responses"]["Malformed"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
             422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
@@ -5123,6 +5140,7 @@ export interface operations {
             /** @description Replaced. The answer carries the new revision, never the value. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5133,6 +5151,9 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             412: components["responses"]["PreconditionFailed"];
+            413: components["responses"]["TooLarge"];
+            422: components["responses"]["Invalid"];
+            428: components["responses"]["PreconditionRequired"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };

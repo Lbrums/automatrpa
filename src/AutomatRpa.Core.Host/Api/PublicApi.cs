@@ -31,6 +31,15 @@ public sealed record PublicApiContext(string ProductVersion, LocalAuthentication
     /// <summary>The service accounts whose tokens authenticate external systems (RF-017, CA-019.4); null where
     /// the host serves none.</summary>
     public ServiceAccounts? ServiceAccounts { get; init; }
+
+    /// <summary>The permissions of each route, keyed by <c>METHOD /path</c> (<see cref="OperationPermissions.All"/>):
+    /// on a write without a resource id in its path, a caller that holds none of the route's permissions in any
+    /// environment is refused before the route runs (DEC-138, provisional). Null checks nothing here and leaves
+    /// every check to the routes.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? OperationPermissions { get; init; }
+
+    /// <summary>Appends a refusal of the API itself to the audit trail, in a transaction of its own (RF-020).</summary>
+    public Action<AuditEntry>? Audit { get; init; }
 }
 
 /// <summary>The authenticated caller of a request: the person, its roles now, and the CSRF token of a browser
@@ -201,7 +210,7 @@ public static partial class PublicApi
                         // records name it as a service account (RF-020).
                         ApiCaller.Set(http, new ApiPrincipal(service.AccountId, service.Name, service.Name, service.Scopes, null, service.ExpiresAt, "service_account"));
                         using var account = AuditOrigin.Enter((AuditOrigin.Current ?? new AuditOrigin("api", null)) with { ServiceAccountId = service.AccountId });
-                        await Continue(http, next).ConfigureAwait(false);
+                        await Continue(http, next, context).ConfigureAwait(false);
                         return;
                     }
                     else
@@ -232,7 +241,7 @@ public static partial class PublicApi
                 }
             }
 
-            await Continue(http, next).ConfigureAwait(false);
+            await Continue(http, next, context).ConfigureAwait(false);
         });
 
         var api = app.MapGroup(Prefix);
@@ -249,6 +258,7 @@ public static partial class PublicApi
             http.Response.Cookies.Delete(CookieName, CookieOptions(DateTimeOffset.UnixEpoch));
             return Results.NoContent();
         });
+        api.MapPost("/session/password", Task<IResult> (HttpContext http) => ChangePassword(http, context));
         api.MapPost("/tokens", Task<IResult> (HttpContext http) => IssueToken(http, context)).WithMetadata(new AnonymousApiAttribute());
         api.MapDelete("/tokens/{tokenId}", (HttpContext http, string tokenId) =>
             context.Authentication.RevokePersonToken(ApiCaller.Of(http)!.UserId, tokenId)
@@ -344,6 +354,47 @@ public static partial class PublicApi
         }, Json);
     }
 
+    /// <summary>The caller changes its own local password (RF-019): every session and person token of the user is
+    /// revoked with the change, this one included, so the caller logs in again. Neither password is ever logged.</summary>
+    private static async Task<IResult> ChangePassword(HttpContext http, PublicApiContext context)
+    {
+        var caller = ApiCaller.Of(http)!;
+        JsonObject? body;
+        try
+        {
+            body = await JsonNode.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted).ConfigureAwait(false) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            body = null;
+        }
+
+        var current = body?["currentPassword"] is JsonValue c && c.TryGetValue<string>(out var given) ? given : null;
+        var replacement = body?["newPassword"] is JsonValue n && n.TryGetValue<string>(out var chosen) ? chosen : null;
+        if (current is null || replacement is null || current.Length > PasswordHasher.MaximumLength || replacement.Length > PasswordHasher.MaximumLength)
+        {
+            return ProblemResult(http, 422, "validation.failed", "The request is invalid", "currentPassword and newPassword are required");
+        }
+
+        if (caller.PersonId is null)
+        {
+            return ProblemResult(http, 403, "auth.local_user_required", "Only a local user changes its password here", null);
+        }
+
+        switch (context.Authentication.ChangePassword(caller.UserId, current, replacement))
+        {
+            case null:
+                http.Response.Cookies.Delete(CookieName, CookieOptions(DateTimeOffset.UnixEpoch));
+                return Results.NoContent();
+            case "auth.local_user_required":
+                return ProblemResult(http, 403, "auth.local_user_required", "Only a local user changes its password here", null);
+            case "auth.password_policy":
+                return ProblemResult(http, 422, "auth.password_policy", "The new password does not meet the policy", PasswordHasher.Problem(replacement));
+            default:
+                return ProblemResult(http, 403, "auth.invalid_credentials", "The current password is wrong", null);
+        }
+    }
+
     private static async Task<(string? Username, string? Password)> Credentials(HttpContext http)
     {
         JsonObject? body;
@@ -363,16 +414,42 @@ public static partial class PublicApi
             : (username, password);
     }
 
-    private static async Task Continue(HttpContext http, RequestDelegate next)
+    private static async Task Continue(HttpContext http, RequestDelegate next, PublicApiContext context)
     {
-        if (http.GetEndpoint() is null)
+        if (http.GetEndpoint() is not { } endpoint)
         {
             await Problem(http, 404, "resource.not_found", "Not found", null).ConfigureAwait(false);
             return;
         }
 
+        // DEC-138: a write that names no resource in its path (a creation, a validation, a setting), from a caller
+        // with none of the route's permissions anywhere, is refused before the body is read, so the answer is the
+        // same for every body. A list keeps filtering what the caller sees, and a route of one resource keeps rule
+        // 4 of section 2.4: out of reach is 404, before 403.
+        if (ApiCaller.Of(http) is { } caller && context.OperationPermissions is { } permissions && !HttpMethods.IsGet(http.Request.Method)
+            && endpoint is RouteEndpoint { RoutePattern.RawText: { } pattern } && pattern.StartsWith(Prefix, StringComparison.Ordinal)
+            && !pattern.Contains('{', StringComparison.Ordinal)
+            && permissions.TryGetValue($"{http.Request.Method} {pattern[Prefix.Length..]}", out var needed)
+            && !needed.Any(permission => HoldsAnywhere(caller, permission)))
+        {
+            context.Audit?.Invoke(new AuditEntry("user", caller.UserId, caller.Username, "authorization.denied", null, null, null, null, "api", "denied",
+                http.TraceIdentifier, new JsonObject
+                {
+                    ["code"] = "permission.denied",
+                    ["permission"] = needed[0],
+                    ["operation"] = $"{http.Request.Method} {pattern[Prefix.Length..]}",
+                }.ToJsonString()));
+            await Problem(http, 403, "permission.denied", "The caller does not have the permission", null).ConfigureAwait(false);
+            return;
+        }
+
         await next(http).ConfigureAwait(false);
     }
+
+    /// <summary>Whether one of the caller's grants allows <paramref name="permission"/> somewhere: in the grant's
+    /// own environment, folder and flow, a run the caller triggered counting for <c>run.control</c>.</summary>
+    private static bool HoldsAnywhere(ApiPrincipal caller, string permission) =>
+        caller.Roles.Any(grant => Permissions.Allows([grant], permission, grant.EnvironmentId, grant.FolderId, triggeredByCaller: true, flowId: grant.FlowId));
 
     private static CookieOptions CookieOptions(DateTimeOffset? expires) => new()
     {

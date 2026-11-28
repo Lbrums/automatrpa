@@ -20,9 +20,16 @@ Last update: 28/11/2026.
     Active Directory over LDAPS with roles per group and the CLI `directory set|show|clear` (CA-019.8,
     CA-019.9, fake directory in tests; the LDAPS adapter is not validated against a real AD), new dependency
     `System.DirectoryServices.Protocols` 10.0.15 (MIT).
-- Next: #134 rest (optional second factor, CA-019.1 over the whole matrix, CA-019.6), #135 RF-027 promotion
-  (ADR-010), #137 RF-029, CA-020.1 and CA-020.3 at the end, #138 close.
-- Human actions pending: confirm DEC-120 to DEC-137 and the license reviews of pg8000 and scramp; push the
+  - PR #139 opened with the three items above (manual CI dispatched).
+  - #134, CA-019.1 (DEC-138): every operation of the OpenAPI document, with each role in both environments
+    of mixed mode, is allowed or refused as the matrix says, and the test fails when an operation has no
+    route; writes without an id are refused before the body for a caller without the permission anywhere;
+    the routes that were missing are served: `GET`/`POST /secrets`, `PUT /secrets/{id}/value`,
+    `POST /session/password`, `PUT /flows/{id}/active-version`. Not yet in the API: the free list and the
+    authorized flows of a secret (`PATCH /secrets/{id}`, `PUT /secrets/{id}/flows`), connections.
+- Next: #134 rest (optional second factor, CA-019.6), #135 RF-027 promotion (ADR-010), #137 RF-029,
+  CA-020.1 and CA-020.3 at the end, #138 close.
+- Human actions pending: confirm DEC-120 to DEC-138 and the license reviews of pg8000 and scramp; push the
   tags `v0.2.0` (`5f1b285`), `v0.3.0` (`d9b5b9f`), `v0.4.0` (`95c6793`); the Windows checks of the M6 report;
   SQL Server and Active Directory against real servers.
 

@@ -1795,6 +1795,7 @@ paths:
               schema: { $ref: '#/components/schemas/SecretPage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
@@ -1802,6 +1803,9 @@ paths:
       tags: [Secrets]
       operationId: createSecret
       summary: Create a secret (the value is write-only)
+      description: |
+        The value is read from the request bytes and zeroed after it reaches the vault; the body has at most
+        64 KiB. Every flow must be authorized separately: the API creates no free list (DEC-138, provisional).
       x-permission: secrets.write
       x-audit: secret.create
       requestBody:
@@ -1814,12 +1818,16 @@ paths:
       responses:
         '201':
           description: Created. The value is not in the answer.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Secret' }
+        '400': { $ref: '#/components/responses/Malformed' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
         '422': { $ref: '#/components/responses/Invalid' }
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -1844,6 +1852,8 @@ paths:
       responses:
         '200':
           description: Replaced. The answer carries the new revision, never the value.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Secret' }
@@ -1851,6 +1861,9 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
@@ -3108,6 +3121,11 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
     Purged:
       description: The data of the run is past its retention and was erased (CA-010.5).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooLarge:
+      description: The body is larger than the operation accepts (`request.too_large`).
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }

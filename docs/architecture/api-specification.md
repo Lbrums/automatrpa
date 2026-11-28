@@ -51,6 +51,7 @@ O token tem a forma `arp_<prefixo>_<segredo>`. O servidor guarda só o prefixo e
 4. **Recurso fora do alcance responde 404, não 403**, para não revelar que ele existe. Uma permissão que falta num recurso visível responde 403 (Q-AP.11).
 5. Todo acesso recusado é registrado na auditoria (RF-019, RF-020). Para o registro não virar um meio de encher a trilha, recusas repetidas da mesma identidade na mesma janela são agregadas num só registro, com a contagem.
 6. A interface esconde ações por conveniência, e a API as recusa (CA-016.2).
+7. A autorização vem antes do julgamento do corpo (DEC-138, provisório): uma escrita sem id no caminho de quem não tem a permissão da operação em nenhum ambiente responde 403 antes de o corpo ser lido, e uma rota de um recurso procura o recurso e confere a permissão (regra 4) antes de validar o corpo. As listas continuam filtrando o que o chamador vê.
 
 ### 2.5 Erros
 
@@ -60,13 +61,14 @@ Formato RFC 9457 (`application/problem+json`), com os campos `type`, `title`, `s
 | --- | --- |
 | 400 | `request.malformed` |
 | 401 | `auth.invalid_credentials`, `auth.token_expired`, `auth.token_revoked`, `auth.second_factor_required`, `auth.session_expired` |
-| 403 | `permission.denied`, `csrf.invalid`, `run.environment_not_allowed` (IDE em instalação de Produção, CA-026.3), `promotion.self_approval_disabled` |
+| 403 | `permission.denied`, `csrf.invalid`, `run.environment_not_allowed` (IDE em instalação de Produção, CA-026.3), `promotion.self_approval_disabled`, `auth.invalid_credentials` e `auth.local_user_required` na troca da própria senha (DEC-138, provisório) |
 | 404 | `resource.not_found` |
 | 405 | `catalog.local_only`, `mode.local_only`, `credentials.local_only` (administração local, seção 1) |
-| 409 | `resource.name_taken`, `run.not_cancellable`, `run.not_resumable`, `run.dropped_by_overlap_policy`, `promotion.validation_failed`, `role_grant.exists`, `role_grant.last_administrator`, `step_type.version_exists` (DEC-129, provisório) |
+| 409 | `resource.name_taken`, `run.not_cancellable`, `run.not_resumable`, `run.dropped_by_overlap_policy`, `promotion.validation_failed`, `role_grant.exists`, `role_grant.last_administrator`, `step_type.version_exists` (DEC-129, provisório), `flow.activation_requires_promotion` (DEC-138, provisório) |
 | 410 | `run.data_purged` (dados além da retenção, CA-010.5) |
 | 412 | `concurrency.stale` |
-| 422 | `validation.failed`, `flow.invalid`, `params.invalid` (CA-010.1), `idempotency_key_reused`, `state.value_wrong_type`, `state.value_too_large`, `state.writer_unknown` (RF-028, provisório), `step_type.invalid`, `catalog.dependency_missing` (CA-024.2, DEC-129, provisório) |
+| 413 | `request.too_large` (corpo de segredo acima de 64 KiB, DEC-138, provisório) |
+| 422 | `validation.failed`, `flow.invalid`, `params.invalid` (CA-010.1), `idempotency_key_reused`, `state.value_wrong_type`, `state.value_too_large`, `state.writer_unknown` (RF-028, provisório), `step_type.invalid`, `catalog.dependency_missing` (CA-024.2, DEC-129, provisório), `auth.password_policy` (DEC-138, provisório) |
 | 423 | `auth.account_locked` (CA-019.3) |
 | 428 | `concurrency.required` (falta `If-Match`) |
 | 429 | `rate.limited`, `stream.limit` |

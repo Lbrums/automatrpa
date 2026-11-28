@@ -31,7 +31,9 @@ public sealed partial class UserRoutesTests : IAsyncDisposable
     private const string Password = "fake-User-pass-0001";
     private const string NewPassword = "fake-New-pass-0002";
 
-    private static readonly string[] DeniedOperations = ["user.list", "user.read", "user.create", "role_grant.list", "role_grant.create", "role_grant.delete"];
+    // A creation from a caller without users.manage anywhere is refused by the API before the route (DEC-138), which
+    // records the operation as its method and path; the routes record their own action.
+    private static readonly string[] DeniedOperations = ["user.list", "user.read", "POST /users", "role_grant.list", "POST /role-grants", "role_grant.delete"];
 
     private readonly string directory = Directory.CreateTempSubdirectory("arp-users-").FullName;
     private readonly Dictionary<string, Caller> callers = new(StringComparer.Ordinal);
@@ -362,11 +364,11 @@ public sealed partial class UserRoutesTests : IAsyncDisposable
         Assert.Null(created.Body["lastLoginAt"]);
         Assert.Equal("\"1\"", created.Response.Headers.ETag?.Tag);
 
-        // The new person logs in with no role: it sees nothing and creates nothing.
+        // The new person logs in with no role: it sees nothing and creates nothing (DEC-138: refused before the body).
         var developer = await Login("new.dev", NewPassword);
         callers["new.dev"] = developer;
         var before = await Send(developer, HttpMethod.Post, "flows", new { environment = "development", folderId = folderA, content = Flow("first_flow") });
-        Assert.Equal(HttpStatusCode.NotFound, before.Status);
+        Assert.Equal(HttpStatusCode.Forbidden, before.Status);
 
         var grant = await Send(admin, HttpMethod.Post, "role-grants", new { userId, role = "developer", environment = "development" });
         Assert.Equal(HttpStatusCode.Created, grant.Status);
@@ -386,7 +388,7 @@ public sealed partial class UserRoutesTests : IAsyncDisposable
 
         // A revocation also takes effect at once.
         Assert.Equal(HttpStatusCode.NoContent, (await Send(admin, HttpMethod.Delete, $"role-grants/{grantId}")).Status);
-        Assert.Equal(HttpStatusCode.NotFound,
+        Assert.Equal(HttpStatusCode.Forbidden,
             (await Send(developer, HttpMethod.Post, "flows", new { environment = "development", folderId = folderA, content = Flow("second_flow") })).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(admin, HttpMethod.Delete, $"role-grants/{grantId}")).Status);
 

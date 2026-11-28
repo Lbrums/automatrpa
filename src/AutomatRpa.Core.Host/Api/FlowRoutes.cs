@@ -72,6 +72,7 @@ public static class FlowRoutes
         ["PUT /flows/{flowId}/notifications"] = Identity.Permissions.FlowSettingsManage,
         ["GET /flows/{flowId}/versions"] = Identity.Permissions.DefinitionRead,
         ["POST /flows/{flowId}/versions"] = Identity.Permissions.IdeUse,
+        ["PUT /flows/{flowId}/active-version"] = Identity.Permissions.IdeUse,
         ["GET /flow-versions/{versionId}"] = Identity.Permissions.DefinitionRead,
         ["GET /flow-versions/{versionId}/content"] = Identity.Permissions.DefinitionRead,
     };
@@ -93,6 +94,7 @@ public static class FlowRoutes
         api.MapPut("/flows/{flowId}/notifications", Task<IResult> (HttpContext http, string flowId) => handlers.PutNotifications(http, flowId));
         api.MapGet("/flows/{flowId}/versions", (HttpContext http, string flowId) => handlers.ListVersions(http, flowId));
         api.MapPost("/flows/{flowId}/versions", Task<IResult> (HttpContext http, string flowId) => handlers.PublishVersion(http, flowId));
+        api.MapPut("/flows/{flowId}/active-version", Task<IResult> (HttpContext http, string flowId) => handlers.ActivateVersion(http, flowId));
         api.MapGet("/flow-versions/{versionId}", (HttpContext http, string versionId) => handlers.GetVersion(http, versionId, content: false));
         api.MapGet("/flow-versions/{versionId}/content", (HttpContext http, string versionId) => handlers.GetVersion(http, versionId, content: true));
     }
@@ -237,6 +239,11 @@ public static class FlowRoutes
         public async Task<IResult> PutSettings(HttpContext http, string flowId)
         {
             var caller = ApiCaller.Of(http)!;
+            if (Reach(http, caller, flowId, Identity.Permissions.FlowSettingsManage, "flow.settings.update") is { } unreachable)
+            {
+                return unreachable;
+            }
+
             if (await Body(http).ConfigureAwait(false) is not { } request)
             {
                 return Malformed(http);
@@ -316,6 +323,11 @@ public static class FlowRoutes
         public async Task<IResult> PutNotifications(HttpContext http, string flowId)
         {
             var caller = ApiCaller.Of(http)!;
+            if (Reach(http, caller, flowId, Identity.Permissions.FlowSettingsManage, "flow.notifications.update") is { } unreachable)
+            {
+                return unreachable;
+            }
+
             if (await Body(http).ConfigureAwait(false) is not { } request)
             {
                 return Malformed(http);
@@ -730,6 +742,73 @@ public static class FlowRoutes
             }
         }
 
+        /// <summary>PUT /flows/{id}/active-version (RF-027; ide.use): activates a saved version of the flow, in
+        /// development only; production activates through promotion. <c>If-Match</c> with the flow's ETag is
+        /// required. Activating the active version changes nothing and is not audited again.</summary>
+        public async Task<IResult> ActivateVersion(HttpContext http, string flowId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            if (Reach(http, caller, flowId, Identity.Permissions.IdeUse, "flow.version.activate") is { } unreachable)
+            {
+                return unreachable;
+            }
+
+            if (await Body(http).ConfigureAwait(false) is not { } request)
+            {
+                return Malformed(http);
+            }
+
+            if (Text(request.Body, "versionId") is not { Length: 36 } versionId || !Guid.TryParseExact(versionId, "D", out _))
+            {
+                return Invalid(http, "versionId is the id of a version of this flow");
+            }
+
+            var ifMatch = http.Request.Headers.IfMatch.ToString();
+            if (ifMatch.Length == 0)
+            {
+                return PublicApi.ProblemResult(http, 428, "concurrency.required", "If-Match is required", null);
+            }
+
+            if (!long.TryParse(ifMatch.Trim('"'), NumberStyles.None, CultureInfo.InvariantCulture, out var expected))
+            {
+                return PublicApi.ProblemResult(http, 412, "concurrency.stale", "The flow changed since it was read", null);
+            }
+
+            lock (PlatformDatabase.Gate(connection))
+            {
+                using var transaction = PlatformDatabase.BeginShared(connection);
+                var outcome = new FlowPublisher(connection, new InMemoryStepTypeCatalog([]), services.Clock, new EnvironmentKinds(connection)).Activate(flowId, versionId, expected, caller.Username);
+                switch (outcome)
+                {
+                    case FlowActivation.NotFound:
+                        return NotFound(http);
+                    case FlowActivation.NotOfFlow:
+                        return Invalid(http, "versionId is the id of a version of this flow");
+                    case FlowActivation.Stale:
+                        return PublicApi.ProblemResult(http, 412, "concurrency.stale", "The flow changed since it was read", null);
+                    case FlowActivation.NotDevelopment:
+                        return PublicApi.ProblemResult(http, 409, "flow.activation_requires_promotion", "Outside development a version is activated by promotion", null);
+                    case FlowActivation.Activated:
+                        var activated = queries.Flow(flowId)!;
+                        Audit(http, caller, "flow.version.activate", "flow", activated.Id, activated.Key, activated.EnvironmentId, "allowed", new JsonObject
+                        {
+                            ["versionId"] = versionId,
+                            ["versionNumber"] = activated.ActiveVersion?.Number,
+                            ["before"] = expected,
+                            ["after"] = activated.Version,
+                        });
+                        break;
+                    default:
+                        break;
+                }
+
+                var flow = queries.Flow(flowId)!;
+                transaction.Commit();
+                http.Response.Headers.ETag = ETag(flow.Version);
+                return Json(FlowJson(flow));
+            }
+        }
+
         public IResult GetVersion(HttpContext http, string versionId, bool content)
         {
             var caller = ApiCaller.Of(http)!;
@@ -993,6 +1072,25 @@ public static class FlowRoutes
             }
 
             return Json(resource);
+        }
+
+        /// <summary>The flow and the permission, checked before a body is judged (API specification, section 2.4):
+        /// 404 for a flow out of reach, 403 audited without <paramref name="permission"/>; null when the change may go
+        /// on. The change checks both again under the gate.</summary>
+        private IResult? Reach(HttpContext http, ApiPrincipal caller, string flowId, string permission, string action)
+        {
+            lock (PlatformDatabase.Gate(connection))
+            {
+                var flow = queries.Flow(flowId);
+                if (flow is null || !Identity.Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
+                {
+                    return NotFound(http);
+                }
+
+                return Identity.Permissions.Allows(caller.Roles, permission, flow.EnvironmentId, flow.FolderId)
+                    ? null
+                    : Denied(http, caller, action, permission, "flow", flow.Id, flow.Key, flow.EnvironmentId);
+            }
         }
 
         /// <summary>Refuses a visible resource without the permission: 403, audited as <c>authorization.denied</c>

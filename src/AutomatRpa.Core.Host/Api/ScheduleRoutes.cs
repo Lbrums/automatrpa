@@ -235,12 +235,6 @@ public static class ScheduleRoutes
                 return Malformed(http);
             }
 
-            string[] known = ["flowId", "name", "recurrence", "timeZone", "parameters", "calendarId", "nonBusinessDayPolicy", "missedFireToleranceMs"];
-            if (body.FirstOrDefault(p => !known.Contains(p.Key, StringComparer.Ordinal)) is { Key: { } unknown })
-            {
-                return Invalid(http, $"unknown member {unknown}");
-            }
-
             if (!IfMatch(http, out var expected))
             {
                 return Stale(http);
@@ -257,6 +251,13 @@ public static class ScheduleRoutes
                 if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.ScheduleManage, flow.EnvironmentId, flow.FolderId))
                 {
                     return Denied(http, caller, "schedule.update", Identity.Permissions.ScheduleManage, "schedule", current.Id, flow.EnvironmentId);
+                }
+
+                // The body is judged only once the schedule is in reach and the caller may change it (section 2.4).
+                string[] known = ["flowId", "name", "recurrence", "timeZone", "parameters", "calendarId", "nonBusinessDayPolicy", "missedFireToleranceMs"];
+                if (body.FirstOrDefault(p => !known.Contains(p.Key, StringComparer.Ordinal)) is { Key: { } unknown })
+                {
+                    return Invalid(http, $"unknown member {unknown}");
                 }
 
                 if (body.ContainsKey("flowId") && Text(body["flowId"]) != current.FlowId)
