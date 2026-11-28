@@ -9,6 +9,8 @@ using AutomatRpa.Core.Identity;
 using AutomatRpa.Core.Orchestration.Flows;
 using AutomatRpa.Core.Persistence;
 using AutomatRpa.Flow.Catalog;
+using CoreHost::AutomatRpa.Core.Host;
+using CoreHost::AutomatRpa.Core.Host.Admin;
 using CoreHost::AutomatRpa.Core.Host.Api;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -239,6 +241,40 @@ public sealed partial class UserRoutesTests
         using var transaction = PlatformDatabase.BeginShared(connection);
         Assert.Equal(FlowActivation.NotDevelopment, publisher.Activate("prod-flow", "prod-version", 1, "tester"));
         Assert.Equal(FlowActivation.NotFound, publisher.Activate("no-flow", "prod-version", 1, "tester"));
+    }
+
+    [Fact]
+    public async Task CA_019_6_the_first_administrator_is_created_only_by_the_local_setup_never_through_the_api_or_the_interface()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the Unix socket is the Linux development transport of the administration channel");
+        // Before the setup the public API does not run at all, so neither it nor the interface it serves has a route.
+        var fresh = Path.Combine(directory, "fresh");
+        await using (var waiting = await CoreRuntime.StartAsync(new CoreOptions(fresh, "1.2.3-test")
+        {
+            AgentEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
+            ApiEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
+            AdminSocket = Path.Combine(fresh, "admin.sock"),
+            AdminCallers = new FixedCallers(new AdminCaller("FAKE\\admin", "S-1-5-21-1-2-3-500", "interactive", 77, 1, true, true, false, false)),
+        }, cancellation: TestContext.Current.CancellationToken))
+        {
+            Assert.Null(waiting.ApiAddress);
+        }
+
+        await Start();
+        // After it, no route answers without a credential, and the document names no setup operation.
+        using var anonymous = NewClient();
+        foreach (var path in new[] { "users", "role-grants", "installation" })
+        {
+            var reply = await anonymous.PostAsync(path, new StringContent("{\"username\":\"evil.admin\",\"password\":\"fake-Evil-pass-0001\"}", Encoding.UTF8, "application/json"),
+                TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.Unauthorized, reply.StatusCode);
+        }
+
+        Assert.DoesNotContain(Operations(), o => o.Path.Contains("setup", StringComparison.Ordinal) || o.Path.Contains("first", StringComparison.Ordinal));
+        // The first administrator came from the local CLI over the administration channel, and nobody else holds the role.
+        Assert.Equal("cli", Scalar("SELECT source FROM audit_events WHERE action = 'user.create_first_administrator';"));
+        Assert.Equal("root.admin", Scalar("SELECT group_concat(DISTINCT u.username) FROM role_grants g JOIN users u ON u.id = g.user_id WHERE g.role = 'administrator';"));
+        Assert.Equal("0", Scalar("SELECT COUNT(*) FROM users WHERE username = 'evil.admin';"));
     }
 
     private static async Task<Reply> Put(Caller caller, string path, object body, string ifMatch)
