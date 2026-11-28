@@ -19,7 +19,7 @@ public static class OperationPermissions
         {
             AuditRoutes.Permissions, CalendarRoutes.Permissions, CatalogRoutes.Permissions, ConfigRoutes.Permissions, FlowRoutes.Permissions,
             MonitoringRoutes.Permissions, RunRoutes.Permissions, ScheduleRoutes.Permissions, ServiceAccountRoutes.Permissions, StateRoutes.Permissions,
-            UserRoutes.Permissions, SecretRoutes.Permissions,
+            UserRoutes.Permissions, SecretRoutes.Permissions, PromotionRoutes.Permissions, PromotionPackageRoutes.Permissions,
         })
         {
             foreach (var (operation, permission) in routes)

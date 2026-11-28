@@ -446,6 +446,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/flow-versions/{versionId}/package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export the signed promotion package of a version
+         * @description A ZIP with `manifest.json` (the SHA-256 of every file, the content hash of CA-027.4, the step types with
+         *     their files, the libraries by catalog hash and the credentials by name only) and `signature.dsse.json`, a
+         *     DSSE envelope signed with this installation's ECDSA P-256 key (ADR-010). No key yet is a 409
+         *     `promotion.no_key`; a key the core cannot open is a 503 `promotion.key_unavailable`. Every export is
+         *     recorded and audited.
+         */
+        post: operations["exportPromotionPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/flows": {
         parameters: {
             query?: never;
@@ -530,6 +554,27 @@ export interface paths {
          */
         put: operations["replaceFlowNotifications"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/{flowId}/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactivate the version active before the current one
+         * @description One operation, audited with both versions (CA-027.5). An optional If-Match guards against a change in
+         *     between. A flow with no earlier active version is a 409 `flow.no_previous_version`.
+         */
+        post: operations["revertFlowVersion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -715,6 +760,183 @@ export interface paths {
         get: operations["getMetrics"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/promotion-packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a signed promotion package into production
+         * @description Verifies the package in the order of ADR-010 (ZIP structure, limits and entry names; the signature with an
+         *     active pinned key; the manifest from the signed payload, equal to `manifest.json`, of the key's origin,
+         *     every file with its hash and nothing extra), then the RF-027 checks in production. Any failure refuses the
+         *     whole package with 422 `promotion.package_refused` and one error whose `code` is stable (CA-027.2):
+         *     structure, limits, entry-name, malformed-json, payload-type, unknown-key, removed-key, bad-signature,
+         *     manifest-mismatch, origin-mismatch, file-missing, file-hash, file-extra, content-hash, step-type-conflict,
+         *     step-type-refused, library-hash-mismatch, missing-credential, missing-subflow, version-conflict. An
+         *     accepted package leaves the version available with a pending promotion request; activation is still an
+         *     approval (DEC-27). The same package again answers 200 `already_imported`. At most 100 MB.
+         */
+        post: operations["importPromotionPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/promotion/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The fingerprint of this installation's promotion key, read only
+         * @description The key changes only through the local CLI (`automatrpa promotion key create`, RF-018).
+         */
+        get: operations["getPromotionKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/promotion/origins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The origins this installation imports from, read only
+         * @description Origins are pinned and their keys removed only through the local CLI, with fingerprint confirmation (RF-018).
+         */
+        get: operations["listPromotionOrigins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Promotion requests to an environment
+         * @description Newest first, of the flows the caller may read in the source or the target environment. Without
+         *     `environment`, the production environment of the installation.
+         */
+        get: operations["listPromotions"];
+        put?: never;
+        /**
+         * Ask to promote a tested development version to production
+         * @description Internal promotion of mixed mode. The version (by default the active one of the flow) is checked against
+         *     production first: libraries in the catalog, credentials registered there, subflows there with the same
+         *     content, step types without another content under the same version (RF-027). A failed check is a 409
+         *     `promotion.validation_failed` listing each problem (CA-027.3); nothing is recorded. A second request of a
+         *     version still pending answers the first with 200. Without a production environment, 409
+         *     `promotion.no_target`: separate installations promote with a signed package (ADR-010).
+         */
+        post: operations["requestPromotion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/promotions/{promotionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A promotion request with its checks */
+        get: operations["getPromotion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/promotions/{promotionId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve and activate in production
+         * @description Checks the version again, copies the step types production lacks, then copies the version with the same
+         *     content, hash and number (CA-027.4, DEC-139) and makes it active, with the decision and its record in one
+         *     transaction. Needs `promotion.approve` in the target environment (CA-027.1). The requester approving its own
+         *     request is recorded as self-approval (DEC-27, DEC-53), or refused with 403
+         *     `promotion.self_approval_disabled` when the local CLI turned it off. A decided request is a 409
+         *     `promotion.not_pending`.
+         */
+        post: operations["approvePromotion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/promotions/{promotionId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a pending request */
+        post: operations["rejectPromotion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/promotions/{promotionId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw one's own pending request
+         * @description Only the requester; anyone else who sees the request is refused with 403.
+         */
+        post: operations["withdrawPromotion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2187,6 +2409,97 @@ export interface components {
             /** @description Stable URI-like identifier of the kind of problem. */
             type: string;
         };
+        PromotionKey: {
+            /** Format: date-time */
+            createdAt: string;
+            installationId?: string | null;
+            keyId: string;
+            /** @description cng, tpm, or dev-file on the Linux development platform */
+            provider: string;
+        };
+        PromotionNote: {
+            note?: string;
+        };
+        PromotionOrigins: {
+            items: {
+                /** Format: date-time */
+                addedAt?: string;
+                addedBy?: string;
+                installationId: string;
+                keys: {
+                    active: boolean;
+                    keyId: string;
+                }[];
+                name: string;
+            }[];
+        };
+        PromotionPackageImport: {
+            contentHash: string;
+            flowKey: string;
+            /** @description sha256: and the hex of the signing public key */
+            keyId: string;
+            origin?: {
+                installationId?: string;
+                name?: string;
+            };
+            /** @enum {string} */
+            outcome: "imported" | "already_imported";
+            /** Format: uuid */
+            packageId: string;
+            /** Format: uuid */
+            promotionId?: string | null;
+            /** Format: uuid */
+            targetFlowId: string;
+            /** Format: uuid */
+            targetVersionId: string;
+            versionNumber: number;
+        };
+        /** @description A promotion request with the RF-027 checks of the request or of the decision. */
+        PromotionRequest: {
+            contentHash?: string | null;
+            /** Format: date-time */
+            decidedAt?: string | null;
+            decidedBy?: string | null;
+            flowKey?: string | null;
+            /** Format: uuid */
+            id: string;
+            note?: string | null;
+            /** Format: date-time */
+            requestedAt?: string;
+            /** @description The user id of the requester. */
+            requestedBy?: string;
+            /** @description Whether self-approval is on; the interface warns while it is, recommending to turn it off (P-04). */
+            selfApprovalAllowed?: boolean;
+            selfApproved?: boolean | null;
+            sourceEnvironment?: string | null;
+            /** Format: uuid */
+            sourceFlowId?: string | null;
+            /** Format: uuid */
+            sourceVersionId?: string | null;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "withdrawn";
+            targetEnvironment?: string | null;
+            /** Format: uuid */
+            targetFlowId?: string | null;
+            /** Format: uuid */
+            targetVersionId?: string | null;
+            /** @description What was checked; `ok` is false only in a refused answer, which is not recorded. */
+            validation?: {
+                contentHash?: string;
+                credentials?: string[];
+                ok?: boolean;
+                stepTypes?: {
+                    contentHash?: string;
+                    /** @description Production lacked it, so the approval copies it. */
+                    copied?: boolean;
+                    name?: string;
+                    version?: string;
+                }[];
+                subflows?: string[];
+            } | null;
+            version: number;
+            versionNumber?: number | null;
+        };
         /**
          * @description The recurrence rule of RF-007 and RF-022, defined by the published schema
          *     `urn:automatrpa:schema:recurrence:v1` (schemas/recurrence/v1.schema.json). Exactly one member names the kind:
@@ -2900,6 +3213,7 @@ export interface components {
         /** @description ETag of the resource the change is based on. A stale one is a 412. */
         IfMatch: string;
         Limit: number;
+        PromotionId: string;
         RunId: string;
         ScheduleId: string;
         SecretId: string;
@@ -3769,6 +4083,43 @@ export interface operations {
             503: components["responses"]["Maintenance"];
         };
     };
+    exportPromotionPackage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                versionId: components["parameters"]["VersionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed package. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
     listFlows: {
         parameters: {
             query?: {
@@ -3984,6 +4335,46 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    revertFlowVersion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The flow with the reactivated version. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Flow"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };
@@ -4317,6 +4708,369 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    importPromotionPackage: {
+        parameters: {
+            query?: {
+                /** @description The production environment to import into; the installation's production one by default. */
+                environment?: string;
+            };
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description This package was imported before. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionPackageImport"];
+                };
+            };
+            /** @description Imported; the promotion request waits for an Approver. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionPackageImport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getPromotionKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionKey"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listPromotionOrigins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pinned origins and their keys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionOrigins"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listPromotions: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+                limit?: components["parameters"]["Limit"];
+                status?: "pending" | "approved" | "rejected" | "withdrawn";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PromotionRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    requestPromotion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Repeats of the same request return the same result (CA-017.2). Kept for at least 24 hours (provisional,
+                 *     configurable). The same key with another body is a 422 `idempotency_key_reused`.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description The development flow.
+                     */
+                    flowId: string;
+                    note?: string;
+                    /**
+                     * Format: uuid
+                     * @description A version of the flow; by default its active one.
+                     */
+                    versionId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The pending request of the same version, or the replay of an idempotency key. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionRequest"];
+                };
+            };
+            /** @description Requested. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionRequest"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getPromotion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                promotionId: components["parameters"]["PromotionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    approvePromotion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                promotionId: components["parameters"]["PromotionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PromotionNote"];
+            };
+        };
+        responses: {
+            /** @description The request after the decision. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    rejectPromotion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                promotionId: components["parameters"]["PromotionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PromotionNote"];
+            };
+        };
+        responses: {
+            /** @description The request after the decision. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    withdrawPromotion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                promotionId: components["parameters"]["PromotionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PromotionNote"];
+            };
+        };
+        responses: {
+            /** @description The request after the decision. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
             422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];

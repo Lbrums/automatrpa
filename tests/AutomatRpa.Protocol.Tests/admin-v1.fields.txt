@@ -120,3 +120,31 @@ field automatrpa.admin.v1.DirectorySettings.hosts = 1 : repeated string
 field automatrpa.admin.v1.DirectorySettings.port = 2 : uint32
 rpc automatrpa.admin.v1.LocalAdmin.GetDirectory (automatrpa.admin.v1.GetDirectoryRequest) returns (automatrpa.admin.v1.DirectorySettings)
 rpc automatrpa.admin.v1.LocalAdmin.SetDirectory (automatrpa.admin.v1.DirectorySettings) returns (automatrpa.admin.v1.DirectorySettings)
+field automatrpa.admin.v1.SelfApproval.allowed = 1 : bool
+rpc automatrpa.admin.v1.LocalAdmin.GetSelfApproval (automatrpa.admin.v1.GetSelfApprovalRequest) returns (automatrpa.admin.v1.SelfApproval)
+rpc automatrpa.admin.v1.LocalAdmin.SetSelfApproval (automatrpa.admin.v1.SelfApproval) returns (automatrpa.admin.v1.SelfApproval)
+field automatrpa.admin.v1.CreatePromotionKeyRequest.key_name = 2 : string
+field automatrpa.admin.v1.CreatePromotionKeyRequest.provider = 1 : string
+field automatrpa.admin.v1.CreatePromotionKeyRequest.public_key = 3 : bytes
+field automatrpa.admin.v1.PinPromotionOriginRequest.confirmed_key_id = 4 : string
+field automatrpa.admin.v1.PinPromotionOriginRequest.installation_id = 2 : string
+field automatrpa.admin.v1.PinPromotionOriginRequest.name = 1 : string
+field automatrpa.admin.v1.PinPromotionOriginRequest.public_key = 3 : bytes
+field automatrpa.admin.v1.PromotionKeyInfo.installation_id = 4 : string
+field automatrpa.admin.v1.PromotionKeyInfo.installation_name = 5 : string
+field automatrpa.admin.v1.PromotionKeyInfo.key_id = 1 : string
+field automatrpa.admin.v1.PromotionKeyInfo.provider = 2 : string
+field automatrpa.admin.v1.PromotionKeyInfo.public_key = 3 : bytes
+field automatrpa.admin.v1.PromotionKeyInfo.retired_key_id = 6 : string
+field automatrpa.admin.v1.PromotionOriginInfo.installation_id = 2 : string
+field automatrpa.admin.v1.PromotionOriginInfo.keys = 3 : repeated automatrpa.admin.v1.PromotionOriginKey
+field automatrpa.admin.v1.PromotionOriginInfo.name = 1 : string
+field automatrpa.admin.v1.PromotionOriginKey.active = 2 : bool
+field automatrpa.admin.v1.PromotionOriginKey.key_id = 1 : string
+field automatrpa.admin.v1.PromotionOrigins.origins = 1 : repeated automatrpa.admin.v1.PromotionOriginInfo
+field automatrpa.admin.v1.UnpinPromotionKeyRequest.key_id = 1 : string
+rpc automatrpa.admin.v1.LocalAdmin.CreatePromotionKey (automatrpa.admin.v1.CreatePromotionKeyRequest) returns (automatrpa.admin.v1.PromotionKeyInfo)
+rpc automatrpa.admin.v1.LocalAdmin.GetPromotionKey (automatrpa.admin.v1.GetPromotionKeyRequest) returns (automatrpa.admin.v1.PromotionKeyInfo)
+rpc automatrpa.admin.v1.LocalAdmin.ListPromotionOrigins (automatrpa.admin.v1.ListPromotionOriginsRequest) returns (automatrpa.admin.v1.PromotionOrigins)
+rpc automatrpa.admin.v1.LocalAdmin.PinPromotionOrigin (automatrpa.admin.v1.PinPromotionOriginRequest) returns (automatrpa.admin.v1.PromotionOriginInfo)
+rpc automatrpa.admin.v1.LocalAdmin.UnpinPromotionKey (automatrpa.admin.v1.UnpinPromotionKeyRequest) returns (automatrpa.admin.v1.UnpinPromotionKeyResponse)

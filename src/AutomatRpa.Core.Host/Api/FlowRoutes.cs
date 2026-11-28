@@ -73,6 +73,7 @@ public static class FlowRoutes
         ["GET /flows/{flowId}/versions"] = Identity.Permissions.DefinitionRead,
         ["POST /flows/{flowId}/versions"] = Identity.Permissions.IdeUse,
         ["PUT /flows/{flowId}/active-version"] = Identity.Permissions.IdeUse,
+        ["POST /flows/{flowId}/revert"] = Identity.Permissions.PromotionApprove,
         ["GET /flow-versions/{versionId}"] = Identity.Permissions.DefinitionRead,
         ["GET /flow-versions/{versionId}/content"] = Identity.Permissions.DefinitionRead,
     };
@@ -95,6 +96,7 @@ public static class FlowRoutes
         api.MapGet("/flows/{flowId}/versions", (HttpContext http, string flowId) => handlers.ListVersions(http, flowId));
         api.MapPost("/flows/{flowId}/versions", Task<IResult> (HttpContext http, string flowId) => handlers.PublishVersion(http, flowId));
         api.MapPut("/flows/{flowId}/active-version", Task<IResult> (HttpContext http, string flowId) => handlers.ActivateVersion(http, flowId));
+        api.MapPost("/flows/{flowId}/revert", (HttpContext http, string flowId) => handlers.Revert(http, flowId));
         api.MapGet("/flow-versions/{versionId}", (HttpContext http, string versionId) => handlers.GetVersion(http, versionId, content: false));
         api.MapGet("/flow-versions/{versionId}/content", (HttpContext http, string versionId) => handlers.GetVersion(http, versionId, content: true));
     }
@@ -739,6 +741,60 @@ public static class FlowRoutes
                 }
 
                 return Json(VersionJson(version, summary: false), publication.Created ? 201 : 200);
+            }
+        }
+
+        /// <summary>POST /flows/{id}/revert (CA-027.5; promotion.approve): reactivates, in one operation, the
+        /// version that was active before the current one, audited with both versions. An optional <c>If-Match</c>
+        /// with the flow's ETag guards against a change in between; a flow with no earlier active version answers
+        /// 409 <c>flow.no_previous_version</c>.</summary>
+        public IResult Revert(HttpContext http, string flowId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            if (Reach(http, caller, flowId, Identity.Permissions.PromotionApprove, "flow.version.revert") is { } unreachable)
+            {
+                return unreachable;
+            }
+
+            long? expected = null;
+            var ifMatch = http.Request.Headers.IfMatch.ToString();
+            if (ifMatch.Length > 0 && ifMatch != "*")
+            {
+                if (!long.TryParse(ifMatch.Trim('"'), NumberStyles.None, CultureInfo.InvariantCulture, out var given))
+                {
+                    return PublicApi.ProblemResult(http, 412, "concurrency.stale", "The flow changed since it was read", null);
+                }
+
+                expected = given;
+            }
+
+            lock (PlatformDatabase.Gate(connection))
+            {
+                using var transaction = PlatformDatabase.BeginShared(connection);
+                var before = queries.Flow(flowId)!;
+                if (expected is { } wanted && wanted != before.Version)
+                {
+                    return PublicApi.ProblemResult(http, 412, "concurrency.stale", "The flow changed since it was read", null);
+                }
+
+                if (new Promotions(connection, services.Clock).Revert(flowId, caller.Username, expected) is not { } reverted)
+                {
+                    return PublicApi.ProblemResult(http, 409, "flow.no_previous_version", "The flow has no earlier active version", null);
+                }
+
+                var flow = queries.Flow(flowId)!;
+                Audit(http, caller, "flow.version.revert", "flow", flow.Id, flow.Key, flow.EnvironmentId, "allowed", new JsonObject
+                {
+                    ["versionId"] = reverted.Reactivated,
+                    ["versionNumber"] = flow.ActiveVersion?.Number,
+                    ["replacedVersionId"] = reverted.Replaced,
+                    ["replacedVersionNumber"] = before.ActiveVersion?.Number,
+                    ["before"] = before.Version,
+                    ["after"] = flow.Version,
+                });
+                transaction.Commit();
+                http.Response.Headers.ETag = ETag(flow.Version);
+                return Json(FlowJson(flow));
             }
         }
 

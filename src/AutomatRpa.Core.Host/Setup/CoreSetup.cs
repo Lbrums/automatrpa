@@ -40,6 +40,9 @@ public sealed class CoreSetup(string dataDirectory, SqliteConnection connection,
     private readonly InstallationSetup installation = new(connection, trail, clock);
     private readonly LocalUsers users = new(connection, trail, clock);
 
+    /// <summary>The promotion key and the pinned origins (ADR-010), for the local CLI.</summary>
+    public PromotionAdministration Promotion => new(dataDirectory, connection, trail, Current, clock);
+
     /// <summary>The vault file of this installation.</summary>
     public string VaultPath => Path.Combine(dataDirectory, VaultStore.FileName);
 
@@ -110,6 +113,37 @@ public sealed class CoreSetup(string dataDirectory, SqliteConnection connection,
             values.SetAuditRetention(current.Id, days, actor.Label);
             trail.Append(new AuditEntry(actor.Kind, actor.Id, actor.Label, "audit.retention_set", "installation", current.Id, current.Name, null, actor.Source, "allowed",
                 null, new System.Text.Json.Nodes.JsonObject { ["before_days"] = before, ["days"] = days }.ToJsonString()));
+            tx.Commit();
+        }
+    }
+
+    /// <summary>Whether the requester of a promotion may approve it (RF-027, DEC-27).</summary>
+    /// <exception cref="InvalidOperationException">The installation is not set up.</exception>
+    public bool SelfApproval()
+    {
+        lock (PlatformDatabase.Gate(connection))
+        {
+            var current = installation.Current() ?? throw new InvalidOperationException("the installation is not set up");
+            return new ConfigValues(connection, clock).SelfApprovalAllowed(current.Id);
+        }
+    }
+
+    /// <summary>Allows or refuses self-approval of a promotion for the local CLI, audited with the previous and the
+    /// new value (RF-027, DEC-27, DEC-53): only the server's administrator decides it, never a role of the
+    /// application.</summary>
+    /// <exception cref="InvalidOperationException">The installation is not set up.</exception>
+    public void SetSelfApproval(bool allowed, AuditActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var tx = PlatformDatabase.BeginShared(connection);
+            var current = installation.Current() ?? throw new InvalidOperationException("the installation is not set up");
+            var values = new ConfigValues(connection, clock);
+            var before = values.SelfApprovalAllowed(current.Id);
+            values.SetSelfApproval(current.Id, allowed, actor.Label);
+            trail.Append(new AuditEntry(actor.Kind, actor.Id, actor.Label, "promotion.self_approval_set", "installation", current.Id, current.Name, null, actor.Source,
+                "allowed", null, new System.Text.Json.Nodes.JsonObject { ["before"] = before, ["allowed"] = allowed }.ToJsonString()));
             tx.Commit();
         }
     }

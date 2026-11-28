@@ -41,9 +41,10 @@ public static class AdminCommands
           automatrpa agent revoke <agent id>
           automatrpa mode set mixed --admin <user name>
           automatrpa audit retention [--days <30 or more> | --keep-all]
+          automatrpa promotion self-approval [--allow | --refuse]
           automatrpa directory show | clear
           automatrpa directory set --host <domain controller>... [--port 636] --base-dn <DN> --domain <UPN suffix>
-        """ + "\n" + SetupCommands.Help + CatalogCommands.Help + """
+        """ + "\n" + SetupCommands.Help + CatalogCommands.Help + PromotionCommands.Help + """
           (on Windows: [--admin-pipe <name>] [--core-service <name>], an elevated terminal;
            on Linux, for development: [--admin-socket <path>])
         """;
@@ -107,15 +108,19 @@ public static class AdminCommands
             ["audit", "retention", "--days", var days] when uint.TryParse(days, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) =>
                 client => AuditRetention(client, parsed, output),
             ["audit", "retention", "--keep-all"] => client => AuditRetention(client, 0, output),
+            ["promotion", "self-approval"] => client => SelfApproval(client, null, output),
+            ["promotion", "self-approval", "--allow"] => client => SelfApproval(client, true, output),
+            ["promotion", "self-approval", "--refuse"] => client => SelfApproval(client, false, output),
             ["directory", "show"] => client => Directory(client, null, output),
             ["directory", "clear"] => client => Directory(client, new DirectorySettings(), output),
             ["directory", "set", .. var options] when DirectoryOptions(options) is { } settings => client => Directory(client, settings, output),
             ["mode", "set", "--admin", var administrator, var mode] => client => ChangeMode(client, mode, administrator, output),
-            var other => SetupCommands.TryParse(other, input, output, error) ?? CatalogCommands.TryParse(other, output, error),
+            var other => SetupCommands.TryParse(other, input, output, error) ?? CatalogCommands.TryParse(other, output, error)
+                ?? PromotionCommands.TryParse(other, service, output, error),
         };
         if (command is null)
         {
-            return args is ["admin" or "vault" or "agent" or "mode" or "audit" or "directory", ..] ? Program.Usage : null;
+            return args is ["admin" or "vault" or "agent" or "mode" or "audit" or "directory" or "promotion", ..] ? Program.Usage : null;
         }
 
         return OperatingSystem.IsWindows()
@@ -271,6 +276,18 @@ public static class AdminCommands
         return Program.Ok;
     }
 
+    /// <summary>Shows, allows or refuses self-approval of a promotion (RF-027, DEC-27, DEC-53).</summary>
+    private static async Task<int> SelfApproval(LocalAdmin.LocalAdminClient client, bool? allowed, TextWriter output)
+    {
+        var setting = allowed is null
+            ? await client.GetSelfApprovalAsync(new GetSelfApprovalRequest(), Deadline()).ConfigureAwait(false)
+            : await client.SetSelfApprovalAsync(new SelfApproval { Allowed = allowed.Value }, Deadline()).ConfigureAwait(false);
+        output.WriteLine(setting.Allowed
+            ? "the requester of a promotion may approve it (recorded and flagged); refusing it is recommended in production"
+            : "the requester of a promotion may not approve it");
+        return Program.Ok;
+    }
+
     /// <summary>The settings of <c>directory set</c>, or null when an option is missing, repeated or unknown.</summary>
     private static DirectorySettings? DirectoryOptions(string[] options)
     {
@@ -336,7 +353,7 @@ public static class AdminCommands
         }
     }
 
-    private static CallOptions Deadline() => new(deadline: DateTime.UtcNow.AddSeconds(30));
+    internal static CallOptions Deadline() => new(deadline: DateTime.UtcNow.AddSeconds(30));
 
     /// <summary>A channel whose connections go to the pipe <paramref name="pipe"/> only when its server is the
     /// expected process (<see cref="AdminPipe.ConnectAsync"/>).</summary>

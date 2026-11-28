@@ -182,6 +182,31 @@ public sealed class ConfigValues(SqliteConnection connection, TimeProvider clock
         command.ExecuteNonQuery();
     }
 
+    /// <summary>The setting that turns self-approval of a promotion off, for the installation (RF-027, DEC-27).</summary>
+    public const string SelfApprovalKey = "promotion.self_approval";
+
+    /// <summary>Whether the requester of a promotion may approve it (DEC-27): yes unless the local CLI turned it off
+    /// (the provisional default of RF-027).</summary>
+    public bool SelfApprovalAllowed(string installationId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(installationId);
+        using var command = Command("SELECT value FROM settings WHERE scope_id = @scope AND key = @key;", ("@scope", installationId), ("@key", SelfApprovalKey));
+        return command.ExecuteScalar() as string != "false";
+    }
+
+    /// <summary>Allows or refuses self-approval of a promotion, in the caller's transaction (RF-027, DEC-27).</summary>
+    public void SetSelfApproval(string installationId, bool allowed, string by)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(installationId);
+        using var command = Command("""
+            INSERT INTO settings (scope_id, key, value, updated_by, updated_at) VALUES (@scope, @key, @value, @by, @at)
+            ON CONFLICT (scope_id, key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at,
+              version = version + 1;
+            """, ("@scope", installationId), ("@key", SelfApprovalKey), ("@value", allowed ? "true" : "false"), ("@by", by),
+            ("@at", clock.GetUtcNow().ToUnixTimeMilliseconds()));
+        command.ExecuteNonQuery();
+    }
+
     /// <summary>The key of the directory settings in <c>settings</c>, scoped to the installation.</summary>
     public const string DirectoryKey = "identity.directory";
 
