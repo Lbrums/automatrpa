@@ -10,7 +10,8 @@ namespace AutomatRpa.Agent.Tests;
 
 /// <summary>The conformance suite of the step contract (RF-004, ADR-007 Part 2, DEC-89; step-contract.md section
 /// 4): the same sequences, run by the real <see cref="StepProcessLauncher"/>, against a step written with the
-/// Python SDK (CA-004.1) and against a minimal step that speaks the contract by hand, without any SDK (CA-004.2).
+/// Python SDK (CA-004.1), against a minimal step that speaks the contract by hand, without any SDK, and against a
+/// minimal step in another language, JavaScript on Node.js, also without any SDK (CA-004.2).
 /// A new SDK passes when a step written with it passes every case here.</summary>
 public abstract class StepConformanceTests : IDisposable
 {
@@ -18,6 +19,15 @@ public abstract class StepConformanceTests : IDisposable
 
     private readonly string root = Directory.CreateTempSubdirectory("arp-conformance-").FullName;
     private readonly StepLogs logs = new();
+
+    /// <summary>The attempts' root folder of the suite.</summary>
+    private protected string Root => root;
+
+    /// <summary>What the launcher wrote to the attempts' logs.</summary>
+    private protected StepLogs Logs => logs;
+
+    /// <summary>A dispatch of the suite, with its fake credential.</summary>
+    private protected static Dispatch NewDispatch(JsonObject inputs) => Dispatch(inputs);
 
     /// <summary>The step file under test, in the test output's <c>Steps</c> folder.</summary>
     protected abstract string StepFile { get; }
@@ -41,7 +51,7 @@ public abstract class StepConformanceTests : IDisposable
         ? new AutomatRpa.Platform.Windows.JobObjectStepHost() : new PlainStepHost();
 
     private StepProcessLauncher Launcher(IStepHost? host = null) =>
-        new(new PythonFixture(StepFile), root, logs, TimeProvider.System, host ?? NativeHost());
+        new(StepFile.EndsWith(".js", StringComparison.Ordinal) ? new NodeFixture(StepFile) : new PythonFixture(StepFile), root, logs, TimeProvider.System, host ?? NativeHost());
 
     private static Dispatch Dispatch(JsonObject inputs, uint timeoutMs = 120000, uint heartbeatTimeoutMs = 60000)
     {
@@ -269,11 +279,49 @@ public sealed class MinimalStepConformanceTests : StepConformanceTests
     protected override string StepFile => "minimal_step.py";
 }
 
+/// <summary>CA-004.2: a minimal step in another language, without any SDK, passes the same suite, with no change to
+/// the core or the agent.</summary>
+public sealed class JavaScriptStepConformanceTests : StepConformanceTests
+{
+    protected override string StepFile => "minimal_step.js";
+
+    [Fact]
+    public async Task CA_004_2_a_minimal_step_in_another_language_without_sdk_passes_the_suite_unchanged()
+    {
+        // The agent's own launcher and contract, untouched: only the program differs. The other cases of this
+        // class run the whole suite on the same step.
+        var launcher = new StepProcessLauncher(new NodeFixture(StepFile), Root, Logs, TimeProvider.System, new PlainStepHost());
+        var process = await launcher.StartAsync(NewDispatch(new JsonObject { ["mode"] = "echo" }), TestContext.Current.CancellationToken);
+        var outcome = await process.Completion.WaitAsync(TimeSpan.FromSeconds(150), TestContext.Current.CancellationToken);
+
+        Assert.Equal(Outcome.Succeeded, outcome.Outcome);
+        Assert.Equal("hello", (string?)JsonNode.Parse(outcome.OutputsJson)!["echo"]);
+        Assert.Contains("Stdout:Info:a plain stdout line", Logs.All(), StringComparison.Ordinal);
+    }
+}
+
+/// <summary>Node.js of the machine, run on a JavaScript fixture step: no SDK and no package, only the step contract.
+/// </summary>
+internal sealed class NodeFixture(string stepFile) : IStepProgramResolver
+{
+    private static readonly string Node = PythonFixture.Find("node");
+
+    public StepProgram Resolve(Dispatch dispatch) =>
+        new(Node, [Path.Combine(AppContext.BaseDirectory, "Steps", stepFile)]);
+}
+
 /// <summary>The Python of the machine, run on a fixture step: the test environment's stand-in for the catalog
 /// interpreter (RF-024). <c>-I</c> keeps the environment and the user's site packages out.</summary>
 internal sealed class PythonFixture(string stepFile) : IStepProgramResolver
 {
     private static readonly string Python = new[] { "python3", "python" }.First(Exists);
+
+    /// <summary>The full path of a program on the PATH, so the step needs no PATH of its own.</summary>
+    internal static string Find(string name) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator)
+            .SelectMany(d => new[] { Path.Combine(d, name + ".exe"), Path.Combine(d, name) })
+            .FirstOrDefault(f => File.Exists(f) && !Directory.Exists(f))
+            ?? throw new InvalidOperationException($"{name} is not on the PATH: the conformance suite needs it");
 
     public StepProgram Resolve(Dispatch dispatch) =>
         new(Python, ["-I", Path.Combine(AppContext.BaseDirectory, "Steps", stepFile)]);
