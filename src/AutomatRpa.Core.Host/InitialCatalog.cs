@@ -56,6 +56,7 @@ public static class InitialCatalog
                 files.TryAdd(path, bytes);
             }
 
+            var refused = false;
             foreach (var environment in environments)
             {
                 try
@@ -66,9 +67,20 @@ public static class InitialCatalog
                 {
                     log($"{name}@{version} exists in environment {environment} with another content: the installed one stays (versions never change)");
                 }
+                catch (AutomatRpa.Core.Catalog.Libraries.CatalogRefusedException missing)
+                {
+                    // A standard step type waits for its libraries: it is published at a start after an administrator
+                    // homologates them (RF-024, CA-024.2).
+                    log($"{name}@{version} is not published: the catalog lacks {string.Join(", ", missing.Missing)}");
+                    refused = true;
+                    break;
+                }
             }
 
-            published.Add($"{name}@{version}");
+            if (!refused)
+            {
+                published.Add($"{name}@{version}");
+            }
         }
 
         return published;

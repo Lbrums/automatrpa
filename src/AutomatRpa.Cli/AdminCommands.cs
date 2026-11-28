@@ -39,7 +39,7 @@ public static class AdminCommands
           automatrpa vault rotate-master-key
           automatrpa agent enrollment-code --environment <name>
           automatrpa agent revoke <agent id>
-        """ + "\n" + SetupCommands.Help + """
+        """ + "\n" + SetupCommands.Help + CatalogCommands.Help + """
           (on Windows: [--admin-pipe <name>] [--core-service <name>], an elevated terminal;
            on Linux, for development: [--admin-socket <path>])
         """;
@@ -98,7 +98,7 @@ public static class AdminCommands
             ["vault", "rotate-master-key"] => client => RotateMasterKey(client, output),
             ["agent", "enrollment-code", "--environment", var environment] => client => EnrollmentCode(client, environment, output, error),
             ["agent", "revoke", var agentId] when !agentId.StartsWith("--", StringComparison.Ordinal) => client => Revoke(client, agentId, output),
-            var other => SetupCommands.TryParse(other, input, output, error),
+            var other => SetupCommands.TryParse(other, input, output, error) ?? CatalogCommands.TryParse(other, output, error),
         };
         if (command is null)
         {

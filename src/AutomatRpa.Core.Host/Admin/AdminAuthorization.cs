@@ -54,6 +54,32 @@ public sealed class AdminAuthorization(IAdminCallerSource callers, AdminAudit au
         }
     }
 
+    /// <inheritdoc />
+    public override async Task<TResponse> ClientStreamingServerHandler<TRequest, TResponse>(
+        IAsyncStreamReader<TRequest> requestStream, ServerCallContext context, ClientStreamingServerMethod<TRequest, TResponse> continuation)
+    {
+        ArgumentNullException.ThrowIfNull(continuation);
+        var (caller, action) = Authorize(context);
+        try
+        {
+            var response = await continuation(requestStream, context).ConfigureAwait(false);
+            audit.Record(caller, action, "allowed");
+            return response;
+        }
+        catch (Exception error)
+        {
+            audit.Record(caller, action, "failed", Code(error));
+            Unexpected(action, error);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public override Task DuplexStreamingServerHandler<TRequest, TResponse>(
+        IAsyncStreamReader<TRequest> requestStream, IServerStreamWriter<TResponse> responseStream, ServerCallContext context, DuplexStreamingServerMethod<TRequest, TResponse> continuation) =>
+        // No method of the channel is duplex: one that appears is refused rather than run unauthorized.
+        throw new RpcException(new Grpc.Core.Status(StatusCode.Unimplemented, "duplex calls are not served"));
+
     /// <summary>admin. and the method name in snake case: <c>RotateMasterKey</c> becomes
     /// <c>admin.rotate_master_key</c>.</summary>
     public static string Action(string method)

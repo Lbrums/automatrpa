@@ -3,6 +3,7 @@ using System.Security.Cryptography.X509Certificates;
 using AutomatRpa.Abstractions;
 using AutomatRpa.Core.Audit;
 using AutomatRpa.Core.Catalog;
+using AutomatRpa.Core.Catalog.Libraries;
 using AutomatRpa.Core.Configuration;
 using AutomatRpa.Core.Host.Admin;
 using AutomatRpa.Core.Host.Setup;
@@ -137,9 +138,12 @@ public sealed class CoreRuntime : IAsyncDisposable
         certificates = options.CertificateStore ?? new CoreCertificateStore(options.DataDirectory);
         var setupConnection = Open();
         Setup = new CoreSetup(options.DataDirectory, setupConnection, new AuditTrail(setupConnection, clock), certificates, protectors, clock);
+        var catalogConnection = Open();
+        Libraries = new LibraryCatalog(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock);
         context = new LocalAdminContext(options.ProductVersion, null, options.Maintenance)
         {
             Setup = Setup,
+            Catalog = Libraries,
             Configured = _ => StartOperationAsync(),
             Log = options.Log.WriteLine,
         };
@@ -159,6 +163,10 @@ public sealed class CoreRuntime : IAsyncDisposable
 
     /// <summary>The agent channel while the core operates; null otherwise.</summary>
     public AgentChannelService? AgentChannel { get; private set; }
+
+    /// <summary>The homologated library catalog of the installation (RF-024), changed only through the local
+    /// administration channel.</summary>
+    public LibraryCatalog Libraries { get; }
 
     /// <summary>The step type versions of the catalog while the core operates; null otherwise.</summary>
     public StepTypeStore? StepTypes { get; private set; }
@@ -281,7 +289,8 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var hub = new AgentSessionHub(sessions, ledger, new AgentStateHistory(sessions, clock), new RunStoreLogs(sessions, data), options.Sessions, clock, trail);
                 var credentials = new AgentCredentials(sessions, trail, clock);
                 var catalogConnection = Local();
-                var stepTypes = new StepTypeStore(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock);
+                var stepTypes = new StepTypeStore(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock,
+                    new LibraryCatalog(catalogConnection, options.DataDirectory, new AuditTrail(catalogConnection, clock), clock));
                 var channel = new AgentChannelService(hub, call =>
                     call.GetHttpContext().Connection.ClientCertificate is { } client ? CertificateFingerprints.Of(client) : null, credentials, stepTypes,
                     new RunStoreFiles(sessions, data, new AttemptFileLimits

@@ -74,6 +74,14 @@ public sealed class LibraryCatalog(SqliteConnection connection, string dataDirec
     /// the standard step types (DEC-110).</summary>
     public const string DefaultPythonVersion = "3.12";
 
+    /// <summary>A new, empty folder of the data folder for the files of one upload; the caller deletes it.</summary>
+    public string NewUploadFolder()
+    {
+        var folder = System.IO.Path.Combine(dataDirectory, "uploads", "catalog-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
     /// <summary>Where the bytes of an entry are.</summary>
     public string BlobPath(string sha256) => System.IO.Path.Combine(dataDirectory, "blobs", "sha256", sha256[..2], sha256);
 
