@@ -70,9 +70,22 @@ service LocalAdmin {
   // default). Setting it is audited; fewer than 30 days is INVALID_ARGUMENT. FAILED_PRECONDITION before the setup.
   rpc GetAuditRetention(GetAuditRetentionRequest) returns (AuditRetention);
   rpc SetAuditRetention(AuditRetention) returns (AuditRetention);
+  // The Active Directory people log in with, over LDAPS (RF-019, DEC-36, DEC-137); no credential is kept.
+  rpc GetDirectory(GetDirectoryRequest) returns (DirectorySettings);
+  rpc SetDirectory(DirectorySettings) returns (DirectorySettings);
 }
 
 message GetAuditRetentionRequest {}
+
+message GetDirectoryRequest {}
+
+// No hosts: no directory (local accounts only).
+message DirectorySettings {
+  repeated string hosts = 1;
+  uint32 port = 2;
+  string base_dn = 3;
+  string domain = 4;
+}
 
 message AuditRetention {
   uint32 days = 1;

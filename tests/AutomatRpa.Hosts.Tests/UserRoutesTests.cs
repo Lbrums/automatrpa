@@ -65,7 +65,7 @@ public sealed partial class UserRoutesTests : IAsyncDisposable
 
     /// <summary>Starts an installation, mixed by default, with the product's routes: the first administrator
     /// <c>root.admin</c> (Administrator in every environment, by the initial setup) and a folder in each environment.</summary>
-    private async Task Start(string mode = "mixed")
+    private async Task Start(string mode = "mixed", IDirectory? people = null)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the Unix socket is the Linux development transport of the administration channel");
         core = await CoreRuntime.StartAsync(new CoreOptions(Data, "1.2.3-test")
@@ -74,6 +74,7 @@ public sealed partial class UserRoutesTests : IAsyncDisposable
             ApiEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
             AdminSocket = Socket,
             AdminCallers = new FixedCallers(new AdminCaller("FAKE\\admin", "S-1-5-21-1-2-3-500", "interactive", 77, 1, true, true, false, false)),
+            Directory = people,
         }, cancellation: TestContext.Current.CancellationToken);
         using (var output = new StringWriter())
         using (var error = new StringWriter())

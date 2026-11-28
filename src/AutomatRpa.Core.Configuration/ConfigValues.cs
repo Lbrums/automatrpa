@@ -16,6 +16,38 @@ namespace AutomatRpa.Core.Configuration;
 /// <param name="Version">Grows at every write.</param>
 public sealed record ConfigValue(string EnvironmentId, string Name, string ValueJson, string? Description, string UpdatedBy, long UpdatedAt, long Version);
 
+/// <summary>The Active Directory people log in with (RF-019, DEC-36, DEC-137): domain controllers reached over
+/// LDAPS only, the naming context searched and the domain a bare login name belongs to.</summary>
+/// <param name="Hosts">Domain controllers, tried in order: host names or addresses, never URLs.</param>
+/// <param name="Port">The LDAPS port, 636 by default.</param>
+/// <param name="BaseDn">Where people are searched, for example <c>DC=corp,DC=example</c>.</param>
+/// <param name="Domain">The UPN suffix of a bare login name, for example <c>corp.example</c>.</param>
+public sealed record DirectorySettings(IReadOnlyList<string> Hosts, int Port, string BaseDn, string Domain)
+{
+    /// <summary>Why the settings are not valid, or null.</summary>
+    public string? Problem()
+    {
+        if (Hosts is not { Count: > 0 and <= 10 } || Hosts.Any(h => h is not { Length: > 0 and <= 253 } || h.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or ':'))))
+        {
+            return "hosts lists 1 to 10 domain controllers by name or address";
+        }
+
+        if (Port is < 1 or > 65535)
+        {
+            return "the port is from 1 to 65535";
+        }
+
+        if (BaseDn is not { Length: > 2 and <= 512 } || !BaseDn.Contains('=', StringComparison.Ordinal) || BaseDn.Any(char.IsControl))
+        {
+            return "the base DN is a distinguished name such as DC=corp,DC=example";
+        }
+
+        return Domain is { Length: > 0 and <= 253 } && Domain.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-')
+            ? null
+            : "the domain is a DNS name such as corp.example";
+    }
+}
+
 /// <summary><see cref="IConfigValues"/> and its administration over <c>config_values</c> (RF-010, CA-010.6), and
 /// <see cref="IRetentionSettings"/> over <c>settings</c> (DEC-79). Reads and writes in the caller's shared
 /// transaction when one is open; the caller audits a write in that transaction.</summary>
@@ -147,6 +179,48 @@ public sealed class ConfigValues(SqliteConnection connection, TimeProvider clock
                   version = version + 1;
                 """, ("@scope", installationId), ("@key", AuditRetentionKey), ("@value", days.Value.ToString(CultureInfo.InvariantCulture)), ("@by", by),
                 ("@at", clock.GetUtcNow().ToUnixTimeMilliseconds()));
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>The key of the directory settings in <c>settings</c>, scoped to the installation.</summary>
+    public const string DirectoryKey = "identity.directory";
+
+    /// <summary>The Active Directory settings, or null when people log in only with local accounts.</summary>
+    public DirectorySettings? Directory(string installationId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(installationId);
+        using var command = Command("SELECT value FROM settings WHERE scope_id = @scope AND key = @key;", ("@scope", installationId), ("@key", DirectoryKey));
+        if (command.ExecuteScalar() is not string text || JsonNode.Parse(text) is not JsonObject json)
+        {
+            return null;
+        }
+
+        return new DirectorySettings([.. (json["hosts"] as JsonArray ?? []).Select(h => (string)h!)], (int)json["port"]!, (string)json["baseDn"]!, (string)json["domain"]!);
+    }
+
+    /// <summary>Sets the directory, or removes it with null, in the caller's transaction.</summary>
+    /// <exception cref="ArgumentException">The settings are not valid.</exception>
+    public void SetDirectory(string installationId, DirectorySettings? settings, string by)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(installationId);
+        if (settings?.Problem() is { } problem)
+        {
+            throw new ArgumentException(problem, nameof(settings));
+        }
+
+        using var command = settings is null
+            ? Command("DELETE FROM settings WHERE scope_id = @scope AND key = @key;", ("@scope", installationId), ("@key", DirectoryKey))
+            : Command("""
+                INSERT INTO settings (scope_id, key, value, updated_by, updated_at) VALUES (@scope, @key, @value, @by, @at)
+                ON CONFLICT (scope_id, key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at,
+                  version = version + 1;
+                """, ("@scope", installationId), ("@key", DirectoryKey), ("@value", new JsonObject
+            {
+                ["hosts"] = new JsonArray([.. settings.Hosts.Select(h => (JsonNode)h)]),
+                ["port"] = settings.Port,
+                ["baseDn"] = settings.BaseDn,
+                ["domain"] = settings.Domain,
+            }.ToJsonString()), ("@by", by), ("@at", clock.GetUtcNow().ToUnixTimeMilliseconds()));
         command.ExecuteNonQuery();
     }
 

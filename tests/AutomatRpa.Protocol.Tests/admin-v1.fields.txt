@@ -114,3 +114,9 @@ rpc automatrpa.admin.v1.LocalAdmin.ChangeMode (automatrpa.admin.v1.ChangeModeReq
 field automatrpa.admin.v1.AuditRetention.days = 1 : uint32
 rpc automatrpa.admin.v1.LocalAdmin.GetAuditRetention (automatrpa.admin.v1.GetAuditRetentionRequest) returns (automatrpa.admin.v1.AuditRetention)
 rpc automatrpa.admin.v1.LocalAdmin.SetAuditRetention (automatrpa.admin.v1.AuditRetention) returns (automatrpa.admin.v1.AuditRetention)
+field automatrpa.admin.v1.DirectorySettings.base_dn = 3 : string
+field automatrpa.admin.v1.DirectorySettings.domain = 4 : string
+field automatrpa.admin.v1.DirectorySettings.hosts = 1 : repeated string
+field automatrpa.admin.v1.DirectorySettings.port = 2 : uint32
+rpc automatrpa.admin.v1.LocalAdmin.GetDirectory (automatrpa.admin.v1.GetDirectoryRequest) returns (automatrpa.admin.v1.DirectorySettings)
+rpc automatrpa.admin.v1.LocalAdmin.SetDirectory (automatrpa.admin.v1.DirectorySettings) returns (automatrpa.admin.v1.DirectorySettings)

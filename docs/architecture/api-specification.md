@@ -160,9 +160,9 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `DELETE /tokens/{id}` | Revogar um token (efeito imediato) | `users.manage`; o dono, o próprio | CA-019.4 | |
 | `GET, POST /users`; `GET, PATCH /users/{id}` | Contas locais e do AD. No M3 só `GET, POST /users` e `GET /users/{id}`, de contas locais; `PATCH` e as contas do AD vêm depois (nota abaixo) | `users.manage` | RF-019 | ✔ (M3) |
 | `POST /users/{id}/unlock`, `/password-reset` | Desbloquear conta; redefinir senha | `users.manage` | CA-019.3 | |
-| `GET, POST /service-accounts`; `GET, PATCH, DELETE /service-accounts/{id}` | Contas de serviço | `users.manage` | RF-019 | |
-| `GET, POST /service-accounts/{id}/tokens` | Tokens com escopo e validade; o valor aparece só na criação | `users.manage` | RF-017, CA-019.5 | |
-| `GET, POST /role-grants`; `DELETE /role-grants/{id}` | Concessões por ambiente e pasta, a pessoas ou a grupos do AD. No M3 só a pessoas (nota abaixo) | `users.manage` | RF-019, DEC-37 | ✔ (M3) |
+| `GET, POST /service-accounts`; `GET, PATCH, DELETE /service-accounts/{id}` | Contas de serviço; desativar ou remover recusa os tokens na requisição seguinte (DEC-136) | `users.manage` | RF-019, DEC-136 | ✔ |
+| `GET, POST /service-accounts/{id}/tokens`; `DELETE /service-accounts/{id}/tokens/{tokenId}` | Tokens com escopo e validade de até 366 dias; o valor aparece só na criação; a revogação tem efeito imediato (DEC-136) | `users.manage` | RF-017, CA-017.4, CA-019.4, CA-019.5, DEC-136 | ✔ |
+| `GET, POST /role-grants`; `DELETE /role-grants/{id}` | Concessões por ambiente e pasta, a pessoas (`userId`) ou a grupos do AD (`groupSid`, DEC-137) | `users.manage` | RF-019, DEC-37, DEC-137 | ✔ |
 | `GET /directory/groups` | Buscar grupos do AD para conceder papéis | `users.manage` | DEC-36 | |
 | `GET, POST /folders`; `PATCH, DELETE /folders/{id}` | Pastas (leitura: `history.view`); no M3 só a leitura `GET /folders` (DEC-117) | `settings.manage` | DEC-37 | |
 

@@ -60,6 +60,10 @@ public sealed record CoreOptions(string DataDirectory, string ProductVersion)
     /// <summary>The limits of the browser sessions and the login (RF-019).</summary>
     public Identity.AuthenticationPolicy SessionLimits { get; init; } = new();
 
+    /// <summary>The directory people log in with; by default Active Directory over LDAPS as the local CLI set it
+    /// (DEC-137). Tests give a fake one.</summary>
+    public Identity.IDirectory? Directory { get; init; }
+
     /// <summary>On Linux, for development: the Unix socket of the local administration channel.</summary>
     public string? AdminSocket { get; init; }
 
@@ -461,9 +465,21 @@ public sealed class CoreRuntime : IAsyncDisposable
         try
         {
             var connection = Open();
-            var authentication = new Identity.LocalAuthentication(connection, new AuditTrail(connection, clock), clock, options.SessionLimits);
+            var authentication = new Identity.LocalAuthentication(connection, new AuditTrail(connection, clock), clock, options.SessionLimits)
+            {
+                Directory = options.Directory ?? new Setup.LdapsDirectory(() =>
+                {
+                    lock (PlatformDatabase.Gate(connection))
+                    {
+                        return Setup.Current() is { } installation ? new ConfigValues(connection, clock).Directory(installation.Id) : null;
+                    }
+                }),
+            };
             var context = new Api.PublicApiContext(options.ProductVersion, authentication, new Identity.RoleGrants(connection), Setup.Current, options.Maintenance,
-                options.WebRoot);
+                options.WebRoot)
+            {
+                ServiceAccounts = new Identity.ServiceAccounts(connection, new AuditTrail(connection, clock), clock),
+            };
             api = await Api.PublicApi.StartAsync(options.ApiEndpoint, certificate, context, ApiRoutes ?? ProductRoutes()).ConfigureAwait(false);
             serverCertificates.Add(certificate);
             var listening = api.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
@@ -532,9 +548,11 @@ public sealed class CoreRuntime : IAsyncDisposable
         var schedules = new Api.ScheduleRouteServices(scheduleConnection, Setup.Current, clock) { Calendars = new Calendars(scheduleConnection, clock) };
         var catalog = new Api.CatalogRouteServices(Open(), Setup.Current, options.DataDirectory, clock);
         var auditing = new Api.AuditRouteServices(Open(), Setup.Current, clock);
+        var serviceAccounts = new Api.ServiceAccountRouteServices(Open(), Setup.Current, clock);
         return group =>
         {
             Api.AuditRoutes.Map(group, auditing);
+            Api.ServiceAccountRoutes.Map(group, serviceAccounts);
             Api.CatalogRoutes.Map(group, catalog);
             Api.RunRoutes.Map(group, runs);
             Api.FlowRoutes.Map(group, flows);

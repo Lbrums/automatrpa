@@ -96,6 +96,9 @@ public static class Permissions
         ["auditor"] = new HashSet<string>(StringComparer.Ordinal) { HistoryView, AuditRead },
     };
 
+    /// <summary>The only permissions a service account's token may carry (Q-AP.6, DEC-80).</summary>
+    public static IReadOnlySet<string> TokenPermissions { get; } = new HashSet<string>(StringComparer.Ordinal) { RunTrigger, HistoryView, DataView, MetricsRead };
+
     /// <summary>Permissions a Developer holds only in a development environment (RF-019, RF-026).</summary>
     private static readonly HashSet<string> DevelopmentOnly = new(StringComparer.Ordinal) { IdeUse, RunTrigger, RunControl };
 
@@ -107,14 +110,29 @@ public static class Permissions
     /// <param name="folderId">The folder of the resource, or null for a resource of the environment itself.</param>
     /// <param name="triggeredByCaller">For <c>run.control</c>: whether the caller triggered the run. A Developer
     /// controls only the runs it triggered, in development (Q-AP.3).</param>
-    public static bool Allows(IEnumerable<RoleGrant> roles, string permission, string environmentId, string? folderId = null, bool triggeredByCaller = false)
+    /// <param name="flowId">The flow of the resource, when it belongs to one. A token's scope on one flow
+    /// (CA-017.4) covers only a check that names that flow; a check without one never matches it.</param>
+    public static bool Allows(IEnumerable<RoleGrant> roles, string permission, string environmentId, string? folderId = null, bool triggeredByCaller = false,
+        string? flowId = null)
     {
         ArgumentNullException.ThrowIfNull(roles);
         ArgumentException.ThrowIfNullOrWhiteSpace(permission);
         foreach (var grant in roles)
         {
-            if (grant.EnvironmentId != environmentId || (grant.FolderId is not null && grant.FolderId != folderId))
+            if (grant.EnvironmentId != environmentId || (grant.FolderId is not null && grant.FolderId != folderId)
+                || (grant.FlowId is not null && grant.FlowId != flowId))
             {
+                continue;
+            }
+
+            // A token's scope gives its one permission (Q-AP.6, CA-019.5).
+            if (grant.Role.StartsWith(RoleGrant.ScopePrefix, StringComparison.Ordinal))
+            {
+                if (TokenPermissions.Contains(permission) && grant.Role.AsSpan(RoleGrant.ScopePrefix.Length).SequenceEqual(permission))
+                {
+                    return true;
+                }
+
                 continue;
             }
 
@@ -137,6 +155,15 @@ public static class Permissions
 
     /// <summary>Whether the caller sees anything of <paramref name="environmentId"/> in <paramref name="folderId"/>:
     /// a resource outside the caller's reach answers 404, not 403 (API specification, section 2.4).</summary>
-    public static bool Sees(IEnumerable<RoleGrant> roles, string environmentId, string? folderId = null) =>
-        Allows(roles, HistoryView, environmentId, folderId);
+    /// <param name="roles">The caller's grants.</param>
+    /// <param name="environmentId">The environment of the resource.</param>
+    /// <param name="folderId">The folder of the resource.</param>
+    /// <param name="flowId">The flow of the resource: a token scoped to one flow sees that flow with any of its
+    /// permissions, so a token that only triggers it is told 403, not 404, for what it may not read.</param>
+    public static bool Sees(IEnumerable<RoleGrant> roles, string environmentId, string? folderId = null, string? flowId = null)
+    {
+        ArgumentNullException.ThrowIfNull(roles);
+        return Allows(roles, HistoryView, environmentId, folderId, flowId: flowId)
+            || roles.Any(g => g.Role.StartsWith(RoleGrant.ScopePrefix, StringComparison.Ordinal) && Allows([g], g.Role[RoleGrant.ScopePrefix.Length..], environmentId, folderId, flowId: flowId));
+    }
 }

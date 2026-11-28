@@ -1095,6 +1095,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/service-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Service accounts of the installation
+         * @description RF-019, DEC-136. Every service account, by name. The caller needs `users.manage` on the whole of some
+         *     environment. A service account has no role: each of its tokens carries its own scope.
+         */
+        get: operations["listServiceAccounts"];
+        put?: never;
+        /**
+         * Create a service account for an external system
+         * @description RF-017, RF-019, DEC-136. The name has 2 to 64 lowercase letters, digits, dots, dashes and underscores; a
+         *     name in use answers 409 `service_account.exists`.
+         */
+        post: operations["createServiceAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/service-accounts/{accountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        /** One service account */
+        get: operations["getServiceAccount"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove the account and every token of it
+         * @description DEC-136. The caller needs `users.manage` in every environment the account's active tokens reach.
+         */
+        delete: operations["deleteServiceAccount"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the description or disable and enable the account
+         * @description DEC-136. A disabled account's tokens are refused from the next request on (CA-019.4). The caller needs
+         *     `users.manage` in every environment the account's active tokens reach.
+         */
+        patch: operations["updateServiceAccount"];
+        trace?: never;
+    };
+    "/service-accounts/{accountId}/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        /** The tokens of an account, revoked ones included, never their values */
+        get: operations["listServiceAccountTokens"];
+        put?: never;
+        /**
+         * Issue a token with a scope and an expiry; its value appears only in this answer
+         * @description RF-017, CA-017.4, CA-019.5, Q-AP.6, DEC-136. Each scope entry gives one of `run.trigger`, `history.view`,
+         *     `data.view` or `metrics.read` in one environment, on one flow (`flowId`), one folder (`folderId`) or, with
+         *     neither, the whole environment; the caller needs `users.manage` on the whole of each environment named. The
+         *     token expires within 366 days. The value has the form `arp_<prefix>_<secret>`; the core keeps only the
+         *     prefix and the SHA-256 of the secret, and the audit record keeps the scope, never the value.
+         */
+        post: operations["createServiceAccountToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/service-accounts/{accountId}/tokens/{tokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+                tokenId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a token, with immediate effect
+         * @description CA-019.4, DEC-136. The next request with the token answers 401, and an open event or log stream of it ends
+         *     at its next check. The caller needs `users.manage` in every environment of the token's scope. Revoking a
+         *     revoked token answers 204 again.
+         */
+        delete: operations["revokeServiceAccountToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/session": {
         parameters: {
             query?: never;
@@ -1108,7 +1214,9 @@ export interface paths {
         /**
          * Log in and open a browser session
          * @description Sets the session cookie. Repeated failures lock the account (CA-019.3). The first administrator cannot be
-         *     created here (CA-019.6).
+         *     created here (CA-019.6). A name that is not a local account logs in through the Active Directory over LDAPS
+         *     when the local CLI set one (DEC-137); with the directory down it answers 503 `auth.directory_unavailable`,
+         *     and local accounts keep logging in (CA-019.9).
          */
         post: operations["createSession"];
         /** Log out */
@@ -1929,6 +2037,10 @@ export interface components {
             name?: string;
             productVersion: string;
         };
+        IssuedServiceToken: components["schemas"]["ServiceToken"] & {
+            /** @description arp_<prefix>_<secret>; shown only here. */
+            value: string;
+        };
         Liveness: {
             /** @enum {string} */
             status: "ok";
@@ -1985,6 +2097,10 @@ export interface components {
             /** @description Flows of the environment that may write it. */
             writers?: string[];
         };
+        /**
+         * @description Exactly one of `userId` (a person) and `groupSid` (a directory group, DEC-137: its members hold the role from
+         *     their next login, CA-019.8).
+         */
         NewRoleGrant: {
             /** @description Required in mixed mode; implied otherwise. */
             environment?: components["schemas"]["EnvironmentName"];
@@ -1993,9 +2109,20 @@ export interface components {
              * @description Omitted or null: the whole environment.
              */
             folderId?: string | null;
+            groupSid?: string;
             role: components["schemas"]["Role"];
             /** Format: uuid */
-            userId: string;
+            userId?: string;
+        };
+        NewServiceAccount: {
+            description?: string | null;
+            name: string;
+        };
+        NewServiceToken: {
+            /** Format: date-time */
+            expiresAt: string;
+            name: string;
+            scopes: components["schemas"]["TokenScope"][];
         };
         NewUser: {
             /**
@@ -2088,7 +2215,10 @@ export interface components {
         };
         /** @enum {string} */
         Role: "administrator" | "developer" | "approver" | "operator" | "reader" | "auditor";
-        /** @description A role of a person in an environment and, optionally, one folder of it (RF-019, DEC-37). */
+        /**
+         * @description A role of a person, or of a directory group (DEC-36, DEC-137), in an environment and, optionally, one folder
+         *     of it (RF-019, DEC-37). Exactly one of `userId` and `groupSid` is set.
+         */
         RoleGrant: {
             environment: components["schemas"]["EnvironmentName"];
             /**
@@ -2100,11 +2230,13 @@ export interface components {
             grantedAt: string;
             /** @description The id of the user who granted it, or the operating-system user of the initial setup. */
             grantedBy: string;
+            /** @description The SID of the directory group, for a grant to a group. */
+            groupSid?: string | null;
             /** Format: uuid */
             id: string;
             role: components["schemas"]["Role"];
             /** Format: uuid */
-            userId: string;
+            userId: string | null;
         };
         RoleGrantList: {
             items: components["schemas"]["RoleGrant"][];
@@ -2349,6 +2481,46 @@ export interface components {
         SecretValue: {
             [key: string]: unknown;
         };
+        ServiceAccount: {
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            description?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "active" | "disabled";
+            /** Format: int64 */
+            version: number;
+        };
+        ServiceAccountChange: {
+            description?: string | null;
+            /** @enum {string} */
+            status?: "active" | "disabled";
+        };
+        ServiceAccountList: {
+            items: components["schemas"]["ServiceAccount"][];
+        };
+        ServiceToken: {
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            lastUsedAt?: string | null;
+            name: string;
+            prefix: string;
+            /** Format: date-time */
+            revokedAt?: string | null;
+            scopes: components["schemas"]["TokenScope"][];
+        };
+        ServiceTokenList: {
+            items: components["schemas"]["ServiceToken"][];
+        };
         Session: {
             csrfToken: string;
             /** Format: date-time */
@@ -2515,6 +2687,15 @@ export interface components {
         };
         StepTypeVersionSummaryList: {
             items: components["schemas"]["StepTypeVersionSummary"][];
+        };
+        TokenScope: {
+            environment: components["schemas"]["EnvironmentName"];
+            /** Format: uuid */
+            flowId?: string | null;
+            /** Format: uuid */
+            folderId?: string | null;
+            /** @enum {string} */
+            permission: "run.trigger" | "history.view" | "data.view" | "metrics.read";
         };
         /** @enum {string} */
         TriggerKind: "manual" | "schedule" | "api" | "subflow" | "retry_run" | "ide";
@@ -4952,6 +5133,275 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             412: components["responses"]["PreconditionFailed"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listServiceAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceAccountList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createServiceAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewServiceAccount"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceAccount"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getServiceAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account, with its version in `ETag`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceAccount"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    deleteServiceAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    updateServiceAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceAccountChange"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceAccount"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listServiceAccountTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tokens, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceTokenList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createServiceAccountToken: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewServiceToken"];
+            };
+        };
+        responses: {
+            /** @description Issued, with its value, which is never shown again. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedServiceToken"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    revokeServiceAccountToken: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                accountId: string;
+                tokenId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };

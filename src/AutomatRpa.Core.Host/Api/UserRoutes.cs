@@ -346,14 +346,17 @@ public static class UserRoutes
                 return Denied(http, caller, "role_grant.create", null, null, null);
             }
 
-            if (Text(body, "userId") is not { } userId || Text(body, "role") is not { } role)
+            var groupSid = Text(body, "groupSid");
+            var person = Text(body, "userId");
+            if ((person is null) == (groupSid is null) || Text(body, "role") is not { } role)
             {
-                return Invalid(http, "userId and role are required");
+                return Invalid(http, "role and exactly one of userId and groupSid are required");
             }
 
-            if (!IsId(userId))
+            var userId = person ?? string.Empty;
+            if (groupSid is null ? !IsId(userId) : !DirectorySid(groupSid))
             {
-                return Invalid(http, "userId is a user id");
+                return Invalid(http, groupSid is null ? "userId is a user id" : "groupSid is the SID of a directory group (S-1-...)");
             }
 
             if (!LocalUsers.Roles.Contains(role, StringComparer.Ordinal))
@@ -386,7 +389,7 @@ public static class UserRoutes
             {
                 if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.UsersManage, environment.Id))
                 {
-                    return Denied(http, caller, "role_grant.create", "user", userId, environment.Id);
+                    return Denied(http, caller, "role_grant.create", groupSid is null ? "user" : "directory_group", groupSid ?? userId, environment.Id);
                 }
 
                 using var transaction = PlatformDatabase.BeginShared(connection);
@@ -407,12 +410,32 @@ public static class UserRoutes
                     return grants.Find(earlier) is { } replayed ? Replay(http, GrantJson(replayed), null) : NotFound(http);
                 }
 
-                if (users.Find(userId) is not { } user)
+                if (folderId is not null && folders.Find(folderId)?.EnvironmentId != environment.Id)
                 {
                     return NotFound(http);
                 }
 
-                if (folderId is not null && folders.Find(folderId)?.EnvironmentId != environment.Id)
+                // A grant to a directory group: its members hold the role from their next login (DEC-36, CA-019.8).
+                if (groupSid is not null)
+                {
+                    if (grants.GroupExists(groupSid, role, environment.Id, folderId))
+                    {
+                        return PublicApi.ProblemResult(http, 409, "role_grant.exists", "The group already holds this role here", null);
+                    }
+
+                    var forGroup = grants.CreateForGroup(groupSid, role, environment.Id, folderId, caller.UserId, services.Clock.GetUtcNow());
+                    if (claim is not null)
+                    {
+                        keys.Record(claim, "role_grant", forGroup.Id, transaction);
+                    }
+
+                    Audit(http, caller, "role_grant.create", "role_grant", forGroup.Id, $"{groupSid}:{role}", environment.Id, "allowed", GrantDetail(forGroup));
+                    transaction.Commit();
+                    http.Response.Headers.Location = $"{PublicApi.Prefix}/role-grants/{forGroup.Id}";
+                    return Json(GrantJson(forGroup), 201);
+                }
+
+                if (users.Find(userId) is not { } user)
                 {
                     return NotFound(http);
                 }
@@ -459,7 +482,7 @@ public static class UserRoutes
                     return NotFound(http);
                 }
 
-                var user = users.Find(grant.UserId);
+                var user = grant.UserId is { } owner ? users.Find(owner) : null;
                 if (grant is { Role: "administrator", FolderId: null } && user is { Status: "active" } && grants.EnvironmentAdministrators(grant.EnvironmentId) <= 1)
                 {
                     return PublicApi.ProblemResult(http, 409, "role_grant.last_administrator",
@@ -471,7 +494,7 @@ public static class UserRoutes
                     return NotFound(http);
                 }
 
-                Audit(http, caller, "role_grant.delete", "role_grant", grant.Id, $"{user?.Username ?? grant.UserId}:{grant.Role}", grant.EnvironmentId, "allowed",
+                Audit(http, caller, "role_grant.delete", "role_grant", grant.Id, $"{user?.Username ?? grant.UserId ?? grant.GroupSid}:{grant.Role}", grant.EnvironmentId, "allowed",
                     GrantDetail(grant));
                 transaction.Commit();
                 return Results.NoContent();
@@ -480,6 +503,10 @@ public static class UserRoutes
 
         /// <summary>Whether <paramref name="text"/> is an id of the API: a UUID in its 36-character form (API
         /// specification, section 2.1). Anything else is refused before it reaches a query or the audit trail.</summary>
+        private static bool DirectorySid(string text) =>
+            text is { Length: > 6 and <= 184 } && text.StartsWith("S-1-", StringComparison.Ordinal) && text[4..].All(c => char.IsAsciiDigit(c) || c == '-')
+            && !text.EndsWith('-') && !text.Contains("--", StringComparison.Ordinal);
+
         private static bool IsId(string? text) => text is { Length: 36 } && Guid.TryParseExact(text, "D", out _);
 
         /// <summary>The environments where the caller holds <c>users.manage</c> on the whole environment.</summary>
@@ -510,6 +537,7 @@ public static class UserRoutes
         private JsonObject GrantDetail(RoleGrantRecord grant) => new()
         {
             ["userId"] = grant.UserId,
+            ["groupSid"] = grant.GroupSid,
             ["role"] = grant.Role,
             ["environment"] = EnvironmentName(grant.EnvironmentId),
             ["folderId"] = grant.FolderId,
@@ -532,6 +560,7 @@ public static class UserRoutes
         {
             ["id"] = grant.Id,
             ["userId"] = grant.UserId,
+            ["groupSid"] = grant.GroupSid,
             ["role"] = grant.Role,
             ["environment"] = EnvironmentName(grant.EnvironmentId),
             ["folderId"] = grant.FolderId,
@@ -643,8 +672,6 @@ public static class UserRoutes
             return Json(resource);
         }
 
-        /// <summary>Refuses the caller without <c>users.manage</c>: 403, audited as <c>authorization.denied</c> with
-        /// the refused route action in the detail (API specification, section 2.4, rules 4 and 5; api-security.md).</summary>
         /// <summary>A write to the installation: refused and audited (CA-026.4).</summary>
         public IResult ModeLocalOnly(HttpContext http)
         {
@@ -661,6 +688,8 @@ public static class UserRoutes
                 "An administrator of the server runs 'automatrpa mode set' (RF-026)");
         }
 
+        /// <summary>Refuses the caller without <c>users.manage</c>: 403, audited as <c>authorization.denied</c> with
+        /// the refused route action in the detail (API specification, section 2.4, rules 4 and 5; api-security.md).</summary>
         private IResult Denied(HttpContext http, ApiPrincipal caller, string action, string? targetKind, string? targetId, string? environmentId)
         {
             lock (PlatformDatabase.Gate(connection))

@@ -297,12 +297,12 @@ public static partial class RunRoutes
             lock (Gate)
             {
                 flow = queries.Flow(flowId, keyEnvironment, key);
-                if (flow is null || !Identity.Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId))
+                if (flow is null || !Identity.Permissions.Sees(caller.Roles, flow.EnvironmentId, flow.FolderId, flow.Id))
                 {
                     return NotFound(http);
                 }
 
-                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.RunTrigger, flow.EnvironmentId, flow.FolderId))
+                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.RunTrigger, flow.EnvironmentId, flow.FolderId, flowId: flow.Id))
                 {
                     return PublicApi.ProblemResult(http, 403, "permission.denied", "Permission denied", "run.trigger is required");
                 }
@@ -330,7 +330,7 @@ public static partial class RunRoutes
 
             var request = new RunRequest(flow.EnvironmentId, flow.Id, version.Id,
                 (priority ?? flow.DefaultPriority) switch { "high" => RunPriority.High, "low" => RunPriority.Low, _ => RunPriority.Normal },
-                caller.CsrfToken is null ? TriggerKind.Api : TriggerKind.Manual, caller.Username, RunParameters.Hash(parameters), parameters, caller.UserId);
+                caller.CsrfToken is null ? TriggerKind.Api : TriggerKind.Manual, caller.Username, RunParameters.Hash(parameters), parameters, caller.PersonId);
             var claim = idempotencyKey.Length == 0
                 ? null
                 : new IdempotencyClaim($"user:{caller.UserId}:runs.create", idempotencyKey, "sha256:" + Hex(Encoding.UTF8.GetBytes(body.ToJsonString())),
@@ -403,7 +403,7 @@ public static partial class RunRoutes
                     return NotFound(http);
                 }
 
-                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.RunControl, run.EnvironmentId, run.FolderId, run.TriggeredByUserId == caller.UserId))
+                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.RunControl, run.EnvironmentId, run.FolderId, run.TriggeredByUserId == caller.PersonId, run.FlowId))
                 {
                     return PublicApi.ProblemResult(http, 403, "permission.denied", "Permission denied", "run.control is required");
                 }
@@ -437,7 +437,7 @@ public static partial class RunRoutes
                     return NotFound(http);
                 }
 
-                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.RunControl, run.EnvironmentId, run.FolderId, run.TriggeredByUserId == caller.UserId))
+                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.RunControl, run.EnvironmentId, run.FolderId, run.TriggeredByUserId == caller.PersonId, run.FlowId))
                 {
                     return PublicApi.ProblemResult(http, 403, "permission.denied", "Permission denied", "run.control is required");
                 }
@@ -496,7 +496,7 @@ public static partial class RunRoutes
             var caller = ApiCaller.Of(http)!;
             lock (Gate)
             {
-                if (queries.Attempt(attemptId) is not { } place || !Identity.Permissions.Sees(caller.Roles, place.EnvironmentId, place.FolderId))
+                if (queries.Attempt(attemptId) is not { } place || !Identity.Permissions.Sees(caller.Roles, place.EnvironmentId, place.FolderId, place.FlowId))
                 {
                     return NotFound(http);
                 }
@@ -608,7 +608,7 @@ public static partial class RunRoutes
                     {
                         revalidate = DateTime.UtcNow + options.Revalidate;
                         var renewed = Revalidate(http, context);
-                        if (renewed is null || !Visible(renewed, place!.EnvironmentId, place.FolderId, Identity.Permissions.DataView))
+                        if (renewed is null || !Visible(renewed, place!.EnvironmentId, place.FolderId, Identity.Permissions.DataView, place.FlowId))
                         {
                             await stream.EventAsync(null, "session-expired", "{}").ConfigureAwait(false);
                             return;
@@ -776,7 +776,13 @@ public static partial class RunRoutes
             AuthenticatedCredential? credential;
             if (authorization.StartsWith("Bearer ", StringComparison.Ordinal))
             {
-                credential = context.Authentication.PersonToken(authorization["Bearer ".Length..].Trim());
+                var token = authorization["Bearer ".Length..].Trim();
+                credential = context.Authentication.PersonToken(token);
+                // A service account's stream ends at once when its token is revoked (CA-019.4).
+                if (credential is null && context.ServiceAccounts?.Authenticate(token) is { } service)
+                {
+                    return new ApiPrincipal(service.AccountId, service.Name, service.Name, service.Scopes, null, service.ExpiresAt, "service_account");
+                }
             }
             else
             {
@@ -891,7 +897,7 @@ public static partial class RunRoutes
 
         private static IResult? ArtifactRefusal(HttpContext http, ApiPrincipal caller, RunView run)
         {
-            if (!Visible(caller, run.EnvironmentId, run.FolderId, Identity.Permissions.DataView))
+            if (!Visible(caller, run.EnvironmentId, run.FolderId, Identity.Permissions.DataView, run.FlowId))
             {
                 return PublicApi.ProblemResult(http, 403, "permission.denied", "Permission denied", "data.view is required");
             }
@@ -958,10 +964,10 @@ public static partial class RunRoutes
         // ----- helpers -----
 
         private RunView? Visible(ApiPrincipal caller, string runId) =>
-            queries.Run(runId) is { } run && Identity.Permissions.Sees(caller.Roles, run.EnvironmentId, run.FolderId) ? run : null;
+            queries.Run(runId) is { } run && Identity.Permissions.Sees(caller.Roles, run.EnvironmentId, run.FolderId, run.FlowId) ? run : null;
 
-        private static bool Visible(ApiPrincipal caller, string environmentId, string folderId, string permission) =>
-            Identity.Permissions.Allows(caller.Roles, permission, environmentId, folderId);
+        private static bool Visible(ApiPrincipal caller, string environmentId, string folderId, string permission, string? flowId) =>
+            Identity.Permissions.Allows(caller.Roles, permission, environmentId, folderId, flowId: flowId);
 
         private IResult? LogPlace(HttpContext http, string attemptId, out AttemptPlace? place)
         {
@@ -971,12 +977,12 @@ public static partial class RunRoutes
                 place = queries.Attempt(attemptId);
             }
 
-            if (place is null || !Identity.Permissions.Sees(caller.Roles, place.EnvironmentId, place.FolderId))
+            if (place is null || !Identity.Permissions.Sees(caller.Roles, place.EnvironmentId, place.FolderId, place.FlowId))
             {
                 return NotFound(http);
             }
 
-            if (!Visible(caller, place.EnvironmentId, place.FolderId, Identity.Permissions.DataView))
+            if (!Visible(caller, place.EnvironmentId, place.FolderId, Identity.Permissions.DataView, place.FlowId))
             {
                 return PublicApi.ProblemResult(http, 403, "permission.denied", "Permission denied", "data.view is required");
             }

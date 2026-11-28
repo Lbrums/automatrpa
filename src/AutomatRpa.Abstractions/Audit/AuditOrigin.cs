@@ -6,7 +6,9 @@ namespace AutomatRpa.Abstractions.Audit;
 /// <param name="Source"><c>ui</c> for the browser's session, <c>api</c> for a bearer token or a client without
 /// one.</param>
 /// <param name="Address">The client's network address, or null when the transport has none.</param>
-public sealed record AuditOrigin(string Source, string? Address)
+/// <param name="ServiceAccountId">The service account whose token authenticated the request, or null: a record
+/// of a request that names this id as a user names it as a service account.</param>
+public sealed record AuditOrigin(string Source, string? Address, string? ServiceAccountId = null)
 {
     private static readonly AsyncLocal<AuditOrigin?> Ambient = new();
 

@@ -8,6 +8,7 @@
     <!-- Kestrel and gRPC for the local administration channel (ADR-013): the packages of ADR-007, no new dependency. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="System.DirectoryServices.Protocols" />
     <InternalsVisibleTo Include="AutomatRpa.Hosts.Tests" />
     <ProjectReference Include="..\AutomatRpa.Protocol\AutomatRpa.Protocol.csproj" />
     <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />

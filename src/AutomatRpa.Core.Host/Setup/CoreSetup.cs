@@ -114,6 +114,44 @@ public sealed class CoreSetup(string dataDirectory, SqliteConnection connection,
         }
     }
 
+    /// <summary>The Active Directory people log in with, or null (DEC-36, DEC-137).</summary>
+    /// <exception cref="InvalidOperationException">The installation is not set up.</exception>
+    public DirectorySettings? Directory()
+    {
+        lock (PlatformDatabase.Gate(connection))
+        {
+            var current = installation.Current() ?? throw new InvalidOperationException("the installation is not set up");
+            return new ConfigValues(connection, clock).Directory(current.Id);
+        }
+    }
+
+    /// <summary>Sets or removes the directory for the local CLI, audited as <c>directory.set</c> with the previous
+    /// and the new settings (RF-019, RF-020, DEC-137). The settings hold no credential.</summary>
+    /// <exception cref="ArgumentException">The settings are not valid.</exception>
+    /// <exception cref="InvalidOperationException">The installation is not set up.</exception>
+    public void SetDirectory(DirectorySettings? settings, AuditActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var tx = PlatformDatabase.BeginShared(connection);
+            var current = installation.Current() ?? throw new InvalidOperationException("the installation is not set up");
+            var values = new ConfigValues(connection, clock);
+            var before = values.Directory(current.Id);
+            values.SetDirectory(current.Id, settings, actor.Label);
+            static System.Text.Json.Nodes.JsonNode? Json(DirectorySettings? d) => d is null ? null : new System.Text.Json.Nodes.JsonObject
+            {
+                ["hosts"] = new System.Text.Json.Nodes.JsonArray([.. d.Hosts.Select(h => (System.Text.Json.Nodes.JsonNode)h)]),
+                ["port"] = d.Port,
+                ["baseDn"] = d.BaseDn,
+                ["domain"] = d.Domain,
+            };
+            trail.Append(new AuditEntry(actor.Kind, actor.Id, actor.Label, "directory.set", "installation", current.Id, current.Name, null, actor.Source, "allowed",
+                null, new System.Text.Json.Nodes.JsonObject { ["before"] = Json(before), ["after"] = Json(settings) }.ToJsonString()));
+            tx.Commit();
+        }
+    }
+
     /// <summary>The fingerprint of the stored TLS key, or null when no certificate is stored.</summary>
     public string? TlsKeyFingerprint()
     {

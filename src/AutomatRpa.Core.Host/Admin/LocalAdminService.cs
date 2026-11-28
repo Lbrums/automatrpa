@@ -382,6 +382,55 @@ public sealed class LocalAdminService(LocalAdminContext core, ExclusiveCommands 
     }
 
     /// <inheritdoc />
+    public override Task<DirectorySettings> GetDirectory(GetDirectoryRequest request, ServerCallContext context)
+    {
+        try
+        {
+            return Task.FromResult(Message(Setup().Directory()));
+        }
+        catch (InvalidOperationException refused)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, refused.Message));
+        }
+    }
+
+    /// <inheritdoc />
+    public override Task<DirectorySettings> SetDirectory(DirectorySettings request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var setup = Setup();
+        try
+        {
+            setup.SetDirectory(request.Hosts.Count == 0 ? null
+                : new AutomatRpa.Core.Configuration.DirectorySettings([.. request.Hosts], request.Port == 0 ? 636 : checked((int)request.Port), request.BaseDn, request.Domain), Actor(context));
+            return Task.FromResult(Message(setup.Directory()));
+        }
+        catch (Exception invalid) when (invalid is ArgumentException or OverflowException)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.InvalidArgument, invalid.Message));
+        }
+        catch (InvalidOperationException refused)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, refused.Message));
+        }
+    }
+
+    private static DirectorySettings Message(AutomatRpa.Core.Configuration.DirectorySettings? settings)
+    {
+        var message = new DirectorySettings();
+        if (settings is not null)
+        {
+            message.Hosts.AddRange(settings.Hosts);
+            message.Port = (uint)settings.Port;
+            message.BaseDn = settings.BaseDn;
+            message.Domain = settings.Domain;
+        }
+
+        return message;
+    }
+
+    /// <inheritdoc />
     public override Task<RemoveCatalogEntryResponse> RemoveCatalogEntry(RemoveCatalogEntryRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);

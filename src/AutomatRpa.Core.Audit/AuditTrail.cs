@@ -30,6 +30,11 @@ public sealed class AuditTrail(SqliteConnection connection, TimeProvider clock) 
             entry = entry with { Source = origin.Source, SourceAddress = entry.SourceAddress ?? origin.Address };
         }
 
+        if (AuditOrigin.Current is { ServiceAccountId: { } account } && entry.ActorKind == "user" && entry.ActorId == account)
+        {
+            entry = entry with { ActorKind = "service_account" };
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(entry.ActorLabel);
         ArgumentException.ThrowIfNullOrWhiteSpace(entry.Action);
         Check(entry.ActorKind, ActorKinds, nameof(entry.ActorKind));

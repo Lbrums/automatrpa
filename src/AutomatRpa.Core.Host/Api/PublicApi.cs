@@ -26,7 +26,12 @@ namespace AutomatRpa.Core.Host.Api;
 /// <param name="WebRoot">The folder of the built web UI (<c>web/dist</c>), served on the same origin (ADR-008);
 /// null serves none.</param>
 public sealed record PublicApiContext(string ProductVersion, LocalAuthentication Authentication, RoleGrants Roles, Func<Installation?> Installation, bool Maintenance,
-    string? WebRoot = null);
+    string? WebRoot = null)
+{
+    /// <summary>The service accounts whose tokens authenticate external systems (RF-017, CA-019.4); null where
+    /// the host serves none.</summary>
+    public ServiceAccounts? ServiceAccounts { get; init; }
+}
 
 /// <summary>The authenticated caller of a request: the person, its roles now, and the CSRF token of a browser
 /// session (null for a bearer token).</summary>
@@ -36,7 +41,14 @@ public sealed record PublicApiContext(string ProductVersion, LocalAuthentication
 /// <param name="Roles">The role grants, read for this request.</param>
 /// <param name="CsrfToken">The session's CSRF token; null for a bearer token.</param>
 /// <param name="ExpiresAt">When the credential ends.</param>
-public sealed record ApiPrincipal(string UserId, string Username, string DisplayName, IReadOnlyList<RoleGrant> Roles, string? CsrfToken, DateTimeOffset ExpiresAt);
+/// <param name="Kind"><c>user</c> for a person, <c>service_account</c> for an external system's token, whose
+/// <paramref name="Roles"/> are the token's scope (CA-019.5) and whose <paramref name="UserId"/> is the account's id.</param>
+public sealed record ApiPrincipal(string UserId, string Username, string DisplayName, IReadOnlyList<RoleGrant> Roles, string? CsrfToken, DateTimeOffset ExpiresAt,
+    string Kind = "user")
+{
+    /// <summary>The person's user id, or null for a service account (a run it triggers names no person).</summary>
+    public string? PersonId => Kind == "user" ? UserId : null;
+}
 
 /// <summary>Marks an endpoint that answers without a credential: only the liveness and the login (API
 /// specification, section 2.3; RNF-002).</summary>
@@ -178,13 +190,25 @@ public static partial class PublicApi
                 if (authorization.StartsWith("Bearer ", StringComparison.Ordinal))
                 {
                     // CLI and external systems: no cookie, so no CSRF (Q-AP.12).
-                    if (context.Authentication.PersonToken(authorization["Bearer ".Length..].Trim()) is not { } bearer)
+                    var token = authorization["Bearer ".Length..].Trim();
+                    if (context.Authentication.PersonToken(token) is { } bearer)
+                    {
+                        ApiCaller.Set(http, Principal(bearer, context));
+                    }
+                    else if (context.ServiceAccounts?.Authenticate(token) is { } service)
+                    {
+                        // A service account has no role: its token's scope is all it may do (CA-019.5), and its
+                        // records name it as a service account (RF-020).
+                        ApiCaller.Set(http, new ApiPrincipal(service.AccountId, service.Name, service.Name, service.Scopes, null, service.ExpiresAt, "service_account"));
+                        using var account = AuditOrigin.Enter((AuditOrigin.Current ?? new AuditOrigin("api", null)) with { ServiceAccountId = service.AccountId });
+                        await Continue(http, next).ConfigureAwait(false);
+                        return;
+                    }
+                    else
                     {
                         await Problem(http, 401, "auth.invalid_credentials", "Authentication required", null).ConfigureAwait(false);
                         return;
                     }
-
-                    ApiCaller.Set(http, Principal(bearer, context));
                 }
                 else
                 {
@@ -208,13 +232,7 @@ public static partial class PublicApi
                 }
             }
 
-            if (http.GetEndpoint() is null)
-            {
-                await Problem(http, 404, "resource.not_found", "Not found", null).ConfigureAwait(false);
-                return;
-            }
-
-            await next(http).ConfigureAwait(false);
+            await Continue(http, next).ConfigureAwait(false);
         });
 
         var api = app.MapGroup(Prefix);
@@ -273,9 +291,13 @@ public static partial class PublicApi
 
         if (result.User is null)
         {
-            return result.Error == "auth.account_locked"
-                ? ProblemResult(http, 423, "auth.account_locked", "The account is locked", null)
-                : ProblemResult(http, 401, "auth.invalid_credentials", "Invalid user name or password", null);
+            return result.Error switch
+            {
+                "auth.account_locked" => ProblemResult(http, 423, "auth.account_locked", "The account is locked", null),
+                // The directory did not answer (CA-019.9): local accounts keep logging in.
+                "auth.directory_unavailable" => ProblemResult(http, 503, "auth.directory_unavailable", "The directory is unavailable", null),
+                _ => ProblemResult(http, 401, "auth.invalid_credentials", "Invalid user name or password", null),
+            };
         }
 
         http.Response.Cookies.Append(CookieName, result.Credential!, CookieOptions(null));
@@ -305,9 +327,13 @@ public static partial class PublicApi
 
         if (result.User is null)
         {
-            return result.Error == "auth.account_locked"
-                ? ProblemResult(http, 423, "auth.account_locked", "The account is locked", null)
-                : ProblemResult(http, 401, "auth.invalid_credentials", "Invalid user name or password", null);
+            return result.Error switch
+            {
+                "auth.account_locked" => ProblemResult(http, 423, "auth.account_locked", "The account is locked", null),
+                // The directory did not answer (CA-019.9): local accounts keep logging in.
+                "auth.directory_unavailable" => ProblemResult(http, 503, "auth.directory_unavailable", "The directory is unavailable", null),
+                _ => ProblemResult(http, 401, "auth.invalid_credentials", "Invalid user name or password", null),
+            };
         }
 
         return Results.Json(new
@@ -335,6 +361,17 @@ public static partial class PublicApi
         return username is null || password is null || username.Length > 64 || password.Length > PasswordHasher.MaximumLength
             ? (null, null)
             : (username, password);
+    }
+
+    private static async Task Continue(HttpContext http, RequestDelegate next)
+    {
+        if (http.GetEndpoint() is null)
+        {
+            await Problem(http, 404, "resource.not_found", "Not found", null).ConfigureAwait(false);
+            return;
+        }
+
+        await next(http).ConfigureAwait(false);
     }
 
     private static CookieOptions CookieOptions(DateTimeOffset? expires) => new()
