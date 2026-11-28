@@ -205,6 +205,30 @@ public sealed class ScheduleStore(SqliteConnection connection, TimeProvider cloc
         command.ExecuteNonQuery();
     }
 
+    /// <summary>The calendars the active schedules use (RF-022).</summary>
+    internal IReadOnlyList<string> CalendarsInUse()
+    {
+        using var command = Command("SELECT DISTINCT calendar_id FROM schedules WHERE status = 'active' AND calendar_id IS NOT NULL ORDER BY calendar_id;");
+        using var reader = command.ExecuteReader();
+        var list = new List<string>();
+        while (reader.Read())
+        {
+            list.Add(reader.GetString(0));
+        }
+
+        return list;
+    }
+
+    /// <summary>The active schedules of <paramref name="calendarId"/> whose next fire is after <paramref name="now"/>.</summary>
+    internal IReadOnlyList<ScheduleRecord> Upcoming(string calendarId, long now)
+    {
+        using var command = Command($"""
+            SELECT {Columns} FROM schedules
+            WHERE status = 'active' AND calendar_id = @calendar AND next_fire_at IS NOT NULL AND next_fire_at > @now ORDER BY id;
+            """, ("@calendar", calendarId), ("@now", now));
+        return ReadAll(command);
+    }
+
     /// <summary>Moves the next fire of an active schedule from <paramref name="expectedNext"/> to
     /// <paramref name="nextFireAt"/>, with the latest handled time; false when the schedule changed meanwhile
     /// (another version, paused, deleted or another next fire).</summary>

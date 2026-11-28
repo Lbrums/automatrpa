@@ -153,6 +153,36 @@ public sealed partial class FlowRoutesTests
     }
 
     [Fact]
+    public async Task CA_016_2_a_reader_that_forces_an_action_the_interface_hides_is_refused_by_the_api_and_audited()
+    {
+        await Start();
+        var flowId = ScheduledFlow(folderA, "hidden");
+        var id = (string)(await Send(await As("operator"), HttpMethod.Post, "schedules", NewSchedule(flowId))).Body!["id"]!;
+        var reader = await As("reader");
+
+        // The operation screens hide these actions from a Reader (RF-016); calling them directly changes nothing.
+        var forced = new (HttpMethod Method, string Path, object? Body)[]
+        {
+            (HttpMethod.Post, "schedules", NewSchedule(flowId)),
+            (HttpMethod.Post, $"schedules/{id}/pause", null),
+            (HttpMethod.Delete, $"schedules/{id}", null),
+            (HttpMethod.Post, "calendars?environment=development", new { name = "forced" }),
+            (HttpMethod.Put, $"flows/{flowId}/notifications", new { rules = Array.Empty<object>() }),
+            (HttpMethod.Put, "settings/notifications/mail", new { host = "smtp.fake.example", port = 465, tls = "implicit", sender = "a@fake.example", runLinkBase = "https://x.example" }),
+        };
+        foreach (var (method, path, body) in forced)
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await Send(reader, method, path, body)).Status);
+        }
+
+        Assert.Equal(forced.Length, Audit("authorization.denied").Count(a => a.Result == "denied" && a.Actor == "reader"));
+        Assert.Equal("active", (string?)(await Send(reader, HttpMethod.Get, $"schedules/{id}")).Body!["status"]);
+        Assert.Equal(["schedule.create"], Audit("schedule.").Select(a => a.Action));
+        Assert.Empty(Audit("calendar."));
+        Assert.Empty(Audit("settings."));
+    }
+
+    [Fact]
     public async Task CA_010_1_a_schedule_is_refused_when_its_rule_zone_calendar_or_parameters_do_not_fit()
     {
         await Start();

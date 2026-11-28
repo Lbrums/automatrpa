@@ -88,6 +88,7 @@ public sealed class Scheduler(
     private readonly ScheduleRules rules = new(calendars);
     private readonly SchedulerOptions limits = options ?? new SchedulerOptions();
     private readonly Dictionary<string, (long Version, DateTimeOffset RetryAt, string Problem)> blocked = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> calendarVersions = new(StringComparer.Ordinal);
 
     /// <summary>One pass: handles the due schedules.</summary>
     /// <returns>The nominal times recorded in the pass.</returns>
@@ -106,6 +107,7 @@ public sealed class Scheduler(
                 }
             }
 
+            Recalculate(now);
             while (handled < limits.MaxSchedulesPerPass)
             {
                 var due = store.Due(now.ToUnixTimeMilliseconds(), blocked.Keys, Math.Min(50, limits.MaxSchedulesPerPass - handled));
@@ -123,6 +125,48 @@ public sealed class Scheduler(
         }
 
         return recorded;
+    }
+
+    /// <summary>CA-022.4: when a calendar changed since the last pass (or the scheduler started), the upcoming next
+    /// fires of its schedules are computed again from now, so a new holiday moves them at once. A time already due is
+    /// left to <see cref="Handle"/>. The calendar version is remembered only after its schedules were all handled.</summary>
+    private void Recalculate(DateTimeOffset now)
+    {
+        if (calendars is null)
+        {
+            return;
+        }
+
+        var nowMs = now.ToUnixTimeMilliseconds();
+        foreach (var calendarId in store.CalendarsInUse())
+        {
+            if (calendars.ById(calendarId) is not { } calendar
+                || (calendarVersions.TryGetValue(calendarId, out var known) && known == calendar.Version))
+            {
+                continue;
+            }
+
+            using (var transaction = PlatformDatabase.BeginShared(connection))
+            {
+                foreach (var schedule in store.Upcoming(calendarId, nowMs))
+                {
+                    if (rules.Calculate(schedule).Calculator is not { } calculator)
+                    {
+                        continue;
+                    }
+
+                    var next = calculator.Next(now)?.ToUnixTimeMilliseconds();
+                    if (next != schedule.NextFireAt)
+                    {
+                        store.Advance(schedule.Id, schedule.Version, schedule.NextFireAt!.Value, next, null);
+                    }
+                }
+
+                transaction.Commit();
+            }
+
+            calendarVersions[calendarId] = calendar.Version;
+        }
     }
 
     private int Handle(ScheduleRecord schedule, DateTimeOffset now)

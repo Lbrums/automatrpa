@@ -292,6 +292,43 @@ public sealed class SchedulerTests : IDisposable
     }
 
     [Fact]
+    public void CA_022_4_adding_a_holiday_recalculates_the_next_fires_of_the_schedules_that_use_the_calendar()
+    {
+        database.Execute("INSERT INTO calendars (id, environment_id, name, updated_at) VALUES ('cal-test', 'env-test', 'test', 0);");
+        var calendars = new ChangingCalendars(FakeCalendars.Weekdays("cal-test"));
+        Clock.Now = At("2026-11-05T13:00:00Z");
+        var schedule = Create("""{"daily":{"at":["09:00"]}}""", calendarId: "cal-test", policy: "skip", calendars: calendars);
+        var other = Create("""{"daily":{"at":["09:00"]}}""");
+        var scheduler = NewScheduler(calendars);
+        Assert.Equal(0, scheduler.Pass());
+        Assert.Equal(At("2026-11-06T12:00:00Z").ToUnixTimeMilliseconds(), Read(schedule.Id).NextFireAt);
+
+        // Friday 2026-11-06 becomes a holiday: the next fire shown moves to Monday before any fire happens.
+        calendars.Current = FakeCalendars.Weekdays("cal-test", "2026-11-06") with { Version = 2 };
+        Assert.Equal(0, scheduler.Pass());
+        Assert.Equal(At("2026-11-09T12:00:00Z").ToUnixTimeMilliseconds(), Read(schedule.Id).NextFireAt);
+        Assert.Equal(At("2026-11-06T12:00:00Z").ToUnixTimeMilliseconds(), Read(other.Id).NextFireAt);
+
+        // Removing it moves the fire back; an unchanged version is not read again.
+        calendars.Current = FakeCalendars.Weekdays("cal-test") with { Version = 3 };
+        scheduler.Pass();
+        Assert.Equal(At("2026-11-06T12:00:00Z").ToUnixTimeMilliseconds(), Read(schedule.Id).NextFireAt);
+        calendars.Current = FakeCalendars.Weekdays("cal-test", "2026-11-06") with { Version = 3 };
+        scheduler.Pass();
+        Assert.Equal(At("2026-11-06T12:00:00Z").ToUnixTimeMilliseconds(), Read(schedule.Id).NextFireAt);
+        Assert.Empty(History(schedule.Id));
+    }
+
+    private sealed class ChangingCalendars(BusinessCalendar initial) : IBusinessCalendars
+    {
+        public BusinessCalendar Current { get; set; } = initial;
+
+        public BusinessCalendar? Find(string environmentId, string name) => Current.EnvironmentId == environmentId && Current.Name == name ? Current : null;
+
+        public BusinessCalendar? ById(string calendarId) => Current.Id == calendarId ? Current : null;
+    }
+
+    [Fact]
     public void CA_022_2_a_time_skipped_on_a_non_business_day_is_recorded_when_the_next_fire_happens()
     {
         // Friday 2026-11-06 is a holiday: the daily 09:00 of that day is skipped, and the next fire shown is Monday's.
