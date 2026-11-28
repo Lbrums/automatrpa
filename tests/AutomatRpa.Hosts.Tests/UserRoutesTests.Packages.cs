@@ -123,6 +123,83 @@ public sealed partial class UserRoutesTests
         Assert.Single(Audit("promotion.key_delete"));
     }
 
+    [Fact]
+    public async Task RF_018_the_promotion_trust_changes_only_with_a_valid_key_file_a_p256_key_and_its_fingerprint()
+    {
+        await Start();
+        var admin = await As("root.admin");
+        Assert.Equal("no origin is pinned\n", Local("promotion", "origin", "list").Out.ReplaceLineEndings("\n"));
+        Assert.NotEqual(Cli.Ok, Local("promotion", "key", "export", "--out", Path.Combine(directory, "none.json")).Code);
+        Assert.NotEqual(Cli.Ok, Local("promotion", "origin", "remove-key", "sha256:" + new string('a', 64)).Code);
+        Assert.NotEqual(Cli.Ok, Local("promotion", "origin", "add", "--name", "x", "--key-file", "f").Code);
+        Assert.NotEqual(Cli.Ok, Local("promotion", "origin", "add", "--name", "x", "--name", "y", "--key-file", "f").Code);
+        Assert.NotEqual(Cli.Ok, Local("promotion", "key", "create", "--provider", "hsm").Code);
+
+        // A file that is missing, not JSON, or of another format pins nothing.
+        var file = Path.Combine(directory, "fake-key.json");
+        string Add(string name, string fingerprint) => Local("promotion", "origin", "add", "--name", name, "--key-file", file, "--fingerprint", fingerprint).Err;
+        Assert.Contains("is not a promotion key file", Add("x", "sha256:00"), StringComparison.Ordinal);
+        File.WriteAllText(file, "not json");
+        Assert.Contains("is not a promotion key file", Add("x", "sha256:00"), StringComparison.Ordinal);
+        File.WriteAllText(file, """{"format":"other/v1","installationId":"x","publicKey":""}""");
+        Assert.Contains("of format", Add("x", "sha256:00"), StringComparison.Ordinal);
+
+        // A key that is not ECDSA P-256 is refused by the core even with the right fingerprint.
+        using (var p384 = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP384))
+        {
+            var spki = p384.ExportSubjectPublicKeyInfo();
+            File.WriteAllText(file, new JsonObject
+            {
+                ["format"] = "automatrpa-promotion-key/v1",
+                ["installationId"] = "00000000-0000-7000-8000-0000000000aa",
+                ["publicKey"] = Convert.ToBase64String(spki),
+            }.ToJsonString());
+            Assert.NotEqual(Cli.Ok, Local("promotion", "origin", "add", "--name", "p384", "--key-file", file, "--fingerprint",
+                AutomatRpa.Core.Promotion.PromotionPackage.KeyId(spki)).Code);
+        }
+
+        // Two origins may not share a key, a name or an installation.
+        using var origin = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var publicKey = origin.ExportSubjectPublicKeyInfo();
+        var keyId = AutomatRpa.Core.Promotion.PromotionPackage.KeyId(publicKey);
+        File.WriteAllText(file, new JsonObject
+        {
+            ["format"] = "automatrpa-promotion-key/v1",
+            ["installationId"] = "00000000-0000-7000-8000-0000000000bb",
+            ["publicKey"] = Convert.ToBase64String(publicKey),
+        }.ToJsonString());
+        Assert.Equal(Cli.Ok, Local("promotion", "origin", "add", "--name", "fake-a", "--key-file", file, "--fingerprint", keyId).Code);
+        Assert.NotEqual(Cli.Ok, Local("promotion", "origin", "add", "--name", "fake-b", "--key-file", file, "--fingerprint", keyId).Code);
+        Assert.Single(Audit("promotion.origin_pin"));
+
+        // The administration refuses a fingerprint that is not the key's, and a key the CLI did not create.
+        var promotion = core!.Setup.Promotion;
+        var actor = new AutomatRpa.Abstractions.Audit.AuditActor("os_user", "S-1-5-21-1-2-3-500", "FAKE\\admin", "cli");
+        Assert.Throws<ArgumentException>(() => promotion.Pin("fake-c", "00000000-0000-7000-8000-0000000000cc", publicKey, "sha256:" + new string('0', 64), actor));
+        Assert.Throws<ArgumentException>(() => promotion.Pin("fake-c", "00000000-0000-7000-8000-0000000000cc", [1, 2, 3], keyId, actor));
+        Assert.Throws<ArgumentException>(() => promotion.CreateKey("dev-file", "AutomatRPA-promotion-missing", publicKey, actor));
+        var name = CoreHost::AutomatRpa.Core.Host.Setup.PromotionSigningKeys.NewName(DateTimeOffset.UtcNow);
+        var created = promotion.Keys.CreateDevelopment(name);
+        Assert.Throws<ArgumentException>(() => promotion.CreateKey("dev-file", name, publicKey, actor));
+        var (active, retired) = promotion.CreateKey("dev-file", name, created, actor);
+        Assert.Equal((AutomatRpa.Core.Promotion.PromotionPackage.KeyId(created), (string?)null), (active.KeyId, retired));
+        Assert.False(promotion.Unpin("sha256:" + new string('f', 64), actor));
+        Assert.Equal((string?)active.KeyId, (string?)(await Send(admin, HttpMethod.Get, "promotion/key")).Body!["keyId"]);
+
+        // The routes of a version or an import that is not there.
+        AddUser("dev.reader", ("reader", development, null));
+        AddUser("prod.checker", ("approver", production, null));
+        var checker = await As("prod.checker");
+        Assert.Equal(HttpStatusCode.NotFound, (await Package(admin, Guid.CreateVersion7().ToString())).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Package(admin, "not-an-id")).Status);
+        // The Administrator does not hold promotion.import (separation of duties); an Approver of production does.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Import(admin, "not a zip"u8.ToArray())).Status);
+        var garbage = await Import(checker, "not a zip"u8.ToArray());
+        Assert.Equal("structure", (string?)garbage.Body!["errors"]![0]!["code"]);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(checker, HttpMethod.Post, "promotion-packages?environment=development", "{}")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(await As("dev.reader"), HttpMethod.Get, "promotion/origins")).Status);
+    }
+
     private sealed record Download(HttpStatusCode Status, byte[] Bytes, string Text);
 
     private static async Task<Download> Package(Caller caller, string versionId)
