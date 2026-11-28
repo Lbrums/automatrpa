@@ -1,0 +1,28 @@
+{
+  "manifest_version": 1,
+  "name": "std.files.operation",
+  "version": "1.0.0",
+  "contract_version": 1,
+  "description": "Copy, move, delete or list files, make or extract a ZIP, read or write text in an encoding, or hash a file, inside the attempt directory and the environment's allowed paths (RF-014, CA-014.4, RNF-008)",
+  "runtime": { "language": "python", "version": "3.12" },
+  "entry_point": { "path": "main.py" },
+  "inputs": {
+    "operation": { "type": "string", "required": true, "description": "copy, move, delete, list, zip, unzip, read_text, write_text or hash" },
+    "path": { "type": "string", "required": true, "description": "The file or folder the operation works on; relative paths are in the attempt directory" },
+    "target": { "type": "string", "description": "The destination of copy, move, zip and unzip" },
+    "pattern": { "type": "string", "default": "*", "description": "The names list and zip take, such as *.csv" },
+    "recursive": { "type": "bool", "default": false },
+    "overwrite": { "type": "bool", "default": false },
+    "text": { "type": "string", "description": "What write_text writes" },
+    "encoding": { "type": "string", "default": "utf-8", "description": "utf-8, utf-8-bom, iso-8859-1, windows-1252 or ascii" },
+    "algorithm": { "type": "string", "default": "sha256", "description": "sha256, sha512 or md5 (md5 only to compare with another system)" }
+  },
+  "outputs": {
+    "path": { "type": "string" },
+    "paths": { "type": "list<string>" },
+    "count": { "type": "int" },
+    "text": { "type": "string" },
+    "hash": { "type": "string" },
+    "size_bytes": { "type": "int" }
+  }
+}

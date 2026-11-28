@@ -341,7 +341,7 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var scheduling = new SchedulingLoop(
                     new RunDispatcher(queue, DispatchLimits.InstallerDefault(Environment.ProcessorCount)),
                     new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets, cancel: channel.CancelAsync,
-                        waits: new StepRunWaits(engineConnection)),
+                        waits: new StepRunWaits(engineConnection), config: new ConfigValues(engineConnection, clock)),
                     () => channel.CheckLostAsync(),
                     error => options.Log.WriteLine($"a scheduling pass failed: {error.GetType().Name}: {error.Message}"),
                     () =>

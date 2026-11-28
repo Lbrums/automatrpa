@@ -1,0 +1,39 @@
+{
+  "manifest_version": 1,
+  "name": "std.http.request",
+  "version": "1.0.0",
+  "contract_version": 1,
+  "description": "An HTTP or HTTPS request with headers, authentication and a JSON, form, multipart, text or file body; the answer as outputs or as a file (RF-014)",
+  "runtime": { "language": "python", "version": "3.12" },
+  "entry_point": { "path": "main.py" },
+  "inputs": {
+    "method": { "type": "string", "default": "GET", "description": "GET, POST, PUT, PATCH or DELETE" },
+    "url": { "type": "string", "required": true },
+    "headers": { "type": "object", "description": "Header names and text values" },
+    "query": { "type": "object", "description": "Query parameters added to the url" },
+    "auth": { "type": "string", "default": "none", "description": "none, basic, token or oauth2_client_credentials, with the credential auth" },
+    "json": { "type": "object", "description": "A JSON body" },
+    "form": { "type": "object", "description": "A form body (application/x-www-form-urlencoded)" },
+    "multipart": { "type": "object", "description": "Text fields of a multipart/form-data body" },
+    "multipart_files": { "type": "object", "description": "Field name and path of each file of a multipart body" },
+    "text": { "type": "string", "description": "A text body, sent as UTF-8" },
+    "file": { "type": "string", "description": "Path of a file sent as the body" },
+    "content_type": { "type": "string", "description": "The Content-Type of a text or file body" },
+    "response": { "type": "string", "default": "json", "description": "json, text or file" },
+    "response_file": { "type": "string", "default": "response.bin", "description": "Where the answer goes when response is file, in the attempt directory" },
+    "timeout_ms": { "type": "int", "default": 30000 },
+    "fail_on_status": { "type": "bool", "default": true, "description": "An answer of 400 or more fails the step" },
+    "insecure_skip_tls_verify": { "type": "bool", "default": false, "description": "Accept any TLS certificate. Only with a reason: it logs a warning" }
+  },
+  "outputs": {
+    "status": { "type": "int" },
+    "headers": { "type": "object" },
+    "text": { "type": "string" },
+    "json": { "type": "object" },
+    "items": { "type": "list<object>" },
+    "file": { "type": "artifact" }
+  },
+  "credentials": {
+    "auth": { "kinds": ["username_password", "token", "oauth_client"], "description": "For auth basic, token or oauth2_client_credentials" }
+  }
+}

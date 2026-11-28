@@ -1,4 +1,5 @@
 using AutomatRpa.Abstractions.Audit;
+using AutomatRpa.Abstractions.Environments;
 using AutomatRpa.Abstractions.Runs;
 using AutomatRpa.Abstractions.Secrets;
 using AutomatRpa.Core.Audit;
@@ -139,6 +140,38 @@ public sealed class StepDispatcherTests
         await new StepDispatcher(new FakeEngine(WithCredential(Step(db))), db.Hub, new FakeStepTypes(), new Sent().Send, secrets: secrets).DispatchReadyAsync();
 
         Assert.Empty(secrets.Requests);
+    }
+
+    private sealed class FakeConfig(string? allowed) : IConfigValues
+    {
+        public IReadOnlyDictionary<string, string> Values(string environmentId) =>
+            allowed is null ? new Dictionary<string, string>() : new Dictionary<string, string> { [StepDispatcher.AllowedPathsKey] = allowed };
+    }
+
+    private static readonly string Share = Path.Combine(Path.GetTempPath(), "fake-share");
+
+    public static TheoryData<string?, string[]> AllowedPathValues => new()
+    {
+        { null, [] },
+        { System.Text.Json.JsonSerializer.Serialize(new[] { Share, Path.GetTempPath() }), [Share, Path.GetTempPath()] },
+        // A mistake narrows what the standard steps may touch, never widens it.
+        { System.Text.Json.JsonSerializer.Serialize(new[] { Share, "relative/folder" }), [] },
+        { "\"" + Share.Replace("\\", "\\\\", StringComparison.Ordinal) + "\"", [] },
+        { "[1]", [] },
+        { "not json", [] },
+    };
+
+    [Theory]
+    [MemberData(nameof(AllowedPathValues))]
+    public async Task RF_014_the_dispatch_carries_the_folders_the_environment_allows_the_standard_file_steps(string? configured, string[] expected)
+    {
+        using var db = new SessionDatabase();
+        db.Connect();
+        var sent = new Sent();
+
+        await new StepDispatcher(new FakeEngine(Step(db)), db.Hub, new FakeStepTypes(), sent.Send, config: new FakeConfig(configured)).DispatchReadyAsync();
+
+        Assert.Equal(expected, Assert.Single(sent.Messages).Message.AllowedPaths);
     }
 
     [Fact]

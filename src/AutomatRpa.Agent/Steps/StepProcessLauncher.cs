@@ -459,23 +459,30 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
                 credentials[credential.Name] = value;
             }
 
+            var context = new JsonObject
+            {
+                ["run_id"] = dispatch.RunId,
+                ["step_run_id"] = dispatch.StepRunId,
+                ["attempt_id"] = dispatch.Attempt.AttemptId,
+                ["attempt_number"] = (long)Math.Max(1, dispatch.AttemptNumber),
+                ["step_type"] = dispatch.StepType?.Name ?? string.Empty,
+                ["step_version"] = dispatch.StepType?.Version ?? string.Empty,
+                ["work_dir"] = workDir,
+                ["timeout_ms"] = (long)Math.Max(1, dispatch.TimeoutMs),
+                ["heartbeat_interval_ms"] = (long)Math.Max(1, dispatch.HeartbeatTimeoutMs / 3),
+            };
+            if (dispatch.AllowedPaths.Count > 0)
+            {
+                // RF-014, CA-014.4: the environment's allowed folders, for the standard file steps.
+                context["allowed_paths"] = new JsonArray([.. dispatch.AllowedPaths.Select(p => (JsonNode)JsonValue.Create(p))]);
+            }
+
             return new JsonObject
             {
                 ["type"] = "start",
                 ["protocol_version"] = ProtocolVersion,
                 ["marker"] = marker,
-                ["context"] = new JsonObject
-                {
-                    ["run_id"] = dispatch.RunId,
-                    ["step_run_id"] = dispatch.StepRunId,
-                    ["attempt_id"] = dispatch.Attempt.AttemptId,
-                    ["attempt_number"] = (long)Math.Max(1, dispatch.AttemptNumber),
-                    ["step_type"] = dispatch.StepType?.Name ?? string.Empty,
-                    ["step_version"] = dispatch.StepType?.Version ?? string.Empty,
-                    ["work_dir"] = workDir,
-                    ["timeout_ms"] = (long)Math.Max(1, dispatch.TimeoutMs),
-                    ["heartbeat_interval_ms"] = (long)Math.Max(1, dispatch.HeartbeatTimeoutMs / 3),
-                },
+                ["context"] = context,
                 ["inputs"] = inputs,
                 ["credentials"] = credentials,
             };

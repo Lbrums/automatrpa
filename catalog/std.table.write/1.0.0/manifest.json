@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "name": "std.table.write",
+  "version": "1.0.0",
+  "contract_version": 1,
+  "description": "Write rows to a CSV file (delimiter, quote, encoding, header) or to a sheet of a new XLSX workbook, as an artifact (RF-014, CA-014.5, RNF-008)",
+  "runtime": { "language": "python", "version": "3.12" },
+  "entry_point": { "path": "main.py" },
+  "inputs": {
+    "rows": { "type": "list<object>", "required": true, "description": "One object per row, by column name" },
+    "columns": { "type": "list<string>", "description": "The columns, in order; the keys of the first row otherwise" },
+    "path": { "type": "string", "required": true, "description": "The file to write; relative paths are in the attempt directory" },
+    "format": { "type": "string", "default": "csv", "description": "csv or xlsx" },
+    "encoding": { "type": "string", "default": "utf-8", "description": "CSV: utf-8, utf-8-bom, iso-8859-1, windows-1252 or ascii" },
+    "delimiter": { "type": "string", "default": "," },
+    "quote": { "type": "string", "default": "\"" },
+    "header": { "type": "bool", "default": true },
+    "types": { "type": "object", "description": "The type of a column by name (int, decimal, bool, datetime), so a value given as text is written with its type" },
+    "sheet": { "type": "string", "default": "Sheet1", "description": "XLSX: the sheet's name" },
+    "overwrite": { "type": "bool", "default": false }
+  },
+  "outputs": {
+    "file": { "type": "artifact" },
+    "path": { "type": "string" },
+    "row_count": { "type": "int" }
+  }
+}

@@ -75,6 +75,12 @@
           "description": "The step sends a heartbeat at least this often; silence for the attempt's heartbeat timeout ends it as a timeout (CA-004.5).",
           "type": "integer",
           "minimum": 1
+        },
+        "allowed_paths": {
+          "description": "Absolute folders outside the attempt directory that the environment's configuration allows the standard file steps to use (RF-014, CA-014.4); absent or empty: the attempt directory only. Added in M6, a compatible change.",
+          "type": "array",
+          "maxItems": 64,
+          "items": {"type": "string", "minLength": 1, "maxLength": 1024}
         }
       }
     },

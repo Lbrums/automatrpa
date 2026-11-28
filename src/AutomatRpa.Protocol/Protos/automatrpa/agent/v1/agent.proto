@@ -274,6 +274,10 @@ message Dispatch {
   uint32 heartbeat_timeout_ms = 11;     // step without heartbeat for this long = timeout (CA-004.5)
   uint32 cancel_grace_ms = 12;          // time between a cancel request and a forced stop (CA-004.4)
   repeated string required_capabilities = 13;
+  // Folders outside the attempt directory the standard file steps may use (RF-014; added in M6, compatible):
+  // the environment's configuration value files_allowed_paths, absolute paths. Empty: the attempt directory only.
+  // The slot account's own rights still bound every step (ADR-006).
+  repeated string allowed_paths = 14;
 }
 
 // A credential delivered to one attempt (RF-011). The agent passes it to the step over stdin only, never

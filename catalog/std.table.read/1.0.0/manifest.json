@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "name": "std.table.read",
+  "version": "1.0.0",
+  "contract_version": 1,
+  "description": "Read a CSV file (delimiter, quote, encoding, header) or a sheet of an XLSX workbook (by name or position, with a range) into rows (RF-014, CA-014.5, RNF-008)",
+  "runtime": { "language": "python", "version": "3.12" },
+  "entry_point": { "path": "main.py" },
+  "idempotent": true,
+  "inputs": {
+    "path": { "type": "string", "required": true, "description": "The file; relative paths are in the attempt directory" },
+    "format": { "type": "string", "default": "csv", "description": "csv or xlsx" },
+    "encoding": { "type": "string", "default": "utf-8", "description": "CSV: utf-8, utf-8-bom, iso-8859-1, windows-1252 or ascii" },
+    "delimiter": { "type": "string", "default": "," },
+    "quote": { "type": "string", "default": "\"" },
+    "header": { "type": "bool", "default": true, "description": "The first row names the columns" },
+    "types": { "type": "object", "description": "CSV: the type of a column by name (int, decimal, bool, datetime); text otherwise" },
+    "sheet": { "type": "string", "description": "XLSX: the sheet's name; the first sheet when neither sheet nor sheet_index is given" },
+    "sheet_index": { "type": "int", "description": "XLSX: the sheet's position, from 1" },
+    "range": { "type": "string", "description": "XLSX: the cells, such as A1:D20" }
+  },
+  "outputs": {
+    "columns": { "type": "list<string>" },
+    "rows": { "type": "list<object>", "description": "One object per row, by column name" },
+    "row_count": { "type": "int" }
+  }
+}

@@ -175,6 +175,8 @@ class StepContext:
         self.work_dir = Path(context["work_dir"])
         self.timeout_ms: int = context["timeout_ms"]
         self.heartbeat_interval_ms: int = context["heartbeat_interval_ms"]
+        # RF-014, CA-014.4: folders outside the attempt directory that the environment allows the file steps to use.
+        self.allowed_paths: tuple[Path, ...] = tuple(Path(p) for p in context.get("allowed_paths") or ())
         self.inputs: Mapping[str, Any] = dict(start.get("inputs") or {})
         self.credentials: Mapping[str, Credential] = {
             name: Credential(name, str(value.get("kind", "")), {k: v for k, v in value.items() if k != "kind"})

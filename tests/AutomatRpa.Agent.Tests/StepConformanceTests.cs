@@ -271,6 +271,23 @@ public abstract class StepConformanceTests : IDisposable
 public sealed class PythonSdkConformanceTests : StepConformanceTests
 {
     protected override string StepFile => "sdk_step.py";
+
+    [Fact]
+    public async Task RF_014_the_start_context_carries_the_allowed_folders_of_the_dispatch_to_the_sdk()
+    {
+        var launcher = new StepProcessLauncher(new PythonFixture(StepFile), Root, Logs, TimeProvider.System, new PlainStepHost());
+        var share = Path.Combine(Path.GetTempPath(), "fake-share");
+        var dispatch = NewDispatch(new JsonObject { ["mode"] = "allowed" });
+        dispatch.AllowedPaths.Add(share);
+        var process = await launcher.StartAsync(dispatch, TestContext.Current.CancellationToken);
+        var outcome = await process.Completion.WaitAsync(TimeSpan.FromSeconds(150), TestContext.Current.CancellationToken);
+        var without = await (await launcher.StartAsync(NewDispatch(new JsonObject { ["mode"] = "allowed" }), TestContext.Current.CancellationToken))
+            .Completion.WaitAsync(TimeSpan.FromSeconds(150), TestContext.Current.CancellationToken);
+
+        Assert.Equal(Outcome.Succeeded, outcome.Outcome);
+        Assert.Equal([share], JsonNode.Parse(outcome.OutputsJson)!["allowed"]!.AsArray().Select(p => (string)p!));
+        Assert.Empty(JsonNode.Parse(without.OutputsJson)!["allowed"]!.AsArray());
+    }
 }
 
 /// <summary>CA-004.2: a minimal step without any SDK passes the same suite, with no change to the agent.</summary>

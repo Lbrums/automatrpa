@@ -17,13 +17,20 @@ Last update: 28/11/2026.
     `catalog.local_only` (CA-024.1) and ZIP publication with the missing dependencies (CA-024.2);
     distribution to the agent over `GetStepTypeLibraries` and `GetCatalogFile`, a read-only environment
     per set of wheels, Python run with `-I -S` and the bootstrap (CA-024.3); P-12 ends when the catalog
-    holds an interpreter.
-- Next: #126 (versioned step types and the Python SDK, CA-005.1 to 4), #127 (standard library and
-  encodings), #128 (browser), #129 (web IDE), #130 (close, version 0.4). Then the PR with manual CI.
+    holds an interpreter;
+  - #126 local SDK (CA-005.1 to 4): `python -m automatrpa new|run|check|validate|publish`, the example
+    `examples/hello`, and the CLI commands `step-type publish|list` and `catalog export`;
+  - #127 standard library and encodings (DEC-130, provisional; CA-014.1 to 5, RNF-008): `std.http.request`,
+    `std.files.operation`, `std.table.read`, `std.table.write`, `std.sql.local` and `std.mail.send`, the SDK
+    modules `files` and `tabular`, the environment's `files_allowed_paths` carried in `Dispatch.allowed_paths`;
+    pytest tests with doubles (HTTP, HTTPS and SMTP servers) are now read by the traceability check
+    (`test_ca_ttt_n_...`). Pending in RF-014: SQL on external databases (drivers in the catalog), XLSX with a
+    password and persistent flow tables in the local SQL.
+- Next: #128 (browser), #129 (web IDE), #130 (close, version 0.4). Then the PR with manual CI.
 - Not verified on Windows: the slot ACL of the catalog folder (inherited from the step type cache) and the
   embeddable interpreter; to check on Windows Server 2022 and 2025 in CI or an Azure VM (student
   subscription, authorized 28/11/2026 with a spending-conscious use).
-- Human actions pending: confirm DEC-120 to DEC-129; push the tags `v0.2.0` and `v0.3.0`.
+- Human actions pending: confirm DEC-120 to DEC-130; push the tags `v0.2.0` and `v0.3.0`.
 
 ## Current state (28/11/2026): M5 delivered
 

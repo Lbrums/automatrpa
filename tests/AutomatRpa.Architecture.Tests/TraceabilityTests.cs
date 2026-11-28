@@ -20,6 +20,10 @@ public partial class TraceabilityTests
     [GeneratedRegex(@"\bCA_(\d{3})_(\d+)_\w+")]
     private static partial Regex CriterionTestName();
 
+    /// <summary>pytest names its tests in lower case: <c>test_ca_014_3_...</c>.</summary>
+    [GeneratedRegex(@"\btest_ca_(\d{3})_(\d+)_\w+")]
+    private static partial Regex PythonCriterionTestName();
+
     private static string Read(params string[] parts) => File.ReadAllText(Path.Combine([RepositoryLayout.Root, .. parts]));
 
     private static HashSet<string> SpecifiedCriteria() =>
@@ -62,8 +66,9 @@ public partial class TraceabilityTests
 
     private static readonly string[] WebTestFolders = ["src", "tests", "e2e"];
 
-    /// <summary>Criteria cited by test names (CLAUDE.md rule 3: CA_009_4_...) in every test project, and in the
-    /// web UI's tests (Vitest and Playwright, ADR-008), which name their tests the same way.</summary>
+    /// <summary>Criteria cited by test names (CLAUDE.md rule 3: CA_009_4_...) in every test project, in the
+    /// web UI's tests (Vitest and Playwright, ADR-008), which name their tests the same way, and in the Python
+    /// SDK's tests (pytest, <c>test_ca_014_3_...</c>), which test the SDK and the standard steps (RF-005, RF-014).</summary>
     private static Dictionary<string, List<string>> TestedCriteria()
     {
         var result = new Dictionary<string, List<string>>(StringComparer.Ordinal);
@@ -77,6 +82,12 @@ public partial class TraceabilityTests
                 .Where(f => f.EndsWith(".test.ts", StringComparison.Ordinal) || f.EndsWith(".test.tsx", StringComparison.Ordinal) || f.EndsWith(".spec.ts", StringComparison.Ordinal)));
         }
 
+        var python = Path.Combine(RepositoryLayout.Root, "sdk", "python", "tests");
+        if (Directory.Exists(python))
+        {
+            files = files.Concat(Directory.EnumerateFiles(python, "test_*.py", SearchOption.AllDirectories));
+        }
+
         foreach (var file in files)
         {
             if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
@@ -86,7 +97,8 @@ public partial class TraceabilityTests
                 continue;
             }
 
-            foreach (Match m in CriterionTestName().Matches(File.ReadAllText(file)))
+            var names = file.EndsWith(".py", StringComparison.Ordinal) ? PythonCriterionTestName() : CriterionTestName();
+            foreach (Match m in names.Matches(File.ReadAllText(file)))
             {
                 var id = $"CA-{m.Groups[1].Value}.{int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture)}";
                 if (!result.TryGetValue(id, out var where))

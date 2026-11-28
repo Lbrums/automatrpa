@@ -201,3 +201,4 @@ field automatrpa.agent.v1.CatalogFileRequest.step_type = 1 : automatrpa.agent.v1
 field automatrpa.agent.v1.CatalogFileRequest.sha256 = 2 : string
 rpc automatrpa.agent.v1.AgentChannel.GetStepTypeLibraries (automatrpa.agent.v1.StepTypeRef) returns (automatrpa.agent.v1.StepTypeLibraries)
 rpc automatrpa.agent.v1.AgentChannel.GetCatalogFile (automatrpa.agent.v1.CatalogFileRequest) returns (stream automatrpa.agent.v1.FileChunk)
+field automatrpa.agent.v1.Dispatch.allowed_paths = 14 : repeated string

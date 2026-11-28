@@ -15,6 +15,7 @@ This module opens no network connection and reads no secret from anywhere but th
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -166,12 +167,15 @@ def run(
     python: str | None = None,
     timeout_s: float = 600,
     heartbeat_interval_ms: int = 5000,
+    work_dir: Path | None = None,
+    allowed_paths: Sequence[Path] = (),
 ) -> LocalResult:
     """Runs the step of ``folder`` once, as an agent would, and returns what it reported (CA-005.1).
 
     The process gets the start message on stdin with a fresh marker, a temporary work directory and the given
-    inputs and credentials; its protocol lines are read from stdout and every other line is a log line. Nothing
-    is sent to the core."""
+    inputs and credentials (``work_dir`` keeps the files for a look afterwards; ``allowed_paths`` stands for the
+    folders an environment allows the standard file steps, RF-014); its protocol lines are read from stdout and
+    every other line is a log line. Nothing is sent to the core."""
     manifest = read_manifest(folder)
     inputs = dict(inputs or {})
     credentials = dict(credentials or {})
@@ -196,7 +200,10 @@ def run(
     marker = secrets.token_hex(16)
     hidden = _secret_values(credentials)
     result = LocalResult(status="failed")
-    with tempfile.TemporaryDirectory(prefix="automatrpa-local-") as work:
+    keep = contextlib.nullcontext(str(work_dir)) if work_dir is not None else None
+    with keep or tempfile.TemporaryDirectory(prefix="automatrpa-local-") as work:
+        if work_dir is not None:
+            work_dir.mkdir(parents=True, exist_ok=True)
         start = {
             "type": "start",
             "protocol_version": PROTOCOL_VERSION,
@@ -211,6 +218,7 @@ def run(
                 "work_dir": work,
                 "timeout_ms": int(timeout_s * 1000),
                 "heartbeat_interval_ms": heartbeat_interval_ms,
+                **({"allowed_paths": [str(p) for p in allowed_paths]} if allowed_paths else {}),
             },
             "inputs": inputs,
             "credentials": credentials,

@@ -24,6 +24,8 @@ def handle(ctx: StepContext) -> dict[str, object] | None:
         sys.stderr.flush()
         (ctx.work_dir / "scratch.txt").write_text("left by the step", encoding="utf-8")
         return {"echo": ctx.inputs.get("value"), "work_dir_known": ctx.work_dir.is_dir(), "leak": token}
+    if mode == "allowed":
+        return {"allowed": [str(p) for p in ctx.allowed_paths]}
     if mode == "error_transient":
         raise TransientError("the fake service said try later")
     if mode == "error_permanent":

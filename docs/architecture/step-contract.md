@@ -80,7 +80,7 @@ O transporte é o da ADR-007, Parte 2: uma mensagem JSON por linha.
 
 | Direção | Mensagem | Quando |
 | --- | --- | --- |
-| Agente → etapa | `start` | Primeira linha da entrada padrão. Traz o marcador (128 bits em hexadecimal), a versão do protocolo, o contexto (execução, etapa, tentativa, diretório, tempo restante, intervalo do sinal de vida), as entradas e as credenciais declaradas |
+| Agente → etapa | `start` | Primeira linha da entrada padrão. Traz o marcador (128 bits em hexadecimal), a versão do protocolo, o contexto (execução, etapa, tentativa, diretório, tempo restante, intervalo do sinal de vida e, opcional, os caminhos permitidos às etapas padrão de arquivos, DEC-130), as entradas e as credenciais declaradas |
 | Agente → etapa | `cancel` | Pedido de encerramento gracioso, com o prazo. Depois do prazo, o agente encerra o processo (CA-004.4). Fechar a entrada padrão significa "pare agora" |
 | Etapa → agente | `hello` | Primeira linha do protocolo, com a versão. Uma versão incompatível encerra a tentativa antes de começar (CA-004.3) |
 | Etapa → agente | `log` | Nível, mensagem e campos |
