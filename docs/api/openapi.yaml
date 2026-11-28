@@ -1890,6 +1890,73 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /settings/notifications/mail:
+    get:
+      tags: [Configuration]
+      operationId: getMailSettings
+      summary: The mail server of the notifications
+      description: |
+        Of the whole installation (RF-015, DEC-126), so it needs `settings.manage` on every environment. It holds no
+        password: the credential is the name of a `username_password` secret of an environment's vault.
+      x-permission: settings.manage
+      responses:
+        '200':
+          description: The mail settings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      tags: [Configuration]
+      operationId: putMailSettings
+      summary: Set the mail server of the notifications
+      description: |
+        The server is reached only over TLS 1.2 or later, from the first byte (`implicit`) or through a mandatory
+        `STARTTLS` (RNF-002). Audited as `settings.update` with the host, port, mode and secret name. Cookie
+        authentication needs CSRF.
+      x-permission: settings.manage
+      x-audit: settings.update
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MailSettings' }
+      responses:
+        '200':
+          description: The mail settings as stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailSettings' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [Configuration]
+      operationId: deleteMailSettings
+      summary: Remove the mail server of the notifications
+      description: Mails then wait in the outbox. Audited as `settings.delete`. Cookie authentication needs CSRF.
+      x-permission: settings.manage
+      x-audit: settings.delete
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /calendars:
     get:
       tags: [Calendars]
@@ -2550,6 +2617,22 @@ components:
       required: [value]
       properties:
         value: { type: integer, minimum: 1, maximum: 36500 }
+
+    MailSettings:
+      type: object
+      required: [host, port, tls, sender, runLinkBase]
+      properties:
+        host: { type: string, maxLength: 253, description: 'DNS name of the SMTP server, checked against its certificate.' }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        tls: { type: string, enum: [starttls, implicit] }
+        sender: { type: string, maxLength: 254 }
+        runLinkBase: { type: string, description: 'https address of the web UI, used in the run links of the mails.' }
+        credential:
+          type: [object, 'null']
+          required: [environment, secret]
+          properties:
+            environment: { type: string }
+            secret: { type: string }
 
     Weekday:
       type: string

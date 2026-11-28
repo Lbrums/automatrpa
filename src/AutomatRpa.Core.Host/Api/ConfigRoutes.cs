@@ -38,6 +38,9 @@ public static partial class ConfigRoutes
         ["DELETE /configs/{name}"] = Identity.Permissions.SettingsManage,
         ["GET /settings"] = Identity.Permissions.SettingsManage,
         ["PUT /settings/{key}"] = Identity.Permissions.SettingsManage,
+        ["GET /settings/notifications/mail"] = Identity.Permissions.SettingsManage,
+        ["PUT /settings/notifications/mail"] = Identity.Permissions.SettingsManage,
+        ["DELETE /settings/notifications/mail"] = Identity.Permissions.SettingsManage,
     };
 
     /// <summary>Adds the routes to <paramref name="api"/>.</summary>
@@ -51,6 +54,9 @@ public static partial class ConfigRoutes
         api.MapDelete("/configs/{name}", (HttpContext http, string name) => handlers.Delete(http, name));
         api.MapGet("/settings", (HttpContext http) => handlers.ListSettings(http));
         api.MapPut("/settings/{key}", Task<IResult> (HttpContext http, string key) => handlers.PutSetting(http, key));
+        api.MapGet("/settings/notifications/mail", (HttpContext http) => handlers.GetMail(http));
+        api.MapPut("/settings/notifications/mail", Task<IResult> (HttpContext http) => handlers.PutMail(http));
+        api.MapDelete("/settings/notifications/mail", (HttpContext http) => handlers.DeleteMail(http));
     }
 
     [GeneratedRegex("^[a-z][a-z0-9_]{0,63}$", RegexOptions.CultureInvariant)]
@@ -62,7 +68,154 @@ public static partial class ConfigRoutes
         private readonly AuditTrail audit = new(services.Connection, services.Clock);
         private readonly ConfigValues values = new(services.Connection, services.Clock);
 
+        private readonly MailSettingsStore mail = new(services.Connection, () => services.Installation()?.Id, services.Clock);
+
         private Lock Gate => PlatformDatabase.Gate(connection);
+
+        // RF-015, DEC-126: the mail server of the notifications is of the whole installation, so it needs
+        // settings.manage on every environment; it holds no password, only the name of a vault secret.
+        public IResult GetMail(HttpContext http)
+        {
+            var caller = ApiCaller.Of(http)!;
+            lock (Gate)
+            {
+                if (InstallationDenied(http, caller, "settings.read") is { } denied)
+                {
+                    return denied;
+                }
+
+                return mail.Current() is { } current ? Json(MailJson(current)) : NotFound(http);
+            }
+        }
+
+        public async Task<IResult> PutMail(HttpContext http)
+        {
+            var caller = ApiCaller.Of(http)!;
+            if (await Body(http).ConfigureAwait(false) is not { } body)
+            {
+                return Malformed(http);
+            }
+
+            if (services.Installation() is not { } installation)
+            {
+                return NotFound(http);
+            }
+
+            if (ParseMail(body, installation) is not { } settings)
+            {
+                return Invalid(http,
+                    "the body is {host, port, tls: starttls | implicit, sender, runLinkBase, credential?: {environment, secret}} with a DNS host, a plain sender address and an https runLinkBase");
+            }
+
+            if (MailSettingsStore.Problem(settings) is { } problem)
+            {
+                return Invalid(http, problem);
+            }
+
+            lock (Gate)
+            {
+                if (InstallationDenied(http, caller, "settings.update") is { } denied)
+                {
+                    return denied;
+                }
+
+                using var tx = PlatformDatabase.BeginShared(connection);
+                var had = mail.Current() is not null;
+                mail.Write(settings, caller.Username);
+                Audit(http, caller, "settings.update", MailSettingsStore.Key, installation.Environments[0].Id, new JsonObject
+                {
+                    ["key"] = MailSettingsStore.Key,
+                    ["created"] = !had,
+                    ["host"] = settings.Host,
+                    ["port"] = settings.Port,
+                    ["tls"] = settings.Tls == Abstractions.Notifications.MailTlsMode.Implicit ? "implicit" : "starttls",
+                    ["credential"] = settings.CredentialSecret,
+                });
+                tx.Commit();
+                return Json(MailJson(settings));
+            }
+        }
+
+        public IResult DeleteMail(HttpContext http)
+        {
+            var caller = ApiCaller.Of(http)!;
+            if (services.Installation() is not { } installation)
+            {
+                return NotFound(http);
+            }
+
+            lock (Gate)
+            {
+                if (InstallationDenied(http, caller, "settings.update") is { } denied)
+                {
+                    return denied;
+                }
+
+                using var tx = PlatformDatabase.BeginShared(connection);
+                if (mail.Current() is null)
+                {
+                    return NotFound(http);
+                }
+
+                mail.Write(null, caller.Username);
+                Audit(http, caller, "settings.delete", MailSettingsStore.Key, installation.Environments[0].Id, new JsonObject { ["key"] = MailSettingsStore.Key });
+                tx.Commit();
+                return Results.NoContent();
+            }
+        }
+
+        private IResult? InstallationDenied(HttpContext http, ApiPrincipal caller, string action)
+        {
+            var environments = services.Installation()?.Environments ?? [];
+            var missing = environments.FirstOrDefault(e => !Identity.Permissions.Allows(caller.Roles, Identity.Permissions.SettingsManage, e.Id));
+            if (environments.Count == 0)
+            {
+                return NotFound(http);
+            }
+
+            return missing is null ? null : Denied(http, caller, action, Identity.Permissions.SettingsManage, missing.Id);
+        }
+
+        private static Abstractions.Notifications.MailSettings? ParseMail(JsonObject body, Installation installation)
+        {
+            static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
+            var tls = Text(body["tls"]) switch
+            {
+                "implicit" => Abstractions.Notifications.MailTlsMode.Implicit,
+                "starttls" => Abstractions.Notifications.MailTlsMode.StartTls,
+                _ => (Abstractions.Notifications.MailTlsMode?)null,
+            };
+            if (tls is null || Text(body["host"]) is not { } host || Text(body["sender"]) is not { } sender || Text(body["runLinkBase"]) is not { } link
+                || body["port"] is not JsonValue port || !port.TryGetValue<int>(out var number))
+            {
+                return null;
+            }
+
+            string? environmentId = null, secret = null;
+            if (body["credential"] is { } credential)
+            {
+                if (credential is not JsonObject c || Text(c["environment"]) is not { } name || Text(c["secret"]) is not { } named
+                    || installation.Environments.FirstOrDefault(e => e.Name == name) is not { } environment)
+                {
+                    return null;
+                }
+
+                (environmentId, secret) = (environment.Id, named);
+            }
+
+            return new Abstractions.Notifications.MailSettings(host, number, tls.Value, sender, link, environmentId, secret);
+        }
+
+        private JsonObject MailJson(Abstractions.Notifications.MailSettings settings)
+        {
+            var json = MailSettingsStore.Json(settings);
+            json["credential"] = settings.CredentialSecret is null ? null : new JsonObject
+            {
+                ["environment"] = services.Installation()?.Environments.FirstOrDefault(e => e.Id == settings.CredentialEnvironmentId)?.Name,
+                ["secret"] = settings.CredentialSecret,
+            };
+            return json;
+        }
 
         public IResult List(HttpContext http)
         {

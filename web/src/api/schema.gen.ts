@@ -1037,6 +1037,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/notifications/mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The mail server of the notifications
+         * @description Of the whole installation (RF-015, DEC-126), so it needs `settings.manage` on every environment. It holds no
+         *     password: the credential is the name of a `username_password` secret of an environment's vault.
+         */
+        get: operations["getMailSettings"];
+        /**
+         * Set the mail server of the notifications
+         * @description The server is reached only over TLS 1.2 or later, from the first byte (`implicit`) or through a mandatory
+         *     `STARTTLS` (RNF-002). Audited as `settings.update` with the host, port, mode and secret name. Cookie
+         *     authentication needs CSRF.
+         */
+        put: operations["putMailSettings"];
+        post?: never;
+        /**
+         * Remove the mail server of the notifications
+         * @description Mails then wait in the outbox. Audited as `settings.delete`. Cookie authentication needs CSRF.
+         */
+        delete: operations["deleteMailSettings"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/state/variables": {
         parameters: {
             query?: never;
@@ -1525,6 +1556,20 @@ export interface components {
             items: components["schemas"]["LogLine"][];
             /** @description `seq` of the last line returned; use it as `after`. */
             position: number;
+        };
+        MailSettings: {
+            credential?: {
+                environment: string;
+                secret: string;
+            } | null;
+            /** @description DNS name of the SMTP server, checked against its certificate. */
+            host: string;
+            port: number;
+            /** @description https address of the web UI, used in the run links of the mails. */
+            runLinkBase: string;
+            sender: string;
+            /** @enum {string} */
+            tls: "starttls" | "implicit";
         };
         NewCalendar: components["schemas"]["CalendarUpdate"] & {
             holidays?: components["schemas"]["Holiday"][];
@@ -4411,6 +4456,101 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getMailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mail settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    putMailSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailSettings"];
+            };
+        };
+        responses: {
+            /** @description The mail settings as stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailSettings"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    deleteMailSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };

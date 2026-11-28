@@ -181,6 +181,7 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | --- | --- | --- | --- | --- |
 | `GET /installation` | Modo, ambientes, versões | nenhuma | RF-026 | ✔ |
 | `GET /settings`; `PUT /settings/{key}` | Retenção, limites, prazos, autoaprovação; no M4 só as três chaves de retenção em dias (`retention.data_days`, `retention.detail_days`, `retention.summary_days`, DEC-79) | `settings.manage` | RF-010, RF-027 | ✔ |
+| `GET, PUT, DELETE /settings/notifications/mail` | Servidor de correio das notificações, da instalação inteira: host, porta, TLS implícito ou STARTTLS obrigatório, remetente, endereço da interface para os links e o nome do segredo do cofre com a credencial, nunca a senha (DEC-126) | `settings.manage` em todos os ambientes | RF-015, RNF-002 | ✔ |
 | `GET /configs`; `PUT, DELETE /configs/{name}` | Valores de configuração do ambiente, lidos pelos fluxos como `config.<nome>`; mudança auditada com nome e versões, nunca o valor | `config.read`; escrita `settings.manage` | RF-010, CA-010.6 | ✔ |
 | `GET, PUT /network-allowlist` | Destinos permitidos (P1) | `network.manage` | RF-029 | |
 | `GET, POST /calendars`; `GET, PUT, DELETE /calendars/{id}` | Calendários; excluir um calendário usado por agenda é 409 `calendar.in_use` | `calendar.manage`; leitura também `schedule.manage` | RF-022 | ✔ |

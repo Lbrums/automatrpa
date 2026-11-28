@@ -113,6 +113,57 @@ public sealed partial class FlowRoutesTests
     }
 
     [Fact]
+    public async Task RF_015_the_mail_server_of_the_installation_is_set_by_the_administrator_without_a_password()
+    {
+        await Start();
+        var admin = await As("administrator");
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(admin, HttpMethod.Get, "settings/notifications/mail")).Status);
+
+        var mail = new
+        {
+            host = "smtp.fake-mail.example",
+            port = 587,
+            tls = "starttls",
+            sender = "automatrpa@fake-mail.example",
+            runLinkBase = "https://automatrpa.fake.example",
+            credential = new { environment = "production", secret = "smtp_login" },
+        };
+        foreach (var role in LocalUsers.Roles.Where(r => r != "administrator"))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await Send(await As(role), HttpMethod.Put, "settings/notifications/mail", mail)).Status);
+        }
+
+        var stored = await Send(admin, HttpMethod.Put, "settings/notifications/mail", mail);
+        Assert.Equal(HttpStatusCode.OK, stored.Status);
+        Assert.Equal(("smtp.fake-mail.example", "production", "smtp_login"),
+            ((string?)stored.Body!["host"], (string?)stored.Body["credential"]!["environment"], (string?)stored.Body["credential"]!["secret"]));
+        Assert.Equal("starttls", (string?)(await Send(admin, HttpMethod.Get, "settings/notifications/mail")).Body!["tls"]);
+        using (var connection = PlatformDatabase.Open(core!.DatabasePath))
+        {
+            var current = new MailSettingsStore(connection, () => core.Setup.Current()?.Id, TimeProvider.System).Current()!;
+            Assert.Equal((587, production), (current.Port, current.CredentialEnvironmentId));
+        }
+
+        // RNF-002: no clear-text mode; links only over https; the credential names an environment of the installation.
+        foreach (var bad in new object[]
+        {
+            new { host = "smtp.fake-mail.example", port = 25, tls = "none", sender = "a@fake-mail.example", runLinkBase = "https://x.example" },
+            new { host = "smtp.fake-mail.example", port = 25, tls = "starttls", sender = "a@fake-mail.example", runLinkBase = "http://x.example" },
+            new { host = "smtp.fake-mail.example", port = 25, tls = "starttls", sender = "a@fake-mail.example\r\nBcc: b@x.example", runLinkBase = "https://x.example" },
+            new { host = "smtp.fake-mail.example", port = 25, tls = "starttls", sender = "a@fake-mail.example", runLinkBase = "https://x.example", credential = new { environment = "staging", secret = "s" } },
+        })
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(admin, HttpMethod.Put, "settings/notifications/mail", bad)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(admin, HttpMethod.Delete, "settings/notifications/mail")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(admin, HttpMethod.Delete, "settings/notifications/mail")).Status);
+        Assert.Equal([("settings.update", "allowed", "administrator"), ("settings.delete", "allowed", "administrator")],
+            Audit("settings.").Select(a => (a.Action, a.Result, a.Actor)));
+        Assert.Equal(5, Audit("authorization.denied").Count(a => a.Result == "denied"));
+    }
+
+    [Fact]
     public async Task CA_017_1_every_configuration_operation_of_the_specification_is_served_with_its_permission()
     {
         await Start();
