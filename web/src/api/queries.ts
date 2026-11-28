@@ -7,10 +7,19 @@ import { ApiError, unwrap, type ApiClient, type Schemas } from './client';
 export type EnvironmentName = Schemas['EnvironmentName'];
 export type RunState = Schemas['RunState'];
 
+export type TriggerKind = Schemas['TriggerKind'];
+
+/** The filters of the history (CA-015.3), the query parameters of GET /runs. */
 export interface RunFilters {
   environment?: EnvironmentName | undefined;
   flow?: string | undefined;
+  folder?: string | undefined;
   state?: RunState | undefined;
+  trigger?: TriggerKind | undefined;
+  schedule?: string | undefined;
+  /** RFC 3339 instants, from the period fields in the user's time zone. */
+  requestedFrom?: string | undefined;
+  requestedTo?: string | undefined;
   sort?: '-requestedAt' | 'queue' | undefined;
   cursor?: string | undefined;
 }
@@ -37,7 +46,166 @@ export const queryKeys = {
   stepRuns: (runId: string) => ['stepRuns', runId] as const,
   logs: (attemptId: string, level: string | undefined, q: string | undefined) =>
     ['logs', attemptId, level ?? '', q ?? ''] as const,
+  folders: (environment: EnvironmentName | undefined) => ['folders', environment ?? ''] as const,
+  flow: (flowId: string) => ['flow', flowId] as const,
+  schedulesAll: ['schedules'] as const,
+  schedules: (
+    environment: EnvironmentName | undefined,
+    flowId: string | undefined,
+    cursor: string | undefined,
+  ) => ['schedules', environment ?? '', flowId ?? '', cursor ?? ''] as const,
+  scheduleAll: ['schedule'] as const,
+  schedule: (scheduleId: string) => ['schedule', scheduleId] as const,
+  fires: (scheduleId: string, cursor: string | undefined) => ['fires', scheduleId, cursor ?? ''] as const,
+  calendarsAll: ['calendars'] as const,
+  calendars: (environment: EnvironmentName | undefined) => ['calendars', environment ?? ''] as const,
+  calendar: (calendarId: string) => ['calendar', calendarId] as const,
+  health: ['health'] as const,
+  metrics: (environment: EnvironmentName | undefined) => ['metrics', environment ?? ''] as const,
+  notifications: (flowId: string) => ['notifications', flowId] as const,
+  users: ['users'] as const,
 };
+
+export function foldersQuery(client: ApiClient, environment: EnvironmentName | undefined) {
+  return queryOptions({
+    queryKey: queryKeys.folders(environment),
+    queryFn: async ({ signal }) =>
+      unwrap(await client.GET('/folders', { signal, params: { query: { environment } } })),
+    staleTime: 60_000,
+  });
+}
+
+export function flowQuery(client: ApiClient, flowId: string) {
+  return queryOptions({
+    queryKey: queryKeys.flow(flowId),
+    queryFn: async ({ signal }) =>
+      unwrap(await client.GET('/flows/{flowId}', { signal, params: { path: { flowId } } })),
+  });
+}
+
+/** GET /schedules of one environment (RF-007, CA-007.2), oldest first. */
+export function schedulesQuery(
+  client: ApiClient,
+  environment: EnvironmentName | undefined,
+  flowId: string | undefined,
+  cursor: string | undefined,
+) {
+  return queryOptions({
+    queryKey: queryKeys.schedules(environment, flowId, cursor),
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.GET('/schedules', {
+          signal,
+          params: { query: { environment, flowId, cursor, limit: PAGE_SIZE } },
+        }),
+      ),
+  });
+}
+
+export function scheduleQuery(client: ApiClient, scheduleId: string) {
+  return queryOptions({
+    queryKey: queryKeys.schedule(scheduleId),
+    queryFn: async ({ signal }) =>
+      unwrap(await client.GET('/schedules/{scheduleId}', { signal, params: { path: { scheduleId } } })),
+  });
+}
+
+/** GET /schedules/{id}/fires: the fire history, missed and skipped fires included (CA-007.5). */
+export function firesQuery(client: ApiClient, scheduleId: string, cursor: string | undefined) {
+  return queryOptions({
+    queryKey: queryKeys.fires(scheduleId, cursor),
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.GET('/schedules/{scheduleId}/fires', {
+          signal,
+          params: { path: { scheduleId }, query: { cursor, limit: PAGE_SIZE } },
+        }),
+      ),
+  });
+}
+
+export function calendarsQuery(client: ApiClient, environment: EnvironmentName | undefined) {
+  return queryOptions({
+    queryKey: queryKeys.calendars(environment),
+    queryFn: async ({ signal }) =>
+      unwrap(await client.GET('/calendars', { signal, params: { query: { environment } } })),
+  });
+}
+
+export function calendarQuery(client: ApiClient, calendarId: string) {
+  return queryOptions({
+    queryKey: queryKeys.calendar(calendarId),
+    queryFn: async ({ signal }) =>
+      unwrap(await client.GET('/calendars/{calendarId}', { signal, params: { path: { calendarId } } })),
+  });
+}
+
+/**
+ * GET /health. A 503 still carries the health (the database does not answer, or maintenance), so that answer
+ * is data for the screen, not an error.
+ */
+export function healthQuery(client: ApiClient) {
+  return queryOptions({
+    queryKey: queryKeys.health,
+    queryFn: async ({ signal }): Promise<Schemas['Health']> => {
+      const outcome = await client.GET('/health', { signal });
+      if (outcome.response.status === 503 && isHealth(outcome.error)) return outcome.error;
+      return unwrap(outcome);
+    },
+  });
+}
+
+function isHealth(value: unknown): value is Schemas['Health'] {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { status?: unknown }).status === 'string' &&
+    Array.isArray((value as { environments?: unknown }).environments)
+  );
+}
+
+/** GET /metrics, in the Prometheus text format (RF-015, CA-015.6). */
+export function metricsQuery(client: ApiClient, environment: EnvironmentName | undefined) {
+  return queryOptions({
+    queryKey: queryKeys.metrics(environment),
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.GET('/metrics', {
+          signal,
+          params: { query: { environment } },
+          parseAs: 'text',
+        }),
+      ),
+  });
+}
+
+export function notificationsQuery(client: ApiClient, flowId: string) {
+  return queryOptions({
+    queryKey: queryKeys.notifications(flowId),
+    queryFn: async ({ signal }) =>
+      unwrap(await client.GET('/flows/{flowId}/notifications', { signal, params: { path: { flowId } } })),
+  });
+}
+
+/** GET /users: only for whoever manages users; others name a user by its id. */
+export function usersQuery(client: ApiClient) {
+  return queryOptions({
+    queryKey: queryKeys.users,
+    queryFn: async ({ signal }) =>
+      unwrap(await client.GET('/users', { signal, params: { query: { limit: 200 } } })),
+    staleTime: 60_000,
+  });
+}
+
+/** GET /flows of one environment, the first 200, for the pickers of the filters and forms. */
+export function flowChoicesQuery(client: ApiClient, environment: EnvironmentName | undefined) {
+  return queryOptions({
+    queryKey: ['flowChoices', environment ?? ''] as const,
+    queryFn: async ({ signal }) =>
+      unwrap(await client.GET('/flows', { signal, params: { query: { environment, limit: 200 } } })),
+    staleTime: 60_000,
+  });
+}
 
 /** GET /session; null when there is no session (401). */
 export function sessionQuery(client: ApiClient) {
@@ -96,7 +264,12 @@ export function runsQuery(client: ApiClient, filters: RunFilters) {
             query: {
               environment: filters.environment,
               flow: filters.flow,
+              folder: filters.folder,
               state: filters.state ? [filters.state] : undefined,
+              trigger: filters.trigger,
+              schedule: filters.schedule,
+              requestedFrom: filters.requestedFrom,
+              requestedTo: filters.requestedTo,
               sort: filters.sort,
               cursor: filters.cursor,
               limit: PAGE_SIZE,

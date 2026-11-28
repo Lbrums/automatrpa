@@ -182,6 +182,101 @@ test('CA_016_5_the_main_screens_pass_the_automatic_accessibility_check', async (
   await page.getByRole('link', { name: 'Fluxos' }).click();
   await expect(page.getByRole('grid', { name: 'Fluxos visíveis' })).toBeVisible();
   await expectAccessible(page);
+  // The operation screens of M5 (RF-016).
+  await page.getByRole('link', { name: 'Notificações de invoices' }).click();
+  await expect(page.getByRole('grid', { name: 'Quem recebe e-mail sobre o fluxo' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Agendas', exact: true }).click();
+  await expect(page.getByRole('grid', { name: 'Agendas do ambiente' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'relatorio-diario' }).click();
+  await expect(page.getByRole('grid', { name: 'Disparos da agenda' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Excluir' }).click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('link', { name: 'Alterar' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Alterar a agenda relatorio-diario' }),
+  ).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Calendários' }).click();
+  await expect(page.getByRole('grid', { name: 'Calendários do ambiente' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'br-nacional' }).click();
+  await expect(page.getByRole('grid', { name: 'Feriados do calendário' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Saúde' }).click();
+  await expect(page.getByRole('grid', { name: 'Agentes por ambiente' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mostrar métricas' }).click();
+  await expect(page.getByRole('grid', { name: 'Amostras das métricas' })).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('schedule form: preview and save through the API, with the refusal as the API wrote it', async ({
+  page,
+}) => {
+  await login(page);
+  await page.getByRole('link', { name: 'Agendas', exact: true }).click();
+  await page.getByRole('link', { name: 'Nova agenda' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Nova agenda' })).toBeVisible();
+  await page.getByRole('textbox', { name: /^Nome/ }).fill('fechamento');
+  await page.getByRole('button', { name: /Fluxo/ }).click();
+  await page.getByRole('option', { name: 'invoices' }).click();
+  await page.getByRole('button', { name: /Tipo de recorrência/ }).click();
+  await page.getByRole('option', { name: 'Expressão cron' }).click();
+  await page.getByRole('textbox', { name: /^Expressão cron/ }).fill('0 8 * *');
+  await page.getByRole('button', { name: 'Ver próximos disparos' }).click();
+  await expect(page.getByText('Expressão cron inválida (mensagem do servidor falso).')).toBeVisible();
+  await page.getByRole('textbox', { name: /^Expressão cron/ }).fill('0 8 * * 1-5');
+  await page.getByRole('button', { name: 'Ver próximos disparos' }).click();
+  const list = page.getByRole('list', { name: 'Próximos disparos da regra' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar agenda' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Agenda fechamento' })).toBeVisible();
+  const created = server.core.requests.find((r) => r.method === 'POST' && r.path === '/api/v1/schedules');
+  expect(created?.csrf).toBe(server.core.csrfToken);
+  // The refused preview is an answer of the API that the browser logs; it is not a CSP violation.
+  expected = /422/;
+});
+
+test('history filters go to GET /runs and the calendar import sends the file as text/csv', async ({
+  page,
+}) => {
+  await login(page);
+  await page.getByRole('button', { name: /Todas as origens/ }).click();
+  await page.getByRole('option', { name: 'Agenda' }).click();
+  const grid = page.getByRole('grid', { name: 'Histórico e fila de execuções' });
+  await expect(grid.getByText('invoices')).toHaveCount(0);
+  await expect(grid.getByText('daily_report')).toBeVisible();
+  expect(server.core.requests.filter((r) => r.path === '/api/v1/runs').at(-1)?.search).toContain(
+    'trigger=schedule',
+  );
+  await page.getByLabel('Solicitadas a partir de').fill('2026-11-12T05:00');
+  await expect
+    .poll(() =>
+      new URLSearchParams(server.core.requests.filter((r) => r.path === '/api/v1/runs').at(-1)?.search).get(
+        'requestedFrom',
+      ),
+    )
+    .toBe('2026-11-12T08:00:00.000Z');
+  await expectAccessible(page);
+
+  await page.getByRole('link', { name: 'Calendários' }).click();
+  await page.getByRole('link', { name: 'br-nacional' }).click();
+  await page
+    .getByRole('textbox', { name: /^Conteúdo do arquivo/ })
+    .fill('2026-07-09;Revolução Constitucionalista');
+  await page.getByRole('button', { name: 'Importar' }).click();
+  await expect(page.getByText('1 adicionados, 0 renomeados, 1 mantidos.')).toBeVisible();
+  const imported = server.core.requests.find((r) => r.path.endsWith('/holidays/import'));
+  expect(imported?.contentType).toMatch(/^text\/csv/);
+  expect(imported?.ifMatch).toBe('"3"');
+  await expect(
+    page.getByRole('grid', { name: 'Feriados do calendário' }).getByText('Revolução Constitucionalista'),
+  ).toBeVisible();
 });
 
 test('run detail and live attempt logs render untrusted text as text', async ({ page }) => {

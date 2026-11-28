@@ -1,50 +1,11 @@
 // The screens end to end in jsdom, over the fake core: login with the cookie session and CSRF, the lists,
 // the run detail, live state from GET /events (CA-015.1 on the interface side), the degraded mode, attempt
 // logs as text (T-09) and the automatic accessibility check (CA-016.5).
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import axe from 'axe-core';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createApiClient, CsrfStore } from '../src/api/client';
-import { App, createQueryClient } from '../src/app/App';
 import { navigate } from '../src/app/router';
-import { FakeEventSources } from './fakeEventSource';
-import { FAKE_USER, FakeCore, fakeFetch, IDS } from './fakeCore';
-
-function start(core: FakeCore) {
-  const sources = new FakeEventSources();
-  const csrf = new CsrfStore();
-  let onUnauthorized: () => void = () => undefined;
-  const client = createApiClient({ csrf, fetch: fakeFetch(core), onUnauthorized: () => onUnauthorized() });
-  const queryClient = createQueryClient();
-  const view = render(
-    <App
-      client={client}
-      csrf={csrf}
-      queryClient={queryClient}
-      createEventSource={sources.factory}
-      bindUnauthorized={(h) => {
-        onUnauthorized = h;
-      }}
-    />,
-  );
-  return { sources, view, queryClient };
-}
-
-async function login() {
-  fireEvent.change(await screen.findByLabelText(/Usuário/), { target: { value: FAKE_USER.username } });
-  fireEvent.change(screen.getByLabelText(/Senha/), { target: { value: FAKE_USER.password } });
-  fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
-  await screen.findByRole('heading', { level: 1, name: 'Execuções' });
-}
-
-async function expectAccessible(container: HTMLElement) {
-  const result = await axe.run(container, {
-    // jsdom has no layout: contrast is checked in the browser tests.
-    rules: { 'color-contrast': { enabled: false } },
-  });
-  const serious = result.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
-  expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
-}
+import { FakeCore, IDS } from './fakeCore';
+import { expectAccessible, login, start } from './harness';
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/runs');

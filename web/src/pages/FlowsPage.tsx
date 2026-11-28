@@ -13,7 +13,8 @@ import {
   TableHeader,
 } from 'react-aria-components';
 import { flowsQuery } from '../api/queries';
-import { useEnvironment, useServices } from '../app/context';
+import { useEnvironment, useServices, useSession } from '../app/context';
+import { can } from '../app/permissions';
 import { paths } from '../app/router';
 import { ErrorView, Loading, Pager, StaleNotice } from '../components/common';
 import { useT } from '../i18n/I18n';
@@ -22,6 +23,7 @@ import { useT } from '../i18n/I18n';
 export function FlowsPage() {
   const t = useT();
   const { client } = useServices();
+  const session = useSession();
   const { environment } = useEnvironment();
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
@@ -63,6 +65,7 @@ export function FlowsPage() {
               <Column>{t('flows.column.activeVersion')}</Column>
               <Column>{t('flows.column.environment')}</Column>
               <Column>{t('flows.column.status')}</Column>
+              <Column>{t('flows.column.more')}</Column>
             </TableHeader>
             <TableBody items={query.data.items} renderEmptyState={() => t('flows.empty')}>
               {(flow) => (
@@ -83,6 +86,27 @@ export function FlowsPage() {
                   </Cell>
                   <Cell>{t(`environment.${flow.environment}`)}</Cell>
                   <Cell>{flow.archivedAt ? t('flows.archived') : t('flows.active')}</Cell>
+                  <Cell>
+                    <span className="actions">
+                      <Link
+                        href={paths.schedules({ flowId: flow.id })}
+                        aria-label={t('flows.schedules', { key: flow.key })}
+                      >
+                        {t('flows.schedulesShort')}
+                      </Link>
+                      {can(session, 'flow.settings.manage', {
+                        environment: flow.environment,
+                        folderId: flow.folderId,
+                      }) ? (
+                        <Link
+                          href={paths.flowNotifications(flow.id)}
+                          aria-label={t('flows.notifications', { key: flow.key })}
+                        >
+                          {t('flows.notificationsShort')}
+                        </Link>
+                      ) : null}
+                    </span>
+                  </Cell>
                 </Row>
               )}
             </TableBody>

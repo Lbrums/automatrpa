@@ -91,6 +91,8 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string | undefined;
   readonly correlationId: string | undefined;
+  /** Diagnostics of a refused document or parameter (422), shown as text: the API is the only validator. */
+  readonly errors: Schemas['Diagnostic'][];
   constructor(status: number, problem: Partial<Schemas['Problem']> | undefined, correlationId?: string) {
     super(`API answered ${status}${problem?.code ? ` (${problem.code})` : ''}`);
     this.name = 'ApiError';
@@ -98,6 +100,7 @@ export class ApiError extends Error {
     this.code = typeof problem?.code === 'string' ? problem.code : undefined;
     this.correlationId =
       typeof problem?.correlationId === 'string' ? problem.correlationId : (correlationId ?? undefined);
+    this.errors = Array.isArray(problem?.errors) ? problem.errors.filter(isDiagnostic).slice(0, 100) : [];
   }
 }
 
@@ -114,6 +117,20 @@ export function unwrap<T>(outcome: FetchOutcome<T>): T {
   if (response.ok && response.status === 204) return undefined as T;
   const problem = isRecord(error) ? (error as Partial<Schemas['Problem']>) : undefined;
   throw new ApiError(response.status, problem, response.headers.get('X-Correlation-Id') ?? undefined);
+}
+
+function isDiagnostic(value: unknown): value is Schemas['Diagnostic'] {
+  return (
+    isRecord(value) &&
+    typeof value.code === 'string' &&
+    typeof value.message === 'string' &&
+    (value.path === undefined || typeof value.path === 'string')
+  );
+}
+
+/** The value of `If-Match` for a resource whose ETag is its version (api-specification 2.7). */
+export function ifMatch(version: number): string {
+  return `"${version}"`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

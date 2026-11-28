@@ -1,4 +1,4 @@
-// A small history router: four screens do not need a routing library. Path parameters are UUIDs; anything
+// A small history router: a dozen screens do not need a routing library. Path parameters are UUIDs; anything
 // else is "not found", so no free text from the address bar reaches an API path.
 import { useSyncExternalStore } from 'react';
 
@@ -7,20 +7,48 @@ export type Route =
   | { name: 'flows' }
   | { name: 'run'; runId: string }
   | { name: 'logs'; runId: string; attemptId: string }
+  | { name: 'schedules' }
+  | { name: 'scheduleNew' }
+  | { name: 'schedule'; scheduleId: string }
+  | { name: 'scheduleEdit'; scheduleId: string }
+  | { name: 'calendars' }
+  | { name: 'calendar'; calendarId: string }
+  | { name: 'health' }
+  | { name: 'flowNotifications'; flowId: string }
   | { name: 'notFound' };
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 const RUN = new RegExp(`^/runs/(${UUID})/?$`);
 const LOGS = new RegExp(`^/runs/(${UUID})/attempts/(${UUID})/?$`);
+const SCHEDULE = new RegExp(`^/schedules/(${UUID})/?$`);
+const SCHEDULE_EDIT = new RegExp(`^/schedules/(${UUID})/edit/?$`);
+const CALENDAR = new RegExp(`^/calendars/(${UUID})/?$`);
+const FLOW_NOTIFICATIONS = new RegExp(`^/flows/(${UUID})/notifications/?$`);
+
+function is(pathname: string, path: string): boolean {
+  return pathname === path || pathname === `${path}/`;
+}
 
 export function matchRoute(pathname: string): Route {
-  if (pathname === '/' || pathname === '/runs' || pathname === '/runs/') return { name: 'runs' };
-  if (pathname === '/flows' || pathname === '/flows/') return { name: 'flows' };
+  if (pathname === '/' || is(pathname, '/runs')) return { name: 'runs' };
+  if (is(pathname, '/flows')) return { name: 'flows' };
+  if (is(pathname, '/schedules')) return { name: 'schedules' };
+  if (is(pathname, '/schedules/new')) return { name: 'scheduleNew' };
+  if (is(pathname, '/calendars')) return { name: 'calendars' };
+  if (is(pathname, '/health')) return { name: 'health' };
   const logs = LOGS.exec(pathname);
   if (logs?.[1] && logs[2])
     return { name: 'logs', runId: logs[1].toLowerCase(), attemptId: logs[2].toLowerCase() };
   const run = RUN.exec(pathname);
   if (run?.[1]) return { name: 'run', runId: run[1].toLowerCase() };
+  const schedule = SCHEDULE.exec(pathname);
+  if (schedule?.[1]) return { name: 'schedule', scheduleId: schedule[1].toLowerCase() };
+  const scheduleEdit = SCHEDULE_EDIT.exec(pathname);
+  if (scheduleEdit?.[1]) return { name: 'scheduleEdit', scheduleId: scheduleEdit[1].toLowerCase() };
+  const calendar = CALENDAR.exec(pathname);
+  if (calendar?.[1]) return { name: 'calendar', calendarId: calendar[1].toLowerCase() };
+  const notifications = FLOW_NOTIFICATIONS.exec(pathname);
+  if (notifications?.[1]) return { name: 'flowNotifications', flowId: notifications[1].toLowerCase() };
   return { name: 'notFound' };
 }
 
@@ -30,6 +58,14 @@ export const paths = {
   run: (runId: string) => `/runs/${encodeURIComponent(runId)}`,
   logs: (runId: string, attemptId: string) =>
     `/runs/${encodeURIComponent(runId)}/attempts/${encodeURIComponent(attemptId)}`,
+  schedules: (query?: Record<string, string | undefined>) => withQuery('/schedules', query),
+  scheduleNew: (query?: Record<string, string | undefined>) => withQuery('/schedules/new', query),
+  schedule: (scheduleId: string) => `/schedules/${encodeURIComponent(scheduleId)}`,
+  scheduleEdit: (scheduleId: string) => `/schedules/${encodeURIComponent(scheduleId)}/edit`,
+  calendars: () => '/calendars',
+  calendar: (calendarId: string) => `/calendars/${encodeURIComponent(calendarId)}`,
+  health: () => '/health',
+  flowNotifications: (flowId: string) => `/flows/${encodeURIComponent(flowId)}/notifications`,
 };
 
 function withQuery(path: string, query?: Record<string, string | undefined>): string {

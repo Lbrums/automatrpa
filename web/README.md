@@ -1,7 +1,8 @@
 # AutomatRPA web interface
 
-The operations interface of milestone M3 (RF-015 and RF-016, part; ADR-008, ADR-009): login, flows list,
-runs list and run detail, live state and attempt logs. It is a static application: the core serves these
+The operations interface (RF-015, RF-016, RF-007, RF-022; ADR-008, ADR-009): login, flows list, runs history
+with its filters and run detail, live state and attempt logs (M3); schedules with their next fire, fire history,
+form and preview, calendars and holidays, health and metrics, and the notification rules of a flow (M5). It is a static application: the core serves these
 files and the public API on the same origin, and the interface talks to nothing but `/api/v1`
 (AP-06, CA-016.1).
 
@@ -39,15 +40,39 @@ instead. `dist/`, `node_modules/` and the test reports are not committed.
   `aria-label`, `title`, `placeholder`, `alt`, `label` attributes); text comes from the catalog (CA-016.3).
 
 `tests/source-scan.test.ts` runs both rules over `src/` as tests, and checks that nothing but the generated
-client and the two SSE routes reaches the network.
+client and the two SSE routes reaches the network. `tests/contract-scan.test.ts` reads the source with the
+TypeScript parser: every call of the client must name, as a literal, a method and path of
+`docs/api/openapi.yaml` (CA-016.1); no JSX text or literal in a shown attribute is allowed, and every message id
+used must exist in every catalog (CA-016.3).
+
+## Operation screens (M5)
+
+- **Actions by role**: `src/app/permissions.ts` holds the role matrix of RF-019 with the permissions the API
+  added (api-specification, section 3), and the screens offer an action only when a grant of the session allows
+  it (folder grants count for the folder of the flow). It is a display hint: the API decides (CA-016.2).
+- **Changes with `If-Match`**: schedules (change, pause, resume, delete) and calendars (rename, business days,
+  holidays, import, seed, delete) send the `version` of the resource read as `If-Match`; a 412 shows the
+  catalog message asking for a reload.
+- **The API is the only validator** (ADR-008): the schedule form builds the recurrence rule from what was typed
+  (daily, weekly, monthly, once, cron, or the rule as JSON) without judging it; a JSON text that does not parse is
+  sent as text. A 422 shows the catalog message of its `code` and the `errors[]` diagnostics of the API as text.
+  Only required fields are marked by the browser.
+- **Times**: a schedule's next fire and each fire are shown twice, in the schedule's zone as the core wrote it
+  (`nextFireLocal`, `dueLocal`, the `local` of the preview) and in the viewer's zone (RNF-007). The history
+  period fields take the viewer's local time and send an instant.
+- **Health** answers 503 with a body when the database is down; the screen shows that body. Metrics are the
+  Prometheus text of `GET /metrics`, listed as samples (at most 300), comments skipped.
+- **Calendar import** posts the text as `text/csv; charset=utf-8`, from a chosen file or pasted.
 
 ## How the core serves it
 
 - **Same origin** (ADR-008): the core serves `dist/` and `/api/v1` under the same scheme, host and port. The
   session is the cookie `__Host-arp_session` (`HttpOnly`, `Secure`, `SameSite=Strict`), so there is no CORS
   and no token in the browser storage.
-- **Client-side routes**: `/`, `/runs`, `/runs/{runId}`, `/runs/{runId}/attempts/{attemptId}` and `/flows` are
-  screens of the application. Any GET that is not under `/api/` and is not a file of `dist/` answers
+- **Client-side routes**: `/`, `/runs`, `/runs/{runId}`, `/runs/{runId}/attempts/{attemptId}`, `/flows`,
+  `/flows/{flowId}/notifications`, `/schedules`, `/schedules/new`, `/schedules/{scheduleId}`,
+  `/schedules/{scheduleId}/edit`, `/calendars`, `/calendars/{calendarId}` and `/health` are screens of the
+  application. Any GET that is not under `/api/` and is not a file of `dist/` answers
   `index.html`.
 - **Caching**: files under `dist/assets/` carry a content hash in their name and can be served with
   `Cache-Control: public, max-age=31536000, immutable`. `index.html` is never cached (`no-store`).
