@@ -27,12 +27,13 @@ from automatrpa.step import CatalogBrowser, PermanentError, StepContext
 
 MARKER = "fedcba9876543210fedcba9876543210"
 NAME = "chromium-headless-shell"
+SUFFIX = ".exe" if os.name == "nt" else ""
 SESSION = json.dumps({"cookies": [{"name": "sid", "value": "FAKE-SESSION-1", "domain": "x.test", "path": "/"}]})
 
 
 def browser_folder(root: Path, *names: str) -> Path:
     folder = root / "browser"
-    for name in names or ("chrome-headless-shell-linux64/chrome-headless-shell",):
+    for name in names or ("chrome-headless-shell-win64/chrome-headless-shell" + SUFFIX,):
         target = folder / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("", encoding="utf-8")
@@ -175,7 +176,7 @@ def test_rf_013_the_browser_runs_headless_from_its_catalog_folder_with_a_context
     assert messages[-1]["type"] == "result"
     (launch,) = fake.launches
     assert launch["headless"] is True
-    assert launch["executable_path"].endswith("chrome-headless-shell")
+    assert launch["executable_path"].endswith("chrome-headless-shell" + SUFFIX)
     assert launch["downloads_path"] == str(work_dir / "downloads")
     (context,) = fake.contexts
     assert context.options == {"accept_downloads": True, "locale": "pt-BR", "timezone_id": "America/Sao_Paulo"}
