@@ -52,8 +52,17 @@ Last update: 28/11/2026.
   time; per allowed address, TCP blocked outside its ports and all UDP blocked); tests CA-029.3 and, on
   Windows only, CA-029.2 and the blocking part of CA-029.1. Not yet: the record of each blocked connection
   (CA-029.1, the audit part), planned from the Windows Filtering Platform events.
-- Next: the audit of blocked connections (CA-029.1), optional second factor, CA-020.1 and CA-020.3, #138 close.
-- Human actions pending: confirm DEC-120 to DEC-141 and the license reviews of pg8000 and scramp; push the
+  - PR #141 merged (`49b65cf`) after build run 46186722463 (Linux, Windows Server 2022 and 2025) and docs run
+    46184463052.
+- Fourth M7 PR (branch restarted from `49b65cf`): RF-020 (DEC-142): the catalog of the audit trail
+  (`AuditEvents`), every action by its RF-020 event type; the trail refuses a record outside it or without one
+  of its fields (CA-020.1); a request's records take its correlation id; a permission refusal of the API that
+  no route recorded is recorded once by the API (CA-020.4, the run and metrics routes answered 403 without a
+  record); the tests of every installation scan its audit trail for secrets and credential shapes before
+  deleting it (CA-020.3). The audit part of CA-029.1 waits for the maintainer's decision (a new right of the
+  agent account: Event Log Readers, for the Windows Filtering Platform events).
+- Next: CA-029.1 audit after the decision, optional second factor, #138 close.
+- Human actions pending: decide the CA-029.1 audit design; confirm DEC-120 to DEC-142 and the license reviews of pg8000 and scramp; push the
   tags `v0.2.0` (`5f1b285`), `v0.3.0` (`d9b5b9f`), `v0.4.0` (`95c6793`); the Windows checks of the M6 report;
   SQL Server and Active Directory against real servers; the CNG promotion key and the slot firewall commands
   on a real Windows Server.

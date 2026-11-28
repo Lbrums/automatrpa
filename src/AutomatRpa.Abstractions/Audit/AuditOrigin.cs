@@ -8,12 +8,24 @@ namespace AutomatRpa.Abstractions.Audit;
 /// <param name="Address">The client's network address, or null when the transport has none.</param>
 /// <param name="ServiceAccountId">The service account whose token authenticated the request, or null: a record
 /// of a request that names this id as a user names it as a service account.</param>
-public sealed record AuditOrigin(string Source, string? Address, string? ServiceAccountId = null)
+/// <param name="CorrelationId">The request's correlation id, which a record of the request without one of its own
+/// takes (RF-020).</param>
+public sealed record AuditOrigin(string Source, string? Address, string? ServiceAccountId = null, string? CorrelationId = null)
 {
     private static readonly AsyncLocal<AuditOrigin?> Ambient = new();
 
     /// <summary>The origin of the request this code serves, or null outside a request.</summary>
     public static AuditOrigin? Current => Ambient.Value;
+
+    /// <summary>Whether a refusal of the request was recorded, so the public API records one for a refusal that no
+    /// route recorded, and only once (CA-020.4). Shared by the copies <c>with</c> makes of the request's origin.</summary>
+    public bool DeniedRecorded
+    {
+        get => denied.Value;
+        set => denied.Value = value;
+    }
+
+    private readonly Flag denied = new();
 
     /// <summary>Makes <paramref name="origin"/> the current origin until the result is disposed.</summary>
     public static IDisposable Enter(AuditOrigin origin)
@@ -22,6 +34,11 @@ public sealed record AuditOrigin(string Source, string? Address, string? Service
         var previous = Ambient.Value;
         Ambient.Value = origin;
         return new Scope(previous);
+    }
+
+    private sealed class Flag
+    {
+        public bool Value { get; set; }
     }
 
     private sealed class Scope(AuditOrigin? previous) : IDisposable

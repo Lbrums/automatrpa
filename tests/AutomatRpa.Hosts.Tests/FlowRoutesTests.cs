@@ -63,7 +63,10 @@ public sealed partial class FlowRoutesTests : IAsyncDisposable
         }
 
         SqliteConnection.ClearAllPools();
+        // No audit record holds a secret (CA-020.3).
+        var leaks = AuditSecretScan.Under(directory);
         Directory.Delete(directory, recursive: true);
+        Assert.Empty(leaks);
     }
 
     private static string Flow(string key, string url = "https://x.example") => $"""

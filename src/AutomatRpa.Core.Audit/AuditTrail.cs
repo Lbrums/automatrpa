@@ -27,7 +27,11 @@ public sealed class AuditTrail(SqliteConnection connection, TimeProvider clock) 
         // A record of a request takes the request's origin: the interface or the API, with the client's address (RF-020).
         if (AuditOrigin.Current is { } origin && entry.Source is "api" or "ui")
         {
-            entry = entry with { Source = origin.Source, SourceAddress = entry.SourceAddress ?? origin.Address };
+            entry = entry with { Source = origin.Source, SourceAddress = entry.SourceAddress ?? origin.Address, CorrelationId = entry.CorrelationId ?? origin.CorrelationId };
+            if (entry.Action == AuditEvents.Denied)
+            {
+                origin.DeniedRecorded = true;
+            }
         }
 
         if (AuditOrigin.Current is { ServiceAccountId: { } account } && entry.ActorKind == "user" && entry.ActorId == account)
@@ -37,6 +41,12 @@ public sealed class AuditTrail(SqliteConnection connection, TimeProvider clock) 
 
         ArgumentException.ThrowIfNullOrWhiteSpace(entry.ActorLabel);
         ArgumentException.ThrowIfNullOrWhiteSpace(entry.Action);
+        // Every record is complete and of an action of the catalog (CA-020.1).
+        if (AuditEvents.Problem(entry) is { } problem)
+        {
+            throw new ArgumentException(problem, nameof(entry));
+        }
+
         Check(entry.ActorKind, ActorKinds, nameof(entry.ActorKind));
         Check(entry.Source, Sources, nameof(entry.Source));
         Check(entry.Result, Results, nameof(entry.Result));

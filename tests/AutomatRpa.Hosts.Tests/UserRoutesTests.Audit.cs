@@ -2,6 +2,7 @@ extern alias CliHost;
 extern alias CoreHost;
 
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using AutomatRpa.Core.Identity;
 using AutomatRpa.Core.Persistence;
@@ -9,6 +10,7 @@ using CoreHost::AutomatRpa.Core.Host.Api;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Data.Sqlite;
 using AdminCommands = CliHost::AutomatRpa.Cli.AdminCommands;
 using Cli = CliHost::AutomatRpa.Cli.Program;
 
@@ -176,5 +178,76 @@ public sealed partial class UserRoutesTests
         Assert.Equal(2, records.Count);
         Assert.All(records, r => Assert.Equal(("allowed", "FAKE\\admin"), (r.Result, r.Actor)));
         Assert.Contains("400", records[0].Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CA_020_3_no_audit_record_holds_a_secret_value_after_the_actions_that_handle_one()
+    {
+        await Start();
+        var admin = await As("root.admin");
+        const string wrongPassword = "fake-Wrong-pass-0009";
+
+        // A secret created and replaced, a failed login, a password change and a service account token.
+        var created = await Send(admin, HttpMethod.Post, "secrets", new
+        {
+            environment = "production",
+            name = "scan.login",
+            type = "username_password",
+            value = new { username = "fake.user", password = FakeSecretValue },
+        });
+        Assert.True(created.Status == HttpStatusCode.Created, created.Text);
+        Assert.Equal(HttpStatusCode.OK, (await Put(admin, $"secrets/{(string)created.Body!["id"]!}/value", new { username = "fake.user", password = FakeSecretValue + "-2" }, "\"1\"")).Status);
+        using (var client = NewClient())
+        {
+            var failed = await client.PostAsJsonAsync("session", new { username = "root.admin", password = wrongPassword }, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.Unauthorized, failed.StatusCode);
+        }
+
+        Sql("INSERT INTO users (id, username, display_name, kind, password_hash, created_at) VALUES (@id, 'scan.user', 'Scan', 'local', @hash, 0);",
+            ("@id", Guid.CreateVersion7().ToString()), ("@hash", PasswordHasher.Hash(Password)));
+        var person = await Login("scan.user");
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(person, HttpMethod.Post, "session/password", new { currentPassword = Password, newPassword = NewPassword })).Status);
+        var (_, _, token) = await Token(new object[] { new { permission = "history.view", environment = "production" } });
+        Assert.Contains(Audit("auth."), a => a.Result == "denied");
+        Assert.Contains(Audit("secret."), a => a.Action == "secret.replace");
+
+        var secrets = new[] { FakeSecretValue, Password, NewPassword, wrongPassword, token, token.Split('_')[2], admin.Csrf };
+        Assert.Empty(AuditSecretScan.Findings(core!.DatabasePath, secrets));
+
+        // The scan finds what it looks for, in a copy of the trail with a planted record: a token, a secret given by
+        // the test or a credential's shape.
+        var copy = Directory.CreateTempSubdirectory("arp-scan-").FullName;
+        try
+        {
+            var path = Path.Combine(copy, "platform.db");
+            using (var source = PlatformDatabase.Open(core.DatabasePath))
+            using (var target = new SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                target.Open();
+                source.BackupDatabase(target);
+                using var insert = target.CreateCommand();
+                insert.CommandText = "INSERT INTO audit_events (at, actor_kind, actor_label, action, source, result, detail) VALUES (1, 'system', 'core', 'test.planted', 'system', 'allowed', @detail);";
+                insert.Parameters.AddWithValue("@detail", new JsonObject { ["value"] = token, ["note"] = FakeSecretValue }.ToJsonString());
+                insert.ExecuteNonQuery();
+            }
+
+            var planted = AuditSecretScan.Findings(path, secrets);
+            Assert.Contains(planted, f => f.Contains("a secret value given by the test", StringComparison.Ordinal));
+            Assert.Contains(AuditSecretScan.Findings(path, []), f => f.EndsWith("an API token", StringComparison.Ordinal));
+            Assert.Contains(AuditSecretScan.Findings(path, []), f => f.EndsWith("a secret of the tests", StringComparison.Ordinal));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(copy, recursive: true);
+        }
+
+        Assert.Contains(AuditSecretScan.Check(1, "{\"code\":\"7K3M-9QRT-ABCD-EFGH-JKMN-PQRS-TVWX-YZ01\"}", []), f => f.EndsWith("an agent enrollment code", StringComparison.Ordinal));
+        var cookie = Convert.ToBase64String([.. Enumerable.Range(0, 32).Select(i => (byte)(i * 37))]).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        Assert.Contains(AuditSecretScan.Check(1, "{\"cookie\":\"" + cookie + "\"}", []), f => f.EndsWith("a session or token secret", StringComparison.Ordinal));
+        Assert.Contains(AuditSecretScan.Check(1, "-----BEGIN PRIVATE KEY-----", []), f => f.EndsWith("a PEM key or certificate", StringComparison.Ordinal));
+        Assert.Contains(AuditSecretScan.Check(1, PasswordHasher.Algorithm + "$600000$x", []), f => f.EndsWith("a password hash", StringComparison.Ordinal));
+        // A digest, an id or a hash is not a secret's shape.
+        Assert.Empty(AuditSecretScan.Check(1, $"{{\"digest\":\"sha256:{new string('a', 64)}\",\"id\":\"{Guid.CreateVersion7()}\"}}", []));
     }
 }

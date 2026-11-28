@@ -38,7 +38,10 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
             await host.DisposeAsync();
         }
 
+        // No audit record holds a secret (CA-020.3).
+        var leaks = AuditSecretScan.Under(directory);
         Directory.Delete(directory, recursive: true);
+        Assert.Empty(leaks);
     }
 
     private static AgentAdminCaller Root(bool allowed = true) => new("root", "0", "peer", 42, 0, allowed, HighIntegrity: true, System: false, Remote: false);

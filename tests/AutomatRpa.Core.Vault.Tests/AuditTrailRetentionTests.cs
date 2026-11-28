@@ -35,7 +35,7 @@ public sealed class AuditTrailRetentionTests : IDisposable
         Directory.Delete(directory, recursive: true);
     }
 
-    private static AuditEntry Entry(string action = "flow.publish", string? environment = "env-dev", string source = "api", string result = "allowed",
+    private static AuditEntry Entry(string action = "flow.create", string? environment = "env-dev", string source = "api", string result = "allowed",
         string actor = "ana", string? address = null) =>
         new("user", "u-" + actor, actor, action, "flow", "f1", "billing", environment, source, result, "c1", "{}", address);
 
@@ -109,13 +109,13 @@ public sealed class AuditTrailRetentionTests : IDisposable
     [Fact]
     public void RF_020_the_auditor_filters_by_environment_action_actor_result_target_and_period_and_reads_by_pages()
     {
-        var first = Append(Entry(action: "flow.publish"));
+        var first = Append(Entry(action: "flow.create"));
         clock.Advance(TimeSpan.FromMinutes(1));
-        Append(Entry(action: "flow.delete", environment: "env-prod", result: "denied", actor: "bia"));
+        Append(Entry(action: "flow.version.revert", environment: "env-prod", result: "denied", actor: "bia"));
         clock.Advance(TimeSpan.FromMinutes(1));
-        Append(Entry(action: "auth.login", environment: null, source: "ui"));
+        Append(Entry(action: "admin.get_status", environment: null, source: "ui"));
         clock.Advance(TimeSpan.FromMinutes(1));
-        var last = Append(Entry(action: "flow.publish", actor: "bia"));
+        var last = Append(Entry(action: "flow.create", actor: "bia"));
         var start = DateTimeOffset.Parse("2026-01-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture).ToUnixTimeMilliseconds();
 
         long[] Ids(AuditFilter filter) => [.. queries.List(filter, null, 50).Select(r => r.Id)];
@@ -126,7 +126,7 @@ public sealed class AuditTrailRetentionTests : IDisposable
         Assert.Empty(Ids(new AuditFilter([], false)));
         Assert.Single(Ids(new AuditFilter([], true)));
         var all = new AuditFilter(["env-dev", "env-prod"], true);
-        Assert.Equal([last, first], Ids(all with { Action = "flow.publish" }));
+        Assert.Equal([last, first], Ids(all with { Action = "flow.create" }));
         Assert.Equal(3, Ids(all with { Action = "flow." }).Length);
         Assert.Equal(2, Ids(all with { Actor = "bia" }).Length);
         Assert.Single(Ids(all with { Result = "denied" }));

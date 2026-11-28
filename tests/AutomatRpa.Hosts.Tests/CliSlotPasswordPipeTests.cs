@@ -36,7 +36,10 @@ public sealed class CliSlotPasswordPipeTests : IAsyncDisposable
             SlotProvisioning.Remove(slot);
         }
 
+        // No audit record holds a secret (CA-020.3).
+        var leaks = AuditSecretScan.Under(directory);
         Directory.Delete(directory, recursive: true);
+        Assert.Empty(leaks);
     }
 
     private SlotPasswordStore? Store { get; set; }
