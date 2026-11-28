@@ -87,13 +87,13 @@ public sealed class CalendarsTests : IDisposable
         Assert.Equal((CalendarOutcome.Done, 2, 1L), (created.Outcome, created.Added, created.Calendar!.Version));
         Assert.Equal([Christmas, NewYear], created.Calendar.Holidays);
         Assert.Equal(db.Clock.Now.ToUnixTimeMilliseconds(), created.Calendar.UpdatedAt);
-        IBusinessCalendars reads = db.Calendars;
-        var found = reads.Find("env-dev", "br-national")!;
+        // Read through the contract the scheduler and the engine use.
+        var found = ((IBusinessCalendars)db.Calendars).Find("env-dev", "br-national")!;
         Assert.Equal((created.Calendar.Id, "env-dev", BusinessCalendar.Weekdays, 1L), (found.Id, found.EnvironmentId, found.BusinessDays, found.Version));
         Assert.False(found.IsBusinessDay(Christmas.Date));
-        Assert.Equal(found.Name, reads.ById(found.Id)!.Name);
-        Assert.Null(reads.Find("env-prod", "br-national"));
-        Assert.Null(reads.ById("missing"));
+        Assert.Equal(found.Name, ((IBusinessCalendars)db.Calendars).ById(found.Id)!.Name);
+        Assert.Null(((IBusinessCalendars)db.Calendars).Find("env-prod", "br-national"));
+        Assert.Null(((IBusinessCalendars)db.Calendars).ById("missing"));
         Assert.Empty(db.Calendars.List("env-prod"));
 
         // The name is unique in its environment only.
