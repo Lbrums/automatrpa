@@ -217,6 +217,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalog/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The homologated catalog, read only
+         * @description Libraries, interpreters and browsers of the installation (RF-024), each with its exact version, hash,
+         *     license, source, who homologated it and when, the entries it depends on and the known vulnerabilities from
+         *     the configurable base (P-03). The catalog belongs to the installation, not to an environment: `catalog.read`
+         *     on any environment reads it. It changes only through the local CLI of the server: every write method under
+         *     `/catalog` answers 405 `catalog.local_only` and is audited (CA-024.1).
+         */
+        get: operations["listCatalogEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/entries/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One catalog entry */
+        get: operations["getCatalogEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The catalog as a hashed requirements file
+         * @description The libraries as `name==version --hash=sha256:...` lines, which `pip install --require-hashes` and the
+         *     local SDK read to reproduce the environment (RF-024, RF-005); interpreters and browsers as comment lines.
+         */
+        get: operations["exportCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/configs": {
         parameters: {
             query?: never;
@@ -1147,6 +1209,149 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/step-type-versions/{versionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A step type version with its manifest and files */
+        get: operations["getStepTypeVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/step-type-versions/{versionId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Files of a step type version */
+        get: operations["listStepTypeVersionFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/step-type-versions/{versionId}/files/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One file of a step type version
+         * @description The bytes as a download (`application/octet-stream`, `nosniff`); never rendered (T-09).
+         */
+        get: operations["getStepTypeVersionFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/step-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Step types of an environment
+         * @description The step types with their versions, oldest first (RF-004).
+         */
+        get: operations["listStepTypes"];
+        put?: never;
+        /**
+         * Create a step type with its first version
+         * @description The body is a ZIP with `manifest.json` (`step-type/v1`) at its root and the step's files. `ide.use` exists
+         *     only in development environments, so a step type is published only there (CA-005.4); production gets it
+         *     through promotion (RF-027). A manifest whose dependencies or interpreter the catalog lacks is refused with
+         *     422 `catalog.dependency_missing`, listing what is missing (CA-024.2). Audited as `step_type.publish`.
+         *     Cookie authentication needs CSRF.
+         */
+        post: operations["createStepType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/step-types/{stepTypeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A step type with its versions */
+        get: operations["getStepType"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/step-types/{stepTypeId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Versions of a step type */
+        get: operations["listStepTypeVersions"];
+        put?: never;
+        /**
+         * Publish a new version of a step type
+         * @description As `POST /step-types`, for a type that exists; the manifest's name must be the type's. A version never
+         *     changes: the same version with the same content answers the existing one, with another content 409
+         *     `step_type.version_exists`. Cookie authentication needs CSRF.
+         */
+        post: operations["publishStepTypeVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/step-types/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate a manifest and its dependencies against the catalog
+         * @description The structural errors of the manifest (ADR-011) and what the catalog lacks for it (CA-024.2), without
+         *     publishing. Cookie authentication needs CSRF.
+         */
+        post: operations["validateStepType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tokens": {
         parameters: {
             query?: never;
@@ -1293,6 +1498,38 @@ export interface components {
             /** @description Monday to Friday when omitted; an empty list makes no day a business day. */
             businessDays?: components["schemas"]["Weekday"][];
             name: components["schemas"]["CalendarName"];
+        };
+        CatalogEntry: {
+            /** Format: date-time */
+            approvedAt: string;
+            /** @description The operating-system user who homologated it. */
+            approvedBy: string;
+            /** @description Ids of the entries of its resolved closure (CA-024.7). */
+            dependsOn: string[];
+            id: string;
+            /** @enum {string} */
+            kind: "library" | "python" | "browser";
+            license?: string | null;
+            /** @description Normalized (PEP 503) for libraries. */
+            name: string;
+            sha256: string;
+            source?: string | null;
+            /** @enum {string} */
+            sourceKind: "repository" | "local_package";
+            version: string;
+            vulnerabilities: components["schemas"]["CatalogVulnerability"][];
+        };
+        CatalogEntryList: {
+            items: components["schemas"]["CatalogEntry"][];
+        };
+        CatalogVulnerability: {
+            advisoryId: string;
+            /** Format: date-time */
+            foundAt: string;
+            severity: string;
+            source: string;
+            /** @description Text of the vulnerability base; render as text. */
+            summary?: string | null;
         };
         ConfigValue: {
             description?: string | null;
@@ -2060,6 +2297,63 @@ export interface components {
         };
         /** @enum {string} */
         StepRunState: "pending" | "running" | "waiting_retry" | "succeeded" | "failed" | "skipped" | "cancelled";
+        StepType: {
+            /** Format: date-time */
+            createdAt: string;
+            description?: string | null;
+            environment: string;
+            id: string;
+            name: string;
+            /** @enum {string} */
+            origin: "standard" | "custom";
+            versions: components["schemas"]["StepTypeVersionSummary"][];
+        };
+        StepTypeFile: {
+            path: string;
+            sha256: string;
+            /** Format: int64 */
+            sizeBytes: number;
+        };
+        StepTypeFileList: {
+            items: components["schemas"]["StepTypeFile"][];
+        };
+        StepTypeList: {
+            items: components["schemas"]["StepType"][];
+        };
+        StepTypeValidation: {
+            errors: {
+                code: string;
+                message: string;
+                path: string;
+            }[];
+            /** @description What the catalog lacks (CA-024.2), as name==version or python x.y. */
+            missing: string[];
+            valid: boolean;
+        };
+        StepTypeVersion: {
+            contentHash: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            files: components["schemas"]["StepTypeFile"][];
+            id: string;
+            /** @description The step-type/v1 manifest. */
+            manifest: Record<string, never>;
+            name: string;
+            stepTypeId: string;
+            version: string;
+        };
+        StepTypeVersionSummary: {
+            contentHash: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            id: string;
+            version: string;
+        };
+        StepTypeVersionSummaryList: {
+            items: components["schemas"]["StepTypeVersionSummary"][];
+        };
         /** @enum {string} */
         TriggerKind: "manual" | "schedule" | "api" | "subflow" | "retry_run" | "ide";
         /** @description A person's account (RF-019). There is no field that holds the password or its hash. */
@@ -2241,6 +2535,8 @@ export interface components {
         ScheduleId: string;
         SecretId: string;
         StepRunId: string;
+        StepTypeId: string;
+        StepTypeVersionId: string;
         UserId: string;
         VariableId: string;
         VersionId: string;
@@ -2717,6 +3013,81 @@ export interface operations {
             422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
+        };
+    };
+    listCatalogEntries: {
+        parameters: {
+            query?: {
+                kind?: "library" | "python" | "browser";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntryList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getCatalogEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntry"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    exportCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requirements file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
         };
     };
     listConfigValues: {
@@ -4759,6 +5130,282 @@ export interface operations {
             404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
+        };
+    };
+    getStepTypeVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versionId: components["parameters"]["StepTypeVersionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepTypeVersion"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    listStepTypeVersionFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versionId: components["parameters"]["StepTypeVersionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The files, by path. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepTypeFileList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getStepTypeVersionFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The file's relative path; slashes separate folders. */
+                path: string;
+                versionId: components["parameters"]["StepTypeVersionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    listStepTypes: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The step types. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepTypeList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    createStepType: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description Published. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepTypeVersion"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["Malformed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getStepType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stepTypeId: components["parameters"]["StepTypeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The step type. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepType"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    listStepTypeVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stepTypeId: components["parameters"]["StepTypeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepTypeVersionSummaryList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    publishStepTypeVersion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                stepTypeId: components["parameters"]["StepTypeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description Published. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepTypeVersion"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["Malformed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    validateStepType: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepTypeValidation"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
         };
     };
     createPersonToken: {

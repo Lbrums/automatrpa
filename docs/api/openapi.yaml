@@ -51,6 +51,8 @@ tags:
     description: Real-time notices over Server-Sent Events (ADR-009).
   - name: Health
     description: Liveness of the core (RNF-006).
+  - name: Catalog
+    description: The homologated catalog, read only, and the step types with their versions and files (RF-004, RF-024).
 security:
   - cookieAuth: []
   - bearerAuth: []
@@ -2230,6 +2232,282 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /catalog/entries:
+    get:
+      tags: [Catalog]
+      operationId: listCatalogEntries
+      summary: The homologated catalog, read only
+      description: |
+        Libraries, interpreters and browsers of the installation (RF-024), each with its exact version, hash,
+        license, source, who homologated it and when, the entries it depends on and the known vulnerabilities from
+        the configurable base (P-03). The catalog belongs to the installation, not to an environment: `catalog.read`
+        on any environment reads it. It changes only through the local CLI of the server: every write method under
+        `/catalog` answers 405 `catalog.local_only` and is audited (CA-024.1).
+      x-permission: catalog.read
+      parameters:
+        - name: kind
+          in: query
+          schema: { type: string, enum: [library, python, browser] }
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogEntryList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /catalog/entries/{entryId}:
+    get:
+      tags: [Catalog]
+      operationId: getCatalogEntry
+      summary: One catalog entry
+      x-permission: catalog.read
+      parameters:
+        - name: entryId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The entry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogEntry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /catalog/export:
+    get:
+      tags: [Catalog]
+      operationId: exportCatalog
+      summary: The catalog as a hashed requirements file
+      description: |
+        The libraries as `name==version --hash=sha256:...` lines, which `pip install --require-hashes` and the
+        local SDK read to reproduce the environment (RF-024, RF-005); interpreters and browsers as comment lines.
+      x-permission: catalog.read
+      responses:
+        '200':
+          description: The requirements file.
+          content:
+            text/plain:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /step-types:
+    get:
+      tags: [Catalog]
+      operationId: listStepTypes
+      summary: Step types of an environment
+      description: The step types with their versions, oldest first (RF-004).
+      x-permission: definition.read
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+      responses:
+        '200':
+          description: The step types.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StepTypeList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [Catalog]
+      operationId: createStepType
+      summary: Create a step type with its first version
+      description: |
+        The body is a ZIP with `manifest.json` (`step-type/v1`) at its root and the step's files. `ide.use` exists
+        only in development environments, so a step type is published only there (CA-005.4); production gets it
+        through promotion (RF-027). A manifest whose dependencies or interpreter the catalog lacks is refused with
+        422 `catalog.dependency_missing`, listing what is missing (CA-024.2). Audited as `step_type.publish`.
+        Cookie authentication needs CSRF.
+      x-permission: ide.use
+      x-audit: step_type.publish
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/Environment'
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema: { type: string, format: binary }
+      responses:
+        '201':
+          description: Published.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StepTypeVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/Malformed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /step-types/validate:
+    post:
+      tags: [Catalog]
+      operationId: validateStepType
+      summary: Validate a manifest and its dependencies against the catalog
+      description: |
+        The structural errors of the manifest (ADR-011) and what the catalog lacks for it (CA-024.2), without
+        publishing. Cookie authentication needs CSRF.
+      x-permission: ide.use
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/Environment'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: 'A step-type/v1 manifest.' }
+      responses:
+        '200':
+          description: The result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StepTypeValidation' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /step-types/{stepTypeId}:
+    get:
+      tags: [Catalog]
+      operationId: getStepType
+      summary: A step type with its versions
+      x-permission: definition.read
+      parameters:
+        - $ref: '#/components/parameters/StepTypeId'
+      responses:
+        '200':
+          description: The step type.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StepType' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /step-types/{stepTypeId}/versions:
+    get:
+      tags: [Catalog]
+      operationId: listStepTypeVersions
+      summary: Versions of a step type
+      x-permission: definition.read
+      parameters:
+        - $ref: '#/components/parameters/StepTypeId'
+      responses:
+        '200':
+          description: The versions, oldest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StepTypeVersionSummaryList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [Catalog]
+      operationId: publishStepTypeVersion
+      summary: Publish a new version of a step type
+      description: |
+        As `POST /step-types`, for a type that exists; the manifest's name must be the type's. A version never
+        changes: the same version with the same content answers the existing one, with another content 409
+        `step_type.version_exists`. Cookie authentication needs CSRF.
+      x-permission: ide.use
+      x-audit: step_type.publish
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/StepTypeId'
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema: { type: string, format: binary }
+      responses:
+        '201':
+          description: Published.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StepTypeVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/Malformed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /step-type-versions/{versionId}:
+    get:
+      tags: [Catalog]
+      operationId: getStepTypeVersion
+      summary: A step type version with its manifest and files
+      x-permission: definition.read
+      parameters:
+        - $ref: '#/components/parameters/StepTypeVersionId'
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StepTypeVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /step-type-versions/{versionId}/files:
+    get:
+      tags: [Catalog]
+      operationId: listStepTypeVersionFiles
+      summary: Files of a step type version
+      x-permission: definition.read
+      parameters:
+        - $ref: '#/components/parameters/StepTypeVersionId'
+      responses:
+        '200':
+          description: The files, by path.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StepTypeFileList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /step-type-versions/{versionId}/files/{path}:
+    get:
+      tags: [Catalog]
+      operationId: getStepTypeVersionFile
+      summary: One file of a step type version
+      description: The bytes as a download (`application/octet-stream`, `nosniff`); never rendered (T-09).
+      x-permission: definition.read
+      parameters:
+        - $ref: '#/components/parameters/StepTypeVersionId'
+        - name: path
+          in: path
+          required: true
+          description: The file's relative path; slashes separate folders.
+          schema: { type: string }
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -2270,6 +2548,16 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    StepTypeId:
+      name: stepTypeId
+      in: path
+      required: true
+      schema: { type: string }
+    StepTypeVersionId:
+      name: versionId
+      in: path
+      required: true
+      schema: { type: string }
     Environment:
       name: environment
       in: query
@@ -2673,6 +2961,137 @@ components:
             holidays:
               type: array
               items: { $ref: '#/components/schemas/Holiday' }
+
+    CatalogEntryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogEntry' }
+
+    CatalogEntry:
+      type: object
+      required: [id, kind, name, version, sha256, sourceKind, approvedBy, approvedAt, dependsOn, vulnerabilities]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [library, python, browser] }
+        name: { type: string, description: 'Normalized (PEP 503) for libraries.' }
+        version: { type: string }
+        sha256: { type: string }
+        license: { type: [string, 'null'] }
+        sourceKind: { type: string, enum: [repository, local_package] }
+        source: { type: [string, 'null'] }
+        approvedBy: { type: string, description: 'The operating-system user who homologated it.' }
+        approvedAt: { type: string, format: date-time }
+        dependsOn:
+          type: array
+          description: Ids of the entries of its resolved closure (CA-024.7).
+          items: { type: string }
+        vulnerabilities:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogVulnerability' }
+
+    CatalogVulnerability:
+      type: object
+      required: [advisoryId, severity, source, foundAt]
+      properties:
+        advisoryId: { type: string }
+        severity: { type: string }
+        summary: { type: [string, 'null'], description: 'Text of the vulnerability base; render as text.' }
+        source: { type: string }
+        foundAt: { type: string, format: date-time }
+
+    StepTypeList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/StepType' }
+
+    StepType:
+      type: object
+      required: [id, environment, name, origin, createdAt, versions]
+      properties:
+        id: { type: string }
+        environment: { type: string }
+        name: { type: string }
+        origin: { type: string, enum: [standard, custom] }
+        description: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        versions:
+          type: array
+          items: { $ref: '#/components/schemas/StepTypeVersionSummary' }
+
+    StepTypeVersionSummaryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/StepTypeVersionSummary' }
+
+    StepTypeVersionSummary:
+      type: object
+      required: [id, version, contentHash, createdBy, createdAt]
+      properties:
+        id: { type: string }
+        version: { type: string }
+        contentHash: { type: string }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    StepTypeVersion:
+      type: object
+      required: [id, stepTypeId, name, version, contentHash, manifest, createdBy, createdAt, files]
+      properties:
+        id: { type: string }
+        stepTypeId: { type: string }
+        name: { type: string }
+        version: { type: string }
+        contentHash: { type: string }
+        manifest: { type: object, description: 'The step-type/v1 manifest.' }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        files:
+          type: array
+          items: { $ref: '#/components/schemas/StepTypeFile' }
+
+    StepTypeFileList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/StepTypeFile' }
+
+    StepTypeFile:
+      type: object
+      required: [path, sha256, sizeBytes]
+      properties:
+        path: { type: string }
+        sha256: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+
+    StepTypeValidation:
+      type: object
+      required: [valid, errors, missing]
+      properties:
+        valid: { type: boolean }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [code, path, message]
+            properties:
+              code: { type: string }
+              path: { type: string }
+              message: { type: string }
+        missing:
+          type: array
+          description: What the catalog lacks (CA-024.2), as name==version or python x.y.
+          items: { type: string }
 
     CalendarList:
       type: object

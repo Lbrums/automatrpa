@@ -19,6 +19,7 @@
     <None Include="..\AutomatRpa.Flow.Tests\Corpus\**\*.flow.yaml" Link="Corpus\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- The step fixture of the end-to-end run tests, published here as real step type files. -->
     <None Include="..\AutomatRpa.Integration.Tests\Steps\flow_step.py" Link="Steps\flow_step.py" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Steps\catalog_step.py" CopyToOutputDirectory="PreserveNewest" />
     <!-- The in-process SMTP server over TLS of the notification tests (RF-015, RNF-002). -->
     <Compile Include="..\AutomatRpa.Core.Scheduling.Tests\FakeSmtpServer.cs" Link="FakeSmtpServer.cs" />
     <None Include="..\AutomatRpa.Flow.Tests\Catalog\*.json" Link="Catalog\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

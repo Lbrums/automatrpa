@@ -35,7 +35,7 @@ namespace AutomatRpa.Hosts.Tests;
 /// and checked against the content hash of each dispatch (Q-AG.3, CA-024.4), the step processes speaking the step
 /// contract, and the attempts' logs stored by the core (RF-002, RF-004, RF-009, DEC-88). On Linux the attempts
 /// run without the isolation of ADR-006, which has its own suite on Windows Server.</summary>
-public sealed class ProductEndToEndTests : IAsyncDisposable
+public sealed partial class ProductEndToEndTests : IAsyncDisposable
 {
     private const string Echo = """
         {"manifest_version":1,"name":"test.echo","version":"1.0.0","contract_version":1,

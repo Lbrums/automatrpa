@@ -78,6 +78,21 @@ O resultado é `sha256:` seguido do SHA-256 desse texto em hexadecimal minúscul
 permite introduzir outro formato explicitamente no futuro. Os caminhos obedecem à DEC-109 provisória;
 o catálogo recusa duplicatas sem distinguir maiúsculas antes do cálculo.
 
+### 4.2 Arquivos do catálogo de uma versão (DEC-129 provisória)
+
+Duas chamadas compatíveis, acrescentadas no M6, levam ao agente o que uma versão de tipo de etapa
+usa do catálogo homologado (RF-024): `GetStepTypeLibraries(StepTypeRef)` devolve a lista
+`CatalogFileEntry` (tipo `library` ou `python`, nome, versão, SHA-256 e tamanho), com o fechamento
+das dependências (CA-024.7) e o interpretador catalogado primeiro; `GetCatalogFile` entrega um
+arquivo da lista, pelo hash, em `FileChunk`. O core só responde por versões do ambiente do agente
+do certificado e confere os bytes guardados antes de enviá-los (`DATA_LOSS` quando não batem).
+Um core sem catálogo responde `UNIMPLEMENTED`, e o agente segue com o interpretador que recebeu.
+
+O agente guarda a lista com a versão e, antes de usá-la, confere tamanho e hash de cada arquivo no
+próprio disco (CA-024.4); monta um ambiente só de leitura por conjunto de bibliotecas e roda a
+etapa Python com `-I -S` e um script de partida que acrescenta esse ambiente ao `sys.path` depois da
+biblioteca padrão (CA-024.3).
+
 ### Cadastro e renovação da credencial (DEC-94)
 
 O agente se identifica pelo certificado do TLS mútuo (T-01). A credencial nasce e se renova assim:

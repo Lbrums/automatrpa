@@ -190,3 +190,14 @@ field automatrpa.agent.v1.AttemptFileChunk.data = 6 : bytes
 field automatrpa.agent.v1.AttemptFileChunk.last = 7 : bool
 field automatrpa.agent.v1.AttemptFileAck.status = 1 : automatrpa.agent.v1.AckStatus
 rpc automatrpa.agent.v1.AgentChannel.PutAttemptFile (stream automatrpa.agent.v1.AttemptFileChunk) returns (automatrpa.agent.v1.AttemptFileAck)
+field automatrpa.agent.v1.StepTypeLibraries.step_type = 1 : automatrpa.agent.v1.StepTypeRef
+field automatrpa.agent.v1.StepTypeLibraries.files = 2 : repeated automatrpa.agent.v1.CatalogFileEntry
+field automatrpa.agent.v1.CatalogFileEntry.kind = 1 : string
+field automatrpa.agent.v1.CatalogFileEntry.name = 2 : string
+field automatrpa.agent.v1.CatalogFileEntry.version = 3 : string
+field automatrpa.agent.v1.CatalogFileEntry.sha256 = 4 : string
+field automatrpa.agent.v1.CatalogFileEntry.size_bytes = 5 : int64
+field automatrpa.agent.v1.CatalogFileRequest.step_type = 1 : automatrpa.agent.v1.StepTypeRef
+field automatrpa.agent.v1.CatalogFileRequest.sha256 = 2 : string
+rpc automatrpa.agent.v1.AgentChannel.GetStepTypeLibraries (automatrpa.agent.v1.StepTypeRef) returns (automatrpa.agent.v1.StepTypeLibraries)
+rpc automatrpa.agent.v1.AgentChannel.GetCatalogFile (automatrpa.agent.v1.CatalogFileRequest) returns (stream automatrpa.agent.v1.FileChunk)

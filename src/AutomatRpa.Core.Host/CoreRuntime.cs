@@ -473,7 +473,7 @@ public sealed class CoreRuntime : IAsyncDisposable
 
     /// <summary>The product's resource routes (RF-017): flows and flow versions, runs, step runs, attempts, logs,
     /// the event stream (ADR-009), local users and role grants (RF-019), the configuration values and retention settings of an environment (RF-010),
-    /// persistent variables (RF-028), business calendars (RF-022), schedules (RF-007), the metrics and the detailed health (RF-015, RNF-006), each with its own connection; the hub of events lives as long as the core.</summary>
+    /// persistent variables (RF-028), business calendars (RF-022), schedules (RF-007), the homologated catalog and the step types (RF-024, RF-004), the metrics and the detailed health (RF-015, RNF-006), each with its own connection; the hub of events lives as long as the core.</summary>
     private Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder> ProductRoutes()
     {
         events ??= Api.RunEventHub.Start(DatabasePath, Setup.Current, clock);
@@ -489,8 +489,10 @@ public sealed class CoreRuntime : IAsyncDisposable
             new MailSettingsStore(monitoringConnection, () => Setup.Current()?.Id, clock), options.ProductVersion, clock);
         var scheduleConnection = Open();
         var schedules = new Api.ScheduleRouteServices(scheduleConnection, Setup.Current, clock) { Calendars = new Calendars(scheduleConnection, clock) };
+        var catalog = new Api.CatalogRouteServices(Open(), Setup.Current, options.DataDirectory, clock);
         return group =>
         {
+            Api.CatalogRoutes.Map(group, catalog);
             Api.RunRoutes.Map(group, runs);
             Api.FlowRoutes.Map(group, flows);
             Api.UserRoutes.Map(group, users);

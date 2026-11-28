@@ -63,10 +63,10 @@ Formato RFC 9457 (`application/problem+json`), com os campos `type`, `title`, `s
 | 403 | `permission.denied`, `csrf.invalid`, `run.environment_not_allowed` (IDE em instalação de Produção, CA-026.3), `promotion.self_approval_disabled` |
 | 404 | `resource.not_found` |
 | 405 | `catalog.local_only`, `mode.local_only`, `credentials.local_only` (administração local, seção 1) |
-| 409 | `resource.name_taken`, `run.not_cancellable`, `run.not_resumable`, `run.dropped_by_overlap_policy`, `promotion.validation_failed`, `role_grant.exists`, `role_grant.last_administrator` |
+| 409 | `resource.name_taken`, `run.not_cancellable`, `run.not_resumable`, `run.dropped_by_overlap_policy`, `promotion.validation_failed`, `role_grant.exists`, `role_grant.last_administrator`, `step_type.version_exists` (DEC-129, provisório) |
 | 410 | `run.data_purged` (dados além da retenção, CA-010.5) |
 | 412 | `concurrency.stale` |
-| 422 | `validation.failed`, `flow.invalid`, `params.invalid` (CA-010.1), `idempotency_key_reused`, `state.value_wrong_type`, `state.value_too_large`, `state.writer_unknown` (RF-028, provisório) |
+| 422 | `validation.failed`, `flow.invalid`, `params.invalid` (CA-010.1), `idempotency_key_reused`, `state.value_wrong_type`, `state.value_too_large`, `state.writer_unknown` (RF-028, provisório), `step_type.invalid`, `catalog.dependency_missing` (CA-024.2, DEC-129, provisório) |
 | 423 | `auth.account_locked` (CA-019.3) |
 | 428 | `concurrency.required` (falta `If-Match`) |
 | 429 | `rate.limited`, `stream.limit` |
@@ -203,13 +203,15 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `GET /flow-versions/{id}`; `GET /flow-versions/{id}/content` | Uma versão; o texto (`text/yaml`), para a exportação compatível com Git (DEC-28) | `definition.read` | RF-025 | ✔ |
 | `GET /flows/{id}/activations` | Histórico de versões ativas | `definition.read` | CA-027.5 | |
 | `PUT /flows/{id}/active-version` | Ativar uma versão, só em desenvolvimento. Em produção a ativação vem da promoção | `ide.use` | RF-027 | ✔ |
-| `GET, POST /step-types`; `GET /step-types/{id}` | Tipos de etapa (leitura: `definition.read`) | `ide.use` | RF-004 | |
-| `GET, POST /step-types/{id}/versions`; `GET /step-type-versions/{id}` | Publicar e ler versões de um tipo, com arquivos (`application/zip`) | `ide.use`; `definition.read` | RF-004, CA-024.2 | |
-| `GET /step-type-versions/{id}/files`, `/files/{path}` | Arquivos de uma versão | `definition.read` | RF-025 | |
-| `POST /step-types/validate` | Validar um manifesto e as dependências contra o catálogo | `ide.use` | CA-024.2 | |
-| `GET /catalog/entries`; `GET /catalog/entries/{id}`; `GET /catalog/export` | Catálogo, **só leitura**; a exportação serve ao SDK local | `catalog.read` | RF-024 | |
+| `GET, POST /step-types`; `GET /step-types/{id}` | Tipos de etapa (leitura: `definition.read`) | `ide.use` | RF-004 | ✔ |
+| `GET, POST /step-types/{id}/versions`; `GET /step-type-versions/{id}` | Publicar e ler versões de um tipo, com arquivos (`application/zip`) | `ide.use`; `definition.read` | RF-004, CA-024.2 | ✔ |
+| `GET /step-type-versions/{id}/files`, `/files/{path}` | Arquivos de uma versão | `definition.read` | RF-025 | ✔ |
+| `POST /step-types/validate` | Validar um manifesto e as dependências contra o catálogo | `ide.use` | CA-024.2 | ✔ |
+| `GET /catalog/entries`; `GET /catalog/entries/{id}`; `GET /catalog/export` | Catálogo, **só leitura**; a exportação serve ao SDK local | `catalog.read` | RF-024 | ✔ |
 
 O catálogo não tem rota de escrita. `POST`, `PUT`, `PATCH` e `DELETE` sob `/catalog` respondem 405 com `catalog.local_only` e são auditados (CA-024.1).
+
+A publicação de um tipo de etapa (DEC-129 provisória) recebe um ZIP com `manifest.json` na raiz e os arquivos da versão, até 128 MB, só em ambiente de desenvolvimento (CA-005.4). Manifesto fora do esquema `step-type/v1` é 422 `step_type.invalid`; dependência fora do catálogo, 422 `catalog.dependency_missing` com a lista das faltantes em `errors` (CA-024.2); nome já usado no ambiente, 409 `resource.name_taken`; a mesma versão com outro conteúdo, 409 `step_type.version_exists`. A mesma versão com o mesmo conteúdo devolve a existente.
 
 ### 4.4 Execuções
 

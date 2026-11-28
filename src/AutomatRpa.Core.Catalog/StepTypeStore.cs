@@ -7,6 +7,16 @@ using Microsoft.Data.Sqlite;
 
 namespace AutomatRpa.Core.Catalog;
 
+/// <summary>A step type of an environment with its versions.</summary>
+public sealed record StepTypeInfo(string Id, string EnvironmentId, string Name, string Origin, string? Description, DateTimeOffset CreatedAt, IReadOnlyList<StepTypeVersionSummary> Versions);
+
+/// <summary>One version in a step type's list.</summary>
+public sealed record StepTypeVersionSummary(string Id, string Version, string ContentHash, string CreatedBy, DateTimeOffset CreatedAt);
+
+/// <summary>One step type version with its manifest and files.</summary>
+public sealed record StepTypeVersionInfo(string Id, string StepTypeId, string Name, string EnvironmentId, string Version, string Manifest, string ContentHash,
+    string CreatedBy, DateTimeOffset CreatedAt, IReadOnlyList<StepTypeFile> Files);
+
 /// <summary>The step type versions of the catalog with their files (RF-004, RF-024; Data model, section 6.4):
 /// <c>step_types</c>, <c>step_type_versions</c> and <c>step_type_files</c>, and the bytes in the content-addressed
 /// store <c>blobs/sha256/&lt;ab&gt;/&lt;hash&gt;</c> of the data folder (Q-DM.8). Versions are immutable: publishing
@@ -14,7 +24,7 @@ namespace AutomatRpa.Core.Catalog;
 /// catalog, a version whose dependencies or interpreter are not homologated is refused with the list of what is
 /// missing (CA-024.2), and the entries it depends on are recorded in <c>step_type_libraries</c>, so they cannot be
 /// removed while it exists.</summary>
-public sealed class StepTypeStore(SqliteConnection connection, string dataDirectory, IAuditTrail audit, TimeProvider clock, Libraries.LibraryCatalog? libraries = null) : IStepTypeFiles
+public sealed class StepTypeStore(SqliteConnection connection, string dataDirectory, IAuditTrail audit, TimeProvider clock, Libraries.LibraryCatalog? libraries = null) : IStepTypeFiles, IStepTypeLibraries
 {
     /// <summary>Largest file of a step type, in bytes.</summary>
     public const long MaxFileBytes = 64L * 1024 * 1024;
@@ -146,6 +156,135 @@ public sealed class StepTypeStore(SqliteConnection connection, string dataDirect
                 new JsonObject { ["content_hash"] = contentHash, ["files"] = listed.Count, ["origin"] = origin }.ToJsonString()));
             tx.Commit();
             return (versionId, contentHash);
+        }
+    }
+
+    /// <summary>The step types of an environment, by name, with their versions oldest first.</summary>
+    public IReadOnlyList<StepTypeInfo> Types(string environmentId) => QueryTypes("t.environment_id = @value", environmentId);
+
+    /// <summary>One step type, or null.</summary>
+    public StepTypeInfo? Type(string stepTypeId) => QueryTypes("t.id = @value", stepTypeId).SingleOrDefault();
+
+    /// <summary>One step type version with its manifest and files, or null.</summary>
+    public StepTypeVersionInfo? Version(string versionId)
+    {
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT v.id, v.step_type_id, t.name, t.environment_id, v.version, v.manifest, v.content_hash, v.created_by, v.created_at
+                FROM step_type_versions v JOIN step_types t ON t.id = v.step_type_id WHERE v.id = @id;
+                """;
+            command.Parameters.AddWithValue("@id", versionId);
+            using var row = command.ExecuteReader();
+            if (!row.Read())
+            {
+                return null;
+            }
+
+            var version = new StepTypeVersionInfo(row.GetString(0), row.GetString(1), row.GetString(2), row.GetString(3), row.GetString(4), row.GetString(5), row.GetString(6),
+                row.GetString(7), DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(8)), []);
+            row.Close();
+            var listing = Listing(version.EnvironmentId, version.Name, version.Version);
+            return version with { Files = listing?.Files ?? [] };
+        }
+    }
+
+    private List<StepTypeInfo> QueryTypes(string where, string value)
+    {
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"""
+                SELECT t.id, t.environment_id, t.name, t.origin, t.description, t.created_at, v.id, v.version, v.content_hash, v.created_by, v.created_at
+                FROM step_types t LEFT JOIN step_type_versions v ON v.step_type_id = t.id WHERE {where} ORDER BY t.name, v.created_at, v.id;
+                """;
+            command.Parameters.AddWithValue("@value", value);
+            using var rows = command.ExecuteReader();
+            var types = new List<StepTypeInfo>();
+            while (rows.Read())
+            {
+                if (types.Count == 0 || types[^1].Id != rows.GetString(0))
+                {
+                    types.Add(new StepTypeInfo(rows.GetString(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.IsDBNull(4) ? null : rows.GetString(4),
+                        DateTimeOffset.FromUnixTimeMilliseconds(rows.GetInt64(5)), new List<StepTypeVersionSummary>()));
+                }
+
+                if (!rows.IsDBNull(6))
+                {
+                    ((List<StepTypeVersionSummary>)types[^1].Versions).Add(new StepTypeVersionSummary(rows.GetString(6), rows.GetString(7), rows.GetString(8), rows.GetString(9),
+                        DateTimeOffset.FromUnixTimeMilliseconds(rows.GetInt64(10))));
+                }
+            }
+
+            return [.. types.Select(t => t with { Versions = [.. t.Versions] })];
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StepTypeLibrary>? Libraries(string environmentId, string name, string version)
+    {
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var find = connection.CreateCommand();
+            find.CommandText = """
+                SELECT v.id FROM step_type_versions v JOIN step_types t ON t.id = v.step_type_id
+                WHERE t.environment_id = @environment AND t.name = @name AND v.version = @version;
+                """;
+            find.Parameters.AddWithValue("@environment", environmentId);
+            find.Parameters.AddWithValue("@name", name);
+            find.Parameters.AddWithValue("@version", version);
+            if (find.ExecuteScalar() is not string versionId)
+            {
+                return null;
+            }
+
+            if (libraries is null)
+            {
+                return [];
+            }
+
+            // The entries the version names and everything they depend on (CA-024.7): the interpreter first, then
+            // the libraries by name, so every agent builds the same environment.
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                WITH RECURSIVE closure (id) AS (
+                    SELECT catalog_entry_id FROM step_type_libraries WHERE step_type_version_id = @version
+                    UNION SELECT d.depends_on_entry_id FROM catalog_dependencies d JOIN closure c ON c.id = d.entry_id)
+                SELECT e.kind, e.name, e.version, e.sha256 FROM catalog_entries e JOIN closure c ON c.id = e.id
+                WHERE e.kind IN ('python', 'library') ORDER BY e.kind = 'library', e.name, e.version;
+                """;
+            command.Parameters.AddWithValue("@version", versionId);
+            var found = new List<StepTypeLibrary>();
+            using var rows = command.ExecuteReader();
+            while (rows.Read())
+            {
+                var sha256 = rows.GetString(3);
+                var blob = new FileInfo(libraries.BlobPath(sha256));
+                found.Add(new StepTypeLibrary(rows.GetString(0), rows.GetString(1), rows.GetString(2), sha256, blob.Exists ? blob.Length : 0));
+            }
+
+            return found;
+        }
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="InvalidDataException">The stored bytes no longer match the hash.</exception>
+    public (Stream Content, StepTypeLibrary Library)? OpenLibrary(string environmentId, string name, string version, string sha256)
+    {
+        var library = Libraries(environmentId, name, version)?.FirstOrDefault(l => l.Sha256 == sha256);
+        if (library is null || libraries is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return libraries.Open(sha256) is { } stream ? (stream, library) : null;
+        }
+        catch (Libraries.CatalogRefusedException damaged)
+        {
+            throw new InvalidDataException(damaged.Message, damaged);
         }
     }
 

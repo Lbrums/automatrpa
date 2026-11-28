@@ -7,6 +7,24 @@ requirements, decisions and criteria stay where `docs/README.md` says.
 
 Last update: 28/11/2026.
 
+## Current state (28/11/2026, later): M6 in progress
+
+- Branch `claude/project-thread-ncum3g`, restarted from `main` after the M5 close. Done for M6:
+  - CA-004.2: a minimal Node.js step without SDK passes the conformance suite unchanged;
+  - #125 homologated catalog (DEC-128, DEC-129, provisional): PEP 440/508 parsing and Windows markers,
+    wheel METADATA, closure check (CA-024.7), hash checks (CA-024.4), OSV import, admin channel RPCs and
+    the `catalog` CLI commands; read-only catalog and step type routes in the public API with 405
+    `catalog.local_only` (CA-024.1) and ZIP publication with the missing dependencies (CA-024.2);
+    distribution to the agent over `GetStepTypeLibraries` and `GetCatalogFile`, a read-only environment
+    per set of wheels, Python run with `-I -S` and the bootstrap (CA-024.3); P-12 ends when the catalog
+    holds an interpreter.
+- Next: #126 (versioned step types and the Python SDK, CA-005.1 to 4), #127 (standard library and
+  encodings), #128 (browser), #129 (web IDE), #130 (close, version 0.4). Then the PR with manual CI.
+- Not verified on Windows: the slot ACL of the catalog folder (inherited from the step type cache) and the
+  embeddable interpreter; to check on Windows Server 2022 and 2025 in CI or an Azure VM (student
+  subscription, authorized 28/11/2026 with a spending-conscious use).
+- Human actions pending: confirm DEC-120 to DEC-129; push the tags `v0.2.0` and `v0.3.0`.
+
 ## Current state (28/11/2026): M5 delivered
 
 - PR #123 merged (`447c96c`) after CI run 129 of `build` went green on Linux, Windows Server 2022 and 2025
