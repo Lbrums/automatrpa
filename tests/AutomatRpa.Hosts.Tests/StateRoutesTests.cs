@@ -58,7 +58,10 @@ public sealed class StateRoutesTests : IAsyncDisposable
         }
 
         SqliteConnection.ClearAllPools();
+        // No audit record holds a secret (CA-020.3).
+        var leaks = AuditSecretScan.Under(directory);
         Directory.Delete(directory, recursive: true);
+        Assert.Empty(leaks);
     }
 
     /// <summary>A mixed installation with the product's routes, the first administrator <c>root.admin</c>

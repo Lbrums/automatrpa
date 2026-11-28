@@ -121,6 +121,8 @@ public sealed partial class RunRoutesTests : IAsyncDisposable
         keys.Dispose();
         stop.Dispose();
         SqliteConnection.ClearAllPools();
+        // No audit record holds a secret (CA-020.3).
+        var leaks = AuditSecretScan.Under(directory);
         try
         {
             Directory.Delete(directory, recursive: true);
@@ -129,6 +131,8 @@ public sealed partial class RunRoutesTests : IAsyncDisposable
         {
             // A step process may still hold its directory for a moment.
         }
+
+        Assert.Empty(leaks);
     }
 
     // ----- set-up -----
@@ -866,6 +870,8 @@ public sealed partial class RunRoutesTests : IAsyncDisposable
         var reader = await Login("reader");
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(reader, HttpMethod.Get, $"runs/{runId}/artifacts")).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(reader, HttpMethod.Get, $"artifacts/{stored[0].Id}/content")).Status);
+        Assert.Equal(["GET /artifacts/{artifactId}/content", "GET /runs/{runId}/artifacts"],
+            Query("SELECT json_extract(detail, '$.operation') FROM audit_events WHERE action = 'authorization.denied' AND actor_label = 'reader' ORDER BY 1;", r => r.GetString(0)));
         var other = await Login("ops.b");
         Assert.Equal(HttpStatusCode.NotFound, (await Send(other, HttpMethod.Get, $"artifacts/{stored[0].Id}/content")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(other, HttpMethod.Get, $"runs/{runId}/artifacts")).Status);
@@ -1155,6 +1161,13 @@ public sealed partial class RunRoutesTests : IAsyncDisposable
 
         Assert.Equal("queued", State(operatorRun));
         Assert.Equal(1L, Query("SELECT count(*) FROM audit_events WHERE action = 'run.cancel';", r => r.GetInt64(0)).Single());
+        // CA-020.4: every refusal is recorded once, with the operation, though the run routes record none of their own.
+        var refusals = Query("SELECT json_extract(detail, '$.operation') FROM audit_events WHERE action = 'authorization.denied' AND result = 'denied' AND correlation_id IS NOT NULL;",
+            r => r.GetString(0));
+        foreach (var operation in new[] { "POST /runs", "POST /runs/{runId}/cancel", "POST /runs/{runId}/resume" })
+        {
+            Assert.Equal(roles.Length - 1, refusals.Count(o => o == operation));
+        }
     }
 
     [Fact]

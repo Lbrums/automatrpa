@@ -69,7 +69,10 @@ public sealed class AgentAuditEndToEndTests : IAsyncDisposable
         keys.Dispose();
         stop.Dispose();
         SqliteConnection.ClearAllPools();
+        // No audit record holds a secret (CA-020.3).
+        var leaks = AuditSecretScan.Under(directory);
         Directory.Delete(directory, recursive: true);
+        Assert.Empty(leaks);
     }
 
     private static (int Code, string Out, string Err) Run(string? input, params string[] args)

@@ -31,7 +31,10 @@ public sealed class CliAgentEnrollTests : IAsyncDisposable
             await host.DisposeAsync();
         }
 
+        // No audit record holds a secret (CA-020.3).
+        var leaks = AuditSecretScan.Under(directory);
         Directory.Delete(directory, recursive: true);
+        Assert.Empty(leaks);
     }
 
     private async Task<bool> Start(IAgentEnrollment? with)

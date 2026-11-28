@@ -56,7 +56,10 @@ public sealed class AdminChannelTests : IAsyncDisposable
         connection.Dispose();
         protector.Dispose();
         SqliteConnection.ClearAllPools();
+        // No audit record holds a secret (CA-020.3).
+        var leaks = AuditSecretScan.Under(directory);
         Directory.Delete(directory, recursive: true);
+        Assert.Empty(leaks);
     }
 
     private async Task<LocalAdmin.LocalAdminClient> Start(IAdminCallerSource? callers = null, VaultStore? withVault = null, bool noVault = false, Action<string>? log = null)

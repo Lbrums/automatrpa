@@ -164,8 +164,9 @@ public static partial class PublicApi
             http.Response.Headers.XContentTypeOptions = "nosniff";
             http.Response.Headers.CacheControl = "no-store";
             // The browser's session carries no Authorization header; a bearer token or another client does (RF-020).
-            using var origin = AuditOrigin.Enter(new AuditOrigin(http.Request.Headers.Authorization.Count > 0 ? "api" : "ui",
-                http.Connection.RemoteIpAddress?.ToString()));
+            var requestOrigin = new AuditOrigin(http.Request.Headers.Authorization.Count > 0 ? "api" : "ui", http.Connection.RemoteIpAddress?.ToString(),
+                CorrelationId: correlation);
+            using var origin = AuditOrigin.Enter(requestOrigin);
             try
             {
                 await next(http).ConfigureAwait(false);
@@ -174,6 +175,22 @@ public static partial class PublicApi
             {
                 // Nothing of the exception leaves the core (CA-017.3).
                 await Problem(http, 500, "internal", "Internal error", null).ConfigureAwait(false);
+            }
+
+            // Every refusal by permission is recorded (CA-020.4): a route that refused without a record of its own
+            // gets one here, with the operation.
+            if (http.Items.TryGetValue(DeniedItem, out var reason) && !requestOrigin.DeniedRecorded && ApiCaller.Of(http) is { } refused)
+            {
+                var operation = http.GetEndpoint() is RouteEndpoint { RoutePattern.RawText: { } route } && route.StartsWith(Prefix, StringComparison.Ordinal)
+                    ? $"{http.Request.Method} {route[Prefix.Length..]}"
+                    : http.Request.Method;
+                context.Audit?.Invoke(new AuditEntry(refused.Kind, refused.UserId, refused.Username, "authorization.denied", null, null, null, null,
+                    requestOrigin.Source, "denied", correlation, new JsonObject
+                    {
+                        ["code"] = "permission.denied",
+                        ["operation"] = operation,
+                        ["reason"] = reason as string,
+                    }.ToJsonString(), requestOrigin.Address));
             }
         });
         app.UseRouting();
@@ -476,6 +493,7 @@ public static partial class PublicApi
     public static IResult ProblemResult(HttpContext http, int status, string code, string title, string? detail, JsonArray? errors = null)
     {
         ArgumentNullException.ThrowIfNull(http);
+        MarkDenied(http, code, detail);
         return Results.Content(ProblemJson(http, status, code, title, detail, errors), "application/problem+json", null, status);
     }
 
@@ -483,9 +501,21 @@ public static partial class PublicApi
     public static Task Problem(HttpContext http, int status, string code, string title, string? detail)
     {
         ArgumentNullException.ThrowIfNull(http);
+        MarkDenied(http, code, detail);
         http.Response.StatusCode = status;
         http.Response.ContentType = "application/problem+json";
         return http.Response.WriteAsync(ProblemJson(http, status, code, title, detail, null), http.RequestAborted);
+    }
+
+    // The item that marks a request refused by permission, for its audit record (CA-020.4).
+    private const string DeniedItem = "automatrpa.denied";
+
+    private static void MarkDenied(HttpContext http, string code, string? detail)
+    {
+        if (code == "permission.denied")
+        {
+            http.Items[DeniedItem] = detail;
+        }
     }
 
     private static string ProblemJson(HttpContext http, int status, string code, string title, string? detail, JsonArray? errors)

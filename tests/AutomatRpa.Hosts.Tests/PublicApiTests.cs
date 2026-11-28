@@ -42,7 +42,10 @@ public sealed class PublicApiTests : IAsyncDisposable
         }
 
         SqliteConnection.ClearAllPools();
+        // No audit record holds a secret (CA-020.3).
+        var leaks = AuditSecretScan.Under(directory);
         Directory.Delete(directory, recursive: true);
+        Assert.Empty(leaks);
     }
 
     private async Task Start(bool maintenance = false, bool setUp = true)

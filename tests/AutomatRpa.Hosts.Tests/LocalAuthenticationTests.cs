@@ -26,7 +26,7 @@ public sealed class LocalAuthenticationTests : IDisposable
         connection = PlatformDatabase.Open(path);
         Execute("INSERT INTO users (id, username, display_name, kind, password_hash, created_at) VALUES (@id, 'fake.user', 'Fake User', 'local', @hash, 0)",
             ("@id", userId), ("@hash", PasswordHasher.Hash(Password)));
-        auth = new(connection, new AuditTrail(connection, clock), clock);
+        auth = new(connection, new RequestTrail(new AuditTrail(connection, clock)), clock);
     }
 
     public void Dispose()
@@ -103,7 +103,7 @@ public sealed class LocalAuthenticationTests : IDisposable
         Assert.Equal("auth.account_locked", auth.Login("fake.user", "wrong").Error);
         var until = Scalar("SELECT locked_until FROM users");
         clock.Advance(TimeSpan.FromMinutes(1));
-        var reopened = new LocalAuthentication(connection, new AuditTrail(connection, clock), clock);
+        var reopened = new LocalAuthentication(connection, new RequestTrail(new AuditTrail(connection, clock)), clock);
         Assert.Equal("auth.account_locked", reopened.Login("fake.user", Password).Error);
         Assert.Equal(until, Scalar("SELECT locked_until FROM users"));
         Assert.Equal(1L, Scalar("SELECT COUNT(*) FROM audit_events WHERE action = 'auth.account.locked'"));
@@ -239,7 +239,7 @@ public sealed class LocalAuthenticationTests : IDisposable
     public void DEC_112_policy_limits_must_be_positive_and_custom_timeouts_are_applied()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new LocalAuthentication(connection, new FailingAudit(), clock, new() { FailureLimit = 0 }));
-        var shorter = new LocalAuthentication(connection, new AuditTrail(connection, clock), clock, new() { SessionIdle = TimeSpan.FromSeconds(1) });
+        var shorter = new LocalAuthentication(connection, new RequestTrail(new AuditTrail(connection, clock)), clock, new() { SessionIdle = TimeSpan.FromSeconds(1) });
         var login = shorter.Login("fake.user", Password);
         clock.Advance(TimeSpan.FromSeconds(1));
         Assert.Null(shorter.Session(login.Credential!, false));
@@ -269,6 +269,19 @@ public sealed class LocalAuthenticationTests : IDisposable
         private DateTimeOffset now = new(2026, 11, 16, 12, 0, 0, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => now;
         public void Advance(TimeSpan interval) => now += interval;
+    }
+
+    /// <summary>The trail as the public API's requests write to it: each record in a request with its correlation
+    /// id (RF-020, CA-020.1).</summary>
+    private sealed class RequestTrail(IAuditTrail inner) : IAuditTrail
+    {
+        public long Append(AuditEntry entry)
+        {
+            using (AuditOrigin.Enter(new AuditOrigin("api", "127.0.0.1", CorrelationId: "fake-request-0001")))
+            {
+                return inner.Append(entry);
+            }
+        }
     }
 
     private sealed class FailingAudit : IAuditTrail

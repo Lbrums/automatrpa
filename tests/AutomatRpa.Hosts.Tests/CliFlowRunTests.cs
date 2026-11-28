@@ -37,7 +37,10 @@ public sealed class CliFlowRunTests : IAsyncDisposable
             await api.DisposeAsync();
         }
 
+        // No audit record holds a secret (CA-020.3).
+        var leaks = AuditSecretScan.Under(directory);
         Directory.Delete(directory, recursive: true);
+        Assert.Empty(leaks);
     }
 
     private static readonly JsonObject Run = new()

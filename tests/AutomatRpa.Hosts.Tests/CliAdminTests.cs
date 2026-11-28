@@ -65,7 +65,10 @@ public sealed class CliAdminTests : IAsyncDisposable
         connection.Dispose();
         protector.Dispose();
         SqliteConnection.ClearAllPools();
+        // No audit record holds a secret (CA-020.3).
+        var leaks = AuditSecretScan.Under(directory);
         Directory.Delete(directory, recursive: true);
+        Assert.Empty(leaks);
     }
 
     private async Task Start(bool allowed = true, bool agents = true)
