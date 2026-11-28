@@ -324,3 +324,98 @@ button {
 .log-fields {
   color: var(--muted);
 }
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+.modal {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  max-width: 32rem;
+}
+.form-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 40rem;
+}
+.react-aria-TextArea {
+  font: inherit;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  min-height: 6rem;
+}
+.react-aria-Checkbox,
+.react-aria-Radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+.react-aria-Checkbox .box,
+.react-aria-Radio .box {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--fg);
+  border-radius: 3px;
+  display: inline-block;
+}
+.react-aria-Radio .box {
+  border-radius: 50%;
+}
+.react-aria-Checkbox[data-selected] .box,
+.react-aria-Radio[data-selected] .box {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.react-aria-RadioGroup,
+.react-aria-CheckboxGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+.react-aria-RadioGroup > .react-aria-Label,
+.react-aria-CheckboxGroup > .react-aria-Label {
+  flex-basis: 100%;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0 1rem;
+}
+.badge[data-state='paused'],
+.badge[data-state='degraded'],
+.badge[data-state='unknown'] {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.badge[data-state='up'],
+.badge[data-state='active'] {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.badge[data-state='down'] {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.holiday-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+}

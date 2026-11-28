@@ -49,8 +49,8 @@ export const queryKeys = {
   folders: (environment: EnvironmentName | undefined) => ['folders', environment ?? ''] as const,
   flow: (flowId: string) => ['flow', flowId] as const,
   schedulesAll: ['schedules'] as const,
-  schedules: (environment: EnvironmentName | undefined, cursor: string | undefined) =>
-    ['schedules', environment ?? '', cursor ?? ''] as const,
+  schedules: (environment: EnvironmentName | undefined, flowId: string | undefined, cursor: string | undefined) =>
+    ['schedules', environment ?? '', flowId ?? '', cursor ?? ''] as const,
   scheduleAll: ['schedule'] as const,
   schedule: (scheduleId: string) => ['schedule', scheduleId] as const,
   fires: (scheduleId: string, cursor: string | undefined) => ['fires', scheduleId, cursor ?? ''] as const,
@@ -84,15 +84,16 @@ export function flowQuery(client: ApiClient, flowId: string) {
 export function schedulesQuery(
   client: ApiClient,
   environment: EnvironmentName | undefined,
+  flowId: string | undefined,
   cursor: string | undefined,
 ) {
   return queryOptions({
-    queryKey: queryKeys.schedules(environment, cursor),
+    queryKey: queryKeys.schedules(environment, flowId, cursor),
     queryFn: async ({ signal }) =>
       unwrap(
         await client.GET('/schedules', {
           signal,
-          params: { query: { environment, cursor, limit: PAGE_SIZE } },
+          params: { query: { environment, flowId, cursor, limit: PAGE_SIZE } },
         }),
       ),
   });
