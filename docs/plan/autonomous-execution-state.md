@@ -7,7 +7,19 @@ requirements, decisions and criteria stay where `docs/README.md` says.
 
 Last update: 28/11/2026.
 
-## Current state (28/11/2026, later): M6 in progress
+## Current state (28/11/2026, latest): M6 delivered
+
+- PR #131 merged (`d30cb22`) after CI run 133 of `build` and run 114 of `docs` went green on Linux, Windows
+  Server 2022 and 2025 (changed lines 92.4%). The first run (131) failed in `python-sdk`: mypy before
+  Playwright was installed, and the browser fixture without `.exe` on Windows; fixed in `9878942`, `2217100`.
+- Closing PR: `docs/plan/m6-report.md`, M6 in `eng/milestones.json`; then close #125 to #130 and the M6
+  milestone. Tags cannot be pushed from this environment (HTTP 403): `v0.2.0` (`5f1b285`), `v0.3.0`
+  (`d9b5b9f`) and `v0.4.0` (the close merge) are a maintainer action.
+- Next: M7 (environments, promotion and complete security).
+- Human actions pending: confirm DEC-120 to DEC-133 and the test-only license reviews of pg8000 and scramp;
+  push the tags; the Windows checks of `m6-report.md`, section 3; SQL Server against a real server.
+
+## Earlier state (28/11/2026, later): M6 in progress
 
 - Branch `claude/project-thread-ncum3g`, restarted from `main` after the M5 close. Done for M6:
   - CA-004.2: a minimal Node.js step without SDK passes the conformance suite unchanged;
@@ -41,7 +53,6 @@ Last update: 28/11/2026.
   - SQL on external databases (DEC-133, provisional; RF-014, DEC-40): `std.sql.postgresql` and
     `std.sql.sqlserver` with drivers of the catalog, bound `:name` parameters and TLS always; PostgreSQL tested
     against a real throwaway server in the python-sdk job on Linux, SQL Server through a double of its driver.
-- Next: #130 (close, version 0.4). Then the PR with manual CI.
 - Not verified on Windows: the slot ACL of the catalog folder (inherited from the step type cache), the
   embeddable interpreter and Chromium's sandbox under the slot's Low integrity; to check on Windows Server 2022 and 2025 in CI or an Azure VM (student
   subscription, authorized 28/11/2026 with a spending-conscious use).
@@ -240,7 +251,7 @@ Checked against the code, the tests and GitHub, not against the status document.
 | Identity, Configuration, Promotion modules | Empty or near empty (8 to 29 lines) | `src/` |
 | `automatrpa-agent run` | Refuses every dispatch (`RefusingWork`): no step-type catalog on the agent | `src/AutomatRpa.Agent/Program.cs` |
 | Public API, web UI, domain CLI, installer | Do not exist yet (M3) | `src/` |
-| Acceptance criteria with a test, per milestone exit | M1 18/18, M2 13/13, M3 1/10, M4 9/38, M5 0/22, M6 0/28, M7 1/27, M8 1/2 | same script |
+| Acceptance criteria with a test, per milestone exit | M1 18/18, M2 13/13, M3 1/10, M4 9/38, M5 0/22, M6 0/28 (28/28 at the M6 close), M7 1/27, M8 1/2 | same script |
 
 ## 2. Traceability matrix of the mission
 
