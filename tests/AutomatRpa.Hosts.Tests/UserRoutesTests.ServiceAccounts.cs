@@ -111,7 +111,7 @@ public sealed partial class UserRoutesTests
             Scalar($"SELECT source FROM audit_events WHERE action = 'run.create' AND target_id = '{runId}';")));
         Assert.Equal(account, Scalar($"SELECT actor_id FROM audit_events WHERE action = 'run.create' AND target_id = '{runId}';"));
         // Its value is in no table and no record.
-        Assert.DoesNotContain(token.Split('_')[2], Dump("api_tokens") + Dump("audit_events"), StringComparison.Ordinal);
+        Assert.DoesNotContain(token.Split('_', 3)[2], Dump("api_tokens") + Dump("audit_events"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public sealed partial class UserRoutesTests
         var listed = await Send(admin, HttpMethod.Get, $"service-accounts/{account}/tokens");
         var shown = Assert.Single(listed.Body!["items"]!.AsArray())!;
         Assert.Null(shown["value"]);
-        Assert.Equal(token.Split('_')[1], (string?)shown["prefix"]);
+        Assert.Equal(token.Split('_', 3)[1], (string?)shown["prefix"]);
 
         Assert.Equal(HttpStatusCode.NoContent, (await Send(admin, HttpMethod.Delete, $"service-accounts/{account}/tokens/{tokenId}")).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Bearer(token, HttpMethod.Get, "runs?environment=development")).Status);

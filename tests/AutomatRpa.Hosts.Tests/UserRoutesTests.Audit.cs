@@ -211,7 +211,7 @@ public sealed partial class UserRoutesTests
         Assert.Contains(Audit("auth."), a => a.Result == "denied");
         Assert.Contains(Audit("secret."), a => a.Action == "secret.replace");
 
-        var secrets = new[] { FakeSecretValue, Password, NewPassword, wrongPassword, token, token.Split('_')[2], admin.Csrf };
+        var secrets = new[] { FakeSecretValue, Password, NewPassword, wrongPassword, token, token.Split('_', 3)[2], admin.Csrf };
         Assert.Empty(AuditSecretScan.Findings(core!.DatabasePath, secrets));
 
         // The scan finds what it looks for, in a copy of the trail with a planted record: a token, a secret given by
