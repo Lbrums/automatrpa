@@ -7,6 +7,7 @@ as the cataloged browser's folder (``ARP_BROWSER_DIR``); without one it is skipp
 
 from __future__ import annotations
 
+import importlib.util
 import io
 import json
 import os
@@ -408,11 +409,10 @@ def test_ca_013_2_two_simultaneous_attempts_of_the_same_step_share_no_cookie_or_
     folder = real_browser()
     if folder is None:
         pytest.skip("no browser folder in ARP_BROWSER_DIR")
-    try:
-        import playwright.sync_api  # noqa: F401
-    except ImportError:
+    # Looked up, not imported: the type check runs where Playwright is not installed.
+    if importlib.util.find_spec("playwright") is None:
         if os.environ.get("ARP_BROWSER_TESTS") == "required":
-            raise
+            pytest.fail("Playwright is needed for the browser tests (ARP_BROWSER_TESTS=required)")
         pytest.skip("Playwright is not installed")
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
         monkeypatch.delenv(name, raising=False)
