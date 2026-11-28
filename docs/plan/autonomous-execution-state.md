@@ -5,9 +5,21 @@ what was done, what is in progress and the exact next task. A new session reads 
 against Git and GitHub; the repository wins when they differ. It is a working record, not a source of truth:
 requirements, decisions and criteria stay where `docs/README.md` says.
 
-Last update: 27/11/2026.
+Last update: 28/11/2026.
 
-## Current state (27/11/2026, later): M4 delivered
+## Current state (28/11/2026): M5 delivered
+
+- PR #123 merged (`447c96c`) after CI run 129 of `build` went green on Linux, Windows Server 2022 and 2025
+  (changed lines 93.0%). Delivered: business calendars (#118, DEC-125), schedules (#119, DEC-127),
+  monitoring and mail notifications (#120, DEC-126), operation screens (#121), CA-015.1 load test (#122).
+- Closing PR: `docs/plan/m5-report.md`, M5 in `eng/milestones.json`; then close #118 to #122 and the M5
+  milestone. Tags cannot be pushed from this environment (HTTP 403): `v0.2.0` (`5f1b285`) and `v0.3.0`
+  (the close merge) are a maintainer action.
+- Next: M6 (web IDE with CodeMirror and API diagnostics, library and browser catalog through the local
+  CLI with vulnerability notice, SDK and standard library).
+- Human actions pending: confirm DEC-120 to DEC-127; push the tags; Azure spending limit if wanted.
+
+## Earlier state (27/11/2026, later): M4 delivered
 
 - PR #116 merged (`c7ba515`) after CI run 124 of `build` went green on Linux, Windows Server 2022 and
   2025; #111 to #114 closed. The first CI run found a race in an agent test on Windows (a second
