@@ -1,4 +1,5 @@
 using System.Globalization;
+using AutomatRpa.Abstractions.Notifications;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 
@@ -98,6 +99,11 @@ public sealed partial class StateTransitions(TimeProvider clock, ILogger<StateTr
 {
     private const int MaxCodeLength = 64;
 
+    /// <summary>The notification outbox of the queue and schedule module, wired by the host (RF-015, DEC-43): a run
+    /// that ends <c>failed</c> or <c>expired</c> queues its mails in the same transaction as its final state, so a crash
+    /// never loses one and a rollback never sends one. Null queues nothing.</summary>
+    public INotificationOutbox? Notifications { get; init; }
+
     /// <summary>Records the creation of an entity that the caller has just inserted in the same transaction:
     /// the first history row, from no state to the initial one.</summary>
     /// <returns>The entity version.</returns>
@@ -180,6 +186,14 @@ public sealed partial class StateTransitions(TimeProvider clock, ILogger<StateTr
 
         var version = (long)result;
         Insert(connection, transaction, change.Kind, change.EntityId, change.From, change.To, change.Cause, change.Actor, version);
+        if (change.Kind == EntityKind.Run && Notifications is { } outbox && change.To is "failed" or "expired")
+        {
+            using var flow = Command(connection, transaction, "SELECT flow_id FROM runs WHERE id = @id;");
+            flow.Parameters.AddWithValue("@id", change.EntityId);
+            var notice = change.To == "failed" ? NotificationEvent.RunFailed : NotificationEvent.RunExpired;
+            outbox.Enqueue(transaction, new NotificationRequest(notice, (string)flow.ExecuteScalar()!, change.EntityId, null));
+        }
+
         return version;
     }
 

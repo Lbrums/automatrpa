@@ -181,10 +181,12 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | --- | --- | --- | --- | --- |
 | `GET /installation` | Modo, ambientes, versões | nenhuma | RF-026 | ✔ |
 | `GET /settings`; `PUT /settings/{key}` | Retenção, limites, prazos, autoaprovação; no M4 só as três chaves de retenção em dias (`retention.data_days`, `retention.detail_days`, `retention.summary_days`, DEC-79) | `settings.manage` | RF-010, RF-027 | ✔ |
+| `GET, PUT, DELETE /settings/notifications/mail` | Servidor de correio das notificações, da instalação inteira: host, porta, TLS implícito ou STARTTLS obrigatório, remetente, endereço da interface para os links e o nome do segredo do cofre com a credencial, nunca a senha (DEC-126) | `settings.manage` em todos os ambientes | RF-015, RNF-002 | ✔ |
 | `GET /configs`; `PUT, DELETE /configs/{name}` | Valores de configuração do ambiente, lidos pelos fluxos como `config.<nome>`; mudança auditada com nome e versões, nunca o valor | `config.read`; escrita `settings.manage` | RF-010, CA-010.6 | ✔ |
 | `GET, PUT /network-allowlist` | Destinos permitidos (P1) | `network.manage` | RF-029 | |
-| `GET, POST /calendars`; `GET, PUT, DELETE /calendars/{id}` | Calendários | `calendar.manage` | RF-022 | |
-| `GET, PUT /calendars/{id}/holidays`; `POST /calendars/{id}/holidays/import` | Feriados; importação por arquivo | `calendar.manage` | RF-022 | |
+| `GET, POST /calendars`; `GET, PUT, DELETE /calendars/{id}` | Calendários; excluir um calendário usado por agenda é 409 `calendar.in_use` | `calendar.manage`; leitura também `schedule.manage` | RF-022 | ✔ |
+| `GET, PUT /calendars/{id}/holidays`; `POST /calendars/{id}/holidays/import` | Feriados (a lista substitui a anterior); importação por arquivo CSV `AAAA-MM-DD;nome` | `calendar.manage` | RF-022 | ✔ |
+| `POST /calendars/{id}/seed` | Semente opcional de feriados nacionais brasileiros para um intervalo de anos; Carnaval e Corpus Christi só com `optionalDaysOff` (proposta) | `calendar.manage` | RF-022, CA-022.3 | ✔ |
 
 ### 4.3 Fluxos, tipos de etapa e catálogo
 
@@ -196,7 +198,7 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `GET /flows/{id}` | Fluxo, versão ativa e configuração | `history.view` | RF-016 | ✔ |
 | `PATCH /flows/{id}` | Mover de pasta, descrever, arquivar | `ide.use` | RF-019 | |
 | `GET, PUT /flows/{id}/settings` | Limite de simultâneas, sobreposição, espera máxima, prioridade | `flow.settings.manage` | RF-008 | ✔ |
-| `GET, PUT /flows/{id}/notifications` | Quem é avisado em falha, expiração ou agenda perdida | `flow.settings.manage` | DEC-43 | |
+| `GET, PUT /flows/{id}/notifications` | Quem é avisado em falha, expiração ou agenda perdida | `flow.settings.manage` | DEC-43 | ✔ |
 | `GET, POST /flows/{id}/versions` | Listar; salvar versão | `definition.read`; `ide.use` | CA-001.1, CA-025.6 | ✔ |
 | `GET /flow-versions/{id}`; `GET /flow-versions/{id}/content` | Uma versão; o texto (`text/yaml`), para a exportação compatível com Git (DEC-28) | `definition.read` | RF-025 | ✔ |
 | `GET /flows/{id}/activations` | Histórico de versões ativas | `definition.read` | CA-027.5 | |
@@ -236,10 +238,10 @@ Uma execução de uma instalação de Produção disparada pela IDE responde 403
 
 | Método e caminho | Descrição | Perm. | Requisitos | OA |
 | --- | --- | --- | --- | --- |
-| `GET /schedules`; `GET /schedules/{id}` | Agendas, com a próxima execução | `history.view` | CA-007.2 | |
-| `POST /schedules`; `PUT, DELETE /schedules/{id}` | Criar, alterar, excluir | `schedule.manage` | RF-007 | |
-| `POST /schedules/{id}/pause`, `/resume` | Pausar e reativar | `schedule.manage` | CA-007.6 | |
-| `GET /schedules/{id}/fires` | Disparos, inclusive os perdidos e os pulados | `history.view` | CA-007.5 | |
+| `GET /schedules`; `GET /schedules/{id}` | Agendas, com a próxima execução | `history.view` | CA-007.2 | ✔ |
+| `POST /schedules`; `PUT, DELETE /schedules/{id}` | Criar, alterar, excluir | `schedule.manage` | RF-007 | ✔ |
+| `POST /schedules/{id}/pause`, `/resume` | Pausar e reativar | `schedule.manage` | CA-007.6 | ✔ |
+| `GET /schedules/{id}/fires` | Disparos, inclusive os perdidos e os pulados | `history.view` | CA-007.5 | ✔ |
 | `POST /schedules/preview` | Próximos disparos de uma regra, antes de salvar | `schedule.manage` | CA-007.1 | ✔ |
 
 ### 4.6 Segredos e conexões
@@ -290,9 +292,9 @@ O cadastro de um agente e a emissão ou revogação da credencial dele são coma
 | Método e caminho | Descrição | Perm. | Requisitos | OA |
 | --- | --- | --- | --- | --- |
 | `GET /audit/events`; `GET /audit/events/export` | Consultar e exportar em formato estruturado (NDJSON) | `audit.read` | RF-020 | |
-| `GET /metrics` | Métricas em formato aberto | `metrics.read` | RF-015, CA-015.6 | |
+| `GET /metrics` | Métricas em formato aberto | `metrics.read` | RF-015, CA-015.6 | ✔ |
 | `GET /health/live` | O core está vivo, sem detalhes | nenhuma (RNF-002, Q-AP.8) | RNF-006 | ✔ |
-| `GET /health` | Saúde do core, do banco e dos agentes | `metrics.read` | RNF-006 | |
+| `GET /health` | Saúde do core, do banco e dos agentes | `metrics.read` | RNF-006 | ✔ |
 | `GET /events` | Avisos em tempo real | `history.view` | ADR-009, CA-015.1, CA-015.4 | ✔ |
 
 ## 5. Eventos em tempo real

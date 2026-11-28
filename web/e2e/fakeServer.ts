@@ -7,7 +7,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FakeCore, SESSION_COOKIE, type FakeEvent } from '../tests/fakeCore';
+import { FakeCore, parseBody, SESSION_COOKIE, type FakeEvent } from '../tests/fakeCore';
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
 const TYPES: Record<string, string> = {
@@ -44,7 +44,7 @@ async function body(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
   const text = Buffer.concat(chunks).toString('utf8');
-  return text ? (JSON.parse(text) as unknown) : undefined;
+  return parseBody(text, req.headers['content-type']);
 }
 
 export interface RunningServer {
@@ -99,7 +99,7 @@ export async function startFakeServer(core = new FakeCore()): Promise<RunningSer
           body: req.method === 'GET' ? undefined : await body(req),
         });
         res.writeHead(answer.status, { 'Content-Type': 'application/json', ...answer.headers });
-        res.end(answer.status === 204 ? undefined : JSON.stringify(answer.body ?? {}));
+        res.end(answer.status === 204 ? undefined : (answer.text ?? JSON.stringify(answer.body ?? {})));
         return;
       }
       const ext = path.extname(url.pathname);

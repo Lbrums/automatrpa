@@ -247,6 +247,36 @@ public class AgentSessionTests
     }
 
     [Fact]
+    public void CA_015_7_a_result_refused_after_the_attempt_was_reassigned_shows_in_the_attempt_with_the_time_it_was_received()
+    {
+        using var db = new SessionDatabase();
+        var a = db.Connect();
+        var first = db.Running(a, SessionDatabase.Idempotent);
+        db.Clock.Now = db.Clock.Now.AddSeconds(10);
+        db.Hub.CheckLost();
+        var b = db.Connect("fp-agent-b");
+        var stepRun = (string)db.Scalar($"SELECT step_run_id FROM attempts WHERE id = '{first.AttemptId}'")!;
+        var second = db.Hub.Dispatch(b, stepRun, new DispatchMessage()).Dispatch.Attempt;
+        db.Hub.Receive(b, new AgentMessage { Started = new AttemptStarted { Attempt = second } });
+
+        // Agent A comes back and delivers the result of the attempt it lost: refused, and recorded with its time.
+        var back = db.Hub.Open("fp-agent-a", SessionDatabase.Hello(lastDispatchSeq: first.DispatchSeq, inFlight: first));
+        db.Clock.Now = db.Clock.Now.AddSeconds(3);
+        var received = db.Clock.Now;
+        Assert.Equal(AckStatus.Stale, Assert.Single(db.Hub.Receive(back.Session!, SessionDatabase.Result("r-late", first))).ResultAck.Status);
+
+        // The attempt detail (GET /attempts/{id} and GET /runs/{id}/step-runs read it here) shows the refusal, and
+        // only on the reassigned attempt (DEC-59: no new state, the current attempt carries on).
+        var runId = (string)db.Scalar($"SELECT run_id FROM step_runs WHERE id = '{stepRun}'")!;
+        var attempts = new AutomatRpa.Core.Orchestration.Runs.RunQueries(db.Connection).StepRuns(runId).Single(s => s.Id == stepRun).Attempts;
+        var late = Assert.Single(attempts, x => x.Id == first.AttemptId);
+        var refusal = Assert.Single(late.RejectedResults);
+        Assert.Equal(("obsolete", received.ToUnixTimeMilliseconds()), (refusal.Reason, refusal.ReceivedAt));
+        Assert.Empty(Assert.Single(attempts, x => x.Id == second.AttemptId).RejectedResults);
+        Assert.Equal("running", StepState(db, second));
+    }
+
+    [Fact]
     public void CA_009_5_a_result_sent_again_after_a_network_loss_is_recorded_once()
     {
         using var db = new SessionDatabase();

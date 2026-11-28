@@ -17,6 +17,8 @@ export interface FakeRequest {
 export interface FakeResponse {
   status: number;
   body?: unknown;
+  /** A text answer (GET /metrics), sent as text/plain instead of JSON. */
+  text?: string;
   headers?: Record<string, string>;
 }
 
@@ -32,6 +34,9 @@ export interface RecordedRequest {
   search: string;
   csrf: string | null;
   background: string | null;
+  ifMatch: string | null;
+  contentType: string | null;
+  body: unknown;
 }
 
 export const IDS = {
@@ -44,6 +49,10 @@ export const IDS = {
   runDone: '0190a000-0000-7000-8000-000000000102',
   step: '0190a000-0000-7000-8000-000000000b01',
   attempt: '0190a000-0000-7000-8000-000000000a01',
+  schedule: '0190a000-0000-7000-8000-000000000501',
+  fire: '0190a000-0000-7000-8000-000000000601',
+  calendar: '0190a000-0000-7000-8000-000000000701',
+  otherUser: '0190a000-0000-7000-8000-00000000c002',
 } as const;
 
 export const FAKE_USER = { username: 'ana.teste', password: 'senha-de-teste-falsa' };
@@ -110,6 +119,7 @@ export class FakeCore {
       state: 'succeeded',
       priority: 'normal',
       triggerKind: 'schedule',
+      scheduleId: IDS.schedule,
       requestedAt: '2026-11-12T09:00:00Z',
       startedAt: '2026-11-12T09:00:01Z',
       finishedAt: '2026-11-12T09:00:05Z',
@@ -163,6 +173,136 @@ export class FakeCore {
       ],
     ],
   ]);
+
+  /** The roles of the session; the screens show actions from them, the fake core does not enforce them. */
+  roles: S['Session']['roles'] = [
+    { role: 'operator', environment: 'production', folderId: null },
+    { role: 'administrator', environment: 'production', folderId: null },
+  ];
+
+  readonly schedules: S['Schedule'][] = [
+    {
+      id: IDS.schedule,
+      name: 'relatorio-diario',
+      environment: 'production',
+      flowId: IDS.flowReport,
+      flowKey: 'daily_report',
+      recurrence: { daily: { at: ['08:00'] } },
+      timeZone: 'America/Sao_Paulo',
+      calendarId: IDS.calendar,
+      nonBusinessDayPolicy: 'skip',
+      missedFireToleranceMs: 600_000,
+      parameters: {},
+      status: 'active',
+      nextFireAt: '2026-11-13T11:00:00Z',
+      nextFireLocal: '2026-11-13T08:00-03:00[America/Sao_Paulo]',
+      lastFireAt: '2026-11-12T11:00:00Z',
+      createdAt: '2026-11-01T12:00:00Z',
+      createdBy: 'ana.teste',
+      updatedAt: '2026-11-01T12:00:00Z',
+      version: 2,
+    },
+  ];
+
+  readonly fires = new Map<string, S['ScheduleFire'][]>([
+    [
+      IDS.schedule,
+      [
+        {
+          id: IDS.fire,
+          dueAt: '2026-11-12T11:00:00Z',
+          dueLocal: '2026-11-12T08:00-03:00[America/Sao_Paulo]',
+          firedAt: '2026-11-12T11:00:01Z',
+          outcome: 'run_created',
+          runId: IDS.runDone,
+        },
+        {
+          id: '0190a000-0000-7000-8000-000000000602',
+          dueAt: '2026-11-11T11:00:00Z',
+          dueLocal: '2026-11-11T08:00-03:00[America/Sao_Paulo]',
+          firedAt: '2026-11-11T11:20:00Z',
+          outcome: 'missed_ignored',
+          runId: null,
+        },
+      ],
+    ],
+  ]);
+
+  readonly calendars: S['Calendar'][] = [
+    {
+      id: IDS.calendar,
+      name: 'br-nacional',
+      environment: 'production',
+      businessDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+      holidayCount: 1,
+      holidays: [{ date: '2026-12-25', name: 'Natal' }],
+      updatedAt: '2026-11-01T12:00:00Z',
+      version: 3,
+    },
+  ];
+
+  readonly notifications = new Map<string, S['FlowNotifications']['rules']>([
+    [
+      IDS.flowInvoices,
+      [
+        {
+          event: 'run_failed',
+          userId: IDS.user,
+          username: 'ana.teste',
+          displayName: 'Ana Teste',
+          hasEmail: true,
+        },
+      ],
+    ],
+  ]);
+
+  readonly users: S['User'][] = [
+    {
+      id: IDS.user,
+      username: 'ana.teste',
+      displayName: 'Ana Teste',
+      email: 'ana@example.invalid',
+      kind: 'local',
+      status: 'active',
+      createdAt: '2026-11-01T12:00:00Z',
+      lastLoginAt: null,
+      version: 1,
+    },
+    {
+      id: IDS.otherUser,
+      username: 'bruno.teste',
+      displayName: 'Bruno Teste',
+      email: null,
+      kind: 'local',
+      status: 'active',
+      createdAt: '2026-11-01T12:00:00Z',
+      lastLoginAt: null,
+      version: 1,
+    },
+  ];
+
+  health: S['Health'] = {
+    status: 'degraded',
+    checkedAt: '2026-11-12T10:00:00Z',
+    version: '0.3.0',
+    core: { status: 'up' },
+    database: { status: 'up' },
+    notifications: { status: 'up', mailConfigured: true, pending: 0, failed: 0, oldestPendingAt: null },
+    environments: [
+      {
+        environment: 'production',
+        status: 'degraded',
+        agents: { connected: 0, disconnected: 1, draining: 0, lost: 0, slots: 0 },
+      },
+    ],
+  };
+
+  metrics = [
+    '# HELP automatrpa_queue_runs Runs waiting in the queue.',
+    '# TYPE automatrpa_queue_runs gauge',
+    'automatrpa_queue_runs{environment="production"} 1',
+    'automatrpa_runs{environment="production",flow="invoices",state="queued"} 1',
+  ].join('\n');
 
   get loggedIn(): boolean {
     return this.sessionId !== undefined;
@@ -251,6 +391,9 @@ export class FakeCore {
       search: req.query.toString(),
       csrf: req.header('X-CSRF-Token'),
       background: req.header('X-Arp-Background'),
+      ifMatch: req.header('If-Match'),
+      contentType: req.header('Content-Type'),
+      body: req.body,
     });
     const p = req.path.replace(/^\/api\/v1/, '');
     if (this.down) {
@@ -287,7 +430,19 @@ export class FakeCore {
     if (p === '/runs') {
       const state = req.query.get('state');
       const flow = req.query.get('flow');
-      const items = this.runs.filter((r) => (!state || r.state === state) && (!flow || r.flow.id === flow));
+      const trigger = req.query.get('trigger');
+      const schedule = req.query.get('schedule');
+      const from = req.query.get('requestedFrom');
+      const to = req.query.get('requestedTo');
+      const items = this.runs.filter(
+        (r) =>
+          (!state || r.state === state) &&
+          (!flow || r.flow.id === flow) &&
+          (!trigger || r.triggerKind === trigger) &&
+          (!schedule || r.scheduleId === schedule) &&
+          (!from || r.requestedAt >= from) &&
+          (!to || r.requestedAt <= to),
+      );
       return {
         status: 200,
         body: {
@@ -325,7 +480,274 @@ export class FakeCore {
         body: { items, position: items.at(-1)?.seq ?? after } satisfies S['LogPage'],
       };
     }
+    return this.handleOperations(req, p);
+  }
+
+  /** The routes of the M5 operation screens: schedules, calendars, health, metrics and notifications. */
+  private handleOperations(req: FakeRequest, p: string): FakeResponse {
+    const method = req.method;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const stale = (version: number) => {
+      const given = req.header('If-Match');
+      return given !== null && given.replace(/"/g, '') !== String(version);
+    };
+    if (p === '/folders')
+      return {
+        status: 200,
+        body: {
+          items: [{ id: IDS.folder, name: 'default', environment: 'production' }],
+        } satisfies S['FolderList'],
+      };
+    if (p === '/users' && method === 'GET')
+      return { status: 200, body: { items: this.users, page: { limit: 200, nextCursor: null } } };
+    if (p === '/health') return { status: this.health.status === 'down' ? 503 : 200, body: this.health };
+    if (p === '/metrics')
+      return { status: 200, text: this.metrics, headers: { 'Content-Type': 'text/plain; version=0.0.4' } };
+
+    let m = /^\/flows\/([^/]+)$/.exec(p);
+    if (m) {
+      const flow = this.flows.find((f) => f.id === m?.[1]);
+      return flow ? { status: 200, body: flow } : problem(404, 'resource.not_found');
+    }
+    m = /^\/flows\/([^/]+)\/notifications$/.exec(p);
+    if (m) {
+      const flowId = m[1] ?? '';
+      if (!this.flows.some((f) => f.id === flowId)) return problem(404, 'resource.not_found');
+      if (method === 'PUT') {
+        const asked = Array.isArray(body.rules) ? (body.rules as { event: string; userId: string }[]) : [];
+        const rules: S['FlowNotifications']['rules'] = [];
+        for (const r of asked) {
+          const user = this.users.find((u) => u.id === r.userId);
+          if (!user) return { ...problem(422, 'validation.failed') };
+          rules.push({
+            event: r.event as S['NotificationEvent'],
+            userId: user.id,
+            username: user.username,
+            displayName: user.displayName,
+            hasEmail: Boolean(user.email),
+          });
+        }
+        this.notifications.set(flowId, rules);
+      }
+      return { status: 200, body: { rules: this.notifications.get(flowId) ?? [] } };
+    }
+
+    if (p === '/schedules' && method === 'GET') {
+      const flowId = req.query.get('flowId');
+      const items = this.schedules.filter((s) => !flowId || s.flowId === flowId);
+      return {
+        status: 200,
+        body: { items, page: { limit: 50, nextCursor: null } } satisfies S['SchedulePage'],
+      };
+    }
+    if (p === '/schedules/preview' && method === 'POST') {
+      const invalid = this.invalidRecurrence(body.recurrence);
+      if (invalid) return invalid;
+      return {
+        status: 200,
+        body: {
+          fires: [
+            { at: '2026-11-13T11:00:00Z', local: '2026-11-13T08:00-03:00[America/Sao_Paulo]' },
+            { at: '2026-11-16T11:00:00Z', local: '2026-11-16T08:00-03:00[America/Sao_Paulo]' },
+          ],
+        } satisfies S['SchedulePreview'],
+      };
+    }
+    if (p === '/schedules' && method === 'POST') {
+      const invalid = this.invalidRecurrence(body.recurrence);
+      if (invalid) return invalid;
+      const flow = this.flows.find((f) => f.id === body.flowId);
+      if (!flow) return problem(422, 'validation.failed');
+      const schedule: S['Schedule'] = {
+        id: `0190a000-0000-7000-8000-0000000005${String(this.schedules.length + 1).padStart(2, '0')}`,
+        name: String(body.name),
+        environment: 'production',
+        flowId: flow.id,
+        flowKey: flow.key,
+        recurrence: body.recurrence as S['Recurrence'],
+        timeZone: String(body.timeZone),
+        calendarId: (body.calendarId as string | null) ?? null,
+        nonBusinessDayPolicy: (body.nonBusinessDayPolicy as S['NonBusinessDayPolicy']) ?? null,
+        missedFireToleranceMs: Number(body.missedFireToleranceMs ?? 0),
+        parameters: (body.parameters as Record<string, unknown>) ?? {},
+        status: body.status === 'paused' ? 'paused' : 'active',
+        nextFireAt: body.status === 'paused' ? null : '2026-11-13T11:00:00Z',
+        nextFireLocal: body.status === 'paused' ? null : '2026-11-13T08:00-03:00[America/Sao_Paulo]',
+        createdAt: '2026-11-12T10:00:00Z',
+        createdBy: 'ana.teste',
+        updatedAt: '2026-11-12T10:00:00Z',
+        version: 1,
+      };
+      this.schedules.push(schedule);
+      this.fires.set(schedule.id, []);
+      return { status: 201, body: schedule, headers: { ETag: `"${schedule.version}"` } };
+    }
+    m = /^\/schedules\/([^/]+)(\/pause|\/resume|\/fires)?$/.exec(p);
+    if (m) {
+      const index = this.schedules.findIndex((s) => s.id === m?.[1]);
+      const schedule = this.schedules[index];
+      if (!schedule) return problem(404, 'resource.not_found');
+      const action = m[2];
+      if (action === '/fires')
+        return {
+          status: 200,
+          body: { items: this.fires.get(schedule.id) ?? [], page: { limit: 50, nextCursor: null } },
+        };
+      if (method === 'GET')
+        return { status: 200, body: schedule, headers: { ETag: `"${schedule.version}"` } };
+      if (stale(schedule.version)) return problem(412, 'concurrency.stale');
+      if (method === 'DELETE') {
+        this.schedules.splice(index, 1);
+        return { status: 204 };
+      }
+      let next: S['Schedule'];
+      if (action === '/pause')
+        next = { ...schedule, status: 'paused', nextFireAt: null, nextFireLocal: null };
+      else if (action === '/resume')
+        next = {
+          ...schedule,
+          status: 'active',
+          nextFireAt: '2026-11-13T11:00:00Z',
+          nextFireLocal: '2026-11-13T08:00-03:00[America/Sao_Paulo]',
+        };
+      else {
+        const invalid = this.invalidRecurrence(body.recurrence);
+        if (invalid) return invalid;
+        next = {
+          ...schedule,
+          name: String(body.name),
+          recurrence: body.recurrence as S['Recurrence'],
+          timeZone: String(body.timeZone),
+        };
+      }
+      next.version = schedule.version + 1;
+      this.schedules[index] = next;
+      return { status: 200, body: next, headers: { ETag: `"${next.version}"` } };
+    }
+
+    if (p === '/calendars' && method === 'GET') {
+      const items = this.calendars.map((c) => {
+        const summary: Partial<S['Calendar']> = { ...c };
+        delete summary.holidays;
+        return summary as S['CalendarSummary'];
+      });
+      return { status: 200, body: { items } satisfies S['CalendarList'] };
+    }
+    if (p === '/calendars' && method === 'POST') {
+      if (this.calendars.some((c) => c.name === body.name)) return problem(409, 'resource.name_taken');
+      const calendar: S['Calendar'] = {
+        id: `0190a000-0000-7000-8000-0000000007${String(this.calendars.length + 1).padStart(2, '0')}`,
+        name: String(body.name),
+        environment: 'production',
+        businessDays: (body.businessDays as S['Weekday'][]) ?? [],
+        holidayCount: 0,
+        holidays: [],
+        updatedAt: '2026-11-12T10:00:00Z',
+        version: 1,
+      };
+      this.calendars.push(calendar);
+      return { status: 201, body: calendar };
+    }
+    m = /^\/calendars\/([^/]+)(\/holidays|\/holidays\/import|\/seed)?$/.exec(p);
+    if (m) {
+      const index = this.calendars.findIndex((c) => c.id === m?.[1]);
+      const calendar = this.calendars[index];
+      if (!calendar) return problem(404, 'resource.not_found');
+      const action = m[2];
+      if (method === 'GET' && !action) return { status: 200, body: calendar };
+      if (stale(calendar.version)) return problem(412, 'concurrency.stale');
+      const store = (holidays: S['Holiday'][], changes: Partial<S['Calendar']> = {}) => {
+        const sorted = [...holidays].sort((a, b) => a.date.localeCompare(b.date));
+        const next: S['Calendar'] = {
+          ...calendar,
+          ...changes,
+          holidays: sorted,
+          holidayCount: sorted.length,
+          version: calendar.version + 1,
+        };
+        this.calendars[index] = next;
+        return next;
+      };
+      if (method === 'DELETE') {
+        if (this.schedules.some((s) => s.calendarId === calendar.id)) return problem(409, 'calendar.in_use');
+        this.calendars.splice(index, 1);
+        return { status: 204 };
+      }
+      if (method === 'PUT' && !action) {
+        const next = store(calendar.holidays, {
+          name: String(body.name),
+          businessDays: (body.businessDays as S['Weekday'][]) ?? [],
+        });
+        return { status: 200, body: next };
+      }
+      if (method === 'PUT' && action === '/holidays') {
+        const items = Array.isArray(body.items) ? (body.items as S['Holiday'][]) : [];
+        if (items.some((h) => !/^\d{4}-\d{2}-\d{2}$/.test(h.date))) return problem(422, 'validation.failed');
+        const next = store(items);
+        return { status: 200, body: { items: next.holidays, version: next.version } };
+      }
+      if (method === 'POST' && action === '/holidays/import') {
+        if (!req.header('Content-Type')?.startsWith('text/csv')) return problem(400, 'request.malformed');
+        const text = typeof req.body === 'string' ? req.body : '';
+        const added: S['Holiday'][] = [];
+        for (const line of text.split(/\r?\n/)) {
+          if (line.trim() === '') continue;
+          const [date, name] = line.split(';');
+          if (!date || !name || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return problem(422, 'validation.failed');
+          added.push({ date, name });
+        }
+        const kept = calendar.holidays.filter((h) => !added.some((a) => a.date === h.date));
+        const next = store([...kept, ...added]);
+        return {
+          status: 200,
+          body: {
+            added: added.length,
+            updated: 0,
+            kept: kept.length,
+            calendar: next,
+          } satisfies S['HolidayMerge'],
+        };
+      }
+      if (method === 'POST' && action === '/seed') {
+        const from = Number(body.fromYear);
+        const added: S['Holiday'][] = [{ date: `${from}-01-01`, name: 'Confraternização Universal' }];
+        const next = store([...calendar.holidays, ...added]);
+        return {
+          status: 200,
+          body: {
+            added: 1,
+            updated: 0,
+            kept: calendar.holidays.length,
+            calendar: next,
+          } satisfies S['HolidayMerge'],
+        };
+      }
+    }
     return problem(404, 'resource.not_found');
+  }
+
+  /** The fake checks one rule of the recurrence schema, to answer as the API does: 422 with diagnostics. */
+  private invalidRecurrence(recurrence: unknown): FakeResponse | undefined {
+    const cron = (recurrence as { cron?: unknown } | undefined)?.cron;
+    const ok =
+      typeof recurrence === 'object' &&
+      recurrence !== null &&
+      (cron === undefined || (typeof cron === 'string' && cron.split(' ').length === 5));
+    if (ok) return undefined;
+    const refused = problem(422, 'schedule.recurrence_invalid');
+    return {
+      ...refused,
+      body: {
+        ...(refused.body as object),
+        errors: [
+          {
+            code: 'R002',
+            path: 'recurrence.cron',
+            message: 'Expressão cron inválida (mensagem do servidor falso).',
+          },
+        ],
+      },
+    };
   }
 
   private login(req: FakeRequest): FakeResponse {
@@ -344,7 +766,7 @@ export class FakeCore {
   private session(): S['Session'] {
     return {
       user: { id: IDS.user, username: FAKE_USER.username, displayName: 'Ana Teste' },
-      roles: [{ role: 'operator', environment: 'production', folderId: null }],
+      roles: this.roles,
       csrfToken: this.csrfToken,
       expiresAt: '2026-11-12T18:00:00Z',
     };
@@ -363,15 +785,22 @@ export function fakeFetch(core: FakeCore): (request: Request) => Promise<Respons
       query: url.searchParams,
       header: (name) => request.headers.get(name),
       cookie,
-      body: text ? (JSON.parse(text) as unknown) : undefined,
+      body: parseBody(text, request.headers.get('Content-Type')),
     });
     const setCookie = res.headers?.['Set-Cookie'];
     if (setCookie) cookie = /=([^;]+)/.exec(setCookie)?.[1];
     const headers = { 'Content-Type': 'application/json', ...res.headers };
     delete (headers as Record<string, string>)['Set-Cookie'];
-    return new Response(res.status === 204 ? null : JSON.stringify(res.body ?? {}), {
+    return new Response(res.status === 204 ? null : (res.text ?? JSON.stringify(res.body ?? {})), {
       status: res.status,
       headers,
     });
   };
+}
+
+/** A JSON body as its value; any other (the CSV of the holiday import) as its text. */
+export function parseBody(text: string, contentType: string | null | undefined): unknown {
+  if (!text) return undefined;
+  if (contentType && !contentType.startsWith('application/json')) return text;
+  return JSON.parse(text) as unknown;
 }

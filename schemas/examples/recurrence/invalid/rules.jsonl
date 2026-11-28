@@ -1,0 +1,16 @@
+{}
+{"daily":{"at":["8:00"]}}
+{"daily":{"at":["24:00"]}}
+{"daily":{"at":[]}}
+{"daily":{"every":{"minutes":0,"from":"08:00","to":"18:00"}}}
+{"daily":{"every":{"minutes":15,"from":"08:00"}}}
+{"weekly":{"weekdays":["monday"],"at":["09:00"]}}
+{"weekly":{"at":["09:00"]}}
+{"monthly":{"days":[32],"at":["06:00"]}}
+{"monthly":{"businessDays":[24],"at":["06:00"]}}
+{"once":"2026-12-24 09:00"}
+{"once":"2026-12-24T09:00","businessDaysOnly":true}
+{"cron":"*/15 8-17 * *"}
+{"cron":"0 6 * * MON"}
+{"daily":{"at":["08:00"]},"weekly":{"weekdays":["mon"],"at":["09:00"]}}
+{"daily":{"at":["08:00"]},"timeZone":"America/Sao_Paulo"}

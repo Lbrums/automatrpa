@@ -6,7 +6,7 @@ info:
   description: |
     Accepted (DEC-80): see docs/architecture/api-specification.md, which explains the conventions, lists
     every planned route and holds the permission matrix. This file holds the conventions and the routes of the
-    central resources (session, flows and versions, runs, logs, artifacts, schedules preview, secrets, events,
+    central resources (session, flows and versions, runs, logs, artifacts, schedules, secrets, events,
     health). The other routes of the catalog are described in the document and move here as they are specified.
 
     One API, no private routes (RF-017): the web interface, the CLI and external systems use this document.
@@ -39,6 +39,8 @@ tags:
     description: Untrusted data of a run, subject to the retention (RF-010, RF-015).
   - name: Schedules
     description: Recurrence rules and calendars (RF-007, RF-022).
+  - name: Calendars
+    description: Business calendars of an environment and their holidays, used by schedules and by flow expressions (RF-022).
   - name: Secrets
     description: Write-only secrets; metadata only on the way out (RF-011).
   - name: Configuration
@@ -713,6 +715,63 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /flows/{flowId}/notifications:
+    get:
+      tags: [Flows]
+      operationId: getFlowNotifications
+      summary: Who is told by mail about a flow
+      description: |
+        The notification rules of the flow (RF-015, DEC-43): for each event, the users who get a mail when a run fails
+        or expires, or when a fire of one of its schedules is missed. A rule shows whether the user has an address,
+        never the address. Directory groups come with the Active Directory integration (M7).
+      x-permission: flow.settings.manage
+      parameters:
+        - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: The rules.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowNotifications' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    put:
+      tags: [Flows]
+      operationId: replaceFlowNotifications
+      summary: Replace who is told by mail about a flow
+      description: |
+        Replaces every rule of the flow. A rule names an event and a user of the installation; an unknown user is a
+        422. A rule with `groupSid` answers 422 `notification.groups_not_supported` until the Active Directory
+        integration (M7). The mail carries the flow, the run, the failed step and a link to the run, never outputs,
+        parameters or secrets (CA-015.5). Cookie authentication needs CSRF.
+      x-permission: flow.settings.manage
+      x-audit: flow.notifications.update
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FlowNotificationsUpdate' }
+      responses:
+        '200':
+          description: The rules as stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowNotifications' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /flows/{flowId}/versions:
     get:
       tags: [Flows]
@@ -799,6 +858,10 @@ paths:
         - name: trigger
           in: query
           schema: { $ref: '#/components/schemas/TriggerKind' }
+        - name: schedule
+          in: query
+          description: Only the runs fired by this schedule (RF-007).
+          schema: { type: string, format: uuid }
         - name: requestedFrom
           in: query
           schema: { type: string, format: date-time }
@@ -1064,12 +1127,82 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /schedules:
+    get:
+      tags: [Schedules]
+      operationId: listSchedules
+      summary: Schedules of an environment, with their next fire
+      description: |
+        RF-007, CA-007.2: `nextFireAt` is the instant the scheduler fires at, computed once when the schedule is
+        saved or resumed and after each fire; null when the schedule is paused or a single run has finished. Only the
+        schedules of flows in folders the caller sees are listed (CA-019.7). Oldest first.
+      x-permission: history.view
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+        - name: flowId
+          in: query
+          description: Only the schedules of this flow.
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of schedules.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchedulePage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    post:
+      tags: [Schedules]
+      operationId: createSchedule
+      summary: Create a schedule of a flow
+      description: |
+        RF-007, DEC-32: the schedule belongs to the environment of its flow and never travels in a promotion package.
+        Needs `schedule.manage` in the flow's folder. The rule is checked against the published schema
+        `urn:automatrpa:schema:recurrence:v1` (schemas/recurrence/v1.schema.json, ADR-011) and the parameters
+        against the flow's active version, as `POST /runs` checks them (CA-010.1): `schedule.recurrence_invalid` or
+        `params.invalid` with `errors[]`. Audited as `schedule.create` in the same transaction (RF-020). Cookie
+        authentication needs CSRF.
+      x-permission: schedule.manage
+      x-audit: schedule.create
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScheduleCreate' }
+      responses:
+        '201':
+          description: The schedule, with its version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { schema: { type: string, format: uri-reference } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Schedule' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /schedules/preview:
     post:
       tags: [Schedules]
       operationId: previewSchedule
       summary: Next fire times of a recurrence rule
-      description: Lets the interface show the next runs before saving a schedule (CA-007.1, CA-007.2).
+      description: |
+        Lets the interface show the next runs before saving a schedule (CA-007.1, CA-007.2): the same calculator as
+        the scheduler, from now. The calendar must be one of the environment. Needs `schedule.manage` in some folder of
+        the environment.
       x-permission: schedule.manage
       requestBody:
         required: true
@@ -1078,14 +1211,185 @@ paths:
             schema: { $ref: '#/components/schemas/SchedulePreviewRequest' }
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/Environment'
       responses:
         '200':
           description: The next fire times, in UTC and in the schedule time zone.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SchedulePreview' }
+        '400': { $ref: '#/components/responses/Malformed' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /schedules/{scheduleId}:
+    get:
+      tags: [Schedules]
+      operationId: getSchedule
+      summary: A schedule, with its next fire
+      description: CA-007.2, CA-007.6. 404 when the caller does not see the folder of its flow.
+      x-permission: history.view
+      parameters:
+        - $ref: '#/components/parameters/ScheduleId'
+      responses:
+        '200':
+          description: The schedule, with its version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Schedule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    put:
+      tags: [Schedules]
+      operationId: replaceSchedule
+      summary: Change a schedule
+      description: |
+        Replaces the definition; the flow and the status stay (pause and resume have their own operations). An active
+        schedule gets its next fire computed again from now. Checked as at the creation. With `If-Match`, a stale ETag
+        is a 412. Audited as `schedule.update` with the rule before and after. Cookie authentication needs CSRF.
+      x-permission: schedule.manage
+      x-audit: schedule.update
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/ScheduleId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScheduleUpdate' }
+      responses:
+        '200':
+          description: The schedule as stored, with its new version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Schedule' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    delete:
+      tags: [Schedules]
+      operationId: deleteSchedule
+      summary: Delete a schedule
+      description: |
+        Its fire history goes with it; its runs stay in the history without a schedule. Audited as `schedule.delete`.
+        With `If-Match`, a stale ETag is a 412. Cookie authentication needs CSRF.
+      x-permission: schedule.manage
+      x-audit: schedule.delete
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/ScheduleId'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /schedules/{scheduleId}/pause:
+    post:
+      tags: [Schedules]
+      operationId: pauseSchedule
+      summary: Pause a schedule
+      description: |
+        CA-007.6: a paused schedule never fires and has no next fire (`nextFireAt` null, `status` paused). Pausing a
+        paused schedule changes nothing and is not audited; otherwise audited as `schedule.pause`. Cookie
+        authentication needs CSRF.
+      x-permission: schedule.manage
+      x-audit: schedule.pause
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/ScheduleId'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The schedule.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Schedule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /schedules/{scheduleId}/resume:
+    post:
+      tags: [Schedules]
+      operationId: resumeSchedule
+      summary: Resume a paused schedule
+      description: |
+        The next fire is the rule's first time after now; the times that passed while it was paused are not fires and
+        leave no record. A single run in the past stays without a next fire. Audited as `schedule.resume`. Cookie
+        authentication needs CSRF.
+      x-permission: schedule.manage
+      x-audit: schedule.resume
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/ScheduleId'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The schedule.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Schedule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /schedules/{scheduleId}/fires:
+    get:
+      tags: [Schedules]
+      operationId: listScheduleFires
+      summary: Fire history of a schedule, missed and skipped fires included
+      description: |
+        CA-007.5, DEC-29: one record per nominal time, unique by schedule and time, with its outcome — `run_created`,
+        `run_created_late` (the latest missed fire, within the tolerance), `dropped_overlap` (CA-007.4),
+        `missed_ignored` or `skipped_non_business_day` (RF-022). The latest time first.
+      x-permission: history.view
+      parameters:
+        - $ref: '#/components/parameters/ScheduleId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of fires.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScheduleFirePage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Invalid' }
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -1383,6 +1687,67 @@ paths:
         '503':
           description: Not alive.
 
+  /metrics:
+    get:
+      tags: [Health]
+      operationId: getMetrics
+      summary: Metrics in the Prometheus text format
+      description: |
+        Runs by environment, flow and state, durations, failure ratio by flow, queue size, slot use, agents and the
+        notification backlog (RF-015), in the Prometheus text exposition format 0.0.4. Runs are counted with the
+        conditions of `GET /runs`: the environment, the folders the caller reads, and `requestedFrom` and
+        `requestedTo` on the time the run was requested, so the numbers match the history for the same period
+        (CA-015.6). Agents, available slots and the notification backlog appear only for an environment the caller
+        reads as a whole.
+      x-permission: metrics.read
+      parameters:
+        - name: environment
+          in: query
+          description: Only this environment; all the caller reads when left out.
+          schema: { $ref: '#/components/schemas/EnvironmentName' }
+        - name: requestedFrom
+          in: query
+          schema: { type: string, format: date-time }
+        - name: requestedTo
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: The metrics.
+          content:
+            text/plain:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Health of the core, the database, the agents and the notifications
+      description: |
+        `up`, `degraded` (an environment without a connected agent, a notification that gave up, or one pending
+        for more than 15 minutes) or `down` (the database does not answer, with 503) (RNF-006). Agents appear for the
+        environments the caller reads as a whole.
+      x-permission: metrics.read
+      responses:
+        '200':
+          description: The health.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503':
+          description: The database does not answer, or maintenance mode.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+
   /configs:
     get:
       tags: [Configuration]
@@ -1525,6 +1890,346 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /settings/notifications/mail:
+    get:
+      tags: [Configuration]
+      operationId: getMailSettings
+      summary: The mail server of the notifications
+      description: |
+        Of the whole installation (RF-015, DEC-126), so it needs `settings.manage` on every environment. It holds no
+        password: the credential is the name of a `username_password` secret of an environment's vault.
+      x-permission: settings.manage
+      responses:
+        '200':
+          description: The mail settings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      tags: [Configuration]
+      operationId: putMailSettings
+      summary: Set the mail server of the notifications
+      description: |
+        The server is reached only over TLS 1.2 or later, from the first byte (`implicit`) or through a mandatory
+        `STARTTLS` (RNF-002). Audited as `settings.update` with the host, port, mode and secret name. Cookie
+        authentication needs CSRF.
+      x-permission: settings.manage
+      x-audit: settings.update
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MailSettings' }
+      responses:
+        '200':
+          description: The mail settings as stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailSettings' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [Configuration]
+      operationId: deleteMailSettings
+      summary: Remove the mail server of the notifications
+      description: Mails then wait in the outbox. Audited as `settings.delete`. Cookie authentication needs CSRF.
+      x-permission: settings.manage
+      x-audit: settings.delete
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /calendars:
+    get:
+      tags: [Calendars]
+      operationId: listCalendars
+      summary: Business calendars of an environment
+      description: |
+        The calendars schedules and flow expressions use (RF-022), by name, without their holidays. Reading also
+        accepts `schedule.manage` on the environment (section 3.2 of the API specification).
+      x-permission: calendar.manage
+      parameters:
+        - $ref: '#/components/parameters/Environment'
+      responses:
+        '200':
+          description: The calendars.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [Calendars]
+      operationId: createCalendar
+      summary: Create a calendar
+      description: |
+        A name unique in the environment, the business days of the week (Monday to Friday when omitted) and,
+        optionally, its holidays. Audited as `calendar.create` with the name and the count of holidays. Cookie
+        authentication needs CSRF.
+      x-permission: calendar.manage
+      x-audit: calendar.create
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/Environment'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewCalendar' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Calendar' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /calendars/{calendarId}:
+    get:
+      tags: [Calendars]
+      operationId: getCalendar
+      summary: A calendar with its holidays
+      description: Reading also accepts `schedule.manage` on the calendar's environment.
+      x-permission: calendar.manage
+      parameters:
+        - $ref: '#/components/parameters/CalendarId'
+      responses:
+        '200':
+          description: The calendar, with its version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Calendar' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      tags: [Calendars]
+      operationId: updateCalendar
+      summary: Rename a calendar or change its business days
+      description: |
+        A schedule or a flow that names the calendar by its old name no longer finds it. Audited as
+        `calendar.update` with the names and the versions. With `If-Match`, a stale ETag is a 412. Cookie
+        authentication needs CSRF.
+      x-permission: calendar.manage
+      x-audit: calendar.update
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/CalendarId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CalendarUpdate' }
+      responses:
+        '200':
+          description: The calendar as stored, with its new version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Calendar' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [Calendars]
+      operationId: deleteCalendar
+      summary: Delete a calendar and its holidays
+      description: |
+        Refused with 409 `calendar.in_use` while a schedule uses the calendar. Audited as `calendar.delete` with the
+        name, the last version and the count of holidays. Cookie authentication needs CSRF.
+      x-permission: calendar.manage
+      x-audit: calendar.delete
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/CalendarId'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /calendars/{calendarId}/holidays:
+    get:
+      tags: [Calendars]
+      operationId: listCalendarHolidays
+      summary: Holidays of a calendar
+      description: By date. Reading also accepts `schedule.manage` on the calendar's environment.
+      x-permission: calendar.manage
+      parameters:
+        - $ref: '#/components/parameters/CalendarId'
+      responses:
+        '200':
+          description: The holidays, with the calendar's version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HolidayList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    put:
+      tags: [Calendars]
+      operationId: replaceCalendarHolidays
+      summary: Replace the holidays of a calendar
+      description: |
+        The list becomes the calendar's holidays; a date twice or a bad date refuses the whole list. Audited as
+        `calendar.holidays.replace` with the counts added, renamed, removed and kept. With `If-Match`, a stale ETag
+        is a 412. Cookie authentication needs CSRF.
+      x-permission: calendar.manage
+      x-audit: calendar.holidays.replace
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/CalendarId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HolidayListUpdate' }
+      responses:
+        '200':
+          description: The holidays as stored, with the new version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HolidayList' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /calendars/{calendarId}/holidays/import:
+    post:
+      tags: [Calendars]
+      operationId: importCalendarHolidays
+      summary: Import holidays from a file
+      description: |
+        The body is the file: UTF-8 text of at most 64 KiB (a byte order mark is allowed), one holiday per line as
+        `YYYY-MM-DD;name`, lines ended by LF or CRLF, empty lines ignored, no header and no quoting. The first bad
+        line refuses the whole file with its number. The holidays are added; a date the calendar already has takes
+        the file's name. Audited as `calendar.holidays.import` with the counts. With `If-Match`, a stale ETag is a
+        412. Cookie authentication needs CSRF.
+      x-permission: calendar.manage
+      x-audit: calendar.holidays.import
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/CalendarId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: { type: string, maxLength: 65536 }
+      responses:
+        '200':
+          description: What changed and the calendar, with its new version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HolidayMerge' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /calendars/{calendarId}/seed:
+    post:
+      tags: [Calendars]
+      operationId: seedCalendarHolidays
+      summary: Add the Brazilian national holidays of a range of years
+      description: |
+        The optional national seed of RF-022: the fixed national holidays, November 20 from 2024 on and Good Friday
+        computed from Easter. Carnival Monday and Tuesday and Corpus Christi are optional days off, added only with
+        `optionalDaysOff`. Dates the calendar already has stay as they are. State and municipal holidays are the
+        company's. Audited as `calendar.seed` with the years and the counts. With `If-Match`, a stale ETag is a 412.
+        Cookie authentication needs CSRF.
+      x-permission: calendar.manage
+      x-audit: calendar.seed
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/CalendarId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CalendarSeed' }
+      responses:
+        '200':
+          description: What changed and the calendar, with its new version as the ETag.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HolidayMerge' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -1641,6 +2346,17 @@ components:
 
     VariableId:
       name: variableId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ScheduleId:
+      name: scheduleId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+    CalendarId:
+      name: calendarId
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -1902,6 +2618,126 @@ components:
       properties:
         value: { type: integer, minimum: 1, maximum: 36500 }
 
+    MailSettings:
+      type: object
+      required: [host, port, tls, sender, runLinkBase]
+      properties:
+        host: { type: string, maxLength: 253, description: 'DNS name of the SMTP server, checked against its certificate.' }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        tls: { type: string, enum: [starttls, implicit] }
+        sender: { type: string, maxLength: 254 }
+        runLinkBase: { type: string, description: 'https address of the web UI, used in the run links of the mails.' }
+        credential:
+          type: [object, 'null']
+          required: [environment, secret]
+          properties:
+            environment: { type: string }
+            secret: { type: string }
+
+    Weekday:
+      type: string
+      enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+
+    CalendarName:
+      type: string
+      description: 'How schedules and flow expressions name the calendar, for example `br-national`.'
+      pattern: '^[a-z0-9][a-z0-9_.-]{0,63}$'
+
+    Holiday:
+      type: object
+      required: [date, name]
+      properties:
+        date: { type: string, description: 'A local date, YYYY-MM-DD, from 1900 to 2199.', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+        name: { type: string, minLength: 1, maxLength: 100 }
+
+    CalendarSummary:
+      type: object
+      required: [id, name, environment, businessDays, holidayCount, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { $ref: '#/components/schemas/CalendarName' }
+        environment: { type: string }
+        businessDays:
+          type: array
+          items: { $ref: '#/components/schemas/Weekday' }
+        holidayCount: { type: integer, minimum: 0 }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, minimum: 1 }
+
+    Calendar:
+      allOf:
+        - $ref: '#/components/schemas/CalendarSummary'
+        - type: object
+          required: [holidays]
+          properties:
+            holidays:
+              type: array
+              items: { $ref: '#/components/schemas/Holiday' }
+
+    CalendarList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CalendarSummary' }
+
+    CalendarUpdate:
+      type: object
+      required: [name]
+      properties:
+        name: { $ref: '#/components/schemas/CalendarName' }
+        businessDays:
+          type: array
+          description: Monday to Friday when omitted; an empty list makes no day a business day.
+          maxItems: 7
+          items: { $ref: '#/components/schemas/Weekday' }
+
+    NewCalendar:
+      allOf:
+        - $ref: '#/components/schemas/CalendarUpdate'
+        - type: object
+          properties:
+            holidays:
+              type: array
+              maxItems: 5000
+              items: { $ref: '#/components/schemas/Holiday' }
+
+    HolidayList:
+      type: object
+      required: [items, version]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Holiday' }
+        version: { type: integer, minimum: 1 }
+
+    HolidayListUpdate:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 5000
+          items: { $ref: '#/components/schemas/Holiday' }
+
+    HolidayMerge:
+      type: object
+      required: [added, updated, kept, calendar]
+      properties:
+        added: { type: integer, minimum: 0 }
+        updated: { type: integer, minimum: 0, description: 'Dates the calendar had, renamed by the file.' }
+        kept: { type: integer, minimum: 0, description: 'Dates the calendar had, unchanged.' }
+        calendar: { $ref: '#/components/schemas/Calendar' }
+
+    CalendarSeed:
+      type: object
+      required: [fromYear, toYear]
+      properties:
+        fromYear: { type: integer, minimum: 2002, maximum: 2199 }
+        toYear: { type: integer, minimum: 2002, maximum: 2199, description: 'At most 50 years from fromYear, inclusive.' }
+        optionalDaysOff: { type: boolean, default: false, description: 'Also add Carnival Monday and Tuesday and Corpus Christi.' }
+
     FlowSettings:
       type: object
       properties:
@@ -1919,6 +2755,40 @@ components:
         overlapPolicy: { type: string, enum: [allow, queue, drop], default: queue }
         maxQueueWaitMs: { type: [integer, 'null'], minimum: 1, description: 'A queued run that waits longer ends as `expired` (CA-008.6).' }
         defaultPriority: { $ref: '#/components/schemas/Priority' }
+
+    NotificationEvent:
+      type: string
+      enum: [run_failed, run_expired, schedule_missed]
+    FlowNotifications:
+      type: object
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          items:
+            type: object
+            required: [event, userId, username, displayName, hasEmail]
+            properties:
+              event: { $ref: '#/components/schemas/NotificationEvent' }
+              userId: { type: string, format: uuid }
+              username: { type: [string, 'null'] }
+              displayName: { type: [string, 'null'] }
+              hasEmail: { type: boolean, description: 'Whether the user has an address; a user without one gets no mail.' }
+    FlowNotificationsUpdate:
+      type: object
+      additionalProperties: false
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [event, userId]
+            properties:
+              event: { $ref: '#/components/schemas/NotificationEvent' }
+              userId: { type: string, format: uuid }
 
     FlowVersionSummary:
       type: object
@@ -2119,14 +2989,33 @@ components:
         fields: { type: [object, 'null'], additionalProperties: true }
         truncated: { type: boolean }
 
+    Recurrence:
+      type: object
+      additionalProperties: true
+      description: |
+        The recurrence rule of RF-007 and RF-022, defined by the published schema
+        `urn:automatrpa:schema:recurrence:v1` (schemas/recurrence/v1.schema.json). Exactly one member names the kind:
+        `daily`, `weekly`, `monthly` (by `days`, negative from the end, or by `businessDays` of the calendar),
+        `once` (a local date and time) or `cron` (five fields); `businessDaysOnly` keeps only the business days.
+        Times are local `HH:MM` in the schedule's zone: a time that does not exist when summer time starts fires at
+        the first valid instant after it, and a repeated time fires once (CA-007.3).
+      examples:
+        - { daily: { every: { minutes: 15, from: '08:00', to: '18:00' } } }
+        - { monthly: { businessDays: [5], at: ['06:00'] } }
+
+    NonBusinessDayPolicy:
+      type: [string, 'null']
+      enum: [skip, previous, next, null]
+      description: With a calendar, what a fire on a non-business day does (RF-022); skip when the calendar is given without it.
+
     SchedulePreviewRequest:
       type: object
       required: [recurrence, timeZone]
       properties:
-        recurrence: { type: object, additionalProperties: true, description: 'Typed recurrence rule of RF-007.' }
+        recurrence: { $ref: '#/components/schemas/Recurrence' }
         timeZone: { type: string, example: America/Sao_Paulo }
         calendarId: { type: [string, 'null'], format: uuid }
-        nonBusinessDayPolicy: { type: [string, 'null'], enum: [skip, previous, next, null] }
+        nonBusinessDayPolicy: { $ref: '#/components/schemas/NonBusinessDayPolicy' }
         count: { type: integer, minimum: 1, maximum: 50, default: 10 }
 
     SchedulePreview:
@@ -2140,7 +3029,90 @@ components:
             required: [at, local]
             properties:
               at: { type: string, format: date-time }
-              local: { type: string, description: Local time with the offset of the schedule time zone. }
+              local: { type: string, description: "Local time with the offset of the schedule time zone." }
+
+    ScheduleUpdate:
+      type: object
+      required: [name, recurrence, timeZone]
+      additionalProperties: false
+      properties:
+        flowId: { type: string, format: uuid, description: 'Optional on a change, and then the same: a schedule keeps its flow.' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        recurrence: { $ref: '#/components/schemas/Recurrence' }
+        timeZone: { type: string, description: "IANA zone name (RNF-007)., example: America/Sao_Paulo" }
+        parameters: { type: object, additionalProperties: true, description: "The parameters of every run, checked against the active version (CA-010.1)." }
+        calendarId: { type: [string, 'null'], format: uuid, description: "A calendar of the flow's environment (RF-022)." }
+        nonBusinessDayPolicy: { $ref: '#/components/schemas/NonBusinessDayPolicy' }
+        missedFireToleranceMs:
+          type: integer
+          minimum: 0
+          maximum: 2678400000
+          default: 0
+          description: How late the latest missed fire still runs, as run_created_late (DEC-29).
+
+    ScheduleCreate:
+      type: object
+      required: [flowId, name, recurrence, timeZone]
+      additionalProperties: false
+      properties:
+        flowId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        recurrence: { $ref: '#/components/schemas/Recurrence' }
+        timeZone: { type: string, example: America/Sao_Paulo }
+        parameters: { type: object, additionalProperties: true }
+        calendarId: { type: [string, 'null'], format: uuid }
+        nonBusinessDayPolicy: { $ref: '#/components/schemas/NonBusinessDayPolicy' }
+        missedFireToleranceMs: { type: integer, minimum: 0, maximum: 2678400000, default: 0 }
+        status: { type: string, enum: [active, paused], default: active }
+
+    Schedule:
+      type: object
+      required: [id, environment, flowId, flowKey, name, status, recurrence, timeZone, parameters, missedFireToleranceMs, nextFireAt, createdBy, createdAt, updatedAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        environment: { $ref: '#/components/schemas/EnvironmentName' }
+        flowId: { type: string, format: uuid }
+        flowKey: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [active, paused] }
+        recurrence: { $ref: '#/components/schemas/Recurrence' }
+        timeZone: { type: string }
+        parameters: { type: object, additionalProperties: true }
+        calendarId: { type: [string, 'null'], format: uuid }
+        nonBusinessDayPolicy: { $ref: '#/components/schemas/NonBusinessDayPolicy' }
+        missedFireToleranceMs: { type: integer }
+        nextFireAt: { type: [string, 'null'], format: date-time, description: 'The next fire, the instant the scheduler fires at (CA-007.2); null when paused or finished (CA-007.6).' }
+        nextFireLocal: { type: [string, 'null'], description: "The next fire in the schedule's zone, with its offset." }
+        lastFireAt: { type: [string, 'null'], format: date-time, description: "The latest nominal time the scheduler handled, whatever its outcome." }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, description: 'Version of the definition and the status, also the ETag; a fire does not change it.' }
+
+    SchedulePage:
+      type: object
+      required: [items, page]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Schedule' } }
+        page: { $ref: '#/components/schemas/PageInfo' }
+
+    ScheduleFire:
+      type: object
+      required: [id, dueAt, firedAt, outcome]
+      properties:
+        id: { type: string, format: uuid }
+        dueAt: { type: string, format: date-time, description: "The nominal time." }
+        dueLocal: { type: [string, 'null'], description: "The nominal time in the schedule's zone, with its offset." }
+        firedAt: { type: string, format: date-time, description: "When the scheduler handled it." }
+        outcome: { type: string, enum: [run_created, run_created_late, dropped_overlap, missed_ignored, skipped_non_business_day] }
+        runId: { type: [string, 'null'], format: uuid }
+
+    ScheduleFirePage:
+      type: object
+      required: [items, page]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ScheduleFire' } }
+        page: { $ref: '#/components/schemas/PageInfo' }
 
     Secret:
       type: object
@@ -2201,6 +3173,46 @@ components:
       properties:
         status: { type: string, enum: [ok] }
 
+    Health:
+      type: object
+      required: [status, version, checkedAt, core, database, environments, notifications]
+      properties:
+        status: { type: string, enum: [up, degraded, down] }
+        version: { type: string }
+        checkedAt: { type: string, format: date-time }
+        core:
+          type: object
+          properties:
+            status: { type: string, enum: [up] }
+        database:
+          type: object
+          properties:
+            status: { type: string, enum: [up, down] }
+        environments:
+          type: array
+          items:
+            type: object
+            required: [environment, status, agents]
+            properties:
+              environment: { $ref: '#/components/schemas/EnvironmentName' }
+              status: { type: string, enum: [up, degraded] }
+              agents:
+                type: object
+                properties:
+                  connected: { type: integer }
+                  disconnected: { type: integer }
+                  lost: { type: integer }
+                  draining: { type: integer }
+                  slots: { type: integer, description: Slots of the connected agents that take new attempts. }
+        notifications:
+          type: object
+          properties:
+            status: { type: string, enum: [up, degraded, unknown] }
+            mailConfigured: { type: boolean }
+            pending: { type: [integer, 'null'] }
+            failed: { type: [integer, 'null'] }
+            oldestPendingAt: { type: [string, 'null'], format: date-time }
+
     Folder:
       type: object
       required: [id, environment, name]
@@ -2237,6 +3249,7 @@ components:
         id: { type: string, format: uuid }
         username: { type: string }
         displayName: { type: string }
+        email: { type: [string, 'null'], description: 'The address notifications go to (RF-015, DEC-43).' }
         kind: { type: string, enum: [local, directory] }
         status: { type: string, enum: [active, disabled] }
         createdAt: { type: string, format: date-time }
@@ -2270,6 +3283,10 @@ components:
           minLength: 12
           maxLength: 256
           description: Provisional policy (DEC-99, DEC-100); never returned or audited.
+        email:
+          type: [string, 'null']
+          maxLength: 254
+          description: The address notifications go to (RF-015, DEC-43); a plain address, without a display name.
     RoleGrant:
       type: object
       description: A role of a person in an environment and, optionally, one folder of it (RF-019, DEC-37).

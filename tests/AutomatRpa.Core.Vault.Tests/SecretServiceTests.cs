@@ -137,6 +137,26 @@ public sealed class SecretServiceTests : IDisposable
     }
 
     [Fact]
+    public void CA_011_6_the_smtp_credential_of_the_notifications_is_released_to_the_core_audited_without_the_value()
+    {
+        const string Login = """{"username":"rpa-mailer","password":"FAKE-SMTP-PASS-0001"}""";
+        Service.Create("env-prod", "smtp.notifications", "username_password", Bytes(Login), allFlows: false, Admin);
+
+        // RF-015: the core's own mail sender needs no flow on the list; another type or name is refused.
+        var released = Service.Release("env-prod", "smtp.notifications", "username_password", "notification.smtp");
+        Assert.Equal(Login, Text(released!));
+        Assert.Null(Service.Release("env-prod", "smtp.notifications", "token", "notification.smtp"));
+        Assert.Null(Service.Release("env-prod", "smtp.other", "username_password", "notification.smtp"));
+
+        var rows = AuditRows().Where(r => r.Action == "secret.deliver").ToList();
+        Assert.Equal(["allowed", "denied", "denied"], rows.Select(r => r.Result));
+        Assert.Equal("""{"purpose":"notification.smtp"}""", rows[0].Detail);
+        Assert.Equal("""{"purpose":"notification.smtp","code":"secret_kind_not_accepted"}""", rows[1].Detail);
+        Assert.All(rows, r => Assert.DoesNotContain("FAKE-SMTP-PASS", r.Detail, StringComparison.Ordinal));
+        Assert.Null(audit.FirstBroken());
+    }
+
+    [Fact]
     public void CA_011_1_no_table_or_file_of_the_platform_database_holds_the_value()
     {
         Service.Create("env-prod", "erp-api", "token", Bytes(Token), allFlows: false, Admin);

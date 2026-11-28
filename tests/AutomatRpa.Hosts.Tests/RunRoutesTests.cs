@@ -38,7 +38,7 @@ namespace AutomatRpa.Hosts.Tests;
 /// trigger with parameter checks and idempotency, cancel and resume, step runs and attempts, logs as JSON text,
 /// and the Server-Sent Events channel with per-event authorization, resumption and reset. Flows that must run
 /// do so on the product's own agent, as in <see cref="ProductEndToEndTests"/>.</summary>
-public sealed class RunRoutesTests : IAsyncDisposable
+public sealed partial class RunRoutesTests : IAsyncDisposable
 {
     private const string AdminPassword = "fake-Admin-pass-0001";
     private const string UserPassword = "fake-User-pass-0001";
@@ -134,7 +134,8 @@ public sealed class RunRoutesTests : IAsyncDisposable
     // ----- set-up -----
 
     /// <summary>Starts the core with the run routes, sets it up, publishes the step types and creates folders A and B.</summary>
-    private async Task Start(string mode = "development", TimeSpan? scheduling = null, RunEventOptions? events = null)
+    private async Task Start(string mode = "development", TimeSpan? scheduling = null, RunEventOptions? events = null, bool monitoring = false,
+        AutomatRpa.Core.Scheduling.Notifications.SmtpClientOptions? smtp = null)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the Unix socket is the Linux development transport of the administration channel");
         core = await CoreRuntime.StartAsync(new CoreOptions(Data, "1.2.3-test")
@@ -145,6 +146,8 @@ public sealed class RunRoutesTests : IAsyncDisposable
             AdminCallers = new FixedCallers(new AdminCaller("FAKE\\core-admin", "S-1-5-21-1-2-3-500", "interactive", 70, 1, true, true, false, false)),
             SchedulingInterval = scheduling ?? TimeSpan.FromMilliseconds(100),
             Sessions = new AutomatRpa.Core.Scheduling.Agents.AgentSessionOptions { HeartbeatIntervalMs = 200, LeaseMs = 5000, LostAfterMs = 8000 },
+            Smtp = smtp,
+            NotificationInterval = TimeSpan.FromMilliseconds(200),
         }, cancellation: TestContext.Current.CancellationToken);
         var runtime = core;
         hub = RunEventHub.Start(core.DatabasePath, () => runtime.Setup.Current(), options: events ?? new RunEventOptions
@@ -154,7 +157,14 @@ public sealed class RunRoutesTests : IAsyncDisposable
         });
         routeConnection = PlatformDatabase.Open(core.DatabasePath);
         var services = new RunRouteServices(routeConnection, Data, hub, TimeProvider.System);
-        core.ApiRoutes = api => RunRoutes.Map(api, services);
+        core.ApiRoutes = api =>
+        {
+            RunRoutes.Map(api, services);
+            if (monitoring)
+            {
+                MonitoringMap(api);
+            }
+        };
         var setup = Run("setup", "--name", "Fake Corp", "--mode", mode, "--admin", "root.admin", "--tls-self-signed", "localhost,127.0.0.1",
             "--recovery-key-out", Path.Combine(directory, "recovery.key"), "--admin-socket", Socket);
         Assert.True(setup.Code == Cli.Ok, setup.Err);
@@ -249,16 +259,16 @@ public sealed class RunRoutesTests : IAsyncDisposable
         return published.FlowId!;
     }
 
-    private async Task StartAgent()
+    private async Task StartAgent(uint slots = 2)
     {
         var code = Run("agent", "enrollment-code", "--environment", core!.Setup.Current()!.Environments.Single().Name, "--admin-socket", Socket);
         Assert.True(code.Code == Cli.Ok, code.Err);
         var credentials = new AgentCredentialManager(AgentState, keys, TimeProvider.System);
         await credentials.EnrollAsync(new Uri($"https://localhost:{core.AgentAddress!.Port}"), code.Out.Trim(), "agent-runs", "9.8.7-test", TestContext.Current.CancellationToken);
         var logs = new AttemptLogShipper(TimeProvider.System);
-        var work = AgentProgram.Attempts(AgentState, 2, [], Python, credentials, logs, TimeProvider.System, TextWriter.Null, null);
+        var work = AgentProgram.Attempts(AgentState, slots, [], Python, credentials, logs, TimeProvider.System, TextWriter.Null, null);
         flushing = logs.RunAsync(TimeSpan.FromMilliseconds(100), stop.Token);
-        service = new AgentService(credentials, work, new AgentServiceOptions("9.8.7-test", 2, []), TextWriter.Null, TimeProvider.System);
+        service = new AgentService(credentials, work, new AgentServiceOptions("9.8.7-test", slots, []), TextWriter.Null, TimeProvider.System);
         agent = service.RunAsync(stop.Token);
     }
 
@@ -482,6 +492,58 @@ public sealed class RunRoutesTests : IAsyncDisposable
             // From the commit (the row's time) to the client: far below 5 s on one machine.
             var worst = notices.Max(n => n.At - DateTimeOffset.Parse((string)n.Json["at"]!, System.Globalization.CultureInfo.InvariantCulture));
             Assert.True(worst < TimeSpan.FromSeconds(5), $"slowest notice took {worst}");
+        }
+    }
+
+    [Fact]
+    public async Task CA_015_1_under_the_reference_load_95_percent_of_the_transitions_reach_the_clients_within_5_seconds()
+    {
+        static bool IsTransition(Received e) => e.Event is "run.state" or "step.state" or "attempt.state";
+
+        // Reference load on one machine (RNF-014, DEC-49): 40 runs queued at once on an agent with 10 slots, watched
+        // by 5 people at the same time. Every notice of a run is timed from its commit (the row's time) to each client.
+        const int Runs = 40, Watchers = 5;
+        await Start();
+        User("ops", "operator");
+        var flowId = Flow("load", "folder-a");
+        await StartAgent(slots: 10);
+        var ops = await Login("ops");
+        var streams = new List<EventStream>();
+        for (var i = 0; i < Watchers; i++)
+        {
+            User($"watcher{i}", "reader");
+            streams.Add(await EventStream.Open((await Login($"watcher{i}")).Http, "events"));
+        }
+
+        try
+        {
+            var runs = await Task.WhenAll(Enumerable.Range(0, Runs).Select(_ => Trigger(ops, flowId)));
+            foreach (var run in runs)
+            {
+                await streams[0].WaitFor(e => e.Event == "run.state" && (string?)e.Json["id"] == run && (string?)e.Json["to"] is "succeeded" or "failed", 300);
+            }
+
+            var expected = Query("SELECT count(*) FROM state_transitions WHERE run_id IS NOT NULL;", r => r.GetInt64(0)).Single();
+            foreach (var stream in streams)
+            {
+                await Eventually(() => stream.Events.Count(IsTransition), n => n >= expected, 30);
+            }
+
+            Assert.All(runs, r => Assert.Equal("succeeded", State(r)));
+            var delays = streams.SelectMany(s => s.Events.Where(IsTransition))
+                .Select(n => n.At - DateTimeOffset.Parse((string)n.Json["at"]!, System.Globalization.CultureInfo.InvariantCulture))
+                .Order().ToList();
+            Assert.True(expected * Watchers == delays.Count, "per stream: " + string.Join(", ", streams.Select(st => st.Events.Count(IsTransition))) + $" of {expected}");
+            var p95 = delays[(int)Math.Ceiling(delays.Count * 0.95) - 1];
+            TestContext.Current.SendDiagnosticMessage($"CA-015.1: {delays.Count} notices, p50 {delays[delays.Count / 2].TotalMilliseconds:0} ms, p95 {p95.TotalMilliseconds:0} ms, max {delays[^1].TotalMilliseconds:0} ms");
+            Assert.True(p95 <= TimeSpan.FromSeconds(5), $"the 95th percentile took {p95}");
+        }
+        finally
+        {
+            foreach (var stream in streams)
+            {
+                stream.Dispose();
+            }
         }
     }
 

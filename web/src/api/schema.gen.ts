@@ -85,6 +85,138 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Business calendars of an environment
+         * @description The calendars schedules and flow expressions use (RF-022), by name, without their holidays. Reading also
+         *     accepts `schedule.manage` on the environment (section 3.2 of the API specification).
+         */
+        get: operations["listCalendars"];
+        put?: never;
+        /**
+         * Create a calendar
+         * @description A name unique in the environment, the business days of the week (Monday to Friday when omitted) and,
+         *     optionally, its holidays. Audited as `calendar.create` with the name and the count of holidays. Cookie
+         *     authentication needs CSRF.
+         */
+        post: operations["createCalendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendars/{calendarId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A calendar with its holidays
+         * @description Reading also accepts `schedule.manage` on the calendar's environment.
+         */
+        get: operations["getCalendar"];
+        /**
+         * Rename a calendar or change its business days
+         * @description A schedule or a flow that names the calendar by its old name no longer finds it. Audited as
+         *     `calendar.update` with the names and the versions. With `If-Match`, a stale ETag is a 412. Cookie
+         *     authentication needs CSRF.
+         */
+        put: operations["updateCalendar"];
+        post?: never;
+        /**
+         * Delete a calendar and its holidays
+         * @description Refused with 409 `calendar.in_use` while a schedule uses the calendar. Audited as `calendar.delete` with the
+         *     name, the last version and the count of holidays. Cookie authentication needs CSRF.
+         */
+        delete: operations["deleteCalendar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendars/{calendarId}/holidays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Holidays of a calendar
+         * @description By date. Reading also accepts `schedule.manage` on the calendar's environment.
+         */
+        get: operations["listCalendarHolidays"];
+        /**
+         * Replace the holidays of a calendar
+         * @description The list becomes the calendar's holidays; a date twice or a bad date refuses the whole list. Audited as
+         *     `calendar.holidays.replace` with the counts added, renamed, removed and kept. With `If-Match`, a stale ETag
+         *     is a 412. Cookie authentication needs CSRF.
+         */
+        put: operations["replaceCalendarHolidays"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendars/{calendarId}/holidays/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import holidays from a file
+         * @description The body is the file: UTF-8 text of at most 64 KiB (a byte order mark is allowed), one holiday per line as
+         *     `YYYY-MM-DD;name`, lines ended by LF or CRLF, empty lines ignored, no header and no quoting. The first bad
+         *     line refuses the whole file with its number. The holidays are added; a date the calendar already has takes
+         *     the file's name. Audited as `calendar.holidays.import` with the counts. With `If-Match`, a stale ETag is a
+         *     412. Cookie authentication needs CSRF.
+         */
+        post: operations["importCalendarHolidays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendars/{calendarId}/seed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add the Brazilian national holidays of a range of years
+         * @description The optional national seed of RF-022: the fixed national holidays, November 20 from 2024 on and Good Friday
+         *     computed from Easter. Carnival Monday and Tuesday and Corpus Christi are optional days off, added only with
+         *     `optionalDaysOff`. Dates the calendar already has stay as they are. State and municipal holidays are the
+         *     company's. Audited as `calendar.seed` with the years and the counts. With `If-Match`, a stale ETag is a 412.
+         *     Cookie authentication needs CSRF.
+         */
+        post: operations["seedCalendarHolidays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/configs": {
         parameters: {
             query?: never;
@@ -251,6 +383,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/flows/{flowId}/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who is told by mail about a flow
+         * @description The notification rules of the flow (RF-015, DEC-43): for each event, the users who get a mail when a run fails
+         *     or expires, or when a fire of one of its schedules is missed. A rule shows whether the user has an address,
+         *     never the address. Directory groups come with the Active Directory integration (M7).
+         */
+        get: operations["getFlowNotifications"];
+        /**
+         * Replace who is told by mail about a flow
+         * @description Replaces every rule of the flow. A rule names an event and a user of the installation; an unknown user is a
+         *     422. A rule with `groupSid` answers 422 `notification.groups_not_supported` until the Active Directory
+         *     integration (M7). The mail carries the flow, the run, the failed step and a link to the run, never outputs,
+         *     parameters or secrets (CA-015.5). Cookie authentication needs CSRF.
+         */
+        put: operations["replaceFlowNotifications"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/flows/{flowId}/settings": {
         parameters: {
             query?: never;
@@ -346,6 +507,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Health of the core, the database, the agents and the notifications
+         * @description `up`, `degraded` (an environment without a connected agent, a notification that gave up, or one pending
+         *     for more than 15 minutes) or `down` (the database does not answer, with 503) (RNF-006). Agents appear for the
+         *     environments the caller reads as a whole.
+         */
+        get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -379,6 +562,31 @@ export interface paths {
          * @description Tells the client whether the environment parameter is required (mixed mode).
          */
         get: operations["getInstallation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metrics in the Prometheus text format
+         * @description Runs by environment, flow and state, durations, failure ratio by flow, queue size, slot use, agents and the
+         *     notification backlog (RF-015), in the Prometheus text exposition format 0.0.4. Runs are counted with the
+         *     conditions of `GET /runs`: the environment, the folders the caller reads, and `requestedFrom` and
+         *     `requestedTo` on the time the run was requested, so the numbers match the history for the same period
+         *     (CA-015.6). Agents, available slots and the notification backlog appear only for an environment the caller
+         *     reads as a whole.
+         */
+        get: operations["getMetrics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -549,6 +757,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Schedules of an environment, with their next fire
+         * @description RF-007, CA-007.2: `nextFireAt` is the instant the scheduler fires at, computed once when the schedule is
+         *     saved or resumed and after each fire; null when the schedule is paused or a single run has finished. Only the
+         *     schedules of flows in folders the caller sees are listed (CA-019.7). Oldest first.
+         */
+        get: operations["listSchedules"];
+        put?: never;
+        /**
+         * Create a schedule of a flow
+         * @description RF-007, DEC-32: the schedule belongs to the environment of its flow and never travels in a promotion package.
+         *     Needs `schedule.manage` in the flow's folder. The rule is checked against the published schema
+         *     `urn:automatrpa:schema:recurrence:v1` (schemas/recurrence/v1.schema.json, ADR-011) and the parameters
+         *     against the flow's active version, as `POST /runs` checks them (CA-010.1): `schedule.recurrence_invalid` or
+         *     `params.invalid` with `errors[]`. Audited as `schedule.create` in the same transaction (RF-020). Cookie
+         *     authentication needs CSRF.
+         */
+        post: operations["createSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/{scheduleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A schedule, with its next fire
+         * @description CA-007.2, CA-007.6. 404 when the caller does not see the folder of its flow.
+         */
+        get: operations["getSchedule"];
+        /**
+         * Change a schedule
+         * @description Replaces the definition; the flow and the status stay (pause and resume have their own operations). An active
+         *     schedule gets its next fire computed again from now. Checked as at the creation. With `If-Match`, a stale ETag
+         *     is a 412. Audited as `schedule.update` with the rule before and after. Cookie authentication needs CSRF.
+         */
+        put: operations["replaceSchedule"];
+        post?: never;
+        /**
+         * Delete a schedule
+         * @description Its fire history goes with it; its runs stay in the history without a schedule. Audited as `schedule.delete`.
+         *     With `If-Match`, a stale ETag is a 412. Cookie authentication needs CSRF.
+         */
+        delete: operations["deleteSchedule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/{scheduleId}/fires": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fire history of a schedule, missed and skipped fires included
+         * @description CA-007.5, DEC-29: one record per nominal time, unique by schedule and time, with its outcome — `run_created`,
+         *     `run_created_late` (the latest missed fire, within the tolerance), `dropped_overlap` (CA-007.4),
+         *     `missed_ignored` or `skipped_non_business_day` (RF-022). The latest time first.
+         */
+        get: operations["listScheduleFires"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/{scheduleId}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a schedule
+         * @description CA-007.6: a paused schedule never fires and has no next fire (`nextFireAt` null, `status` paused). Pausing a
+         *     paused schedule changes nothing and is not audited; otherwise audited as `schedule.pause`. Cookie
+         *     authentication needs CSRF.
+         */
+        post: operations["pauseSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/{scheduleId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a paused schedule
+         * @description The next fire is the rule's first time after now; the times that passed while it was paused are not fires and
+         *     leave no record. A single run in the past stays without a next fire. Audited as `schedule.resume`. Cookie
+         *     authentication needs CSRF.
+         */
+        post: operations["resumeSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/schedules/preview": {
         parameters: {
             query?: never;
@@ -560,7 +896,9 @@ export interface paths {
         put?: never;
         /**
          * Next fire times of a recurrence rule
-         * @description Lets the interface show the next runs before saving a schedule (CA-007.1, CA-007.2).
+         * @description Lets the interface show the next runs before saving a schedule (CA-007.1, CA-007.2): the same calculator as
+         *     the scheduler, from now. The calendar must be one of the environment. Needs `schedule.manage` in some folder of
+         *     the environment.
          */
         post: operations["previewSchedule"];
         delete?: never;
@@ -694,6 +1032,37 @@ export interface paths {
         put: operations["putSetting"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/notifications/mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The mail server of the notifications
+         * @description Of the whole installation (RF-015, DEC-126), so it needs `settings.manage` on every environment. It holds no
+         *     password: the credential is the name of a `username_password` secret of an environment's vault.
+         */
+        get: operations["getMailSettings"];
+        /**
+         * Set the mail server of the notifications
+         * @description The server is reached only over TLS 1.2 or later, from the first byte (`implicit`) or through a mandatory
+         *     `STARTTLS` (RNF-002). Audited as `settings.update` with the host, port, mode and secret name. Cookie
+         *     authentication needs CSRF.
+         */
+        put: operations["putMailSettings"];
+        post?: never;
+        /**
+         * Remove the mail server of the notifications
+         * @description Mails then wait in the outbox. Audited as `settings.delete`. Cookie authentication needs CSRF.
+         */
+        delete: operations["deleteMailSettings"];
         options?: never;
         head?: never;
         patch?: never;
@@ -891,6 +1260,40 @@ export interface components {
         };
         /** @enum {string} */
         AttemptState: "dispatched" | "running" | "succeeded" | "failed" | "cancelled" | "refused";
+        Calendar: components["schemas"]["CalendarSummary"] & {
+            holidays: components["schemas"]["Holiday"][];
+        };
+        CalendarList: {
+            items: components["schemas"]["CalendarSummary"][];
+        };
+        /** @description How schedules and flow expressions name the calendar, for example `br-national`. */
+        CalendarName: string;
+        CalendarSeed: {
+            fromYear: number;
+            /**
+             * @description Also add Carnival Monday and Tuesday and Corpus Christi.
+             * @default false
+             */
+            optionalDaysOff: boolean;
+            /** @description At most 50 years from fromYear, inclusive. */
+            toYear: number;
+        };
+        CalendarSummary: {
+            businessDays: components["schemas"]["Weekday"][];
+            environment: string;
+            holidayCount: number;
+            /** Format: uuid */
+            id: string;
+            name: components["schemas"]["CalendarName"];
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+        };
+        CalendarUpdate: {
+            /** @description Monday to Friday when omitted; an empty list makes no day a business day. */
+            businessDays?: components["schemas"]["Weekday"][];
+            name: components["schemas"]["CalendarName"];
+        };
         ConfigValue: {
             description?: string | null;
             environment: string;
@@ -979,6 +1382,24 @@ export interface components {
             folderId: string;
             message?: string;
         };
+        FlowNotifications: {
+            rules: {
+                displayName: string | null;
+                event: components["schemas"]["NotificationEvent"];
+                /** @description Whether the user has an address; a user without one gets no mail. */
+                hasEmail: boolean;
+                /** Format: uuid */
+                userId: string;
+                username: string | null;
+            }[];
+        };
+        FlowNotificationsUpdate: {
+            rules: {
+                event: components["schemas"]["NotificationEvent"];
+                /** Format: uuid */
+                userId: string;
+            }[];
+        };
         FlowPage: {
             items: components["schemas"]["Flow"][];
             page: components["schemas"]["PageInfo"];
@@ -1043,6 +1464,63 @@ export interface components {
         FolderList: {
             items: components["schemas"]["Folder"][];
         };
+        Health: {
+            /** Format: date-time */
+            checkedAt: string;
+            core: {
+                /** @enum {string} */
+                status?: "up";
+            };
+            database: {
+                /** @enum {string} */
+                status?: "up" | "down";
+            };
+            environments: {
+                agents: {
+                    connected?: number;
+                    disconnected?: number;
+                    draining?: number;
+                    lost?: number;
+                    /** @description Slots of the connected agents that take new attempts. */
+                    slots?: number;
+                };
+                environment: components["schemas"]["EnvironmentName"];
+                /** @enum {string} */
+                status: "up" | "degraded";
+            }[];
+            notifications: {
+                failed?: number | null;
+                mailConfigured?: boolean;
+                /** Format: date-time */
+                oldestPendingAt?: string | null;
+                pending?: number | null;
+                /** @enum {string} */
+                status?: "up" | "degraded" | "unknown";
+            };
+            /** @enum {string} */
+            status: "up" | "degraded" | "down";
+            version: string;
+        };
+        Holiday: {
+            /** @description A local date, YYYY-MM-DD, from 1900 to 2199. */
+            date: string;
+            name: string;
+        };
+        HolidayList: {
+            items: components["schemas"]["Holiday"][];
+            version: number;
+        };
+        HolidayListUpdate: {
+            items: components["schemas"]["Holiday"][];
+        };
+        HolidayMerge: {
+            added: number;
+            calendar: components["schemas"]["Calendar"];
+            /** @description Dates the calendar had, unchanged. */
+            kept: number;
+            /** @description Dates the calendar had, renamed by the file. */
+            updated: number;
+        };
         Installation: {
             /** @example v1 */
             apiVersion: string;
@@ -1079,6 +1557,23 @@ export interface components {
             /** @description `seq` of the last line returned; use it as `after`. */
             position: number;
         };
+        MailSettings: {
+            credential?: {
+                environment: string;
+                secret: string;
+            } | null;
+            /** @description DNS name of the SMTP server, checked against its certificate. */
+            host: string;
+            port: number;
+            /** @description https address of the web UI, used in the run links of the mails. */
+            runLinkBase: string;
+            sender: string;
+            /** @enum {string} */
+            tls: "starttls" | "implicit";
+        };
+        NewCalendar: components["schemas"]["CalendarUpdate"] & {
+            holidays?: components["schemas"]["Holiday"][];
+        };
         /** @description Provisional (DEC-121). */
         NewGlobalStateVariable: {
             /** @description Required in mixed mode; implied otherwise. */
@@ -1111,6 +1606,8 @@ export interface components {
              *     bidirectional embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069) are refused (422).
              */
             displayName: string;
+            /** @description The address notifications go to (RF-015, DEC-43); a plain address, without a display name. */
+            email?: string | null;
             /**
              * Format: password
              * @description Provisional policy (DEC-99, DEC-100); never returned or audited.
@@ -1119,6 +1616,13 @@ export interface components {
             /** @description Unique in any letter case. */
             username: string;
         };
+        /**
+         * @description With a calendar, what a fire on a non-business day does (RF-022); skip when the calendar is given without it.
+         * @enum {string|null}
+         */
+        NonBusinessDayPolicy: "skip" | "previous" | "next" | null;
+        /** @enum {string} */
+        NotificationEvent: "run_failed" | "run_expired" | "schedule_missed";
         PageInfo: {
             limit: number;
             nextCursor?: string | null;
@@ -1154,6 +1658,36 @@ export interface components {
             title: string;
             /** @description Stable URI-like identifier of the kind of problem. */
             type: string;
+        };
+        /**
+         * @description The recurrence rule of RF-007 and RF-022, defined by the published schema
+         *     `urn:automatrpa:schema:recurrence:v1` (schemas/recurrence/v1.schema.json). Exactly one member names the kind:
+         *     `daily`, `weekly`, `monthly` (by `days`, negative from the end, or by `businessDays` of the calendar),
+         *     `once` (a local date and time) or `cron` (five fields); `businessDaysOnly` keeps only the business days.
+         *     Times are local `HH:MM` in the schedule's zone: a time that does not exist when summer time starts fires at
+         *     the first valid instant after it, and a repeated time fires once (CA-007.3).
+         * @example {
+         *       "daily": {
+         *         "every": {
+         *           "minutes": 15,
+         *           "from": "08:00",
+         *           "to": "18:00"
+         *         }
+         *       }
+         *     }
+         * @example {
+         *       "monthly": {
+         *         "businessDays": [
+         *           5
+         *         ],
+         *         "at": [
+         *           "06:00"
+         *         ]
+         *       }
+         *     }
+         */
+        Recurrence: {
+            [key: string]: unknown;
         };
         /** @enum {string} */
         Role: "administrator" | "developer" | "approver" | "operator" | "reader" | "auditor";
@@ -1252,6 +1786,94 @@ export interface components {
         };
         /** @enum {string} */
         RunState: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "expired";
+        Schedule: {
+            /** Format: uuid */
+            calendarId?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            environment: components["schemas"]["EnvironmentName"];
+            /** Format: uuid */
+            flowId: string;
+            flowKey: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description The latest nominal time the scheduler handled, whatever its outcome.
+             */
+            lastFireAt?: string | null;
+            missedFireToleranceMs: number;
+            name: string;
+            /**
+             * Format: date-time
+             * @description The next fire, the instant the scheduler fires at (CA-007.2); null when paused or finished (CA-007.6).
+             */
+            nextFireAt: string | null;
+            /** @description The next fire in the schedule's zone, with its offset. */
+            nextFireLocal?: string | null;
+            nonBusinessDayPolicy?: components["schemas"]["NonBusinessDayPolicy"];
+            parameters: {
+                [key: string]: unknown;
+            };
+            recurrence: components["schemas"]["Recurrence"];
+            /** @enum {string} */
+            status: "active" | "paused";
+            timeZone: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Version of the definition and the status, also the ETag; a fire does not change it. */
+            version: number;
+        };
+        ScheduleCreate: {
+            /** Format: uuid */
+            calendarId?: string | null;
+            /** Format: uuid */
+            flowId: string;
+            /** @default 0 */
+            missedFireToleranceMs: number;
+            name: string;
+            nonBusinessDayPolicy?: components["schemas"]["NonBusinessDayPolicy"];
+            parameters?: {
+                [key: string]: unknown;
+            };
+            recurrence: components["schemas"]["Recurrence"];
+            /**
+             * @default active
+             * @enum {string}
+             */
+            status: "active" | "paused";
+            /** @example America/Sao_Paulo */
+            timeZone: string;
+        };
+        ScheduleFire: {
+            /**
+             * Format: date-time
+             * @description The nominal time.
+             */
+            dueAt: string;
+            /** @description The nominal time in the schedule's zone, with its offset. */
+            dueLocal?: string | null;
+            /**
+             * Format: date-time
+             * @description When the scheduler handled it.
+             */
+            firedAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            outcome: "run_created" | "run_created_late" | "dropped_overlap" | "missed_ignored" | "skipped_non_business_day";
+            /** Format: uuid */
+            runId?: string | null;
+        };
+        ScheduleFirePage: {
+            items: components["schemas"]["ScheduleFire"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        SchedulePage: {
+            items: components["schemas"]["Schedule"][];
+            page: components["schemas"]["PageInfo"];
+        };
         SchedulePreview: {
             fires: {
                 /** Format: date-time */
@@ -1265,13 +1887,35 @@ export interface components {
             calendarId?: string | null;
             /** @default 10 */
             count: number;
-            /** @enum {string|null} */
-            nonBusinessDayPolicy?: "skip" | "previous" | "next" | null;
-            /** @description Typed recurrence rule of RF-007. */
-            recurrence: {
+            nonBusinessDayPolicy?: components["schemas"]["NonBusinessDayPolicy"];
+            recurrence: components["schemas"]["Recurrence"];
+            /** @example America/Sao_Paulo */
+            timeZone: string;
+        };
+        ScheduleUpdate: {
+            /**
+             * Format: uuid
+             * @description A calendar of the flow's environment (RF-022).
+             */
+            calendarId?: string | null;
+            /**
+             * Format: uuid
+             * @description Optional on a change, and then the same: a schedule keeps its flow.
+             */
+            flowId?: string;
+            /**
+             * @description How late the latest missed fire still runs, as run_created_late (DEC-29).
+             * @default 0
+             */
+            missedFireToleranceMs: number;
+            name: string;
+            nonBusinessDayPolicy?: components["schemas"]["NonBusinessDayPolicy"];
+            /** @description The parameters of every run, checked against the active version (CA-010.1). */
+            parameters?: {
                 [key: string]: unknown;
             };
-            /** @example America/Sao_Paulo */
+            recurrence: components["schemas"]["Recurrence"];
+            /** @description IANA zone name (RNF-007)., example: America/Sao_Paulo */
             timeZone: string;
         };
         /** @description Metadata only. There is no field that holds the value (CA-011.1). */
@@ -1423,6 +2067,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             displayName: string;
+            /** @description The address notifications go to (RF-015, DEC-43). */
+            email?: string | null;
             /** Format: uuid */
             id: string;
             /** @enum {string} */
@@ -1445,6 +2091,8 @@ export interface components {
             diagnostics: components["schemas"]["Diagnostic"][];
             valid: boolean;
         };
+        /** @enum {string} */
+        Weekday: "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
     };
     responses: {
         /** @description The state of the resource does not allow the operation, or the name is taken. */
@@ -1566,6 +2214,7 @@ export interface components {
         AttemptId: string;
         /** @description Marks a refetch caused by an event notice. It does not renew the idle timeout of the session (ADR-009). */
         Background: "1";
+        CalendarId: string;
         ConfigName: string;
         /**
          * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
@@ -1589,6 +2238,7 @@ export interface components {
         IfMatch: string;
         Limit: number;
         RunId: string;
+        ScheduleId: string;
         SecretId: string;
         StepRunId: string;
         UserId: string;
@@ -1720,6 +2370,351 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listCalendars: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calendars. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createCalendar: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCalendar"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendarId: components["parameters"]["CalendarId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calendar, with its version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    updateCalendar: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                calendarId: components["parameters"]["CalendarId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarUpdate"];
+            };
+        };
+        responses: {
+            /** @description The calendar as stored, with its new version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    deleteCalendar: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                calendarId: components["parameters"]["CalendarId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listCalendarHolidays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendarId: components["parameters"]["CalendarId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The holidays, with the calendar's version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HolidayList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    replaceCalendarHolidays: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                calendarId: components["parameters"]["CalendarId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HolidayListUpdate"];
+            };
+        };
+        responses: {
+            /** @description The holidays as stored, with the new version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HolidayList"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    importCalendarHolidays: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                calendarId: components["parameters"]["CalendarId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description What changed and the calendar, with its new version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HolidayMerge"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    seedCalendarHolidays: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                calendarId: components["parameters"]["CalendarId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarSeed"];
+            };
+        };
+        responses: {
+            /** @description What changed and the calendar, with its new version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HolidayMerge"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };
@@ -2078,6 +3073,74 @@ export interface operations {
             503: components["responses"]["Maintenance"];
         };
     };
+    getFlowNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowNotifications"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    replaceFlowNotifications: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                flowId: components["parameters"]["FlowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowNotificationsUpdate"];
+            };
+        };
+        responses: {
+            /** @description The rules as stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowNotifications"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
     getFlowSettings: {
         parameters: {
             query?: never;
@@ -2299,6 +3362,38 @@ export interface operations {
             503: components["responses"]["Maintenance"];
         };
     };
+    getHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The health. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            /** @description The database does not answer, or maintenance mode. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
     getLiveness: {
         parameters: {
             query?: never;
@@ -2346,6 +3441,36 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getMetrics: {
+        parameters: {
+            query?: {
+                /** @description Only this environment; all the caller reads when left out. */
+                environment?: components["schemas"]["EnvironmentName"];
+                requestedFrom?: string;
+                requestedTo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metrics. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };
@@ -2481,6 +3606,8 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 requestedFrom?: string;
                 requestedTo?: string;
+                /** @description Only the runs fired by this schedule (RF-007). */
+                schedule?: string;
                 /** @description `-requestedAt` (default) or `queue` (dispatch order of the queued runs). */
                 sort?: "-requestedAt" | "queue";
                 state?: components["schemas"]["RunState"][];
@@ -2698,9 +3825,306 @@ export interface operations {
             503: components["responses"]["Maintenance"];
         };
     };
-    previewSchedule: {
+    listSchedules: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+                /** @description Only the schedules of this flow. */
+                flowId?: string;
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of schedules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    createSchedule: {
         parameters: {
             query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleCreate"];
+            };
+        };
+        responses: {
+            /** @description The schedule, with its version as the ETag. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scheduleId: components["parameters"]["ScheduleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The schedule, with its version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    replaceSchedule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                scheduleId: components["parameters"]["ScheduleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleUpdate"];
+            };
+        };
+        responses: {
+            /** @description The schedule as stored, with its new version as the ETag. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    deleteSchedule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                scheduleId: components["parameters"]["ScheduleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    listScheduleFires: {
+        parameters: {
+            query?: {
+                /** @description Opaque keyset cursor from `page.nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                scheduleId: components["parameters"]["ScheduleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of fires. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleFirePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    pauseSchedule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                scheduleId: components["parameters"]["ScheduleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The schedule. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    resumeSchedule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                scheduleId: components["parameters"]["ScheduleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The schedule. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    previewSchedule: {
+        parameters: {
+            query?: {
+                /** @description Environment name. Required when the installation is in mixed mode; implied otherwise. */
+                environment?: components["parameters"]["Environment"];
+            };
             header?: {
                 /**
                  * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
@@ -2728,6 +4152,7 @@ export interface operations {
                     "application/json": components["schemas"]["SchedulePreview"];
                 };
             };
+            400: components["responses"]["Malformed"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["Invalid"];
@@ -3031,6 +4456,101 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    getMailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mail settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    putMailSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailSettings"];
+            };
+        };
+        responses: {
+            /** @description The mail settings as stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailSettings"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    deleteMailSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };

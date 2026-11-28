@@ -1,0 +1,107 @@
+import { useQuery } from '@tanstack/react-query';
+import { Cell, Column, Link, Row, Table, TableBody, TableHeader } from 'react-aria-components';
+import type { Schemas } from '../api/client';
+import { schedulesQuery } from '../api/queries';
+import { useEnvironment, useServices, useSession } from '../app/context';
+import { can } from '../app/permissions';
+import { paths, useLocation } from '../app/router';
+import {
+  DateTime,
+  ErrorView,
+  Loading,
+  Pager,
+  StaleNotice,
+  StateBadge,
+  usePages,
+  ZonedTime,
+} from '../components/common';
+import { useT } from '../i18n/I18n';
+import { recurrenceKind } from './recurrence';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The kind of a recurrence rule, from the catalog; the rule itself is shown in the detail. */
+export function RecurrenceLabel({ rule }: { rule: Schemas['Recurrence'] }) {
+  const t = useT();
+  const kind = recurrenceKind(rule);
+  if (!kind) return <>{t('recurrence.kind.json')}</>;
+  if (kind === 'cron' && typeof rule.cron === 'string')
+    return <>{t('recurrence.summary.cron', { cron: rule.cron })}</>;
+  if (kind === 'once' && typeof rule.once === 'string')
+    return <>{t('recurrence.summary.once', { at: rule.once })}</>;
+  return <>{t(`recurrence.kind.${kind}`)}</>;
+}
+
+/** GET /schedules: the schedules of the environment with their next fire (RF-007, CA-007.2). */
+export function SchedulesPage() {
+  const t = useT();
+  const { client } = useServices();
+  const session = useSession();
+  const { environment, current } = useEnvironment();
+  const { search } = useLocation();
+  const flowParam = search.get('flowId') ?? '';
+  const flowId = UUID.test(flowParam) ? flowParam.toLowerCase() : undefined;
+  const pages = usePages();
+  const query = useQuery(schedulesQuery(client, environment, flowId, pages.cursor));
+  const canManage = can(session, 'schedule.manage', { environment: current });
+
+  return (
+    <>
+      <h1>{t('schedules.heading')}</h1>
+      {canManage ? (
+        <p className="actions">
+          <Link href={paths.scheduleNew(flowId ? { flowId } : undefined)}>{t('schedules.new')}</Link>
+        </p>
+      ) : null}
+      {query.isPending ? (
+        <Loading />
+      ) : query.data === undefined ? (
+        <ErrorView error={query.error} onRetry={() => void query.refetch()} />
+      ) : (
+        <>
+          <StaleNotice error={query.isError ? query.error : null} />
+          <Table aria-label={t('schedules.tableLabel')} className="table">
+            <TableHeader>
+              <Column isRowHeader>{t('schedules.column.name')}</Column>
+              <Column>{t('schedules.column.flow')}</Column>
+              <Column>{t('schedules.column.recurrence')}</Column>
+              <Column>{t('schedules.column.status')}</Column>
+              <Column>{t('schedules.column.nextFire')}</Column>
+              <Column>{t('schedules.column.nextFireLocal')}</Column>
+              <Column>{t('schedules.column.timeZone')}</Column>
+            </TableHeader>
+            <TableBody items={query.data.items} renderEmptyState={() => t('schedules.empty')}>
+              {(schedule) => (
+                <Row id={schedule.id}>
+                  <Cell textValue={schedule.name}>
+                    <Link href={paths.schedule(schedule.id)}>{schedule.name}</Link>
+                  </Cell>
+                  <Cell>{schedule.flowKey}</Cell>
+                  <Cell>
+                    <RecurrenceLabel rule={schedule.recurrence} />
+                  </Cell>
+                  <Cell>
+                    <StateBadge kind="schedule" state={schedule.status} />
+                  </Cell>
+                  <Cell>
+                    <DateTime value={schedule.nextFireAt} />
+                  </Cell>
+                  <Cell>
+                    <ZonedTime value={schedule.nextFireLocal} />
+                  </Cell>
+                  <Cell>{schedule.timeZone}</Cell>
+                </Row>
+              )}
+            </TableBody>
+          </Table>
+          <Pager
+            nextCursor={query.data.page.nextCursor}
+            isFirst={pages.isFirst}
+            onNext={pages.next}
+            onFirst={pages.first}
+          />
+        </>
+      )}
+    </>
+  );
+}

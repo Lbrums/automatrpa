@@ -10,7 +10,7 @@ using Decl = Google.Api.Expr.V1Alpha1.Decl;
 namespace AutomatRpa.Flow.Expressions;
 
 /// <summary><see cref="IExpressionChecker"/> over Cel.NET (ADR-005): the CEL standard library, the strings
-/// extension and the platform's <c>decimal</c> type. There is no clock and no random function, and the context
+/// extension, the platform's <c>decimal</c> type and the <c>calendar.*</c> functions (RF-022). There is no clock and no random function, and the context
 /// holds no secret. Context names are declared qualified (<c>params.limit</c>), so CEL checks every field and its
 /// type. The library's messages are reduced to an <see cref="ExpressionProblem"/> and the names it quotes.</summary>
 /// <remarks>Cel.NET 2.3.1 writes syntax errors to the standard error as well (ADR-005, pending library
@@ -22,6 +22,18 @@ public sealed partial class CelExpressionChecker : IExpressionChecker
 
     /// <summary>The platform's exact decimal (ADR-005, DEC-89: carried as text, never floating point).</summary>
     internal static readonly CelType DecimalType = Decls.NewAbstractType("decimal", []);
+
+    /// <summary>Whether a date is a business day of a calendar of the run's environment (RF-022):
+    /// <c>calendar.is_business_day(name, datetime[, zone])</c>, a bool.</summary>
+    internal const string IsBusinessDayFunction = "calendar.is_business_day";
+
+    /// <summary>The first business day after a date: <c>calendar.next_business_day(name, datetime[, zone])</c>, the
+    /// datetime of the start of that day in the zone the date was read in (RF-022).</summary>
+    internal const string NextBusinessDayFunction = "calendar.next_business_day";
+
+    /// <summary>The last business day before a date: <c>calendar.previous_business_day(name, datetime[, zone])</c>,
+    /// as <see cref="NextBusinessDayFunction"/>.</summary>
+    internal const string PreviousBusinessDayFunction = "calendar.previous_business_day";
 
     private static readonly CelType TableType = Decls.NewAbstractType("table", []);
     private static readonly CelType ArtifactType = Decls.NewAbstractType("artifact", []);
@@ -100,7 +112,7 @@ public sealed partial class CelExpressionChecker : IExpressionChecker
         return Env.NewEnv(LibraryOptions.Lib(new StringsLib()), EnvOptions.Declarations(declarations));
     }
 
-    /// <summary>The platform declarations: the decimal type and its operations.</summary>
+    /// <summary>The platform declarations: the decimal type and its operations, and the business calendars.</summary>
     private static List<Decl> Declarations()
     {
         var list = new List<Decl>
@@ -111,6 +123,17 @@ public sealed partial class CelExpressionChecker : IExpressionChecker
             Decls.NewFunction("string", Decls.NewOverload("string_decimal", [DecimalType], Decls.String)),
             Decls.NewFunction("-_", Decls.NewOverload("negate_decimal", [DecimalType], DecimalType)),
         };
+
+        // RF-022: the calendar's name is checked when the expression runs, against the calendars of the run's
+        // environment, so the validation of the CLI and of publication stays the same (CA-001.3).
+        foreach (var (function, result) in new[] { (IsBusinessDayFunction, Decls.Bool), (NextBusinessDayFunction, Decls.Timestamp), (PreviousBusinessDayFunction, Decls.Timestamp) })
+        {
+            var id = function.Replace('.', '_');
+            list.Add(Decls.NewFunction(function,
+                Decls.NewOverload($"{id}_string_timestamp", [Decls.String, Decls.Timestamp], result),
+                Decls.NewOverload($"{id}_string_timestamp_string", [Decls.String, Decls.Timestamp, Decls.String], result)));
+        }
+
         foreach (var op in new[] { "_+_", "_-_", "_*_", "_/_" })
         {
             list.Add(Decls.NewFunction(op, Decls.NewOverload($"{op}_decimal", [DecimalType, DecimalType], DecimalType)));

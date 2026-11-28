@@ -181,13 +181,14 @@ public static class RunRoutes
 
             string? folder = query["folder"];
             string? flow = query["flow"];
+            string? schedule = query["schedule"];
             // ADR-009: the position is read before the query, so a notice of a change it missed comes after it.
             var position = services.Events.Position;
             JsonArray items = [];
             string? next = null;
             lock (Gate)
             {
-                var runs = queries.Runs(new RunFilter(environmentId, folders, folder, flow, states, trigger, from, to, queueOrder, limit, after));
+                var runs = queries.Runs(new RunFilter(environmentId, folders, folder, flow, states, trigger, from, to, queueOrder, limit, after) { Schedule = schedule });
                 foreach (var run in runs.Take(limit))
                 {
                     items.Add(RunJson(http, run));
@@ -310,7 +311,7 @@ public static class RunRoutes
                 return Invalid(http, "version", number is null ? "the flow has no active version" : "the flow has no such version");
             }
 
-            var (parameters, problems) = Parameters(version.Content, body["parameters"] as JsonObject ?? []);
+            var (parameters, problems) = RunParameters.Check(version.Content, body["parameters"] as JsonObject ?? []);
             if (problems.Count > 0)
             {
                 return PublicApi.ProblemResult(http, 422, "params.invalid", "The parameters do not match the flow", null, problems);
@@ -318,7 +319,7 @@ public static class RunRoutes
 
             var request = new RunRequest(flow.EnvironmentId, flow.Id, version.Id,
                 (priority ?? flow.DefaultPriority) switch { "high" => RunPriority.High, "low" => RunPriority.Low, _ => RunPriority.Normal },
-                caller.CsrfToken is null ? TriggerKind.Api : TriggerKind.Manual, caller.Username, ParametersHash(parameters), parameters, caller.UserId);
+                caller.CsrfToken is null ? TriggerKind.Api : TriggerKind.Manual, caller.Username, RunParameters.Hash(parameters), parameters, caller.UserId);
             var claim = idempotencyKey.Length == 0
                 ? null
                 : new IdempotencyClaim($"user:{caller.UserId}:runs.create", idempotencyKey, "sha256:" + Hex(Encoding.UTF8.GetBytes(body.ToJsonString())),
@@ -966,59 +967,7 @@ public static class RunRoutes
             return null;
         }
 
-        /// <summary>The parameters checked against the flow's declarations (CA-010.1): unknown names, missing
-        /// required ones and values of the wrong type are refused; declared defaults fill the others.</summary>
-        private static (List<RunParameterValue> Values, JsonArray Problems) Parameters(string content, JsonObject given)
-        {
-            var declared = new FlowStructureValidator().Validate("flow", Encoding.UTF8.GetBytes(content)).Document?["params"] as JsonObject ?? [];
-            var values = new List<RunParameterValue>();
-            var problems = new JsonArray();
-            foreach (var (name, _) in given)
-            {
-                if (!declared.ContainsKey(name))
-                {
-                    problems.Add(Diagnostic("params.invalid", $"parameters.{name}", "the flow declares no such parameter"));
-                }
-            }
-
-            foreach (var (name, spec) in declared.OrderBy(p => p.Key, StringComparer.Ordinal))
-            {
-                var type = Text(spec?["type"]) ?? "object";
-                if (given.TryGetPropertyValue(name, out var value))
-                {
-                    if (!FlowValues.Fits(type, value))
-                    {
-                        problems.Add(Diagnostic("params.invalid", $"parameters.{name}", $"the value is not a {type}"));
-                        continue;
-                    }
-
-                    values.Add(new RunParameterValue(name, type, value?.ToJsonString() ?? "null"));
-                }
-                else if (spec?["default"] is { } fallback)
-                {
-                    values.Add(new RunParameterValue(name, type, fallback.ToJsonString()));
-                }
-                else if (spec?["required"] is JsonValue required && required.TryGetValue<bool>(out var isRequired) && isRequired)
-                {
-                    problems.Add(Diagnostic("params.invalid", $"parameters.{name}", "the parameter is required"));
-                }
-            }
-
-            return (values, problems);
-        }
-
         private static JsonObject Diagnostic(string code, string path, string message) => new() { ["code"] = code, ["path"] = path, ["message"] = message };
-
-        private static string ParametersHash(List<RunParameterValue> parameters)
-        {
-            var canonical = new JsonObject();
-            foreach (var parameter in parameters.OrderBy(p => p.Name, StringComparer.Ordinal))
-            {
-                canonical[parameter.Name] = JsonNode.Parse(parameter.ValueJson);
-            }
-
-            return "sha256:" + Hex(Encoding.UTF8.GetBytes(canonical.ToJsonString()));
-        }
 
         private static string Hex(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 

@@ -23,6 +23,12 @@
          AutomatRpa.Flow; the version validated by PoC-07. Brings NodaTime (Apache-2.0) and embeds Unicode tables
          under Unicode-3.0 (notice in THIRD-PARTY-NOTICES.md). Updated only by PR with the conformance suite green. -->
     <PackageVersion Include="Corvus.Text.Json.Validator" Version="5.7.9" />
+    <!-- Apache-2.0. Named time zones with the IANA database embedded in the package (RNF-007): the schedules of
+         the queue and schedule module compute their fires with it (RF-007, CA-007.3), so the core gets the same
+         zone rules on every Windows Server version and on Linux, and the same as the expressions of ADR-005. Not a
+         new dependency: Cel.NET and Corvus.Text.Json.Validator already bring it; pinned here at the version they
+         resolve to. -->
+    <PackageVersion Include="NodaTime" Version="3.3.3" />
     <!-- MIT. The YAML parser of ADR-005 (DEC-73): its event parser gives the position of every node and lets the
          restricted loader refuse anchors, aliases, tags and merge keys. -->
     <PackageVersion Include="YamlDotNet" Version="18.1.0" />

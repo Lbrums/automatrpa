@@ -1,26 +1,24 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
 import { Cell, Column, Link, Row, Table, TableBody, TableHeader } from 'react-aria-components';
 import type { Schemas } from '../api/client';
 import { queryKeys, runQuery, stepRunsQuery } from '../api/queries';
 import { useServices } from '../app/context';
 import { paths } from '../app/router';
-import { DateTime, ErrorView, LiveStatus, StaleNotice, Loading, StateBadge } from '../components/common';
+import {
+  DateTime,
+  ErrorView,
+  Field,
+  LiveStatus,
+  StaleNotice,
+  Loading,
+  StateBadge,
+} from '../components/common';
 import { useLiveEvents } from '../events/useLiveEvents';
 import { useFormatDateTime, useT } from '../i18n/I18n';
 import { QueueInfo } from './RunsPage';
 
 type StepRun = Schemas['StepRun'];
 type Attempt = Schemas['Attempt'];
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="field">
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}
 
 function RunSummary({ run }: { run: Schemas['Run'] }) {
   const t = useT();
