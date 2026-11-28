@@ -29,6 +29,27 @@ if __name__ == "__main__":
 
 Named time zones need the IANA database: Windows has none, so `zoneinfo` reads it from the `tzdata` package.
 
+## Local development (RF-005)
+
+`python -m automatrpa` creates, runs, checks and publishes step types on the developer's workstation. The official
+example runs without the core (CA-005.1), from this folder:
+
+```sh
+python -m automatrpa run examples/hello --inputs examples/hello/inputs.json
+```
+
+- `new <folder> --name acme.greet` writes `manifest.json`, `main.py` and `inputs.json` for a new step type.
+- `run <folder> [--inputs <file>] [--credentials <file>]` runs the step as an agent would: the start message on
+  stdin with a fresh marker and a temporary work directory, protocol lines read from stdout, the other lines
+  shown as logs. Credentials come only from the developer's own JSON file (`{"api": {"kind": "token", "token":
+  "..."}}`), travel on stdin and are masked in the logs; the SDK never reads a secret from the core (CA-005.3).
+- `check <folder> --catalog <file>` warns about each dependency outside the catalog the core exports
+  (`automatrpa catalog export --out <file>`, CA-005.2); the core refuses them again at publication (CA-024.2).
+- `validate [--catalog <folder>] <file.flow.yaml>...` and `publish <folder> [--environment <name>]
+  [--catalog <file>]` call the product CLI (`--cli`, the `AUTOMATRPA_CLI` variable, or `automatrpa` on the
+  PATH), after `automatrpa login`: one validator for local work and publication (CA-001.3), and publication only
+  in a development environment (CA-005.4).
+
 ## Checks
 
 From this folder, in a virtual environment with the pinned tools:
