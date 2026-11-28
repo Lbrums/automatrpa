@@ -29,6 +29,7 @@ public sealed partial class UserRoutesTests
 
         public DirectoryLogin Authenticate(string username, ReadOnlySpan<char> password) =>
             Down ? DirectoryLogin.Down
+            : username == "imposter" ? new DirectoryLogin(DirectoryOutcome.Authenticated, "S-1-5-21-1000-2000-3000-6666", "root.admin", "Imposter", [])
             : username.Equals("ana.ad", StringComparison.OrdinalIgnoreCase) && password.SequenceEqual("fake-AD-pass-0001")
                 ? new DirectoryLogin(DirectoryOutcome.Authenticated, AnaSid, "ana.ad", "Ana (AD)", [.. Groups])
                 : DirectoryLogin.Invalid;
@@ -84,6 +85,10 @@ public sealed partial class UserRoutesTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn("ana.ad", "wrong-password-0001")).Status);
         Assert.Contains(Audit("auth.login.failed"), a => a.Detail.Contains("\"directory\":true", StringComparison.Ordinal));
         Assert.Equal("0", Scalar("SELECT count(*) FROM users WHERE kind = 'directory' AND password_hash IS NOT NULL;"));
+
+        // A directory account named like a local one never takes it over.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn("imposter", "anything-at-all-01")).Status);
+        Assert.Equal("1", Scalar("SELECT count(*) FROM users WHERE kind = 'directory';"));
     }
 
     [Fact]
@@ -108,6 +113,14 @@ public sealed partial class UserRoutesTests
         Assert.Contains("local accounts only", Local("directory", "show").Out, StringComparison.Ordinal);
 
         Assert.NotEqual(Cli.Ok, Local("directory", "set", "--host", "dc1.corp.example").Code);
+        Assert.NotEqual(Cli.Ok, Local("directory", "set", "--host", "dc1", "--base-dn", "DC=a", "--domain", "a.example", "--port").Code);
+        Assert.NotEqual(Cli.Ok, Local("directory", "set", "--host", "dc1", "--base-dn", "DC=a", "--base-dn", "DC=b", "--domain", "a.example").Code);
+        Assert.NotEqual(Cli.Ok, Local("directory", "set", "--host", "dc1", "--port", "0", "--base-dn", "DC=a", "--domain", "a.example").Code);
+        Assert.Equal(AdminCommands.Failed, Local("directory", "set", "--host", "dc1", "--base-dn", "corp", "--domain", "corp.example").Code);
+        Assert.Equal(AdminCommands.Failed, Local("directory", "set", "--host", "dc1", "--base-dn", "DC=corp", "--domain", "bad domain").Code);
+        var port = Local("directory", "set", "--host", "dc1", "--port", "3269", "--base-dn", "DC=corp", "--domain", "corp.example");
+        Assert.True(port.Code == Cli.Ok, port.Err);
+        Assert.Equal(3269, core!.Setup.Directory()!.Port);
         Assert.Equal(AdminCommands.Failed, Local("directory", "set", "--host", "ldap://dc1", "--base-dn", "DC=corp,DC=example", "--domain", "corp.example").Code);
         var set = Local("directory", "set", "--host", "dc1.corp.example", "--host", "dc2.corp.example", "--base-dn", "DC=corp,DC=example", "--domain", "corp.example");
         Assert.True(set.Code == Cli.Ok, set.Err);
@@ -119,7 +132,7 @@ public sealed partial class UserRoutesTests
         Assert.Equal(Cli.Ok, Local("directory", "clear").Code);
         Assert.Null(core.Setup.Directory());
         var records = Audit("directory.set");
-        Assert.Equal(2, records.Count);
+        Assert.Equal(3, records.Count);
         Assert.All(records, r => Assert.Equal(("allowed", "FAKE\\admin"), (r.Result, r.Actor)));
         // With no directory set, a name that is not local is refused without one, and a local login works.
         Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn("ana.ad", "fake-AD-pass-0001")).Status);
@@ -135,4 +148,23 @@ public sealed partial class UserRoutesTests
     [Fact]
     public void RF_019_a_login_name_never_changes_an_ldap_filter() =>
         Assert.Equal(@"ana\2a\29\28objectClass=\2a\5c\00", LdapsDirectory.Escape("ana*)(objectClass=*\\\0"));
+
+    [Fact]
+    public void CA_019_9_an_unreachable_domain_controller_makes_the_directory_unavailable_and_nothing_configured_refuses()
+    {
+        var none = new LdapsDirectory(() => null);
+        Assert.False(none.Configured);
+        Assert.Equal(DirectoryOutcome.InvalidCredentials, none.Authenticate("ana", "fake-AD-pass-0001").Outcome);
+
+        // A closed port on the loopback: no controller answers.
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        var down = new LdapsDirectory(() => new AutomatRpa.Core.Configuration.DirectorySettings(["127.0.0.1"], port, "DC=corp,DC=example", "corp.example"));
+        Assert.True(down.Configured);
+        Assert.Equal(DirectoryOutcome.InvalidCredentials, down.Authenticate("ana", []).Outcome);
+        Assert.Equal(DirectoryOutcome.InvalidCredentials, down.Authenticate("ana\n", "x").Outcome);
+        Assert.Equal(DirectoryOutcome.Unavailable, down.Authenticate("ana", "fake-AD-pass-0001").Outcome);
+    }
 }

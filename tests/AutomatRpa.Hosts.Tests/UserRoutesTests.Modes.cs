@@ -41,6 +41,7 @@ public sealed partial class UserRoutesTests
             Assert.True(code == AdminCommands.Failed, $"{args[0]}: {code} {error}");
         }
 
+        Assert.Equal(AdminCommands.Failed, Local("mode", "set", "--admin", "root.admin", "production").Code);
         Assert.Equal("production", core!.Setup.Current()!.Mode);
         Assert.Empty(Audit("installation.mode_change"));
 

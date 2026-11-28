@@ -60,6 +60,11 @@ public sealed class LdapsDirectory(Func<DirectorySettings?> settings) : IDirecto
             {
                 return DirectoryLogin.Invalid;
             }
+            catch (Exception missing) when (missing is DllNotFoundException or TypeInitializationException or PlatformNotSupportedException)
+            {
+                // No LDAP library on this system (Linux without OpenLDAP): the directory is unavailable.
+                return DirectoryLogin.Down;
+            }
         }
 
         return DirectoryLogin.Down;

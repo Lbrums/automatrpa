@@ -2,6 +2,7 @@ extern alias CoreHost;
 
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using AutomatRpa.Core.Identity;
 using AutomatRpa.Core.Persistence;
@@ -194,5 +195,99 @@ public sealed partial class UserRoutesTests
             "service_account.delete"], Audit("service_account.").Select(a => a.Action));
         // A forged token of the right shape is refused like an unknown one.
         Assert.Equal(HttpStatusCode.Unauthorized, (await Bearer("arp_0123456789abcdef_" + new string('A', 43), HttpMethod.Get, "runs")).Status);
+    }
+
+    [Fact]
+    public async Task RF_019_the_service_account_routes_validate_their_input_and_keep_a_partial_administrator_to_its_environments()
+    {
+        await Start();
+        var admin = await As("root.admin");
+        var expires = DateTimeOffset.UtcNow.AddDays(1).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        var missing = Guid.CreateVersion7().ToString();
+
+        // Creation: a bad name, a long description, a repeated name, a body that is not an object.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(admin, HttpMethod.Post, "service-accounts", new { name = "Bad Name" })).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(admin, HttpMethod.Post, "service-accounts", new { name = "long.desc", description = new string('d', 501) })).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(admin, HttpMethod.Post, "service-accounts", "[1]")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(admin, HttpMethod.Post, "service-accounts", "{not json")).Status);
+        var created = await Send(admin, HttpMethod.Post, "service-accounts", new { name = "billing.sync" });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        var id = (string)created.Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(admin, HttpMethod.Post, "service-accounts", new { name = "billing.sync" })).Status);
+
+        // Reads and the list.
+        Assert.Equal("billing.sync", (string?)(await Send(admin, HttpMethod.Get, $"service-accounts/{id}")).Body!["name"]);
+        Assert.Single((await Send(admin, HttpMethod.Get, "service-accounts")).Body!["items"]!.AsArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(admin, HttpMethod.Get, $"service-accounts/{missing}")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(admin, HttpMethod.Get, $"service-accounts/{missing}/tokens")).Status);
+
+        // Changes: an unknown status, a stale version, a long description, a missing account.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(admin, HttpMethod.Patch, $"service-accounts/{id}", new { status = "paused" })).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(admin, HttpMethod.Patch, $"service-accounts/{id}", new { description = new string('d', 501) })).Status);
+        using (var stale = new HttpRequestMessage(HttpMethod.Patch, $"service-accounts/{id}") { Content = JsonContent.Create(new { description = "x" }) })
+        {
+            stale.Headers.Add(PublicApi.CsrfHeader, admin.Csrf);
+            stale.Headers.TryAddWithoutValidation("If-Match", "\"99\"");
+            Assert.Equal(HttpStatusCode.PreconditionFailed, (await admin.Client.SendAsync(stale, TestContext.Current.CancellationToken)).StatusCode);
+        }
+
+        var described = await Send(admin, HttpMethod.Patch, $"service-accounts/{id}", new { description = "Billing" });
+        Assert.Equal(("Billing", 2L), ((string?)described.Body!["description"], (long)described.Body["version"]!));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(admin, HttpMethod.Patch, $"service-accounts/{id}", "[]")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(admin, HttpMethod.Patch, $"service-accounts/{missing}", new { status = "active" })).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(admin, HttpMethod.Delete, $"service-accounts/{missing}")).Status);
+
+        // Tokens: no scopes, a scope without an environment, a bad name, too many entries, a folder or flow of
+        // another environment, an unknown account, a malformed body.
+        object Token(object scopes, string name = "t1") => new { name, expiresAt = expires, scopes };
+        foreach (var body in new[]
+        {
+            Token(Array.Empty<object>()),
+            Token(new[] { new { permission = "history.view" } }),
+            Token(new[] { new { permission = "history.view", environment = "development" } }, "Bad Name"),
+            Token(Enumerable.Range(0, 51).Select(_ => new { permission = "history.view", environment = "development" }).ToArray()),
+            Token(new[] { new { permission = "history.view", environment = "development", folderId = folderP } }),
+            Token(new[] { new { permission = "history.view", environment = "development", flowId = missing } }),
+        })
+        {
+            var refused = await Send(admin, HttpMethod.Post, $"service-accounts/{id}/tokens", body);
+            Assert.True(refused.Status == HttpStatusCode.UnprocessableEntity, refused.Text);
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(admin, HttpMethod.Post, $"service-accounts/{id}/tokens", "1")).Status);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await Send(admin, HttpMethod.Post, $"service-accounts/{missing}/tokens", Token(new[] { new { permission = "history.view", environment = "development" } }))).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(admin, HttpMethod.Delete, $"service-accounts/{id}/tokens/{missing}")).Status);
+
+        // An administrator of development only: it sees the account, but neither changes, removes nor revokes what
+        // reaches production, and issues no token there.
+        var production = await Send(admin, HttpMethod.Post, $"service-accounts/{id}/tokens", Token(new[] { new { permission = "metrics.read", environment = "production" } }));
+        Assert.Equal(HttpStatusCode.Created, production.Status);
+        var tokenId = (string)production.Body!["id"]!;
+        AddUser("dev.admin", ("administrator", development, null));
+        var partial = await As("dev.admin");
+        Assert.Equal(HttpStatusCode.OK, (await Send(partial, HttpMethod.Get, $"service-accounts/{id}/tokens")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(partial, HttpMethod.Patch, $"service-accounts/{id}", new { status = "disabled" })).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(partial, HttpMethod.Delete, $"service-accounts/{id}")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(partial, HttpMethod.Delete, $"service-accounts/{id}/tokens/{tokenId}")).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await Send(partial, HttpMethod.Post, $"service-accounts/{id}/tokens", Token(new[] { new { permission = "metrics.read", environment = "production" } }))).Status);
+
+        // Someone without users.manage reads nothing either.
+        AddUser("reader.x", ("reader", development, null));
+        var reader = await As("reader.x");
+        foreach (var (method, path) in new[]
+        {
+            (HttpMethod.Get, "service-accounts"), (HttpMethod.Get, $"service-accounts/{id}"), (HttpMethod.Patch, $"service-accounts/{id}"),
+            (HttpMethod.Delete, $"service-accounts/{id}"), (HttpMethod.Get, $"service-accounts/{id}/tokens"), (HttpMethod.Delete, $"service-accounts/{id}/tokens/{tokenId}"),
+        })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await Send(reader, method, path, method == HttpMethod.Patch ? new { status = "active" } : null)).Status);
+        }
+
+        // Revoking twice answers 204 again and audits once.
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(admin, HttpMethod.Delete, $"service-accounts/{id}/tokens/{tokenId}")).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(admin, HttpMethod.Delete, $"service-accounts/{id}/tokens/{tokenId}")).Status);
+        Assert.Single(Audit("auth.token.revoke"));
     }
 }
