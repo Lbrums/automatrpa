@@ -432,3 +432,39 @@ button {
   gap: 0.5rem;
   align-items: flex-end;
 }
+
+/* The web IDE (RF-025): the editor next to the core's diagnostics. */
+.ide {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+}
+@media (max-width: 60rem) {
+  .ide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.code-editor {
+  border: 1px solid var(--border, #ccc);
+  min-height: 12rem;
+  font-size: 0.875rem;
+}
+.code-editor .cm-editor {
+  max-height: 32rem;
+}
+.code-editor .cm-editor.cm-focused {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.code-editor .cm-expression {
+  font-weight: 600;
+  text-decoration: underline dotted;
+}
+.ide-diagnostics ul {
+  margin: 0;
+  padding-left: 1rem;
+}
+.ide-run form {
+  margin-bottom: 1rem;
+}

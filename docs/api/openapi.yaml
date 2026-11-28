@@ -933,6 +933,56 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Maintenance' }
 
+  /step-executions:
+    post:
+      tags: [Runs]
+      operationId: createStepExecution
+      summary: Run one step of a flow version alone (IDE)
+      description: |
+        RF-025, CA-025.4, DEC-132 (provisional). Runs one step of a version of a flow of the development environment
+        alone, with `inputs` checked against its step type's manifest or with the inputs captured from `fromStepRun`,
+        a step run of the same flow and step (which needs `data.view` on that run). The answer is a run of trigger
+        `ide` whose `isolatedStep` names the step; it runs nothing else of the flow, not even the final action, and
+        ends as the step ends, with no outputs of its own. A flow outside the development environment answers 403
+        `run.environment_not_allowed`, so the IDE never uses production agents or credentials (CA-025.3).
+      x-permission: run.trigger
+      x-audit: run.create
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [flow, version, step]
+              additionalProperties: false
+              properties:
+                flow:
+                  type: object
+                  required: [id]
+                  properties:
+                    id: { type: string, format: uuid }
+                version: { type: integer, minimum: 1 }
+                step: { type: string, maxLength: 64, description: The id of a step of the version. }
+                inputs: { type: object, additionalProperties: true, description: 'Inputs in the value encoding (DEC-89); give this or fromStepRun.' }
+                fromStepRun: { type: string, format: uuid, description: A step run of the same flow and step whose inputs are reused. }
+      responses:
+        '201':
+          description: Run created in state `queued`.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Run' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Purged' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
   /runs/{runId}:
     get:
       tags: [Runs]
@@ -2421,7 +2471,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, description: 'A step-type/v1 manifest.' }
+            schema: { type: object, additionalProperties: true, description: 'A step-type/v1 manifest.' }
       responses:
         '200':
           description: The result.
@@ -3363,6 +3413,7 @@ components:
         scheduleId: { type: [string, 'null'], format: uuid }
         parentStepRunId: { type: [string, 'null'], format: uuid }
         retryOfRunId: { type: [string, 'null'], format: uuid }
+        isolatedStep: { type: [string, 'null'], description: 'The step a run of the IDE ran alone (CA-025.4, DEC-132); null for a run of the whole flow.' }
         queue:
           description: Present while the run is queued (CA-015.2).
           oneOf:

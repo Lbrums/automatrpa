@@ -15,11 +15,12 @@ export type Permission =
   | 'calendar.manage'
   | 'flow.settings.manage'
   | 'metrics.read'
-  | 'users.manage';
+  | 'users.manage'
+  | 'ide.use';
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   administrator: ['history.view', 'calendar.manage', 'flow.settings.manage', 'metrics.read', 'users.manage'],
-  developer: ['history.view', 'data.view', 'run.trigger', 'run.control'],
+  developer: ['history.view', 'data.view', 'run.trigger', 'run.control', 'ide.use'],
   approver: ['history.view', 'data.view'],
   operator: [
     'history.view',

@@ -146,8 +146,8 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
             using (var seq = Command(transaction, "UPDATE sequences SET value = value + 1 WHERE name = 'run_queue' RETURNING value;"))
             using (var insert = Command(transaction, """
                 INSERT INTO runs (id, environment_id, flow_id, flow_version_id, state, priority, queue_seq, trigger_kind,
-                                  triggered_by, triggered_by_user_id, schedule_id, parameters_hash, requested_at, queue_deadline_at, store_path)
-                VALUES (@id, @environment, @flow, @version, 'queued', @priority, @seq, @trigger, @by, @user, @schedule, @hash, @at, @deadline, @path);
+                                  triggered_by, triggered_by_user_id, schedule_id, parameters_hash, requested_at, queue_deadline_at, store_path, isolated_node_id)
+                VALUES (@id, @environment, @flow, @version, 'queued', @priority, @seq, @trigger, @by, @user, @schedule, @hash, @at, @deadline, @path, @isolated);
                 """))
             {
                 var queueSeq = (long)seq.ExecuteScalar()!;
@@ -165,6 +165,7 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
                 insert.Parameters.AddWithValue("@at", now.ToUnixTimeMilliseconds());
                 insert.Parameters.AddWithValue("@deadline", maxWait is { } ms ? now.ToUnixTimeMilliseconds() + ms : DBNull.Value);
                 insert.Parameters.AddWithValue("@path", storePath);
+                insert.Parameters.AddWithValue("@isolated", (object?)request.Isolated?.NodeId ?? DBNull.Value);
                 insert.ExecuteNonQuery();
             }
 
@@ -185,8 +186,9 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
     /// is at least one; null when the request is queued. A subflow call is never dropped.</summary>
     private List<string>? DropsOverlap(RunRequest request, SqliteTransaction transaction)
     {
-        if (request.Trigger == TriggerKind.Subflow)
+        if (request.Trigger == TriggerKind.Subflow || request.Isolated is not null)
         {
+            // A subflow call is part of its parent; a step run alone from the IDE is not a run of the flow.
             return null;
         }
 
@@ -419,6 +421,11 @@ public sealed class RunQueueStore(SqliteConnection connection, StateTransitions 
 
         var parameters = (request.Parameters ?? []).Select(p => new RunParameter(p.Name, p.Type, p.ValueJson)).ToList();
         using var store = RunStore.Create(data.RunDirectory(storePath), id, flowKey, version, now, parameters);
+        if (request.Isolated is { } isolated)
+        {
+            // The engine gives these to the step run it creates for the node (CA-025.4).
+            store.WriteInputs(RunEngine.IsolatedInputsKey(isolated.NodeId), isolated.InputsJson);
+        }
     }
 
     private SqliteCommand Command(SqliteTransaction? transaction, string sql)

@@ -105,6 +105,16 @@ export function FlowsPage() {
                           {t('flows.notificationsShort')}
                         </Link>
                       ) : null}
+                      {flow.environment === 'development' &&
+                      !flow.archivedAt &&
+                      can(session, 'ide.use', { environment: flow.environment, folderId: flow.folderId }) ? (
+                        <Link
+                          href={paths.ideFlow(flow.id)}
+                          aria-label={t('flows.editLabel', { key: flow.key })}
+                        >
+                          {t('flows.edit')}
+                        </Link>
+                      ) : null}
                     </span>
                   </Cell>
                 </Row>

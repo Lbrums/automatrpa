@@ -71,8 +71,8 @@ used must exist in every catalog (CA-016.3).
   and no token in the browser storage.
 - **Client-side routes**: `/`, `/runs`, `/runs/{runId}`, `/runs/{runId}/attempts/{attemptId}`, `/flows`,
   `/flows/{flowId}/notifications`, `/schedules`, `/schedules/new`, `/schedules/{scheduleId}`,
-  `/schedules/{scheduleId}/edit`, `/calendars`, `/calendars/{calendarId}` and `/health` are screens of the
-  application. Any GET that is not under `/api/` and is not a file of `dist/` answers
+  `/schedules/{scheduleId}/edit`, `/calendars`, `/calendars/{calendarId}`, `/health` and the IDE's
+  `/ide/flows/new`, `/ide/flows/{flowId}` and `/ide/step-types/new` are screens of the application. Any GET that is not under `/api/` and is not a file of `dist/` answers
   `index.html`.
 - **Caching**: files under `dist/assets/` carry a content hash in their name and can be served with
   `Cache-Control: public, max-age=31536000, immutable`. `index.html` is never cached (`no-store`).
@@ -92,7 +92,13 @@ used must exist in every catalog (CA-016.3).
   `src/csp.ts` reads the same value for our own code that will create `<style>` elements (CodeMirror in the
   IDE). In `src/csp.ts` the placeholder left as is means "no nonce". `npm run build` fails if the output gets an inline script or
   style, a `style` attribute, an inline event handler, an external or `data:` resource, `eval` or
-  `new Function`, or more than 300 KB of compressed JavaScript and CSS (ADR-008 budget; now about 186 KB).
+  `new Function`, more than 300 KB of compressed JavaScript and CSS loaded by `index.html` (ADR-008 budget;
+  now about 213 KB), or a chunk loaded later, the IDE's editor, above 200 KB (now about 144 KB).
+
+- **IDE editor** (RF-025, DEC-132 provisional): CodeMirror 6, imported lazily by the IDE screens only. It shows
+  the diagnostics of `POST /flows/validate` and nothing of its own (CA-025.2), completes from the bundled
+  `schemas/flow/v1.schema.json`, the step types of `GET /step-types` and their manifests, and replaces the
+  `data:` images of `@codemirror/lint` with CSS, since `img-src` refuses them.
 
 - **Headers the interface relies on**: `X-CSRF-Token` on POST, PUT, PATCH and DELETE, with the `csrfToken` of
   `GET /session` or of the login answer (api-security.md); `X-Arp-Background: 1` on every refetch caused by an

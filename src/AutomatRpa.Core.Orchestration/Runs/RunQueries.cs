@@ -8,7 +8,8 @@ public sealed record RunView(
     string Id, string EnvironmentId, string FlowId, string FlowKey, string FolderId, string FlowVersionId, int FlowVersionNumber, string State,
     string Priority, int PriorityRank, long QueueSeq, string TriggerKind, string TriggeredBy, string? TriggeredByUserId, string? ScheduleId,
     string? ParentStepRunId, string? RetryOfRunId, long RequestedAt, long? StartedAt, long? FinishedAt, long? CancelRequestedAt,
-    string? FailureCategory, int ResumeCount, long ArtifactsCount, long ArtifactsBytes, long? DataExpiresAt, bool DataPurged, long Version);
+    string? FailureCategory, int ResumeCount, long ArtifactsCount, long ArtifactsBytes, long? DataExpiresAt, bool DataPurged, long Version,
+    string? IsolatedNodeId = null);
 
 /// <summary>A rejected result of an attempt (DEC-59, CA-015.7).</summary>
 public sealed record RejectedResultView(string Reason, long ReceivedAt);
@@ -77,7 +78,7 @@ public sealed class RunQueries(SqliteConnection connection)
         r.id, r.environment_id, r.flow_id, f.flow_key, f.folder_id, r.flow_version_id, v.version_number, r.state, r.priority, r.priority_rank,
         r.queue_seq, r.trigger_kind, r.triggered_by, r.triggered_by_user_id, r.schedule_id, r.parent_step_run_id, r.retry_of_run_id,
         r.requested_at, r.started_at, r.finished_at, r.cancel_requested_at, r.failure_category, r.resume_count, r.artifacts_count,
-        r.artifacts_bytes, r.data_expires_at, r.data_purged_at IS NOT NULL, r.version
+        r.artifacts_bytes, r.data_expires_at, r.data_purged_at IS NOT NULL, r.version, r.isolated_node_id
         FROM runs r JOIN flows f ON f.id = r.flow_id JOIN flow_versions v ON v.id = r.flow_version_id
         """;
 
@@ -344,7 +345,7 @@ public sealed class RunQueries(SqliteConnection connection)
     private static RunView ReadRun(SqliteDataReader r) => new(
         r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5), r.GetInt32(6), r.GetString(7), r.GetString(8),
         r.GetInt32(9), r.GetInt64(10), r.GetString(11), r.GetString(12), Text(r, 13), Text(r, 14), Text(r, 15), Text(r, 16), r.GetInt64(17), Long(r, 18),
-        Long(r, 19), Long(r, 20), Text(r, 21), r.GetInt32(22), r.GetInt64(23), r.GetInt64(24), Long(r, 25), r.GetBoolean(26), r.GetInt64(27));
+        Long(r, 19), Long(r, 20), Text(r, 21), r.GetInt32(22), r.GetInt64(23), r.GetInt64(24), Long(r, 25), r.GetBoolean(26), r.GetInt64(27), Text(r, 28));
 
     private static string? Text(SqliteDataReader reader, int i) => reader.IsDBNull(i) ? null : reader.GetString(i);
 

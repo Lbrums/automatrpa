@@ -45,13 +45,14 @@ public sealed record RunRouteServices(SqliteConnection Connection, string DataDi
 /// the environment and the current folder of the run's flow: a resource the caller does not see answers 404, a
 /// missing permission on a visible one 403 (section 2.4). Step output (log lines) is untrusted: it leaves only as
 /// JSON text (T-09).</summary>
-public static class RunRoutes
+public static partial class RunRoutes
 {
     /// <summary>The permission of each operation, as <c>x-permission</c> in the OpenAPI document (CA-017.1, CA-019.1).</summary>
     public static IReadOnlyDictionary<string, string> Permissions { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["GET /runs"] = Identity.Permissions.HistoryView,
         ["POST /runs"] = Identity.Permissions.RunTrigger,
+        ["POST /step-executions"] = Identity.Permissions.RunTrigger,
         ["GET /runs/{runId}"] = Identity.Permissions.HistoryView,
         ["POST /runs/{runId}/cancel"] = Identity.Permissions.RunControl,
         ["POST /runs/{runId}/resume"] = Identity.Permissions.RunControl,
@@ -86,6 +87,7 @@ public static class RunRoutes
         var routes = new Handlers(services);
         api.MapGet("/runs", routes.ListRuns);
         api.MapPost("/runs", (Func<HttpContext, Task<IResult>>)routes.CreateRun);
+        api.MapPost("/step-executions", (Func<HttpContext, Task<IResult>>)routes.CreateStepExecution);
         api.MapGet("/runs/{runId}", routes.GetRun);
         api.MapPost("/runs/{runId}/cancel", routes.CancelRun);
         api.MapPost("/runs/{runId}/resume", routes.ResumeRun);
@@ -100,7 +102,7 @@ public static class RunRoutes
         api.MapGet("/artifacts/{artifactId}/content", routes.DownloadArtifact);
     }
 
-    private sealed class Handlers
+    private sealed partial class Handlers
     {
         private readonly RunRouteServices services;
         private readonly SqliteConnection connection;
@@ -1042,6 +1044,7 @@ public static class RunRoutes
                 ["scheduleId"] = run.ScheduleId,
                 ["parentStepRunId"] = run.ParentStepRunId,
                 ["retryOfRunId"] = run.RetryOfRunId,
+                ["isolatedStep"] = run.IsolatedNodeId,
                 ["queue"] = queued,
                 ["requestedAt"] = Time(run.RequestedAt),
                 ["startedAt"] = OptionalTime(run.StartedAt),

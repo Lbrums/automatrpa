@@ -53,7 +53,14 @@ export const IDS = {
   fire: '0190a000-0000-7000-8000-000000000601',
   calendar: '0190a000-0000-7000-8000-000000000701',
   otherUser: '0190a000-0000-7000-8000-00000000c002',
+  devFolder: '0190a000-0000-7000-8000-00000000f002',
+  flowDev: '0190a000-0000-7000-8000-000000000f13',
+  devVersion: '0190a000-0000-7000-8000-000000000e02',
+  greetVersion: '0190a000-0000-7000-8000-000000000c41',
 } as const;
+
+/** A flow the fake validator refuses: it names a step type the catalog lacks. */
+export const UNKNOWN_STEP_TYPE = 'nao_existe.etapa@1.0.0';
 
 export const FAKE_USER = { username: 'ana.teste', password: 'senha-de-teste-falsa' };
 export const SESSION_COOKIE = 'arp_test_session';
@@ -205,6 +212,253 @@ export class FakeCore {
       ],
     ],
   ]);
+
+  installation: S['Installation'] = {
+    name: 'fake',
+    mode: 'production',
+    environments: ['production'],
+    apiVersion: 'v1',
+    productVersion: '0.1.0',
+  };
+
+  /** Flow sources by version id, for the IDE (GET /flow-versions/{id}/content). */
+  readonly flowSources = new Map<string, string>();
+  /** The step types published through the IDE, by name. */
+  readonly stepTypes: S['StepTypeVersion'][] = [];
+  private created = 0;
+
+  /**
+   * A development installation where the session is a developer: the IDE's world (RF-025). The flow `hello` has
+   * one version, whose step type the fake validator does not know.
+   */
+  develop(): this {
+    this.installation = { ...this.installation, mode: 'development', environments: ['development'] };
+    this.roles = [{ role: 'developer', environment: 'development', folderId: null }];
+    this.flows.push({
+      id: IDS.flowDev,
+      key: 'hello',
+      environment: 'development',
+      folderId: IDS.devFolder,
+      activeVersion: {
+        id: IDS.devVersion,
+        number: 1,
+        contentHash: `sha256:${'1'.repeat(64)}`,
+        createdAt: '2026-11-20T12:00:00Z',
+      },
+      version: 1,
+    });
+    this.flowSources.set(
+      IDS.devVersion,
+      `schema: automatrpa/flow/v1\nid: hello\nsteps:\n  - id: greet\n    uses: ${UNKNOWN_STEP_TYPE}\n`,
+    );
+    return this;
+  }
+
+  /** The fake's validator: one rule, a step type it does not know, answered as the core does (line, code). */
+  private validate(content: string): S['ValidationResult'] {
+    const lines = content.split('\n');
+    const index = lines.findIndex((l) => l.includes(UNKNOWN_STEP_TYPE));
+    if (index < 0) return { valid: true, diagnostics: [], contentHash: `sha256:${'2'.repeat(64)}` };
+    return {
+      valid: false,
+      contentHash: null,
+      diagnostics: [
+        {
+          code: 'F104',
+          message: 'Tipo de etapa desconhecido (mensagem do servidor falso).',
+          line: index + 1,
+          column: 11,
+          path: '/steps/0/uses',
+        },
+      ],
+    };
+  }
+
+  /** A run the IDE started: the fake ends it at once, with a screenshot kept (CA-025.5). */
+  private ideRun(flow: S['Flow'], number: number, isolatedStep: string | null): S['Run'] {
+    this.created += 1;
+    const id = `0190a000-0000-7000-8000-0000000002${String(this.created).padStart(2, '0')}`;
+    const run: S['Run'] = {
+      id,
+      environment: flow.environment,
+      flow: { id: flow.id, key: flow.key },
+      flowVersion: { id: flow.activeVersion?.id ?? IDS.devVersion, number },
+      state: 'succeeded',
+      priority: 'normal',
+      triggerKind: 'ide',
+      triggeredBy: 'ana.teste',
+      isolatedStep,
+      requestedAt: '2026-11-20T12:01:00Z',
+      version: 3,
+    };
+    this.runs.push(run);
+    this.artifacts.set(id, [
+      {
+        id: `0190a000-0000-7000-8000-0000000003${String(this.created).padStart(2, '0')}`,
+        runId: id,
+        stepRunId: IDS.step,
+        attemptId: IDS.attempt,
+        name: 'tela.png',
+        kind: 'screenshot',
+        mediaType: 'image/png',
+        sizeBytes: 1024,
+        sha256: 'c'.repeat(64),
+      },
+    ]);
+    return run;
+  }
+
+  /** The routes of the IDE (RF-025): validation, flow versions, runs of a step alone and step types. */
+  private handleIde(req: FakeRequest, p: string): FakeResponse | undefined {
+    const method = req.method;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    if (method === 'GET' && p === '/folders' && req.query.get('environment') === 'development')
+      return {
+        status: 200,
+        body: {
+          items: [{ id: IDS.devFolder, name: 'equipe-dev', environment: 'development' }],
+        } satisfies S['FolderList'],
+      };
+    if (method === 'GET' && p === '/step-types')
+      return {
+        status: 200,
+        body: {
+          items: [
+            {
+              id: '0190a000-0000-7000-8000-000000000c40',
+              name: 'custom.greet',
+              description: 'Cumprimenta',
+              environment: 'development',
+              origin: 'custom',
+              createdAt: '2026-11-20T12:00:00Z',
+              versions: [
+                {
+                  id: IDS.greetVersion,
+                  version: '1.0.0',
+                  contentHash: `sha256:${'6'.repeat(64)}`,
+                  createdAt: '2026-11-20T12:00:00Z',
+                  createdBy: 'ana.teste',
+                },
+              ],
+            },
+          ],
+        } satisfies S['StepTypeList'],
+      };
+    if (method === 'GET' && p === `/step-type-versions/${IDS.greetVersion}`)
+      return {
+        status: 200,
+        body: {
+          id: IDS.greetVersion,
+          stepTypeId: '0190a000-0000-7000-8000-000000000c40',
+          name: 'custom.greet',
+          version: '1.0.0',
+          contentHash: `sha256:${'6'.repeat(64)}`,
+          createdAt: '2026-11-20T12:00:00Z',
+          createdBy: 'ana.teste',
+          files: [],
+          manifest: { inputs: { name: { type: 'string', required: true } } } as unknown as Record<
+            string,
+            never
+          >,
+        } satisfies S['StepTypeVersion'],
+      };
+    if (method === 'POST' && p === '/flows/validate')
+      return { status: 200, body: this.validate(String(body.content ?? '')) };
+    if (method === 'POST' && p === '/flows') {
+      const content = String(body.content ?? '');
+      const result = this.validate(content);
+      if (!result.valid)
+        return {
+          status: 422,
+          body: { ...(problem(422, 'flow.invalid').body as object), errors: result.diagnostics },
+        };
+      const key = /^id: (\S+)$/m.exec(content)?.[1] ?? 'new_flow';
+      const id = '0190a000-0000-7000-8000-000000000f14';
+      const versionId = '0190a000-0000-7000-8000-000000000e03';
+      this.flowSources.set(versionId, content);
+      const flow: S['Flow'] = {
+        id,
+        key,
+        environment: 'development',
+        folderId: String(body.folderId),
+        activeVersion: {
+          id: versionId,
+          number: 1,
+          contentHash: `sha256:${'3'.repeat(64)}`,
+          createdAt: '2026-11-20T12:00:00Z',
+        },
+        version: 1,
+      };
+      this.flows.push(flow);
+      return { status: 201, body: flow };
+    }
+    let m = /^\/flow-versions\/([^/]+)\/content$/.exec(p);
+    if (m && method === 'GET') {
+      const text = this.flowSources.get(m[1] ?? '');
+      return text === undefined
+        ? problem(404, 'resource.not_found')
+        : { status: 200, text, headers: { 'Content-Type': 'text/yaml; charset=utf-8' } };
+    }
+    m = /^\/flows\/([^/]+)\/versions$/.exec(p);
+    if (m && method === 'POST') {
+      const flow = this.flows.find((f) => f.id === m?.[1]);
+      if (!flow) return problem(404, 'resource.not_found');
+      const content = String(body.content ?? '');
+      if (!this.validate(content).valid) return problem(422, 'flow.invalid');
+      const number = (flow.activeVersion?.number ?? 0) + 1;
+      const version = {
+        id: `0190a000-0000-7000-8000-0000000004${String(number).padStart(2, '0')}`,
+        number,
+        contentHash: `sha256:${'4'.repeat(64)}`,
+        createdAt: '2026-11-20T12:00:30Z',
+        origin: 'ide' as const,
+      };
+      this.flowSources.set(version.id, content);
+      flow.activeVersion = version;
+      flow.version += 1;
+      return { status: 201, body: { ...version, flowId: flow.id, content } satisfies S['FlowVersion'] };
+    }
+    if (method === 'POST' && (p === '/runs' || p === '/step-executions')) {
+      const id = (body.flow as { id?: string } | undefined)?.id;
+      const flow = this.flows.find((f) => f.id === id);
+      if (!flow) return problem(404, 'resource.not_found');
+      if (flow.environment !== 'development' && p === '/step-executions')
+        return problem(403, 'run.environment_not_allowed');
+      const step = p === '/step-executions' ? String(body.step) : null;
+      return { status: 201, body: this.ideRun(flow, Number(body.version), step) };
+    }
+    if (method === 'POST' && p === '/step-types/validate') {
+      const name = typeof body.name === 'string' ? body.name : '';
+      return {
+        status: 200,
+        body: (name.startsWith('custom.')
+          ? { valid: true, errors: [], missing: [] }
+          : {
+              valid: false,
+              errors: [
+                { code: 'M010', path: '/name', message: 'Nome fora do padrão (mensagem do servidor falso).' },
+              ],
+              missing: [],
+            }) satisfies S['StepTypeValidation'],
+      };
+    }
+    if (method === 'POST' && p === '/step-types') {
+      const published: S['StepTypeVersion'] = {
+        id: '0190a000-0000-7000-8000-000000000c51',
+        stepTypeId: '0190a000-0000-7000-8000-000000000c50',
+        name: 'custom.new_step',
+        version: '1.0.0',
+        contentHash: `sha256:${'5'.repeat(64)}`,
+        createdAt: '2026-11-20T12:02:00Z',
+        createdBy: 'ana.teste',
+        files: [],
+        manifest: {},
+      };
+      this.stepTypes.push(published);
+      return { status: 201, body: published };
+    }
+    return undefined;
+  }
 
   /** The roles of the session; the screens show actions from them, the fake core does not enforce them. */
   roles: S['Session']['roles'] = [
@@ -442,18 +696,9 @@ export class FakeCore {
       this.sessionId = undefined;
       return { status: 204 };
     }
-    if (p === '/installation') {
-      return {
-        status: 200,
-        body: {
-          name: 'fake',
-          mode: 'production',
-          environments: ['production'],
-          apiVersion: 'v1',
-          productVersion: '0.1.0',
-        } satisfies S['Installation'],
-      };
-    }
+    if (p === '/installation') return { status: 200, body: this.installation };
+    const ide = this.handleIde(req, p);
+    if (ide) return ide;
     if (p === '/flows') {
       const q = req.query.get('q') ?? '';
       const items = this.flows.filter((f) => f.key.includes(q));

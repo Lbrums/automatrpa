@@ -113,7 +113,13 @@ type Artifact = Schemas['Artifact'];
  * The files the run kept, such as the screenshot of a failed page (CA-013.3). Names are the step's text (T-09);
  * only a screenshot the core checked as a PNG is shown as an image, every other file is a download.
  */
-function ArtifactsSection({ runId, query }: { runId: string; query: ReturnType<typeof useRunArtifacts> }) {
+export function ArtifactsSection({
+  runId,
+  query,
+}: {
+  runId: string;
+  query: ReturnType<typeof useRunArtifacts>;
+}) {
   const t = useT();
   let body;
   if (query.isPending) body = <Loading />;
@@ -170,7 +176,7 @@ function ArtifactItem({ artifact }: { artifact: Artifact }) {
   );
 }
 
-function useRunArtifacts(runId: string) {
+export function useRunArtifacts(runId: string) {
   const { client } = useServices();
   return useQuery(runArtifactsQuery(client, runId));
 }

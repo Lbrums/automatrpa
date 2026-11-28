@@ -307,3 +307,51 @@ test('flows list and logout', async ({ page }) => {
   const logout = server.core.requests.find((r) => r.method === 'DELETE');
   expect(logout?.csrf).toBe(server.core.csrfToken);
 });
+
+test('CA_025_1_a_flow_is_written_validated_created_and_run_in_the_ide_under_the_csp', async ({ page }) => {
+  server.core.develop();
+  await login(page);
+  await page.getByRole('link', { name: 'IDE' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Novo fluxo' })).toBeVisible();
+  const editor = page.getByRole('textbox', { name: 'Definição do novo fluxo' });
+  await expect(editor).toBeVisible();
+  // Typed with the keyboard at the end of the template, then erased: the core answers each time.
+  const comment = '# nao_existe.etapa@1.0.0';
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type(comment);
+  await expect(page.getByText(/Tipo de etapa desconhecido \(mensagem do servidor falso\)/)).toBeVisible();
+  await expect(page.locator('.cm-lint-marker-error')).toHaveCount(1);
+  for (let i = 0; i < comment.length; i++) await page.keyboard.press('Backspace');
+  await expect(page.getByText('Nenhum problema encontrado.')).toBeVisible();
+  // Completion offers the catalog's step types after uses: and the manifest's inputs under with: (ADR-008).
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('  - id: second\n');
+  await page.keyboard.press('Shift+Home');
+  await page.keyboard.type('    uses: cu');
+  await page.getByRole('option', { name: /custom\.greet@1\.0\.0/ }).click();
+  await page.keyboard.type('\n');
+  await page.keyboard.press('Shift+Home');
+  await page.keyboard.type('    with:\n');
+  await page.keyboard.press('Shift+Home');
+  await page.keyboard.type('      na');
+  await page.getByRole('option', { name: /name/ }).click();
+  await page.keyboard.type('Ana');
+  await expect(editor).toContainText('uses: custom.greet@1.0.0');
+  await expect(editor).toContainText('name: Ana');
+  await expect(page.getByText('Nenhum problema encontrado.')).toBeVisible();
+  // The editor's own styles carry the per-response nonce (ADR-008).
+  const { nonce, styles } = await page.evaluate(() => ({
+    nonce: document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content,
+    styles: [...document.querySelectorAll('style')].map((s) => s.nonce),
+  }));
+  for (const styleNonce of styles) expect(styleNonce).toBe(nonce);
+  await expectAccessible(page);
+
+  await page.getByRole('button', { name: /Pasta/ }).click();
+  await page.getByRole('option', { name: 'equipe-dev' }).click();
+  await page.getByRole('button', { name: 'Criar o fluxo' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Editar o fluxo new_flow' })).toBeVisible();
+  await page.getByRole('button', { name: 'Executar o fluxo' }).click();
+  await expect(page.getByRole('img', { name: 'Captura de tela tela.png' })).toBeVisible();
+});

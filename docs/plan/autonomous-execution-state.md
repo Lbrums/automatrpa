@@ -32,11 +32,17 @@ Last update: 28/11/2026.
     `automatrpa.browser` (fresh context per attempt, failure screenshot, trace stopped before a secret, session
     from a vault `generic` secret); CA-013.2 runs real Chromium in the python-sdk job on Linux
     (`requirements-browser.txt`). CA-013.1 stays with the M3 demonstration on Windows.
-- Next: #129 (web IDE), #130 (close, version 0.4). Then the PR with manual CI.
+  - #129 web IDE (DEC-132, provisional; CA-025.1 to 6): `POST /step-executions` runs one step of a version
+    alone in development (`runs.isolated_node_id`, migration 4; inputs given or captured from an earlier step
+    run), versions created by a cookie session have origin `ide`, the IDE screens (`/ide/flows/new`,
+    `/ide/flows/{id}`, `/ide/step-types/new`) with the lazy CodeMirror editor, the core's diagnostics,
+    completion from the flow schema, the catalog and the manifests, runs of the flow or of one step and the
+    run's screenshots; a Playwright test types a flow in real Chromium under the reference CSP.
+- Next: #130 (close, version 0.4). Then the PR with manual CI.
 - Not verified on Windows: the slot ACL of the catalog folder (inherited from the step type cache), the
   embeddable interpreter and Chromium's sandbox under the slot's Low integrity; to check on Windows Server 2022 and 2025 in CI or an Azure VM (student
   subscription, authorized 28/11/2026 with a spending-conscious use).
-- Human actions pending: confirm DEC-120 to DEC-131; push the tags `v0.2.0` and `v0.3.0`.
+- Human actions pending: confirm DEC-120 to DEC-132; push the tags `v0.2.0` and `v0.3.0`.
 
 ## Current state (28/11/2026): M5 delivered
 

@@ -232,7 +232,7 @@ A publicação de um tipo de etapa (DEC-129 provisória) recebe um ZIP com `mani
 | `GET /attempts/{id}/logs/stream` | Acompanhar ao vivo, retomado pela posição | `data.view` | ADR-009 | ✔ |
 | `GET /runs/{id}/artifacts`; `GET /artifacts/{id}` | Artefatos; metadados | `data.view` | RF-010, CA-013.3 (DEC-131) | ✔ |
 | `GET /artifacts/{id}/content` | Baixar (auditado) | `data.view` | RNF-016 | ✔ |
-| `POST /step-executions` | IDE: executar uma etapa isolada, com entradas informadas ou capturadas de uma etapa anterior. Só em desenvolvimento | `run.trigger` | RF-025, CA-025.3, CA-025.4 | |
+| `POST /step-executions` | IDE: executar uma etapa isolada, com entradas informadas ou capturadas de uma etapa anterior. Só em desenvolvimento (DEC-132) | `run.trigger` | RF-025, CA-025.3, CA-025.4 | ✔ |
 
 Uma execução de uma instalação de Produção disparada pela IDE responde 403 `run.environment_not_allowed` (CA-026.3). Num fluxo com a política de sobreposição `drop`, um disparo manual ou por API que seria descartado responde 409 `run.dropped_by_overlap_policy`, auditado (CA-008.5).
 

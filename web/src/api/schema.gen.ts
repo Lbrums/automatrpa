@@ -1231,6 +1231,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/step-executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run one step of a flow version alone (IDE)
+         * @description RF-025, CA-025.4, DEC-132 (provisional). Runs one step of a version of a flow of the development environment
+         *     alone, with `inputs` checked against its step type's manifest or with the inputs captured from `fromStepRun`,
+         *     a step run of the same flow and step (which needs `data.view` on that run). The answer is a run of trigger
+         *     `ide` whose `isolatedStep` names the step; it runs nothing else of the flow, not even the final action, and
+         *     ends as the step ends, with no outputs of its own. A flow outside the development environment answers 403
+         *     `run.environment_not_allowed`, so the IDE never uses production agents or credentials (CA-025.3).
+         */
+        post: operations["createStepExecution"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/step-runs/{stepRunId}": {
         parameters: {
             query?: never;
@@ -2033,6 +2058,8 @@ export interface components {
             };
             /** Format: uuid */
             id: string;
+            /** @description The step a run of the IDE ran alone (CA-025.4, DEC-132); null for a run of the whole flow. */
+            isolatedStep?: string | null;
             /** Format: uuid */
             parentStepRunId?: string | null;
             priority: components["schemas"]["Priority"];
@@ -5223,6 +5250,63 @@ export interface operations {
             503: components["responses"]["Maintenance"];
         };
     };
+    createStepExecution: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    flow: {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description A step run of the same flow and step whose inputs are reused.
+                     */
+                    fromStepRun?: string;
+                    /** @description Inputs in the value encoding (DEC-89); give this or fromStepRun. */
+                    inputs?: {
+                        [key: string]: unknown;
+                    };
+                    /** @description The id of a step of the version. */
+                    step: string;
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Run created in state `queued`. */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            410: components["responses"]["Purged"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
     getStepRun: {
         parameters: {
             query?: never;
@@ -5506,7 +5590,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": {
+                    [key: string]: unknown;
+                };
             };
         };
         responses: {

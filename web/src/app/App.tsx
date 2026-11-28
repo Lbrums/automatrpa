@@ -25,6 +25,7 @@ import { CalendarDetailPage } from '../pages/CalendarDetailPage';
 import { CalendarsPage } from '../pages/CalendarsPage';
 import { FlowNotificationsPage } from '../pages/FlowNotificationsPage';
 import { HealthPage } from '../pages/HealthPage';
+import { FlowIdePage, NewFlowIdePage, NewStepTypeIdePage } from '../pages/IdePages';
 import { ScheduleDetailPage } from '../pages/ScheduleDetailPage';
 import { ScheduleFormPage } from '../pages/ScheduleFormPage';
 import { SchedulesPage } from '../pages/SchedulesPage';
@@ -222,6 +223,8 @@ function Layout({ children }: { children: ReactNode }) {
   // Entries the roles cannot use are not offered; the API refuses them anyway (CA-016.2).
   const showCalendars = canReadCalendars(session, current);
   const showHealth = can(session, 'metrics.read', { environment: undefined });
+  // The IDE works only in the development environment (RF-025, CA-025.3).
+  const showIde = can(session, 'ide.use', { environment: 'development' });
   const currentPage = (prefix: string) => (pathname.startsWith(prefix) ? 'page' : undefined);
   return (
     <>
@@ -254,6 +257,13 @@ function Layout({ children }: { children: ReactNode }) {
               <li>
                 <Link href={paths.calendars()} aria-current={currentPage('/calendars')}>
                   {t('nav.calendars')}
+                </Link>
+              </li>
+            ) : null}
+            {showIde ? (
+              <li>
+                <Link href={paths.ideNewFlow()} aria-current={currentPage('/ide')}>
+                  {t('nav.ide')}
                 </Link>
               </li>
             ) : null}
@@ -306,6 +316,12 @@ function Screen() {
       return <HealthPage />;
     case 'flowNotifications':
       return <FlowNotificationsPage key={route.flowId} flowId={route.flowId} />;
+    case 'ideFlow':
+      return <FlowIdePage key={route.flowId} flowId={route.flowId} />;
+    case 'ideNewFlow':
+      return <NewFlowIdePage />;
+    case 'ideNewStepType':
+      return <NewStepTypeIdePage />;
     case 'notFound':
       return (
         <>

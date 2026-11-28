@@ -1,6 +1,10 @@
 extern alias CliHost;
+extern alias CoreHost;
 
 using System.Diagnostics;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -59,7 +63,8 @@ public sealed partial class FlowRoutesTests
         using var output = new StringWriter();
         using var error = new StringWriter();
         var code = CliHost::AutomatRpa.Cli.DomainCommands.TryRun(args, new StringReader(Password + "\n"), output, error, profile)
-            ?? CliHost::AutomatRpa.Cli.StepTypeCommands.TryRun(args, output, error, profile) ?? -1;
+            ?? CliHost::AutomatRpa.Cli.StepTypeCommands.TryRun(args, output, error, profile)
+            ?? CliHost::AutomatRpa.Cli.FlowRunCommands.TryRun(args, output, error, profile) ?? -1;
         return (code, output.ToString(), error.ToString());
     }
 
@@ -159,5 +164,63 @@ public sealed partial class FlowRoutesTests
         Assert.Contains("fake.sdk.publish\tcustom\t1.0.0, 1.1.0", listed.Output, StringComparison.Ordinal);
         Assert.Equal(64, CliAs("developer", "step-type", "publish", folder, "--unknown", "x").Code);
         Assert.Equal(66, CliAs("developer", "step-type", "publish", Path.Combine(directory, "missing")).Code);
+    }
+
+    [Fact]
+    public async Task CA_025_6_the_same_flow_and_step_type_published_by_the_ide_and_by_the_local_sdk_give_identical_content()
+    {
+        await Start();
+        var login = CliAs("developer", "login", "--server", new Uri(core!.ApiAddress!, "/").ToString(), "--user", "developer", "--pin", pinned!);
+        Assert.True(login.Code == 0, login.Error);
+        var ide = await As("developer");
+
+        // A flow: the local tools publish the file, the IDE then saves the very text it shows.
+        var text = Flow("same_content");
+        var file = Path.Combine(directory, "same_content.flow.yaml");
+        await File.WriteAllTextAsync(file, text, TestContext.Current.CancellationToken);
+        var local = CliAs("developer", "flow", "publish", file, "--folder", folderA, "--environment", "development", "--format", "json");
+        Assert.True(local.Code == 0, local.Error);
+        var flowId = (string)JsonNode.Parse(local.Output)!["id"]!;
+        var localHash = (string)JsonNode.Parse(local.Output)!["activeVersion"]!["contentHash"]!;
+        var checkedHash = await Send(ide, HttpMethod.Post, "flows/validate", new { environment = "development", content = text });
+        var saved = await Send(ide, HttpMethod.Post, $"flows/{flowId}/versions", new { content = text });
+
+        Assert.Equal(localHash, (string?)checkedHash.Body!["contentHash"]);
+        Assert.Equal(HttpStatusCode.OK, saved.Status);
+        Assert.Equal((localHash, 1), ((string)saved.Body!["contentHash"]!, (int)saved.Body["number"]!));
+
+        // A step type: the SDK publishes its folder, the IDE sends the same files as the ZIP it builds.
+        var folder = StepTypeFolder("fake.ide.same", "1.0.0");
+        var published = CliAs("developer", "step-type", "publish", folder, "--environment", "development", "--format", "json");
+        Assert.True(published.Code == 0, published.Error);
+        var sdkVersion = JsonNode.Parse(published.Output)!;
+        var same = await SendZip(ide, $"step-types/{(string)sdkVersion["stepTypeId"]!}/versions", folder, null);
+        var changed = await SendZip(ide, $"step-types/{(string)sdkVersion["stepTypeId"]!}/versions", folder, "print('another fake step')\n");
+
+        Assert.True(same.Status is HttpStatusCode.OK or HttpStatusCode.Created, same.Text);
+        Assert.Equal((string?)sdkVersion["contentHash"], (string?)same.Body!["contentHash"]);
+        Assert.Equal(HttpStatusCode.Conflict, changed.Status);
+    }
+
+    /// <summary>The step type's files as the IDE sends them: a ZIP with the entries stored, uncompressed.</summary>
+    private static async Task<Reply> SendZip(Caller caller, string path, string folder, string? main)
+    {
+        using var buffer = new MemoryStream();
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var name in new[] { "manifest.json", "main.py" })
+            {
+                var entry = archive.CreateEntry(name, CompressionLevel.NoCompression);
+                await using var writer = new StreamWriter(entry.Open());
+                await writer.WriteAsync(name == "main.py" && main is not null ? main : await File.ReadAllTextAsync(Path.Combine(folder, name), TestContext.Current.CancellationToken));
+            }
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new ByteArrayContent(buffer.ToArray()) };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        request.Headers.Add(CoreHost::AutomatRpa.Core.Host.Api.PublicApi.CsrfHeader, caller.Csrf);
+        var response = await caller.Client.SendAsync(request, TestContext.Current.CancellationToken);
+        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        return new Reply(response.StatusCode, text.TrimStart().StartsWith('{') ? JsonNode.Parse(text) as JsonObject : null, text, response);
     }
 }
