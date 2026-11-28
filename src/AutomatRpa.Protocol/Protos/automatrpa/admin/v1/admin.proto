@@ -73,11 +73,86 @@ service LocalAdmin {
   // The Active Directory people log in with, over LDAPS (RF-019, DEC-36, DEC-137); no credential is kept.
   rpc GetDirectory(GetDirectoryRequest) returns (DirectorySettings);
   rpc SetDirectory(DirectorySettings) returns (DirectorySettings);
+  // Whether the requester of a promotion may approve it (RF-027, DEC-27, DEC-53): allowed until turned off here.
+  // Setting it is audited. FAILED_PRECONDITION before the setup.
+  rpc GetSelfApproval(GetSelfApprovalRequest) returns (SelfApproval);
+  rpc SetSelfApproval(SelfApproval) returns (SelfApproval);
+
+  // The installation's promotion signing key (ADR-010, decision 3). On Windows the CLI creates the CNG machine key
+  // for the core's service account and sends its name and public key, which the core opens, checks and records; on
+  // Linux (development) the request names no key and the core creates one. The key before becomes retired and the
+  // core deletes it. INVALID_ARGUMENT when the key cannot be opened or does not match; FAILED_PRECONDITION before
+  // the setup. Audited.
+  rpc CreatePromotionKey(CreatePromotionKeyRequest) returns (PromotionKeyInfo);
+  // The active key's public part, to pin it in a production; NOT_FOUND when there is none.
+  rpc GetPromotionKey(GetPromotionKeyRequest) returns (PromotionKeyInfo);
+  // Pins a public key for an origin (ADR-010, decision 4), creating the origin when new. The fingerprint the
+  // administrator confirmed must be the key's (the prefix sha256: and spaces ignored): otherwise INVALID_ARGUMENT.
+  // ALREADY_EXISTS when the key is pinned, or the name or the installation belong to another origin. Audited.
+  rpc PinPromotionOrigin(PinPromotionOriginRequest) returns (PromotionOriginInfo);
+  rpc ListPromotionOrigins(ListPromotionOriginsRequest) returns (PromotionOrigins);
+  // Removes a pinned key at once: its packages are refused from now on. NOT_FOUND when it is not pinned. Audited.
+  rpc UnpinPromotionKey(UnpinPromotionKeyRequest) returns (UnpinPromotionKeyResponse);
 }
 
 message GetAuditRetentionRequest {}
 
 message GetDirectoryRequest {}
+
+message GetSelfApprovalRequest {}
+
+message CreatePromotionKeyRequest {
+  // cng (software provider) or tpm; empty on Linux.
+  string provider = 1;
+  string key_name = 2;
+  // SubjectPublicKeyInfo (DER) of the key the CLI created.
+  bytes public_key = 3;
+}
+
+message GetPromotionKeyRequest {}
+
+message PromotionKeyInfo {
+  string key_id = 1;
+  string provider = 2;
+  bytes public_key = 3;
+  string installation_id = 4;
+  string installation_name = 5;
+  string retired_key_id = 6;
+}
+
+message PinPromotionOriginRequest {
+  string name = 1;
+  string installation_id = 2;
+  bytes public_key = 3;
+  string confirmed_key_id = 4;
+}
+
+message PromotionOriginKey {
+  string key_id = 1;
+  bool active = 2;
+}
+
+message PromotionOriginInfo {
+  string name = 1;
+  string installation_id = 2;
+  repeated PromotionOriginKey keys = 3;
+}
+
+message ListPromotionOriginsRequest {}
+
+message PromotionOrigins {
+  repeated PromotionOriginInfo origins = 1;
+}
+
+message UnpinPromotionKeyRequest {
+  string key_id = 1;
+}
+
+message UnpinPromotionKeyResponse {}
+
+message SelfApproval {
+  bool allowed = 1;
+}
 
 // No hosts: no directory (local accounts only).
 message DirectorySettings {

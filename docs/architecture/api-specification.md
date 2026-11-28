@@ -64,11 +64,11 @@ Formato RFC 9457 (`application/problem+json`), com os campos `type`, `title`, `s
 | 403 | `permission.denied`, `csrf.invalid`, `run.environment_not_allowed` (IDE em instalação de Produção, CA-026.3), `promotion.self_approval_disabled`, `auth.invalid_credentials` e `auth.local_user_required` na troca da própria senha (DEC-138, provisório) |
 | 404 | `resource.not_found` |
 | 405 | `catalog.local_only`, `mode.local_only`, `credentials.local_only` (administração local, seção 1) |
-| 409 | `resource.name_taken`, `run.not_cancellable`, `run.not_resumable`, `run.dropped_by_overlap_policy`, `promotion.validation_failed`, `role_grant.exists`, `role_grant.last_administrator`, `step_type.version_exists` (DEC-129, provisório), `flow.activation_requires_promotion` (DEC-138, provisório) |
+| 409 | `resource.name_taken`, `run.not_cancellable`, `run.not_resumable`, `run.dropped_by_overlap_policy`, `promotion.validation_failed`, `role_grant.exists`, `role_grant.last_administrator`, `step_type.version_exists` (DEC-129, provisório), `flow.activation_requires_promotion` (DEC-138, provisório), `promotion.no_target`, `promotion.not_pending` e `flow.no_previous_version` (DEC-139, provisório), `promotion.no_key` (DEC-140, provisório) |
 | 410 | `run.data_purged` (dados além da retenção, CA-010.5) |
 | 412 | `concurrency.stale` |
-| 413 | `request.too_large` (corpo de segredo acima de 64 KiB, DEC-138, provisório) |
-| 422 | `validation.failed`, `flow.invalid`, `params.invalid` (CA-010.1), `idempotency_key_reused`, `state.value_wrong_type`, `state.value_too_large`, `state.writer_unknown` (RF-028, provisório), `step_type.invalid`, `catalog.dependency_missing` (CA-024.2, DEC-129, provisório), `auth.password_policy` (DEC-138, provisório) |
+| 413 | `request.too_large` (corpo de segredo acima de 64 KiB, DEC-138, provisório; pacote de promoção acima de 100 MB, DEC-140, provisório) |
+| 422 | `validation.failed`, `flow.invalid`, `params.invalid` (CA-010.1), `idempotency_key_reused`, `state.value_wrong_type`, `state.value_too_large`, `state.writer_unknown` (RF-028, provisório), `step_type.invalid`, `catalog.dependency_missing` (CA-024.2, DEC-129, provisório), `auth.password_policy` (DEC-138, provisório), `promotion.package_refused` com o código estável da recusa em `errors` (CA-027.2, DEC-140, provisório) |
 | 423 | `auth.account_locked` (CA-019.3) |
 | 428 | `concurrency.required` (falta `If-Match`) |
 | 429 | `rate.limited`, `stream.limit` |
@@ -284,13 +284,13 @@ O cadastro de um agente e a emissão ou revogação da credencial dele são coma
 
 | Método e caminho | Descrição | Perm. | Requisitos | OA |
 | --- | --- | --- | --- | --- |
-| `GET, POST /promotions`; `GET /promotions/{id}` | Pedidos de promoção, com o resultado das validações do RF-027 | `definition.read`; `promotion.request` | RF-027 | |
-| `POST /promotions/{id}/approve`, `/reject` | Decidir. A autoaprovação, quando ativa, é permitida, auditada e gera alerta | `promotion.approve` | DEC-27, DEC-53 | |
-| `POST /promotions/{id}/withdraw` | Retirar o pedido | quem pediu | RF-027 | |
-| `POST /flows/{id}/revert` | Reativar a versão anterior numa operação | `promotion.approve` | CA-027.5 | |
-| `POST /flow-versions/{id}/package` | Exportar o pacote assinado (ZIP) | `promotion.request` | ADR-010 | |
-| `POST /promotion-packages` | Importar um pacote (`application/zip`). A importação só deixa a versão disponível | `promotion.import` | ADR-010, CA-027.2 | |
-| `GET /promotion/origins`; `GET /promotion/key` | Origens fixadas e impressão digital da chave desta instalação, **só leitura** | `settings.manage` | ADR-010 | |
+| `GET, POST /promotions`; `GET /promotions/{id}` | Pedidos de promoção, com o resultado das validações do RF-027 (DEC-139, provisório) | `definition.read`; `promotion.request` | RF-027 | ✔ |
+| `POST /promotions/{id}/approve`, `/reject` | Decidir. A autoaprovação, quando ativa, é permitida, auditada e gera alerta | `promotion.approve` | DEC-27, DEC-53 | ✔ |
+| `POST /promotions/{id}/withdraw` | Retirar o pedido | quem pediu | RF-027 | ✔ |
+| `POST /flows/{id}/revert` | Reativar a versão anterior numa operação | `promotion.approve` | CA-027.5 | ✔ |
+| `POST /flow-versions/{id}/package` | Exportar o pacote assinado (ZIP) | `promotion.request` | ADR-010 | ✔ |
+| `POST /promotion-packages` | Importar um pacote (`application/zip`). A importação só deixa a versão disponível | `promotion.import` | ADR-010, CA-027.2 | ✔ |
+| `GET /promotion/origins`; `GET /promotion/key` | Origens fixadas e impressão digital da chave desta instalação, **só leitura** | `settings.manage` | ADR-010 | ✔ |
 
 ### 4.9 Auditoria, métricas, saúde e eventos
 

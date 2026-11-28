@@ -348,6 +348,127 @@ public sealed class LocalAdminService(LocalAdminContext core, ExclusiveCommands 
     }
 
     /// <inheritdoc />
+    public override Task<PromotionKeyInfo> CreatePromotionKey(CreatePromotionKeyRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var setup = Setup();
+        using var held = exclusive.TryEnter("create_promotion_key")
+            ?? throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, $"another exclusive command is running: {exclusive.Running}"));
+        try
+        {
+            var (active, retired) = setup.Promotion.CreateKey(request.Provider, request.KeyName, request.PublicKey.ToByteArray(), Actor(context));
+            return Task.FromResult(KeyInfo(setup, active, retired));
+        }
+        catch (Exception refused) when (refused is ArgumentException or CryptographicException or PlatformNotSupportedException)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.InvalidArgument, refused.Message));
+        }
+        catch (InvalidOperationException refused)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, refused.Message));
+        }
+    }
+
+    /// <inheritdoc />
+    public override Task<PromotionKeyInfo> GetPromotionKey(GetPromotionKeyRequest request, ServerCallContext context)
+    {
+        var setup = Setup();
+        var active = setup.Promotion.ActiveKey() ?? throw new RpcException(new Grpc.Core.Status(StatusCode.NotFound, "this installation has no promotion key yet"));
+        return Task.FromResult(KeyInfo(setup, active, null));
+    }
+
+    /// <inheritdoc />
+    public override Task<PromotionOriginInfo> PinPromotionOrigin(PinPromotionOriginRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var setup = Setup();
+        try
+        {
+            var origin = setup.Promotion.Pin(request.Name, request.InstallationId, request.PublicKey.ToByteArray(), request.ConfirmedKeyId, Actor(context))
+                ?? throw new RpcException(new Grpc.Core.Status(StatusCode.AlreadyExists, "the key is pinned already, or the name or the installation belong to another origin"));
+            return Task.FromResult(OriginInfo(origin));
+        }
+        catch (ArgumentException refused)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.InvalidArgument, refused.Message));
+        }
+    }
+
+    /// <inheritdoc />
+    public override Task<PromotionOrigins> ListPromotionOrigins(ListPromotionOriginsRequest request, ServerCallContext context)
+    {
+        var list = new PromotionOrigins();
+        list.Origins.AddRange(Setup().Promotion.Origins().Select(OriginInfo));
+        return Task.FromResult(list);
+    }
+
+    /// <inheritdoc />
+    public override Task<UnpinPromotionKeyResponse> UnpinPromotionKey(UnpinPromotionKeyRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        if (string.IsNullOrWhiteSpace(request.KeyId) || !Setup().Promotion.Unpin(request.KeyId, Actor(context)))
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.NotFound, "no origin has this key pinned"));
+        }
+
+        return Task.FromResult(new UnpinPromotionKeyResponse());
+    }
+
+    private static PromotionKeyInfo KeyInfo(CoreSetup setup, AutomatRpa.Core.Promotion.PromotionKey key, string? retired)
+    {
+        var current = setup.Current();
+        return new PromotionKeyInfo
+        {
+            KeyId = key.KeyId,
+            Provider = key.Provider,
+            PublicKey = Google.Protobuf.ByteString.CopyFrom(key.PublicKey),
+            InstallationId = current?.Id ?? string.Empty,
+            InstallationName = current?.Name ?? string.Empty,
+            RetiredKeyId = retired ?? string.Empty,
+        };
+    }
+
+    private static PromotionOriginInfo OriginInfo(AutomatRpa.Core.Promotion.PromotionOrigin origin)
+    {
+        var info = new PromotionOriginInfo { Name = origin.Name, InstallationId = origin.InstallationId };
+        info.Keys.AddRange(origin.Keys.Select(k => new PromotionOriginKey { KeyId = k.KeyId, Active = k.Active }));
+        return info;
+    }
+
+    /// <inheritdoc />
+    public override Task<SelfApproval> GetSelfApproval(GetSelfApprovalRequest request, ServerCallContext context)
+    {
+        try
+        {
+            return Task.FromResult(new SelfApproval { Allowed = Setup().SelfApproval() });
+        }
+        catch (InvalidOperationException refused)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, refused.Message));
+        }
+    }
+
+    /// <inheritdoc />
+    public override Task<SelfApproval> SetSelfApproval(SelfApproval request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var setup = Setup();
+        try
+        {
+            setup.SetSelfApproval(request.Allowed, Actor(context));
+            return Task.FromResult(new SelfApproval { Allowed = setup.SelfApproval() });
+        }
+        catch (InvalidOperationException refused)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, refused.Message));
+        }
+    }
+
+    /// <inheritdoc />
     public override Task<AuditRetention> GetAuditRetention(GetAuditRetentionRequest request, ServerCallContext context)
     {
         try

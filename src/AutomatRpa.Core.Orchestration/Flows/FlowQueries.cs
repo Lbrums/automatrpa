@@ -130,6 +130,14 @@ public sealed class FlowQueries(SqliteConnection connection)
         return rows.Read() ? ReadVersion(rows, 0, rows.GetString(8)) : null;
     }
 
+    /// <summary>The flow schema the version <paramref name="versionId"/> was validated against, or null.</summary>
+    public string? SchemaVersion(string versionId)
+    {
+        ArgumentNullException.ThrowIfNull(versionId);
+        using var command = Command("SELECT schema_version FROM flow_versions WHERE id = @id;", ("@id", versionId));
+        return command.ExecuteScalar() as string;
+    }
+
     /// <summary>A page of the versions of <paramref name="flowId"/>, newest first, without the content.</summary>
     /// <param name="flowId">The flow.</param>
     /// <param name="beforeNumber">Only the versions with a lower number: where the previous page ended.</param>

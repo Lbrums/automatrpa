@@ -556,7 +556,7 @@ public sealed class CoreRuntime : IAsyncDisposable
 
     /// <summary>The product's resource routes (RF-017): flows and flow versions, runs, step runs, attempts, logs,
     /// the event stream (ADR-009), local users and role grants (RF-019), the configuration values and retention settings of an environment (RF-010),
-    /// persistent variables (RF-028), business calendars (RF-022), schedules (RF-007), the homologated catalog and the step types (RF-024, RF-004), the metrics and the detailed health (RF-015, RNF-006), the audit trail for the Auditor (RF-020), each with its own connection; the hub of events lives as long as the core.</summary>
+    /// persistent variables (RF-028), business calendars (RF-022), schedules (RF-007), the homologated catalog and the step types (RF-024, RF-004), the metrics and the detailed health (RF-015, RNF-006), the audit trail for the Auditor (RF-020), the secrets (RF-011) and the promotions (RF-027), each with its own connection; the hub of events lives as long as the core.</summary>
     private Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder> ProductRoutes()
     {
         events ??= Api.RunEventHub.Start(DatabasePath, Setup.Current, clock);
@@ -576,9 +576,12 @@ public sealed class CoreRuntime : IAsyncDisposable
         var auditing = new Api.AuditRouteServices(Open(), Setup.Current, clock);
         var serviceAccounts = new Api.ServiceAccountRouteServices(Open(), Setup.Current, clock);
         var secrets = new Api.SecretRouteServices(Open(), Setup.Current, () => vault, clock);
+        var promotions = new Api.PromotionRouteServices(Open(), Setup.Current, options.DataDirectory, clock);
         return group =>
         {
             Api.SecretRoutes.Map(group, secrets);
+            Api.PromotionRoutes.Map(group, promotions);
+            Api.PromotionPackageRoutes.Map(group, promotions);
             Api.AuditRoutes.Map(group, auditing);
             Api.ServiceAccountRoutes.Map(group, serviceAccounts);
             Api.CatalogRoutes.Map(group, catalog);
