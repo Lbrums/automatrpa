@@ -325,7 +325,8 @@ public sealed class CoreRuntime : IAsyncDisposable
                 // commit together; it reads the calendars of RF-022 on the same connection.
                 var scheduleConnection = Local();
                 var scheduler = new Scheduling.Schedules.Scheduler(scheduleConnection, new RunQueueStore(scheduleConnection, transitions, clock, data),
-                    new Api.ScheduledRunRequests(scheduleConnection), clock, calendars: new Calendars(scheduleConnection, clock), log: options.Log.WriteLine);
+                    new Api.ScheduledRunRequests(scheduleConnection), clock, calendars: new Calendars(scheduleConnection, clock), log: options.Log.WriteLine,
+                    notifications: new NotificationOutbox(new Identity.UserMailAddresses(), clock));
                 var secretsConnection = Local();
                 var secrets = new SecretService(secretsConnection, openedVault, new AuditTrail(secretsConnection, clock), new EnvironmentKinds(secretsConnection), clock);
                 var scheduling = new SchedulingLoop(

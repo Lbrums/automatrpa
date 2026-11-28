@@ -76,9 +76,13 @@ public sealed record SchedulerOptions
 /// not fire, and is logged.</param>
 /// <param name="log">Where problems are written, with the schedule's id.</param>
 /// <param name="options">The limits.</param>
+/// <param name="notifications">The notification outbox (RF-015), or null for none: a pass that records a
+/// <c>missed_ignored</c> time queues one <c>schedule_missed</c> mail per recipient of the flow's rules, in the same
+/// transaction as the fire records.</param>
 public sealed class Scheduler(
     SqliteConnection connection, IRunQueueStore queue, IScheduledRunRequests requests, TimeProvider clock,
-    AutomatRpa.Abstractions.Environments.IBusinessCalendars? calendars = null, Action<string>? log = null, SchedulerOptions? options = null)
+    AutomatRpa.Abstractions.Environments.IBusinessCalendars? calendars = null, Action<string>? log = null, SchedulerOptions? options = null,
+    AutomatRpa.Abstractions.Notifications.INotificationOutbox? notifications = null)
 {
     private readonly ScheduleStore store = new(connection, clock);
     private readonly ScheduleRules rules = new(calendars);
@@ -183,18 +187,28 @@ public sealed class Scheduler(
                 throw new ScheduleChangedException();
             }
 
+            var missed = false;
             foreach (var e in events)
             {
                 var at = e.At.ToUnixTimeMilliseconds();
                 if (at == decisive)
                 {
                     store.RecordFire(schedule.Id, at, nowMs, decisiveOutcome!, runId, ignoreExisting: false);
+                    missed |= decisiveOutcome == ScheduleStore.Outcomes.MissedIgnored;
                 }
                 else
                 {
                     store.RecordFire(schedule.Id, at, nowMs, e.Skipped ? ScheduleStore.Outcomes.SkippedNonBusinessDay : ScheduleStore.Outcomes.MissedIgnored, null,
                         ignoreExisting: true);
+                    missed |= !e.Skipped;
                 }
+            }
+
+            // RF-015: one notice per pass that ignored missed times, committed with them.
+            if (missed && notifications is not null && PlatformDatabase.CurrentTransaction(connection) is { } transaction)
+            {
+                notifications.Enqueue(transaction, new AutomatRpa.Abstractions.Notifications.NotificationRequest(
+                    AutomatRpa.Abstractions.Notifications.NotificationEvent.ScheduleMissed, schedule.FlowId, null, schedule.Id));
             }
         }
 

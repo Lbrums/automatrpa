@@ -232,6 +232,35 @@ public sealed class SchedulerTests : IDisposable
     }
 
     [Fact]
+    public void RF_015_a_pass_that_ignores_missed_fires_queues_one_schedule_missed_notice_in_its_transaction()
+    {
+        var outbox = new RecordingOutbox(connection);
+        var missed = Create(Hourly);
+        Clock.Now = At("2026-11-05T16:10:00Z");
+        new Scheduler(connection, queue, requests, Clock, null, log.Add, null, outbox).Pass();
+
+        var notice = Assert.Single(outbox.Requests);
+        Assert.Equal((AutomatRpa.Abstractions.Notifications.NotificationEvent.ScheduleMissed, "flow-test", (string?)null, missed.Id, true),
+            (notice.Request.Event, notice.Request.FlowId, notice.Request.RunId, notice.Request.ScheduleId, notice.InTransaction));
+
+        // An on-time fire queues nothing.
+        Clock.Now = At("2026-11-05T17:00:10Z");
+        new Scheduler(connection, queue, requests, Clock, null, log.Add, null, outbox).Pass();
+        Assert.Single(outbox.Requests);
+    }
+
+    private sealed class RecordingOutbox(SqliteConnection connection) : AutomatRpa.Abstractions.Notifications.INotificationOutbox
+    {
+        public List<(AutomatRpa.Abstractions.Notifications.NotificationRequest Request, bool InTransaction)> Requests { get; } = [];
+
+        public int Enqueue(System.Data.Common.DbTransaction transaction, AutomatRpa.Abstractions.Notifications.NotificationRequest request)
+        {
+            Requests.Add((request, ReferenceEquals(transaction, PlatformDatabase.CurrentTransaction(connection))));
+            return 0;
+        }
+    }
+
+    [Fact]
     public void CA_007_6_a_paused_schedule_has_no_next_fire_and_never_fires()
     {
         var schedule = Create(Hourly);
