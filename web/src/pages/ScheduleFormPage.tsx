@@ -101,7 +101,10 @@ function definition(form: ScheduleForm) {
 export function ScheduleFormPage({ scheduleId }: { scheduleId?: string }) {
   const { client } = useServices();
   const { search } = useLocation();
-  const existing = useQuery({ ...scheduleQuery(client, scheduleId ?? ''), enabled: scheduleId !== undefined });
+  const existing = useQuery({
+    ...scheduleQuery(client, scheduleId ?? ''),
+    enabled: scheduleId !== undefined,
+  });
   if (scheduleId !== undefined) {
     if (existing.isPending) return <Loading />;
     if (existing.data === undefined)
@@ -112,7 +115,13 @@ export function ScheduleFormPage({ scheduleId }: { scheduleId?: string }) {
   return <ScheduleFormBody key={existing.data?.version ?? 'new'} schedule={existing.data} flowId={flowId} />;
 }
 
-function ScheduleFormBody({ schedule, flowId }: { schedule: Schedule | undefined; flowId: string | undefined }) {
+function ScheduleFormBody({
+  schedule,
+  flowId,
+}: {
+  schedule: Schedule | undefined;
+  flowId: string | undefined;
+}) {
   const t = useT();
   const formatDateTime = useFormatDateTime();
   const { client } = useServices();
@@ -190,7 +199,9 @@ function ScheduleFormBody({ schedule, flowId }: { schedule: Schedule | undefined
   return (
     <>
       <p>
-        <Link href={schedule ? paths.schedule(schedule.id) : paths.schedules()}>{t('scheduleForm.back')}</Link>
+        <Link href={schedule ? paths.schedule(schedule.id) : paths.schedules()}>
+          {t('scheduleForm.back')}
+        </Link>
       </p>
       <h1>
         {schedule ? t('scheduleForm.editHeading', { name: schedule.name }) : t('scheduleForm.newHeading')}
@@ -331,7 +342,10 @@ function ScheduleFormBody({ schedule, flowId }: { schedule: Schedule | undefined
           />
         ) : null}
         {rule.kind !== 'once' && rule.kind !== 'json' ? (
-          <CheckBox isSelected={rule.businessDaysOnly} onChange={(businessDaysOnly) => setRule({ businessDaysOnly })}>
+          <CheckBox
+            isSelected={rule.businessDaysOnly}
+            onChange={(businessDaysOnly) => setRule({ businessDaysOnly })}
+          >
             {t('scheduleForm.businessDaysOnly')}
           </CheckBox>
         ) : null}

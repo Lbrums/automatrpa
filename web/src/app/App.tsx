@@ -21,6 +21,14 @@ import { FlowsPage } from '../pages/FlowsPage';
 import { LoginPage } from '../pages/LoginPage';
 import { RunDetailPage } from '../pages/RunDetailPage';
 import { RunsPage } from '../pages/RunsPage';
+import { CalendarDetailPage } from '../pages/CalendarDetailPage';
+import { CalendarsPage } from '../pages/CalendarsPage';
+import { FlowNotificationsPage } from '../pages/FlowNotificationsPage';
+import { HealthPage } from '../pages/HealthPage';
+import { ScheduleDetailPage } from '../pages/ScheduleDetailPage';
+import { ScheduleFormPage } from '../pages/ScheduleFormPage';
+import { SchedulesPage } from '../pages/SchedulesPage';
+import { can, canReadCalendars } from './permissions';
 import {
   EnvironmentContext,
   ServicesContext,
@@ -209,8 +217,12 @@ function Layout({ children }: { children: ReactNode }) {
   const t = useT();
   const session = useSession();
   const { logout } = useServices();
+  const { current } = useEnvironment();
   const { pathname } = useLocation();
-  const current = (prefix: string) => (pathname.startsWith(prefix) ? 'page' : undefined);
+  // Entries the roles cannot use are not offered; the API refuses them anyway (CA-016.2).
+  const showCalendars = canReadCalendars(session, current);
+  const showHealth = can(session, 'metrics.read', { environment: undefined });
+  const currentPage = (prefix: string) => (pathname.startsWith(prefix) ? 'page' : undefined);
   return (
     <>
       <a className="skip-link" href="#main">
@@ -221,18 +233,37 @@ function Layout({ children }: { children: ReactNode }) {
         <nav aria-label={t('nav.label')}>
           <ul>
             <li>
-              <Link href={paths.flows()} aria-current={current('/flows')}>
+              <Link href={paths.flows()} aria-current={currentPage('/flows')}>
                 {t('nav.flows')}
               </Link>
             </li>
             <li>
               <Link
                 href={paths.runs()}
-                aria-current={current('/runs') ?? (pathname === '/' ? 'page' : undefined)}
+                aria-current={currentPage('/runs') ?? (pathname === '/' ? 'page' : undefined)}
               >
                 {t('nav.runs')}
               </Link>
             </li>
+            <li>
+              <Link href={paths.schedules()} aria-current={currentPage('/schedules')}>
+                {t('nav.schedules')}
+              </Link>
+            </li>
+            {showCalendars ? (
+              <li>
+                <Link href={paths.calendars()} aria-current={currentPage('/calendars')}>
+                  {t('nav.calendars')}
+                </Link>
+              </li>
+            ) : null}
+            {showHealth ? (
+              <li>
+                <Link href={paths.health()} aria-current={currentPage('/health')}>
+                  {t('nav.health')}
+                </Link>
+              </li>
+            ) : null}
           </ul>
         </nav>
         <EnvironmentPicker />
@@ -259,6 +290,22 @@ function Screen() {
       return <RunDetailPage key={route.runId} runId={route.runId} />;
     case 'logs':
       return <AttemptLogsPage key={route.attemptId} runId={route.runId} attemptId={route.attemptId} />;
+    case 'schedules':
+      return <SchedulesPage />;
+    case 'scheduleNew':
+      return <ScheduleFormPage />;
+    case 'schedule':
+      return <ScheduleDetailPage key={route.scheduleId} scheduleId={route.scheduleId} />;
+    case 'scheduleEdit':
+      return <ScheduleFormPage key={route.scheduleId} scheduleId={route.scheduleId} />;
+    case 'calendars':
+      return <CalendarsPage />;
+    case 'calendar':
+      return <CalendarDetailPage key={route.calendarId} calendarId={route.calendarId} />;
+    case 'health':
+      return <HealthPage />;
+    case 'flowNotifications':
+      return <FlowNotificationsPage key={route.flowId} flowId={route.flowId} />;
     case 'notFound':
       return (
         <>

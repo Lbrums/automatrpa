@@ -56,7 +56,10 @@ export function can(session: Schemas['Session'], permission: Permission, scope: 
 }
 
 /** Calendars are read with `calendar.manage` or `schedule.manage` (api-specification 3.2). */
-export function canReadCalendars(session: Schemas['Session'], environment: EnvironmentName | undefined): boolean {
+export function canReadCalendars(
+  session: Schemas['Session'],
+  environment: EnvironmentName | undefined,
+): boolean {
   return (
     can(session, 'calendar.manage', { environment, folderId: 'environment' }) ||
     can(session, 'schedule.manage', { environment })

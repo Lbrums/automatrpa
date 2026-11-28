@@ -49,8 +49,11 @@ export const queryKeys = {
   folders: (environment: EnvironmentName | undefined) => ['folders', environment ?? ''] as const,
   flow: (flowId: string) => ['flow', flowId] as const,
   schedulesAll: ['schedules'] as const,
-  schedules: (environment: EnvironmentName | undefined, flowId: string | undefined, cursor: string | undefined) =>
-    ['schedules', environment ?? '', flowId ?? '', cursor ?? ''] as const,
+  schedules: (
+    environment: EnvironmentName | undefined,
+    flowId: string | undefined,
+    cursor: string | undefined,
+  ) => ['schedules', environment ?? '', flowId ?? '', cursor ?? ''] as const,
   scheduleAll: ['schedule'] as const,
   schedule: (scheduleId: string) => ['schedule', scheduleId] as const,
   fires: (scheduleId: string, cursor: string | undefined) => ['fires', scheduleId, cursor ?? ''] as const,

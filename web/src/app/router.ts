@@ -58,7 +58,7 @@ export const paths = {
   run: (runId: string) => `/runs/${encodeURIComponent(runId)}`,
   logs: (runId: string, attemptId: string) =>
     `/runs/${encodeURIComponent(runId)}/attempts/${encodeURIComponent(attemptId)}`,
-  schedules: () => '/schedules',
+  schedules: (query?: Record<string, string | undefined>) => withQuery('/schedules', query),
   scheduleNew: (query?: Record<string, string | undefined>) => withQuery('/schedules/new', query),
   schedule: (scheduleId: string) => `/schedules/${encodeURIComponent(scheduleId)}`,
   scheduleEdit: (scheduleId: string) => `/schedules/${encodeURIComponent(scheduleId)}/edit`,

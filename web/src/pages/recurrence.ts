@@ -60,7 +60,9 @@ function integer(text: string): number | string {
 
 function timing(form: RecurrenceForm): Record<string, unknown> {
   if (form.timing === 'every') {
-    return { every: { minutes: integer(form.everyMinutes), from: form.everyFrom.trim(), to: form.everyTo.trim() } };
+    return {
+      every: { minutes: integer(form.everyMinutes), from: form.everyFrom.trim(), to: form.everyTo.trim() },
+    };
   }
   return { at: tokens(form.times) };
 }
@@ -77,7 +79,10 @@ export function toRecurrence(form: RecurrenceForm): unknown {
     case 'weekly':
       return { weekly: { weekdays: form.weekdays, ...timing(form) }, ...businessDaysOnly };
     case 'monthly':
-      return { monthly: { [form.monthMode]: tokens(form.monthDays).map(integer), ...timing(form) }, ...businessDaysOnly };
+      return {
+        monthly: { [form.monthMode]: tokens(form.monthDays).map(integer), ...timing(form) },
+        ...businessDaysOnly,
+      };
     case 'once':
       return { once: form.once.trim() };
     case 'cron':
@@ -99,7 +104,10 @@ function strings(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every((v) => typeof v === 'string') ? value : undefined;
 }
 
-function readTiming(rule: Record<string, unknown>, allowed: readonly string[]): Partial<RecurrenceForm> | undefined {
+function readTiming(
+  rule: Record<string, unknown>,
+  allowed: readonly string[],
+): Partial<RecurrenceForm> | undefined {
   if (Object.keys(rule).some((k) => !allowed.includes(k) && k !== 'at' && k !== 'every')) return undefined;
   const at = rule.at === undefined ? undefined : strings(rule.at);
   if (rule.at !== undefined && at === undefined) return undefined;
@@ -122,7 +130,8 @@ export function fromRecurrence(rule: unknown): RecurrenceForm {
   const base = { ...EMPTY_RECURRENCE, json, businessDaysOnly };
   const keys = Object.keys(rule).filter((k) => k !== 'businessDaysOnly');
   if (keys.length !== 1) return fallback;
-  if (typeof rule.once === 'string' && !('businessDaysOnly' in rule)) return { ...base, kind: 'once', once: rule.once };
+  if (typeof rule.once === 'string' && !('businessDaysOnly' in rule))
+    return { ...base, kind: 'once', once: rule.once };
   if (typeof rule.cron === 'string') return { ...base, kind: 'cron', cron: rule.cron };
   if (isRecord(rule.daily)) {
     const t = readTiming(rule.daily, []);

@@ -16,10 +16,11 @@ import type { Schemas } from '../api/client';
 import { queryKeys, runQuery, stepRunsQuery } from '../api/queries';
 import { useServices } from '../app/context';
 import { paths } from '../app/router';
-import { ErrorView, LiveStatus, Loading, StateBadge } from '../components/common';
+import { DateTime, ErrorView, Field, LiveStatus, Loading, StateBadge } from '../components/common';
 import { useLiveEvents } from '../events/useLiveEvents';
 import { useT } from '../i18n/I18n';
 import { LogView } from '../logs/LogView';
+import { QueueInfo } from './RunsPage';
 import { useAttemptLogs, type AttemptAtStart, type LogFilter } from '../logs/useAttemptLogs';
 
 const LEVELS: readonly Schemas['LogLevel'][] = ['debug', 'info', 'warning', 'error'];
@@ -72,6 +73,7 @@ export function AttemptLogsPage({ runId, attemptId }: { runId: string; attemptId
       </p>
       <h1>{heading}</h1>
       {attempt ? <StateBadge kind="attempt" state={attempt.state} /> : null}
+      {attempt ? <AttemptSummary attempt={attempt} run={run.data} /> : null}
       <form
         className="toolbar"
         onSubmit={(e) => {
@@ -121,6 +123,54 @@ export function AttemptLogsPage({ runId, attemptId }: { runId: string; attemptId
         <LogsPanel key={JSON.stringify(filter)} attemptId={attemptId} filter={filter} atStart={atStart} />
       )}
     </>
+  );
+}
+
+/**
+ * The attempt as the step runs list it: its agent, its times, the queue of its run while queued (CA-015.2) and
+ * the results refused because they arrived after the attempt was reassigned, with their reception time
+ * (CA-015.7, DEC-59).
+ */
+function AttemptSummary({ attempt, run }: { attempt: Schemas['Attempt']; run: Schemas['Run'] | undefined }) {
+  const t = useT();
+  const rejected = attempt.rejectedResults ?? [];
+  return (
+    <section aria-labelledby="attempt-summary">
+      <h2 id="attempt-summary">{t('attempt.summary')}</h2>
+      <dl className="fields">
+        {run?.queue ? (
+          <Field label={t('run.field.queue')}>
+            <QueueInfo queue={run.queue} />
+          </Field>
+        ) : null}
+        {attempt.agent ? <Field label={t('attempt.field.agent')}>{attempt.agent}</Field> : null}
+        <Field label={t('attempt.field.dispatchedAt')}>
+          <DateTime value={attempt.dispatchedAt} />
+        </Field>
+        <Field label={t('attempt.field.startedAt')}>
+          <DateTime value={attempt.startedAt} />
+        </Field>
+        <Field label={t('attempt.field.finishedAt')}>
+          <DateTime value={attempt.finishedAt} />
+        </Field>
+        {attempt.failureCategory ? (
+          <Field label={t('run.field.failure')}>{t(`failure.${attempt.failureCategory}`)}</Field>
+        ) : null}
+      </dl>
+      {rejected.length > 0 ? (
+        <>
+          <h3>{t('attempt.rejectedHeading')}</h3>
+          <ul aria-label={t('attempt.rejectedHeading')}>
+            {rejected.map((r) => (
+              <li key={`${r.reason}-${r.receivedAt}`} className="rejected">
+                {t('attempt.rejected', { reason: t(`rejectedReason.${r.reason}`) })}{' '}
+                <DateTime value={r.receivedAt} />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </section>
   );
 }
 
