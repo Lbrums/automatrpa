@@ -65,7 +65,7 @@ requirements.
 | RNF-011 Versioning | [compatibility](../operations/compatibility.md); [API](api.md), section 1 |
 | RNF-012 Supply chain | [release](../operations/release.md) |
 | RNF-013 Accessibility | [accessibility review](../quality/accessibility-review.md) |
-| RNF-014 Capacity | [operation](operation.md), section 8 |
+| RNF-014 Capacity | [operation](operation.md), section 8; [load test](../quality/load-test.md) |
 | RNF-015 Backup and restore | [backup and restore](../operations/backup-restore.md) |
 | RNF-016 Privacy (LGPD) | [security and privacy](security-privacy.md) |
 | RNF-017 Internationalization | the interface ships pt-BR; these guides are in English (DEC-15) |

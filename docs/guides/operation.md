@@ -87,7 +87,8 @@ Each catalog item lists its known vulnerabilities, imported from the advisory fi
 
 ## 8. Capacity, disk and limits (RNF-014, RF-010, RF-017)
 
-- The default global limit is 1.25 runs per vCPU, up to 20 (DEC-70).
+- The default global limit is 1.25 runs per vCPU, up to 20 (DEC-70). `automatrpa install core --run-limit <n>`
+  sets another limit (DEC-151). The [load test](../quality/load-test.md) gives the measurements.
 - Each run has a disk quota, and so does each agent. The API limits requests per identity (DEC-147).
 - See "Request limits and disk quotas" in
   [`installation-security.md`](../operations/installation-security.md).

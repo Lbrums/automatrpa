@@ -44,6 +44,19 @@ public sealed class CliInstallTests
         Assert.Contains("next: automatrpa setup", output, StringComparison.Ordinal);
     }
 
+    /// <summary>RNF-014 (provisional DEC-151): the administrator sets the run limit at install; the agent takes
+    /// none.</summary>
+    [Fact]
+    public void RNF_014_install_core_passes_the_run_limit_to_the_service()
+    {
+        var (code, _, error) = Cli("install", "core", "--binary", @"C:\Program Files\AutomatRPA\automatrpa-core.exe", "--run-limit", "32");
+        Assert.Equal((0, string.Empty), (code, error));
+        Assert.Contains(server.Steps, s => s.StartsWith("service AutomatRpaCore", StringComparison.Ordinal) && s.EndsWith("--agent-endpoint 0.0.0.0:7443 --run-limit 32", StringComparison.Ordinal));
+
+        Assert.Equal(64, Cli("install", "core", "--binary", @"C:\Program Files\AutomatRPA\automatrpa-core.exe", "--run-limit", "0").Code);
+        Assert.Equal(64, Cli("install", "agent", "--binary", @"C:\Program Files\AutomatRPA\automatrpa-agent.exe", "--slots", "2", "--run-limit", "4").Code);
+    }
+
     [Fact]
     public void DEC_118_installing_the_core_again_keeps_the_vault_key_of_its_data_folder()
     {
