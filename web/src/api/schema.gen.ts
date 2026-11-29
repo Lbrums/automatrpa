@@ -1504,6 +1504,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/session/second-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start enrolling the caller's optional second factor
+         * @description A local person gives the current password and receives a new time-based secret once (RFC 6238: SHA-1,
+         *     30 s, 6 digits), as Base32 and as an `otpauth` URI for the authenticator; it is never shown again. The
+         *     secret is kept in the vault (ADR-012, DEC-144), and it waits for its first code before the login asks for
+         *     it. A second factor already on must be turned off first (409 `auth.second_factor_active`).
+         */
+        post: operations["startSecondFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/session/second-factor/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn the pending second factor on with its first code */
+        post: operations["confirmSecondFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/session/second-factor/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn the caller's second factor off
+         * @description The current password and a code of the moment (only the password while it is still pending).
+         */
+        post: operations["disableSecondFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings": {
         parameters: {
             query?: never;
@@ -1905,6 +1965,28 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/second-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Turn off the second factor of a person who lost it
+         * @description An Administrator turns off a local person's second factor and its secret is deleted from the vault
+         *     (DEC-144); the person may enable a new one after logging in with the password. The caller holds
+         *     users.manage in every environment where the person has a role (403 otherwise). 404 when the person has none.
+         */
+        delete: operations["resetSecondFactor"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2897,6 +2979,11 @@ export interface components {
                 /** @enum {string} */
                 role: "administrator" | "developer" | "approver" | "operator" | "reader" | "auditor";
             }[];
+            /**
+             * @description The state of a local person's second factor (DEC-144); null for a person of the directory.
+             * @enum {string|null}
+             */
+            secondFactor?: "none" | "pending" | "active" | null;
             user: {
                 displayName: string;
                 /** Format: uuid */
@@ -2905,7 +2992,7 @@ export interface components {
             };
         };
         SessionLogin: {
-            /** @description Time-based code when the second factor is on. */
+            /** @description Time-based code when the second factor is on (DEC-144); without it such a login answers 401 auth.second_factor_required. */
             otp?: string;
             /** Format: password */
             password: string;
@@ -6421,6 +6508,128 @@ export interface operations {
             503: components["responses"]["Maintenance"];
         };
     };
+    startSecondFactor: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: password */
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The secret, once. Response carries Cache-Control no-store. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        secret: string;
+                        uri: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    confirmSecondFactor: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    otp: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The second factor is on; every later login asks for a code. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    disableSecondFactor: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    otp?: string;
+                    /** Format: password */
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The second factor is off and its secret deleted from the vault. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
     listSettings: {
         parameters: {
             query?: {
@@ -7283,6 +7492,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["User"];
                 };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    resetSecondFactor: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The second factor is off. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

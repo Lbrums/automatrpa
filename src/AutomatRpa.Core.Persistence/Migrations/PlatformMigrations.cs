@@ -17,6 +17,7 @@ public static class PlatformMigrations
         new(2, "durable local login failure windows", Resource("0002-login-windows.sql")),
         new(3, "artifact locations", Resource("0003-artifact-locations.sql")),
         new(4, "isolated step runs", Resource("0004-isolated-step.sql")),
+        new(5, "second factor", Resource("0005-second-factor.sql")),
     ];
 
     private static string Resource(string name)

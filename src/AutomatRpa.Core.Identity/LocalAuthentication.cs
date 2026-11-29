@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using AutomatRpa.Abstractions.Audit;
+using AutomatRpa.Abstractions.Secrets;
 using AutomatRpa.Core.Persistence;
 using Microsoft.Data.Sqlite;
 
@@ -29,8 +30,10 @@ public sealed class LocalAuthentication
     }
 
     /// <summary>Authenticates a local person, issuing either a browser cookie or a CLI bearer token.
-    /// Passwords and raw credentials never enter audit records or database rows.</summary>
-    public LoginResult Login(string username, ReadOnlySpan<char> password, bool personToken = false)
+    /// Passwords and raw credentials never enter audit records or database rows. A person whose second factor is on
+    /// also gives the code of the moment (<paramref name="code"/>, DEC-144): without it the answer is
+    /// <c>auth.second_factor_required</c>, and a wrong or reused code counts as a failed attempt (CA-019.3).</summary>
+    public LoginResult Login(string username, ReadOnlySpan<char> password, bool personToken = false, string? code = null)
     {
         ArgumentNullException.ThrowIfNull(username);
         // A name that is not a local account goes to the directory, outside the gate (DEC-36, DEC-137). A local
@@ -61,25 +64,35 @@ public sealed class LocalAuthentication
             {
                 if (user is { Kind: "local", Status: "active" } && error != "auth.account_locked")
                 {
-                    Execute("DELETE FROM auth_login_failures WHERE user_id = @id AND (at <= @before OR @reset = 1)",
-                        ("@id", user.Identity.Id), ("@before", (now - policy.FailureWindow).ToUnixTimeMilliseconds()),
-                        ("@reset", user.LockedUntil is not null ? 1 : 0));
-                    Execute("INSERT INTO auth_login_failures (user_id, at) VALUES (@id, @at)",
-                        ("@id", user.Identity.Id), ("@at", now.ToUnixTimeMilliseconds()));
-                    var count = (long)Scalar("SELECT COUNT(*) FROM auth_login_failures WHERE user_id = @id", ("@id", user.Identity.Id))!;
-                    var until = count >= policy.FailureLimit ? (now + policy.Lockout).ToUnixTimeMilliseconds() : (long?)null;
-                    Execute("UPDATE users SET failed_attempts = @count, locked_until = @until WHERE id = @id",
-                        ("@count", count), ("@until", until), ("@id", user.Identity.Id));
-                    if (until is not null)
-                    {
-                        error = "auth.account_locked";
-                        Record(user.Identity, "auth.account.locked", "denied", new { lockedUntil = until });
-                    }
+                    error = Failed(user, now) ?? error;
                 }
 
                 Record(user?.Identity, "auth.login.failed", "denied", new { code = error });
                 tx.Commit();
                 return new(null, null, null, null, error);
+            }
+
+            // The second factor (DEC-144): asked once the password is right; a wrong or reused code is a failure.
+            long? step = null;
+            if (user.SecondFactor == "active")
+            {
+                if (string.IsNullOrEmpty(code))
+                {
+                    Record(user.Identity, "auth.login.failed", "denied", new { code = "auth.second_factor_required" });
+                    tx.Commit();
+                    return new(null, null, null, null, "auth.second_factor_required");
+                }
+
+                step = SecondFactors?.Match(user.Identity.Id, code, now);
+                if (step is null || step <= user.SecondFactorStep)
+                {
+                    var refused = Failed(user, now) ?? "auth.invalid_credentials";
+                    Record(user.Identity, "auth.login.failed", "denied", new { code = refused, secondFactor = true });
+                    tx.Commit();
+                    return new(null, null, null, null, refused);
+                }
+
+                Execute("UPDATE users SET second_factor_step = @step WHERE id = @id", ("@step", step), ("@id", user.Identity.Id));
             }
 
             Execute("UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = @at WHERE id = @id",
@@ -90,10 +103,186 @@ public sealed class LocalAuthentication
                 Execute("UPDATE users SET password_hash = @hash WHERE id = @id", ("@hash", PasswordHasher.Hash(password)), ("@id", user.Identity.Id));
             }
 
-            var result = Issue(user.Identity, now, personToken, new { });
+            var result = Issue(user.Identity, now, personToken, step is null ? new { } : new { secondFactor = true });
             tx.Commit();
             return result;
         }
+    }
+
+    // Counts a failed attempt of an active local account in the open transaction and locks it at the limit
+    // (CA-019.3); returns auth.account_locked when it locked.
+    private string? Failed(UserRow user, DateTimeOffset now)
+    {
+        Execute("DELETE FROM auth_login_failures WHERE user_id = @id AND (at <= @before OR @reset = 1)",
+            ("@id", user.Identity.Id), ("@before", (now - policy.FailureWindow).ToUnixTimeMilliseconds()),
+            ("@reset", user.LockedUntil is not null ? 1 : 0));
+        Execute("INSERT INTO auth_login_failures (user_id, at) VALUES (@id, @at)",
+            ("@id", user.Identity.Id), ("@at", now.ToUnixTimeMilliseconds()));
+        var count = (long)Scalar("SELECT COUNT(*) FROM auth_login_failures WHERE user_id = @id", ("@id", user.Identity.Id))!;
+        var until = count >= policy.FailureLimit ? (now + policy.Lockout).ToUnixTimeMilliseconds() : (long?)null;
+        Execute("UPDATE users SET failed_attempts = @count, locked_until = @until WHERE id = @id",
+            ("@count", count), ("@until", until), ("@id", user.Identity.Id));
+        if (until is null)
+        {
+            return null;
+        }
+
+        Record(user.Identity, "auth.account.locked", "denied", new { lockedUntil = until });
+        return "auth.account_locked";
+    }
+
+    /// <summary>Where the secrets of the second factor are kept and checked (the vault module, DEC-144); without
+    /// it no one enables a second factor, and a person who has one cannot log in (fail closed). The core sets it once
+    /// the vault opens.</summary>
+    public ISecondFactorSecrets? SecondFactors { get; set; }
+
+    /// <summary>The state of the person's second factor: <c>none</c>, <c>pending</c> or <c>active</c>; null for a
+    /// person who is not a local account (the directory has its own).</summary>
+    public string? SecondFactorState(string userId)
+    {
+        lock (PlatformDatabase.Gate(connection))
+        {
+            var user = Find("id = @value", userId);
+            return user is not { Kind: "local" } ? null : user.SecondFactor ?? "none";
+        }
+    }
+
+    /// <summary>Starts the enrollment of the person's second factor (DEC-144): with the current password, a new
+    /// secret replaces any earlier one and waits for its first code. Returns the secret, to show the person once
+    /// (the caller zeroes it), or the stable error code.</summary>
+    public (byte[]? Secret, string? Error) StartSecondFactor(string userId, ReadOnlySpan<char> password)
+    {
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var tx = PlatformDatabase.BeginShared(connection);
+            var user = Find("id = @value", userId);
+            if (user is not { Kind: "local", Status: "active" })
+            {
+                return (null, "auth.local_user_required");
+            }
+
+            if (!PasswordHasher.Verify(user.Hash, password))
+            {
+                return (null, "auth.invalid_credentials");
+            }
+
+            if (user.SecondFactor == "active")
+            {
+                return (null, "auth.second_factor_active");
+            }
+
+            if (SecondFactors is null)
+            {
+                return (null, "auth.second_factor_unavailable");
+            }
+
+            // 160 bits, the length RFC 4226 recommends for HMAC-SHA-1.
+            var secret = RandomNumberGenerator.GetBytes(20);
+            SecondFactors.Store(userId, secret);
+            Execute("UPDATE users SET second_factor_state = 'pending', second_factor_step = NULL, version = version + 1 WHERE id = @id", ("@id", userId));
+            Record(user.Identity, "auth.second_factor.start", "allowed", new { });
+            tx.Commit();
+            return (secret, null);
+        }
+    }
+
+    /// <summary>Turns the pending second factor on with its first code. Returns a stable error code, or null.</summary>
+    public string? ConfirmSecondFactor(string userId, string code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var tx = PlatformDatabase.BeginShared(connection);
+            var user = Find("id = @value", userId);
+            if (user is not { Kind: "local", Status: "active" })
+            {
+                return "auth.local_user_required";
+            }
+
+            if (user.SecondFactor != "pending")
+            {
+                return "auth.second_factor_not_pending";
+            }
+
+            if (SecondFactors?.Match(userId, code, clock.GetUtcNow()) is not { } step)
+            {
+                Record(user.Identity, "auth.second_factor.enable", "denied", new { code = "auth.second_factor_invalid" });
+                tx.Commit();
+                return "auth.second_factor_invalid";
+            }
+
+            Execute("UPDATE users SET second_factor_state = 'active', second_factor_step = @step, version = version + 1 WHERE id = @id",
+                ("@step", step), ("@id", userId));
+            Record(user.Identity, "auth.second_factor.enable", "allowed", new { });
+            tx.Commit();
+            return null;
+        }
+    }
+
+    /// <summary>Turns the person's own second factor off, with the password and a code of the moment (or, while it
+    /// is still pending, the password alone). Returns a stable error code, or null.</summary>
+    public string? DisableSecondFactor(string userId, ReadOnlySpan<char> password, string? code)
+    {
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var tx = PlatformDatabase.BeginShared(connection);
+            var user = Find("id = @value", userId);
+            if (user is not { Kind: "local", Status: "active" })
+            {
+                return "auth.local_user_required";
+            }
+
+            if (!PasswordHasher.Verify(user.Hash, password))
+            {
+                return "auth.invalid_credentials";
+            }
+
+            if (user.SecondFactor is null)
+            {
+                return "auth.second_factor_not_set";
+            }
+
+            var now = clock.GetUtcNow();
+            if (user.SecondFactor == "active"
+                && (string.IsNullOrEmpty(code) || SecondFactors?.Match(userId, code, now) is not { } step || step <= user.SecondFactorStep))
+            {
+                Record(user.Identity, "auth.second_factor.disable", "denied", new { code = "auth.second_factor_invalid" });
+                tx.Commit();
+                return "auth.second_factor_invalid";
+            }
+
+            Execute("UPDATE users SET second_factor_state = NULL, second_factor_step = NULL, version = version + 1 WHERE id = @id", ("@id", userId));
+            Record(user.Identity, "auth.second_factor.disable", "allowed", new { });
+            tx.Commit();
+        }
+
+        // After the commit: a secret left by a failure here opens nothing, since the account no longer asks for it.
+        SecondFactors?.Remove(userId);
+        return null;
+    }
+
+    /// <summary>An administrator turns off the second factor of a person who lost it (DEC-144), with the
+    /// administrator as the actor of the record. False when the person is not a local account with one.</summary>
+    public bool ResetSecondFactor(string userId, AuditActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        lock (PlatformDatabase.Gate(connection))
+        {
+            using var tx = PlatformDatabase.BeginShared(connection);
+            var user = Find("id = @value", userId);
+            if (user is not { Kind: "local", SecondFactor: not null })
+            {
+                return false;
+            }
+
+            Execute("UPDATE users SET second_factor_state = NULL, second_factor_step = NULL, version = version + 1 WHERE id = @id", ("@id", userId));
+            audit.Append(new AuditEntry(actor.Kind, actor.Id, actor.Label, "user.second_factor_reset", "user", user.Identity.Id, user.Identity.Username,
+                null, actor.Source, "allowed", null, "{}"));
+            tx.Commit();
+        }
+
+        SecondFactors?.Remove(userId);
+        return true;
     }
 
     /// <summary>Issues the cookie or the person token of a login that succeeded, with its audit record, in the
@@ -379,10 +568,14 @@ public sealed class LocalAuthentication
 
     private UserRow? Find(string predicate, string value)
     {
-        using var cmd = Command($"SELECT id, username, display_name, kind, status, password_hash, failed_attempts, locked_until FROM users WHERE {predicate}", ("@value", value));
+        using var cmd = Command($"""
+            SELECT id, username, display_name, kind, status, password_hash, failed_attempts, locked_until, second_factor_state, second_factor_step
+            FROM users WHERE {predicate}
+            """, ("@value", value));
         using var row = cmd.ExecuteReader();
         return !row.Read() ? null : new(new(row.GetString(0), row.GetString(1), row.GetString(2)), row.GetString(3), row.GetString(4),
-            row.IsDBNull(5) ? null : row.GetString(5), row.GetInt32(6), row.IsDBNull(7) ? null : row.GetInt64(7));
+            row.IsDBNull(5) ? null : row.GetString(5), row.GetInt32(6), row.IsDBNull(7) ? null : row.GetInt64(7),
+            row.IsDBNull(8) ? null : row.GetString(8), row.IsDBNull(9) ? null : row.GetInt64(9));
     }
 
     private void Record(AuthenticatedUser? user, string action, string result, object detail) => audit.Append(new AuditEntry(
@@ -419,5 +612,6 @@ public sealed class LocalAuthentication
     private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private static bool Equal(string a, string b) => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));
     private static string Csrf(string cookie) => Base64Url(HMACSHA256.HashData(Convert.FromBase64String(cookie.Replace('-', '+').Replace('_', '/') + "="), "automatrpa csrf v1"u8));
-    private sealed record UserRow(AuthenticatedUser Identity, string Kind, string Status, string? Hash, int Failures, long? LockedUntil);
+    private sealed record UserRow(AuthenticatedUser Identity, string Kind, string Status, string? Hash, int Failures, long? LockedUntil,
+        string? SecondFactor, long? SecondFactorStep);
 }

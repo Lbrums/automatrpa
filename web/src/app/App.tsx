@@ -16,6 +16,7 @@ import { installationQuery, queryKeys, sessionQuery, type EnvironmentName } from
 import { Loading, ErrorView } from '../components/common';
 import type { EventSourceFactory } from '../events/eventSource';
 import { I18nProvider, useT } from '../i18n/I18n';
+import { AccountPage } from '../pages/AccountPage';
 import { AttemptLogsPage } from '../pages/AttemptLogsPage';
 import { FlowsPage } from '../pages/FlowsPage';
 import { LoginPage } from '../pages/LoginPage';
@@ -277,7 +278,9 @@ function Layout({ children }: { children: ReactNode }) {
           </ul>
         </nav>
         <EnvironmentPicker />
-        <span className="user">{t('nav.user', { name: session.user.displayName })}</span>
+        <Link href={paths.account()} className="user" aria-current={currentPage('/account')}>
+          {t('nav.user', { name: session.user.displayName })}
+        </Link>
         <Button onPress={() => void logout()}>{t('nav.logout')}</Button>
       </header>
       <main id="main" tabIndex={-1}>
@@ -314,6 +317,8 @@ function Screen() {
       return <CalendarDetailPage key={route.calendarId} calendarId={route.calendarId} />;
     case 'health':
       return <HealthPage />;
+    case 'account':
+      return <AccountPage />;
     case 'flowNotifications':
       return <FlowNotificationsPage key={route.flowId} flowId={route.flowId} />;
     case 'ideFlow':

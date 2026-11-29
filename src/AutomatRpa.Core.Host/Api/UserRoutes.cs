@@ -30,6 +30,10 @@ public sealed record UserRouteServices(SqliteConnection Connection, Func<Install
     /// <summary>How long an <c>Idempotency-Key</c> is kept: at least 24 hours (API specification, section 2.6,
     /// provisional).</summary>
     public TimeSpan IdempotencyLifetime { get; init; } = TimeSpan.FromHours(24);
+
+    /// <summary>The local logins, through which an administrator turns off a person's second factor (DEC-144);
+    /// without it that route answers 404.</summary>
+    public LocalAuthentication? Authentication { get; init; }
 }
 
 /// <summary>The routes of local users and role grants of the public API, the part M3 delivers (RF-019, DEC-37;
@@ -51,6 +55,7 @@ public static class UserRoutes
         ["GET /users"] = Identity.Permissions.UsersManage,
         ["POST /users"] = Identity.Permissions.UsersManage,
         ["GET /users/{userId}"] = Identity.Permissions.UsersManage,
+        ["DELETE /users/{userId}/second-factor"] = Identity.Permissions.UsersManage,
         ["GET /role-grants"] = Identity.Permissions.UsersManage,
         ["POST /role-grants"] = Identity.Permissions.UsersManage,
         ["DELETE /role-grants/{grantId}"] = Identity.Permissions.UsersManage,
@@ -65,6 +70,7 @@ public static class UserRoutes
         api.MapGet("/users", (HttpContext http) => handlers.ListUsers(http));
         api.MapPost("/users", Task<IResult> (HttpContext http) => handlers.CreateUser(http));
         api.MapGet("/users/{userId}", (HttpContext http, string userId) => handlers.GetUser(http, userId));
+        api.MapDelete("/users/{userId}/second-factor", (HttpContext http, string userId) => handlers.ResetSecondFactor(http, userId));
         api.MapGet("/role-grants", (HttpContext http) => handlers.ListGrants(http));
         api.MapPost("/role-grants", Task<IResult> (HttpContext http) => handlers.CreateGrant(http));
         api.MapDelete("/role-grants/{grantId}", (HttpContext http, string grantId) => handlers.DeleteGrant(http, grantId));
@@ -149,6 +155,34 @@ public static class UserRoutes
 
             http.Response.Headers.ETag = ETag(user.Version);
             return Json(UserJson(user));
+        }
+
+        /// <summary>An administrator turns off the second factor of a person who lost it (RF-019, DEC-144); the
+        /// person enables a new one at the next login.</summary>
+        public IResult ResetSecondFactor(HttpContext http, string userId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            if (Managed(caller).Count == 0)
+            {
+                return Denied(http, caller, "user.second_factor_reset", "user", IsId(userId) ? userId : null, null);
+            }
+
+            if (!IsId(userId) || services.Authentication is not { } authentication)
+            {
+                return NotFound(http);
+            }
+
+            // The factor guards every environment of the person, so the caller manages users in each one where the
+            // person holds a role: an administrator of development alone does not open production (CA-019.2).
+            var managed = Managed(caller).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+            if (grants.Of(userId).Any(g => !managed.Contains(g.EnvironmentId)))
+            {
+                return Denied(http, caller, "user.second_factor_reset", "user", userId, null);
+            }
+
+            return authentication.ResetSecondFactor(userId, new AuditActor(caller.Kind, caller.UserId, caller.Username, "api"))
+                ? Results.NoContent()
+                : NotFound(http);
         }
 
         public async Task<IResult> CreateUser(HttpContext http)
