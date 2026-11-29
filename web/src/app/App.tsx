@@ -144,8 +144,20 @@ function Shell() {
   const session = useQuery(sessionQuery(client));
   const t = useT();
 
+  // WCAG 2.2, 2.4.2: each screen has its own title, the text of its heading (the h1 of the main content, or
+  // the element marked data-page-title outside it), which the screen renders once its data arrives.
   useEffect(() => {
-    document.title = t('app.title');
+    const update = () => {
+      const heading = (
+        document.querySelector('[data-page-title]') ?? document.querySelector('main h1')
+      )?.textContent?.trim();
+      const title = heading ? t('app.pageTitle', { page: heading }) : t('app.title');
+      if (document.title !== title) document.title = title;
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
   }, [t]);
 
   // Keep the CSRF token of the session the screen shows (GET /session, api-security.md). The login sets it

@@ -97,10 +97,26 @@ a,
 }
 .app-header nav ul {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
   list-style: none;
   margin: 0;
   padding: 0;
+}
+/* WCAG 2.2, 2.5.8: a target of at least 24 by 24 CSS pixels; 1.4.10: the menu wraps at 320 px. */
+.app-header nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+select,
+input[type='checkbox'],
+input[type='radio'] {
+  min-height: 24px;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  min-width: 24px;
 }
 .app-header [aria-current='page'] {
   font-weight: 700;
