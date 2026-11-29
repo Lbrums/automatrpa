@@ -24,7 +24,10 @@ Last update: 29/11/2026.
   refused with `REFUSAL_REASON_DISK_QUOTA`, the core pauses that agent 30 s) and per run on the core (10 GiB,
   the file refused as too large). Tests in `PublicApiTests.RateLimits.cs`, `AttemptRunnerTests`,
   `StepProcessTests`, `AgentSessionTests` and `AttemptFileOutputTests`. Not run on Windows locally.
-- Next: #149, #148, #151, #152; #150 needs the reference server.
+- Third M8 PR: #149 deprecated routes (CA-017.5, provisional DEC-148): `ApiDeprecation` endpoint metadata adds
+  `Deprecation`, `Sunset` and `Link`, and answers 410 `route.retired` after the sunset date; tested with two
+  test-only routes in `PublicApiTests.Deprecation.cs`.
+- Next: #148, #151, #152; #150 needs the reference server.
 
 ## Previous state (29/11/2026): M7 delivered, next M8
 

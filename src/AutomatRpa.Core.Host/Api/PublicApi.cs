@@ -47,6 +47,9 @@ public sealed record PublicApiContext(string ProductVersion, LocalAuthentication
     /// <summary>The authenticated requests of each person or service account (RF-017, DEC-112, DEC-146); null
     /// limits none.</summary>
     public ApiRateLimit? RequestLimit { get; init; }
+
+    /// <summary>The clock of the deprecated routes' sunset dates (CA-017.5).</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
 }
 
 /// <summary>The authenticated caller of a request: the person, its roles now, and the CSRF token of a browser
@@ -215,6 +218,14 @@ public static partial class PublicApi
             }
 
             var anonymous = http.GetEndpoint()?.Metadata.GetMetadata<AnonymousApiAttribute>() is not null;
+            // A deprecated route says so on every answer, and works until its published date (CA-017.5).
+            if (http.GetEndpoint()?.Metadata.GetMetadata<ApiDeprecation>() is { } deprecation
+                && !ApiDeprecation.Announce(http, deprecation, context.Clock.GetUtcNow()))
+            {
+                await Problem(http, 410, "route.retired", "This route was retired on its published date", null).ConfigureAwait(false);
+                return;
+            }
+
             if (context.Maintenance && !http.Request.Path.Equals(Prefix + "/health/live", StringComparison.Ordinal))
             {
                 http.Response.Headers.RetryAfter = "60";

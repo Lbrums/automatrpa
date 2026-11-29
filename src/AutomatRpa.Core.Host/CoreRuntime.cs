@@ -521,6 +521,7 @@ public sealed class CoreRuntime : IAsyncDisposable
                 Audit = RefusalTrail(connection),
                 LoginLimit = new Api.ApiRateLimit(options.RateLimits.LoginPerMinute, options.RateLimits.MaxTracked, clock),
                 RequestLimit = new Api.ApiRateLimit(options.RateLimits.RequestsPerMinute, options.RateLimits.MaxTracked, clock),
+                Clock = clock,
             };
             api = await Api.PublicApi.StartAsync(options.ApiEndpoint, certificate, context, ApiRoutes ?? ProductRoutes()).ConfigureAwait(false);
             serverCertificates.Add(certificate);

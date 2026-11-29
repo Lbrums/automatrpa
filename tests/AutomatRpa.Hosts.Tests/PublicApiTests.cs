@@ -48,7 +48,8 @@ public sealed partial class PublicApiTests : IAsyncDisposable
         Assert.Empty(leaks);
     }
 
-    private async Task Start(bool maintenance = false, bool setUp = true, ApiRateLimitOptions? limits = null)
+    private async Task Start(bool maintenance = false, bool setUp = true, ApiRateLimitOptions? limits = null,
+        Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder>? routes = null)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the Unix socket is the Linux development transport of the administration channel");
         client?.Dispose();
@@ -68,6 +69,11 @@ public sealed partial class PublicApiTests : IAsyncDisposable
             WebRoot = Path.Combine(directory, "web"),
             RateLimits = limits ?? new(),
         }, cancellation: TestContext.Current.CancellationToken);
+        if (routes is not null)
+        {
+            core.ApiRoutes = routes;
+        }
+
         if (setUp && core.Setup.Current() is null)
         {
             using var output = new StringWriter();
