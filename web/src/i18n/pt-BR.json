@@ -515,5 +515,21 @@
   "ide.newStepType.missing": "Falta no catálogo: {dependency}",
   "ide.newStepType.published": "{name} {version} publicado.",
   "flows.edit": "Editar na IDE",
-  "flows.editLabel": "Editar o fluxo {key} na IDE"
+  "flows.editLabel": "Editar o fluxo {key} na IDE",
+  "account.heading": "Minha conta",
+  "account.secondFactor": "Segundo fator",
+  "account.secondFactorDirectory": "Sua conta vem do diretório; o segundo fator é o do diretório.",
+  "account.secondFactorState.none": "O segundo fator está desligado.",
+  "account.secondFactorState.pending": "Falta confirmar o segundo fator com o primeiro código do aplicativo autenticador.",
+  "account.secondFactorState.active": "O segundo fator está ligado: cada login pede o código do aplicativo autenticador.",
+  "account.secondFactorSecret": "Copie este segredo para o aplicativo autenticador agora. Ele não será mostrado de novo.",
+  "account.secondFactorStart": "Ligar o segundo fator",
+  "account.secondFactorConfirm": "Confirmar",
+  "account.secondFactorDisable": "Desligar o segundo fator",
+  "error.auth.second_factor_invalid": "O código não é o do momento.",
+  "error.auth.second_factor_active": "O segundo fator já está ligado.",
+  "error.auth.second_factor_not_pending": "Não há segundo fator esperando confirmação.",
+  "error.auth.second_factor_not_set": "O segundo fator não está ligado.",
+  "error.auth.second_factor_unavailable": "O cofre não está aberto; tente mais tarde.",
+  "error.auth.local_user_required": "Só uma conta local tem segundo fator aqui."
 }

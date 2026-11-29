@@ -10,6 +10,7 @@
     <EmbeddedResource Include="..\..\docs\architecture\schema\0002-login-windows.sql" LogicalName="AutomatRpa.Core.Persistence.Migrations.0002-login-windows.sql" />
     <EmbeddedResource Include="..\..\docs\architecture\schema\0003-artifact-locations.sql" LogicalName="AutomatRpa.Core.Persistence.Migrations.0003-artifact-locations.sql" />
     <EmbeddedResource Include="..\..\docs\architecture\schema\0004-isolated-step.sql" LogicalName="AutomatRpa.Core.Persistence.Migrations.0004-isolated-step.sql" />
+    <EmbeddedResource Include="..\..\docs\architecture\schema\0005-second-factor.sql" LogicalName="AutomatRpa.Core.Persistence.Migrations.0005-second-factor.sql" />
     <EmbeddedResource Include="..\..\docs\architecture\schema\run-store.sql" LogicalName="AutomatRpa.Core.Persistence.RunStore.run-store.sql" />
     <ProjectReference Include="..\AutomatRpa.Abstractions\AutomatRpa.Abstractions.csproj" />
   </ItemGroup>

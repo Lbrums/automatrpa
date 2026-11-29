@@ -96,18 +96,35 @@ public static class DomainCommands
 
         var password = ReadSecret(input, error, $"password of '{user}'");
         using var client = Client(address, pin, null);
-        using var response = await client.PostAsJsonAsync("tokens", new { username = user, password, name = Environment.MachineName }).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        var response = await client.PostAsJsonAsync("tokens", new { username = user, password, name = Environment.MachineName }).ConfigureAwait(false);
+        try
         {
-            return await Refused(response, error).ConfigureAwait(false);
-        }
+            // A person with a second factor gives the code of the moment, read like the password (DEC-144).
+            // The body is buffered first, so that a refusal of another kind can still be read by Refused.
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized
+                && await ProblemCode(response).ConfigureAwait(false) == "auth.second_factor_required")
+            {
+                var otp = ReadSecret(input, error, "verification code of the authenticator");
+                response.Dispose();
+                response = await client.PostAsJsonAsync("tokens", new { username = user, password, otp, name = Environment.MachineName }).ConfigureAwait(false);
+            }
 
-        var issued = await response.Content.ReadFromJsonAsync<JsonObject>().ConfigureAwait(false);
-        var login = new CliLogin(address, pin, (string)issued!["token"]!, DateTimeOffset.Parse((string)issued["expiresAt"]!, System.Globalization.CultureInfo.InvariantCulture),
-            (string)issued["id"]!);
-        Save(login, profile);
-        output.WriteLine($"logged in to {address} as {user}, until {login.ExpiresAt:yyyy-MM-ddTHH:mm:ssZ}");
-        return Program.Ok;
+            if (!response.IsSuccessStatusCode)
+            {
+                return await Refused(response, error).ConfigureAwait(false);
+            }
+
+            var issued = await response.Content.ReadFromJsonAsync<JsonObject>().ConfigureAwait(false);
+            var login = new CliLogin(address, pin, (string)issued!["token"]!, DateTimeOffset.Parse((string)issued["expiresAt"]!, System.Globalization.CultureInfo.InvariantCulture),
+                (string)issued["id"]!);
+            Save(login, profile);
+            output.WriteLine($"logged in to {address} as {user}, until {login.ExpiresAt:yyyy-MM-ddTHH:mm:ssZ}");
+            return Program.Ok;
+        }
+        finally
+        {
+            response.Dispose();
+        }
     }
 
     private static async Task<int> Logout(TextWriter output, TextWriter error, string? profile)
@@ -281,6 +298,20 @@ public static class DomainCommands
             {
                 text.Append(key.KeyChar);
             }
+        }
+    }
+
+    private static async Task<string?> ProblemCode(HttpResponseMessage response)
+    {
+        await response.Content.LoadIntoBufferAsync().ConfigureAwait(false);
+        try
+        {
+            return JsonNode.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false))?["code"] is JsonValue code
+                && code.TryGetValue<string>(out var text) ? text : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

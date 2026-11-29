@@ -69,8 +69,13 @@ Last update: 28/11/2026.
   acknowledges it (`ConnectionBlocked`, compatible fields of `automatrpa.agent.v1`); the core checks it as
   untrusted input and audits `network.connection_blocked` once per record. Windows behaviour is checked by the
   containment suite in CI only.
-- Next: optional second factor, #138 close.
-- Human actions pending: confirm DEC-120 to DEC-142 and the license reviews of pg8000 and scramp; push the
+- Sixth M7 PR: the optional second factor of local accounts (RF-019, DEC-144 provisional): RFC 6238 codes,
+  the secret in the vault (`second_factor` values, migration 5 for the state and the last step), enrollment
+  and turning off on the "Minha conta" page and the API, the code at the browser and CLI logins (a wrong or
+  reused code counts toward the lockout), the administrator's reset where it manages the person, all audited
+  without the secret or the code.
+- Next: #138 close (M7 report, version 0.5, milestone CI).
+- Human actions pending: confirm DEC-120 to DEC-144 and the license reviews of pg8000 and scramp; push the
   tags `v0.2.0` (`5f1b285`), `v0.3.0` (`d9b5b9f`), `v0.4.0` (`95c6793`); the Windows checks of the M6 report;
   SQL Server and Active Directory against real servers; the CNG promotion key and the slot firewall commands
   on a real Windows Server.

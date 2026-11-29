@@ -308,6 +308,28 @@ test('flows list and logout', async ({ page }) => {
   expect(logout?.csrf).toBe(server.core.csrfToken);
 });
 
+test('RF_019_a_person_turns_the_second_factor_on_with_the_secret_shown_once', async ({ page }) => {
+  await login(page);
+  await page.getByRole('link', { name: /Ana Teste/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Minha conta' })).toBeVisible();
+  await expect(page.getByText('O segundo fator está desligado.')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel('Senha').fill('wrong-password');
+  await page.getByRole('button', { name: 'Ligar o segundo fator' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByLabel('Senha').fill(FAKE_USER.password);
+  await page.getByRole('button', { name: 'Ligar o segundo fator' }).click();
+  await expect(page.getByText('FAKESECRETFAKESECRETFAKESECRET23', { exact: true })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel('Código de verificação').fill('123456');
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByText(/O segundo fator está ligado/)).toBeVisible();
+  // The secret is shown once: it is gone from the screen once confirmed.
+  await expect(page.getByText('FAKESECRETFAKESECRETFAKESECRET23', { exact: true })).toHaveCount(0);
+  const confirm = server.core.requests.find((r) => r.path === '/api/v1/session/second-factor/confirm');
+  expect(confirm?.csrf).toBe(server.core.csrfToken);
+});
+
 test('CA_025_1_a_flow_is_written_validated_created_and_run_in_the_ide_under_the_csp', async ({ page }) => {
   server.core.develop();
   await login(page);

@@ -469,3 +469,13 @@ outro módulo (DEC-131 provisória). A migração 4, [`0004-isolated-step.sql`](
 acrescenta `runs.isolated_node_id`: a etapa que uma execução de gatilho `ide` roda sozinha, nula em todas as
 outras (DEC-132 provisória, CA-025.4). As entradas dessa etapa ficam no armazenamento da execução. As duas
 migrações só acrescentam e preservam os dados existentes.
+
+## Complemento do M7: segundo fator opcional
+
+A migração 5, [`0005-second-factor.sql`](schema/0005-second-factor.sql), acrescenta `users.second_factor_state`
+(`pending` entre o início do cadastro e o primeiro código, `active` depois) e `users.second_factor_step`, o último
+passo do RFC 6238 aceito, que recusa um código usado duas vezes (DEC-144 provisória, RF-019). O segredo não fica
+neste banco: é um valor do módulo do cofre em `vault.db`, de tipo `second_factor`, no escopo `installation` em
+lugar de um ambiente, cifrado pelo envelope da ADR-012. Assim `users.second_factor_secret`, previsto na migração 1
+com formato pendente, fica sempre nulo. Desligar o fator, pela própria pessoa ou pelo administrador, apaga o valor
+do cofre depois do commit. A migração só acrescenta e preserva os dados existentes.

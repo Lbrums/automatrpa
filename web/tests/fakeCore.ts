@@ -76,6 +76,8 @@ function problem(status: number, code: string): FakeResponse {
 export class FakeCore {
   readonly requests: RecordedRequest[] = [];
   readonly csrfToken = 'csrf-fake-token-1';
+  /** The state of the fake person's second factor (DEC-144). */
+  secondFactor: 'none' | 'pending' | 'active' = 'none';
   private sessionId: string | undefined;
   private epoch = 7;
   private sequence = 40;
@@ -697,6 +699,8 @@ export class FakeCore {
       return { status: 204 };
     }
     if (p === '/installation') return { status: 200, body: this.installation };
+    const secondFactor = this.handleSecondFactor(req, p);
+    if (secondFactor) return secondFactor;
     const ide = this.handleIde(req, p);
     if (ide) return ide;
     if (p === '/flows') {
@@ -1033,6 +1037,34 @@ export class FakeCore {
     };
   }
 
+  // The second factor of the fake person: password FAKE_USER.password, code 123456 (DEC-144).
+  private handleSecondFactor(req: FakeRequest, p: string): FakeResponse | null {
+    if (req.method !== 'POST' || !p.startsWith('/session/second-factor')) return null;
+    const body = (req.body ?? {}) as { password?: string; otp?: string };
+    if (p === '/session/second-factor') {
+      if (body.password !== FAKE_USER.password) return problem(403, 'auth.invalid_credentials');
+      this.secondFactor = 'pending';
+      return {
+        status: 200,
+        body: {
+          secret: 'FAKESECRETFAKESECRETFAKESECRET23',
+          uri: 'otpauth://totp/AutomatRPA%3Aana.teste?secret=FAKESECRETFAKESECRETFAKESECRET23&issuer=AutomatRPA',
+        },
+      };
+    }
+    if (p === '/session/second-factor/confirm') {
+      if (body.otp !== '123456') return problem(422, 'auth.second_factor_invalid');
+      this.secondFactor = 'active';
+      return { status: 204 };
+    }
+    if (p === '/session/second-factor/disable') {
+      if (body.password !== FAKE_USER.password) return problem(403, 'auth.invalid_credentials');
+      this.secondFactor = 'none';
+      return { status: 204 };
+    }
+    return null;
+  }
+
   private login(req: FakeRequest): FakeResponse {
     const body = req.body as Partial<S['SessionLogin']> | undefined;
     if (body?.username !== FAKE_USER.username || body.password !== FAKE_USER.password) {
@@ -1052,6 +1084,7 @@ export class FakeCore {
       roles: this.roles,
       csrfToken: this.csrfToken,
       expiresAt: '2026-11-12T18:00:00Z',
+      secondFactor: this.secondFactor,
     };
   }
 }

@@ -118,6 +118,103 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Maintenance' }
 
+  /session/second-factor:
+    post:
+      tags: [Session]
+      operationId: startSecondFactor
+      summary: Start enrolling the caller's optional second factor
+      description: |
+        A local person gives the current password and receives a new time-based secret once (RFC 6238: SHA-1,
+        30 s, 6 digits), as Base32 and as an `otpauth` URI for the authenticator; it is never shown again. The
+        secret is kept in the vault (ADR-012, DEC-144), and it waits for its first code before the login asks for
+        it. A second factor already on must be turned off first (409 `auth.second_factor_active`).
+      x-permission: none
+      x-audit: auth.second_factor.start
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password, writeOnly: true }
+      responses:
+        '200':
+          description: The secret, once. Response carries Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secret, uri]
+                properties:
+                  secret: { type: string, pattern: '^[A-Z2-7]+$' }
+                  uri: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
+  /session/second-factor/confirm:
+    post:
+      tags: [Session]
+      operationId: confirmSecondFactor
+      summary: Turn the pending second factor on with its first code
+      x-permission: none
+      x-audit: auth.second_factor.enable
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [otp]
+              properties:
+                otp: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+      responses:
+        '204': { description: The second factor is on; every later login asks for a code. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
+  /session/second-factor/disable:
+    post:
+      tags: [Session]
+      operationId: disableSecondFactor
+      summary: Turn the caller's second factor off
+      description: The current password and a code of the moment (only the password while it is still pending).
+      x-permission: none
+      x-audit: auth.second_factor.disable
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password, writeOnly: true }
+                otp: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+      responses:
+        '204': { description: The second factor is off and its secret deleted from the vault. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
 
   /flow-versions/{versionId}:
     get:
@@ -445,6 +542,28 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /users/{userId}/second-factor:
+    delete:
+      tags: [Users]
+      operationId: resetSecondFactor
+      summary: Turn off the second factor of a person who lost it
+      description: |
+        An Administrator turns off a local person's second factor and its secret is deleted from the vault
+        (DEC-144); the person may enable a new one after logging in with the password. The caller holds
+        users.manage in every environment where the person has a role (403 otherwise). 404 when the person has none.
+      x-permission: users.manage
+      x-audit: user.second_factor_reset
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204': { description: The second factor is off. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3703,7 +3822,7 @@ components:
       properties:
         username: { type: string }
         password: { type: string, format: password, writeOnly: true }
-        otp: { type: string, description: 'Time-based code when the second factor is on.', writeOnly: true }
+        otp: { type: string, description: 'Time-based code when the second factor is on (DEC-144); without it such a login answers 401 auth.second_factor_required.', writeOnly: true }
 
     Session:
       type: object
@@ -3727,6 +3846,10 @@ components:
               folderId: { type: [string, 'null'], format: uuid }
         csrfToken: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
         expiresAt: { type: string, format: date-time }
+        secondFactor:
+          type: [string, 'null']
+          enum: [none, pending, active, null]
+          description: The state of a local person's second factor (DEC-144); null for a person of the directory.
 
     Installation:
       type: object

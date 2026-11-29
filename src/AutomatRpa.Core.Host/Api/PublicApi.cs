@@ -269,7 +269,11 @@ public static partial class PublicApi
         var api = app.MapGroup(Prefix);
         api.MapGet("/health/live", () => Results.Json(new { status = "live" }, Json)).WithMetadata(new AnonymousApiAttribute());
         api.MapPost("/session", Task<IResult> (HttpContext http) => Login(http, context)).WithMetadata(new AnonymousApiAttribute());
-        api.MapGet("/session", (HttpContext http) => Results.Json(SessionBody(ApiCaller.Of(http)!), Json));
+        api.MapGet("/session", (HttpContext http) =>
+        {
+            var caller = ApiCaller.Of(http)!;
+            return Results.Json(SessionBody(caller, caller.PersonId is { } person ? context.Authentication.SecondFactorState(person) : null), Json);
+        });
         api.MapDelete("/session", (HttpContext http) =>
         {
             if (http.Request.Cookies[CookieName] is { } cookie)
@@ -281,6 +285,9 @@ public static partial class PublicApi
             return Results.NoContent();
         });
         api.MapPost("/session/password", Task<IResult> (HttpContext http) => ChangePassword(http, context));
+        api.MapPost("/session/second-factor", Task<IResult> (HttpContext http) => StartSecondFactor(http, context));
+        api.MapPost("/session/second-factor/confirm", Task<IResult> (HttpContext http) => ConfirmSecondFactor(http, context));
+        api.MapPost("/session/second-factor/disable", Task<IResult> (HttpContext http) => DisableSecondFactor(http, context));
         api.MapPost("/tokens", Task<IResult> (HttpContext http) => IssueToken(http, context)).WithMetadata(new AnonymousApiAttribute());
         api.MapDelete("/tokens/{tokenId}", (HttpContext http, string tokenId) =>
             context.Authentication.RevokePersonToken(ApiCaller.Of(http)!.UserId, tokenId)
@@ -304,7 +311,7 @@ public static partial class PublicApi
 
     private static async Task<IResult> Login(HttpContext http, PublicApiContext context)
     {
-        var (username, password) = await Credentials(http).ConfigureAwait(false);
+        var (username, password, otp) = await Credentials(http).ConfigureAwait(false);
         if (username is null || password is null)
         {
             return ProblemResult(http, 422, "validation.failed", "username and password are required", null);
@@ -314,7 +321,7 @@ public static partial class PublicApi
         LoginResult result;
         try
         {
-            result = context.Authentication.Login(username, chars);
+            result = context.Authentication.Login(username, chars, code: otp);
         }
         finally
         {
@@ -328,6 +335,8 @@ public static partial class PublicApi
                 "auth.account_locked" => ProblemResult(http, 423, "auth.account_locked", "The account is locked", null),
                 // The directory did not answer (CA-019.9): local accounts keep logging in.
                 "auth.directory_unavailable" => ProblemResult(http, 503, "auth.directory_unavailable", "The directory is unavailable", null),
+                // The password was right; the code of the second factor is missing (DEC-144).
+                "auth.second_factor_required" => ProblemResult(http, 401, "auth.second_factor_required", "The code of the second factor is required", null),
                 _ => ProblemResult(http, 401, "auth.invalid_credentials", "Invalid user name or password", null),
             };
         }
@@ -340,7 +349,7 @@ public static partial class PublicApi
     /// <summary><c>POST /tokens</c>: the CLI logs in (API specification, section 2.3; Q-AP.5).</summary>
     private static async Task<IResult> IssueToken(HttpContext http, PublicApiContext context)
     {
-        var (username, password) = await Credentials(http).ConfigureAwait(false);
+        var (username, password, otp) = await Credentials(http).ConfigureAwait(false);
         if (username is null || password is null)
         {
             return ProblemResult(http, 422, "validation.failed", "username and password are required", null);
@@ -350,7 +359,7 @@ public static partial class PublicApi
         LoginResult result;
         try
         {
-            result = context.Authentication.Login(username, chars, personToken: true);
+            result = context.Authentication.Login(username, chars, personToken: true, code: otp);
         }
         finally
         {
@@ -364,6 +373,8 @@ public static partial class PublicApi
                 "auth.account_locked" => ProblemResult(http, 423, "auth.account_locked", "The account is locked", null),
                 // The directory did not answer (CA-019.9): local accounts keep logging in.
                 "auth.directory_unavailable" => ProblemResult(http, 503, "auth.directory_unavailable", "The directory is unavailable", null),
+                // The password was right; the code of the second factor is missing (DEC-144).
+                "auth.second_factor_required" => ProblemResult(http, 401, "auth.second_factor_required", "The code of the second factor is required", null),
                 _ => ProblemResult(http, 401, "auth.invalid_credentials", "Invalid user name or password", null),
             };
         }
@@ -417,7 +428,149 @@ public static partial class PublicApi
         }
     }
 
-    private static async Task<(string? Username, string? Password)> Credentials(HttpContext http)
+    /// <summary><c>POST /session/second-factor</c>: the caller starts enrolling its second factor with its password
+    /// (RF-019, DEC-144). The secret is answered once, as Base32 and as an <c>otpauth</c> URI for the authenticator,
+    /// and is never shown again; it waits for its first code.</summary>
+    private static async Task<IResult> StartSecondFactor(HttpContext http, PublicApiContext context)
+    {
+        var caller = ApiCaller.Of(http)!;
+        var body = await JsonBody(http).ConfigureAwait(false);
+        if (Text(body, "password", PasswordHasher.MaximumLength) is not { } password)
+        {
+            return ProblemResult(http, 422, "validation.failed", "The request is invalid", "password is required");
+        }
+
+        if (caller.PersonId is null)
+        {
+            return ProblemResult(http, 403, "auth.local_user_required", "Only a local user has a second factor here", null);
+        }
+
+        var chars = password.ToCharArray();
+        (byte[]? Secret, string? Error) started;
+        try
+        {
+            started = context.Authentication.StartSecondFactor(caller.UserId, chars);
+        }
+        finally
+        {
+            Array.Clear(chars);
+        }
+
+        if (started.Secret is not { } secret)
+        {
+            return SecondFactorProblem(http, started.Error);
+        }
+
+        try
+        {
+            var encoded = Base32(secret);
+            var label = Uri.EscapeDataString($"AutomatRPA:{caller.Username}");
+            return Results.Json(new
+            {
+                secret = encoded,
+                uri = $"otpauth://totp/{label}?secret={encoded}&issuer=AutomatRPA&algorithm=SHA1&digits=6&period=30",
+            }, Json);
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(secret);
+        }
+    }
+
+    /// <summary><c>POST /session/second-factor/confirm</c>: the first code turns the pending second factor on.</summary>
+    private static async Task<IResult> ConfirmSecondFactor(HttpContext http, PublicApiContext context)
+    {
+        var caller = ApiCaller.Of(http)!;
+        var body = await JsonBody(http).ConfigureAwait(false);
+        if (Text(body, "otp", 16) is not { } code)
+        {
+            return ProblemResult(http, 422, "validation.failed", "The request is invalid", "otp is required");
+        }
+
+        return caller.PersonId is null
+            ? ProblemResult(http, 403, "auth.local_user_required", "Only a local user has a second factor here", null)
+            : context.Authentication.ConfirmSecondFactor(caller.UserId, code) is { } error ? SecondFactorProblem(http, error) : Results.NoContent();
+    }
+
+    /// <summary><c>POST /session/second-factor/disable</c>: the caller turns its second factor off with its
+    /// password and a code of the moment.</summary>
+    private static async Task<IResult> DisableSecondFactor(HttpContext http, PublicApiContext context)
+    {
+        var caller = ApiCaller.Of(http)!;
+        var body = await JsonBody(http).ConfigureAwait(false);
+        if (Text(body, "password", PasswordHasher.MaximumLength) is not { } password)
+        {
+            return ProblemResult(http, 422, "validation.failed", "The request is invalid", "password is required");
+        }
+
+        if (caller.PersonId is null)
+        {
+            return ProblemResult(http, 403, "auth.local_user_required", "Only a local user has a second factor here", null);
+        }
+
+        var chars = password.ToCharArray();
+        try
+        {
+            return context.Authentication.DisableSecondFactor(caller.UserId, chars, Text(body, "otp", 16)) is { } error
+                ? SecondFactorProblem(http, error)
+                : Results.NoContent();
+        }
+        finally
+        {
+            Array.Clear(chars);
+        }
+    }
+
+    private static IResult SecondFactorProblem(HttpContext http, string? error) => error switch
+    {
+        "auth.local_user_required" => ProblemResult(http, 403, error, "Only a local user has a second factor here", null),
+        "auth.invalid_credentials" => ProblemResult(http, 403, error, "The password is wrong", null),
+        "auth.second_factor_invalid" => ProblemResult(http, 422, error, "The code is not the code of the moment", null),
+        "auth.second_factor_unavailable" => ProblemResult(http, 503, error, "The vault is not open", null),
+        _ => ProblemResult(http, 409, error ?? "conflict", "The second factor is not in a state that allows this", null),
+    };
+
+    private static async Task<JsonObject?> JsonBody(HttpContext http)
+    {
+        try
+        {
+            return await JsonNode.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted).ConfigureAwait(false) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? Text(JsonObject? body, string name, int maxLength) =>
+        body?[name] is JsonValue value && value.TryGetValue<string>(out var text) && text.Length is > 0 && text.Length <= maxLength ? text : null;
+
+    // RFC 4648 Base32 without padding, the form of the otpauth URIs.
+    private static string Base32(ReadOnlySpan<byte> data)
+    {
+        const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var output = new System.Text.StringBuilder((data.Length * 8 + 4) / 5);
+        int buffer = 0, bits = 0;
+        foreach (var b in data)
+        {
+            buffer = (buffer << 8) | b;
+            bits += 8;
+            while (bits >= 5)
+            {
+                output.Append(Alphabet[(buffer >> (bits - 5)) & 31]);
+                bits -= 5;
+            }
+        }
+
+        if (bits > 0)
+        {
+            output.Append(Alphabet[(buffer << (5 - bits)) & 31]);
+        }
+
+        return output.ToString();
+    }
+
+    private static async Task<(string? Username, string? Password, string? Otp)> Credentials(HttpContext http)
     {
         JsonObject? body;
         try
@@ -431,9 +584,11 @@ public static partial class PublicApi
 
         var username = body?["username"] is JsonValue u && u.TryGetValue<string>(out var name) ? name : null;
         var password = body?["password"] is JsonValue p && p.TryGetValue<string>(out var text) ? text : null;
+        // The code of the second factor (DEC-144): only its six digits are looked at, anything else is no code.
+        var otp = body?["otp"] is JsonValue o && o.TryGetValue<string>(out var given) && given.Length <= 16 ? given : null;
         return username is null || password is null || username.Length > 64 || password.Length > PasswordHasher.MaximumLength
-            ? (null, null)
-            : (username, password);
+            ? (null, null, null)
+            : (username, password, otp);
     }
 
     private static async Task Continue(HttpContext http, RequestDelegate next, PublicApiContext context)
@@ -486,12 +641,14 @@ public static partial class PublicApi
     private static ApiPrincipal Principal(AuthenticatedCredential credential, PublicApiContext context) => new(
         credential.User.Id, credential.User.Username, credential.User.DisplayName, context.Roles.Of(credential.User.Id), credential.CsrfToken, credential.ExpiresAt);
 
-    private static object SessionBody(ApiPrincipal principal) => new
+    private static object SessionBody(ApiPrincipal principal, string? secondFactor = null) => new
     {
         user = new { id = principal.UserId, username = principal.Username, displayName = principal.DisplayName },
         roles = principal.Roles.Select(r => new { role = r.Role, environment = r.Environment, folderId = r.FolderId }).ToArray(),
         csrfToken = principal.CsrfToken,
         expiresAt = principal.ExpiresAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+        // none, pending or active for a local person; null for a directory person (DEC-144).
+        secondFactor,
     };
 
     /// <summary>An RFC 9457 problem as a result.</summary>
