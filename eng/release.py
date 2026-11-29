@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Release artifacts of AutomatRPA (RNF-012, provisional DEC-150): a reproducible build, an SBOM and a signature.
+
+Commands:
+
+  release.py build --out <new folder> --version <x.y.z>
+      Publishes the core, the agent and the CLI for win-x64 (framework-dependent, as the installer expects) with
+      a deterministic build, packs each into a ZIP whose entries are sorted and carry a fixed time and mode, and
+      writes SHA256SUMS. Two builds of the same commit give the same bytes (the check of `compare`).
+  release.py sbom --out <new file> --version <x.y.z>
+      Writes a CycloneDX 1.5 SBOM of what the release ships: every NuGet package of the product projects, from
+      their packages.lock.json (version and content hash), and every npm package of the web UI that is not a
+      development dependency, from web/package-lock.json (version and integrity). The Python SDK uses the
+      standard library only.
+  release.py compare <folder A> <folder B>
+      Exit 1 when the SHA256SUMS of two builds differ, with the files that differ.
+  release.py sign --dir <release folder> --key <private key file (PEM)>
+      Signs SHA256SUMS with the release key (ECDSA P-256 and SHA-256, through openssl) into SHA256SUMS.sig. The
+      key is read from a file, never from an argument or the environment, and never written anywhere.
+  release.py verify --dir <release folder> --public-key <public key file (PEM)>
+      Checks SHA256SUMS.sig against SHA256SUMS and every file against SHA256SUMS. Exit 0 only when both hold.
+
+The time of every ZIP entry and of the SBOM is SOURCE_DATE_EPOCH when it is set, otherwise the time of the
+commit (git log -1 --format=%ct). Standard library only; `build` needs the .NET SDK of global.json and
+`sign`/`verify` need openssl on the PATH.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# What a release ships: the project, the name of its ZIP.
+HOSTS = [
+    ("src/AutomatRpa.Core.Host/AutomatRpa.Core.Host.csproj", "automatrpa-core"),
+    ("src/AutomatRpa.Agent/AutomatRpa.Agent.csproj", "automatrpa-agent"),
+    ("src/AutomatRpa.Cli/AutomatRpa.Cli.csproj", "automatrpa-cli"),
+]
+RUNTIME = "win-x64"
+SUMS = "SHA256SUMS"
+SIGNATURE = "SHA256SUMS.sig"
+SBOM_NAME = "automatrpa-sbom.cdx.json"
+# A namespace of our own for the SBOM's serial number, derived from its content (uuid5).
+SBOM_NAMESPACE = uuid.UUID("6f0b8f1e-6a52-5d2b-9d6e-6b9b6c1a0f50")
+
+
+def source_date_epoch() -> int:
+    value = os.environ.get("SOURCE_DATE_EPOCH")
+    if value:
+        return int(value)
+    out = subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=ROOT, check=True, capture_output=True, text=True)
+    return int(out.stdout.strip())
+
+
+def zip_time(epoch: int) -> tuple[int, int, int, int, int, int]:
+    # ZIP times start in 1980 and have a two-second resolution.
+    t = time.gmtime(max(epoch, 315532800))
+    return (t.tm_year, t.tm_mon, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec - t.tm_sec % 2)
+
+
+def deterministic_zip(folder: Path, target: Path, epoch: int) -> None:
+    """Every file under folder, sorted by its path with forward slashes, with one time and one mode."""
+    files = sorted((p for p in folder.rglob("*") if p.is_file()), key=lambda p: p.relative_to(folder).as_posix())
+    with zipfile.ZipFile(target, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for path in files:
+            info = zipfile.ZipInfo(path.relative_to(folder).as_posix(), date_time=zip_time(epoch))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | 0o644) << 16
+            archive.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def write_sums(folder: Path) -> None:
+    lines = [f"{sha256(p)}  {p.name}\n" for p in sorted(folder.iterdir(), key=lambda p: p.name) if p.is_file() and p.name not in (SUMS, SIGNATURE)]
+    (folder / SUMS).write_text("".join(lines), encoding="utf-8", newline="\n")
+
+
+def read_sums(folder: Path) -> dict[str, str]:
+    sums: dict[str, str] = {}
+    for line in (folder / SUMS).read_text(encoding="utf-8").splitlines():
+        digest, name = line.split("  ", 1)
+        sums[name] = digest
+    return sums
+
+
+def numeric(version: str) -> str:
+    """The x.y.z of a version such as 1.2.3 or 1.2.3-rc.1: a file version holds numbers only."""
+    core = version.split("-", 1)[0].split("+", 1)[0]
+    parts = core.split(".")
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        raise SystemExit(f"{version} is not a version x.y.z[-label]")
+    return core
+
+
+def build(out: Path, version: str) -> int:
+    numeric(version)
+    out.mkdir(parents=False, exist_ok=False)
+    epoch = source_date_epoch()
+    with tempfile.TemporaryDirectory(prefix="arp-release-") as work:
+        for project, name in HOSTS:
+            publish = Path(work) / name
+            subprocess.run(
+                ["dotnet", "publish", str(ROOT / project), "-c", "Release", "-r", RUNTIME, "--self-contained", "false",
+                 "-o", str(publish), "-p:ContinuousIntegrationBuild=true", "-p:Deterministic=true", # The version goes into the assemblies' file and informational versions only: the package version
+                 # of the projects stays as the lock files have it, so the locked restore holds.
+                 f"-p:InformationalVersion={version}", f"-p:FileVersion={numeric(version)}.0",
+                 # The commit is the source: no machine path or build time in the binaries.
+                 f"-p:SourceRevisionId={commit()}", "-p:IncludeSourceRevisionInInformationalVersion=true", "--nologo"],
+                cwd=ROOT, check=True)
+            deterministic_zip(publish, out / f"{name}-{version}-{RUNTIME}.zip", epoch)
+    sbom(out / SBOM_NAME, version)
+    write_sums(out)
+    print((out / SUMS).read_text(encoding="utf-8"), end="")
+    return 0
+
+
+def commit() -> str:
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def nuget_components() -> dict[str, dict]:
+    components: dict[str, dict] = {}
+    for lock in sorted((ROOT / "src").glob("*/packages.lock.json")):
+        data = json.loads(lock.read_text(encoding="utf-8"))
+        for framework, packages in sorted(data.get("dependencies", {}).items()):
+            for name, info in sorted(packages.items()):
+                if info.get("type") == "Project" or "resolved" not in info:
+                    continue
+                version = info["resolved"]
+                ref = f"pkg:nuget/{name}@{version}"
+                component = components.setdefault(ref, {"type": "library", "bom-ref": ref, "name": name, "version": version, "purl": ref})
+                if "contentHash" in info:
+                    # NuGet's content hash is the SHA-512 of the package, in base64.
+                    component["hashes"] = [{"alg": "SHA-512", "content": base64.b64decode(info["contentHash"]).hex()}]
+    return components
+
+
+def npm_components() -> dict[str, dict]:
+    components: dict[str, dict] = {}
+    lock = ROOT / "web" / "package-lock.json"
+    data = json.loads(lock.read_text(encoding="utf-8"))
+    for key, info in sorted(data.get("packages", {}).items()):
+        if not key or info.get("dev") or info.get("link"):
+            continue
+        name = info.get("name") or key.rsplit("node_modules/", 1)[-1]
+        version = info["version"]
+        ref = f"pkg:npm/{name.replace('@', '%40', 1) if name.startswith('@') else name}@{version}"
+        component = {"type": "library", "bom-ref": ref, "name": name, "version": version, "purl": ref}
+        if info.get("license"):
+            component["licenses"] = [{"expression": info["license"]}]
+        integrity = info.get("integrity", "")
+        if integrity.startswith("sha512-"):
+            component["hashes"] = [{"alg": "SHA-512", "content": base64.b64decode(integrity[7:]).hex()}]
+        components[ref] = component
+    return components
+
+
+def sbom(out: Path, version: str) -> int:
+    components = {**nuget_components(), **npm_components()}
+    body = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.5",
+        "version": 1,
+        "metadata": {
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(source_date_epoch())),
+            "component": {"type": "application", "bom-ref": f"automatrpa@{version}", "name": "AutomatRPA", "version": version,
+                          "licenses": [{"license": {"id": "Apache-2.0"}}]},
+            "properties": [{"name": "automatrpa:commit", "value": commit()}],
+        },
+        "components": [components[k] for k in sorted(components)],
+    }
+    text = json.dumps(body, indent=2, sort_keys=True, ensure_ascii=False)
+    body["serialNumber"] = "urn:uuid:" + str(uuid.uuid5(SBOM_NAMESPACE, text))
+    out.write_text(json.dumps(body, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    print(f"{out}: {len(components)} components")
+    return 0
+
+
+def compare(a: Path, b: Path) -> int:
+    first, second = read_sums(a), read_sums(b)
+    differ = sorted(n for n in set(first) | set(second) if first.get(n) != second.get(n))
+    for name in differ:
+        print(f"differs: {name} ({first.get(name, 'missing')} / {second.get(name, 'missing')})", file=sys.stderr)
+    if not differ:
+        print(f"reproducible: {len(first)} files with the same SHA-256")
+    return 1 if differ else 0
+
+
+def openssl() -> str:
+    found = shutil.which("openssl")
+    if not found:
+        raise SystemExit("openssl is not on the PATH")
+    return found
+
+
+def sign(folder: Path, key: Path) -> int:
+    if not key.is_file():
+        raise SystemExit(f"no release key at {key}: the maintainers keep it (DEC-150)")
+    subprocess.run([openssl(), "dgst", "-sha256", "-sign", str(key), "-out", str(folder / SIGNATURE), str(folder / SUMS)], check=True)
+    print(f"signed: {folder / SIGNATURE}")
+    return 0
+
+
+def verify(folder: Path, public_key: Path) -> int:
+    checked = subprocess.run([openssl(), "dgst", "-sha256", "-verify", str(public_key), "-signature", str(folder / SIGNATURE), str(folder / SUMS)],
+                             capture_output=True, text=True)
+    if checked.returncode != 0:
+        print("the signature of SHA256SUMS does not verify with this key", file=sys.stderr)
+        return 1
+    bad = [name for name, digest in read_sums(folder).items() if not (folder / name).is_file() or sha256(folder / name) != digest]
+    for name in bad:
+        print(f"changed or missing: {name}", file=sys.stderr)
+    if bad:
+        return 1
+    print("verified: the signature and every file")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    b = commands.add_parser("build")
+    b.add_argument("--out", type=Path, required=True)
+    b.add_argument("--version", required=True)
+    s = commands.add_parser("sbom")
+    s.add_argument("--out", type=Path, required=True)
+    s.add_argument("--version", required=True)
+    c = commands.add_parser("compare")
+    c.add_argument("first", type=Path)
+    c.add_argument("second", type=Path)
+    g = commands.add_parser("sign")
+    g.add_argument("--dir", type=Path, required=True)
+    g.add_argument("--key", type=Path, required=True)
+    v = commands.add_parser("verify")
+    v.add_argument("--dir", type=Path, required=True)
+    v.add_argument("--public-key", type=Path, required=True)
+    args = parser.parse_args(argv)
+    if args.command == "build":
+        return build(args.out, args.version)
+    if args.command == "sbom":
+        if args.out.exists():
+            raise SystemExit(f"{args.out} exists: the SBOM goes to a new file")
+        return sbom(args.out, args.version)
+    if args.command == "compare":
+        return compare(args.first, args.second)
+    if args.command == "sign":
+        return sign(args.dir, args.key)
+    return verify(args.dir, args.public_key)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

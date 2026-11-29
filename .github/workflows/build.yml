@@ -248,3 +248,19 @@ jobs:
         run: /tmp/gitleaks dir --no-banner --redact --config .gitleaks.toml .
       - name: OpenAPI lint
         run: npx --yes @redocly/cli@2.3.0 lint docs/api/openapi.yaml
+
+  reproducible:
+    # RNF-012 (provisional DEC-150): two builds of the release artifacts from this commit, in two folders, give the
+    # same bytes; the SBOM comes with them. The web UI is left out here (the release workflow builds it).
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+      - name: Build twice and compare
+        run: |
+          python3 eng/release.py build --out "$RUNNER_TEMP/first" --version 0.0.0-ci
+          git clean -xdfq -e .dotnet
+          python3 eng/release.py build --out "$RUNNER_TEMP/second" --version 0.0.0-ci
+          python3 eng/release.py compare "$RUNNER_TEMP/first" "$RUNNER_TEMP/second"
