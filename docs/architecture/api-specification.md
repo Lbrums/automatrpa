@@ -65,7 +65,7 @@ Formato RFC 9457 (`application/problem+json`), com os campos `type`, `title`, `s
 | 404 | `resource.not_found` |
 | 405 | `catalog.local_only`, `mode.local_only`, `credentials.local_only` (administração local, seção 1) |
 | 409 | `resource.name_taken`, `run.not_cancellable`, `run.not_resumable`, `run.dropped_by_overlap_policy`, `promotion.validation_failed`, `role_grant.exists`, `role_grant.last_administrator`, `step_type.version_exists` (DEC-129, provisório), `flow.activation_requires_promotion` (DEC-138, provisório), `promotion.no_target`, `promotion.not_pending` e `flow.no_previous_version` (DEC-139, provisório), `promotion.no_key` (DEC-140, provisório) |
-| 410 | `run.data_purged` (dados além da retenção, CA-010.5) |
+| 410 | `run.data_purged` (dados além da retenção, CA-010.5), `route.retired` (rota descontinuada depois da data publicada, DEC-148, provisório) |
 | 412 | `concurrency.stale` |
 | 413 | `request.too_large` (corpo de segredo acima de 64 KiB, DEC-138, provisório; pacote de promoção acima de 100 MB, DEC-140, provisório) |
 | 422 | `validation.failed`, `flow.invalid`, `params.invalid` (CA-010.1), `idempotency_key_reused`, `state.value_wrong_type`, `state.value_too_large`, `state.writer_unknown` (RF-028, provisório), `step_type.invalid`, `catalog.dependency_missing` (CA-024.2, DEC-129, provisório), `auth.password_policy` (DEC-138, provisório), `promotion.package_refused` com o código estável da recusa em `errors` (CA-027.2, DEC-140, provisório) |
@@ -84,7 +84,7 @@ Formato RFC 9457 (`application/problem+json`), com os campos `type`, `title`, `s
 ### 2.7 Limites, descontinuação e correlação
 
 - **Limite de taxa** por identidade e limite de fluxos de eventos abertos (RF-017, P1, padrão provisório): 429 com `Retry-After`.
-- **Descontinuação** (CA-017.5): uma rota descontinuada continua funcionando até a data publicada e avisa na resposta, com os cabeçalhos `Deprecation` (RFC 9745) e `Sunset` (RFC 8594) e um `Link` para a documentação.
+- **Descontinuação** (CA-017.5): uma rota descontinuada continua funcionando até a data publicada e avisa na resposta, com os cabeçalhos `Deprecation` (RFC 9745) e `Sunset` (RFC 8594) e um `Link` para a documentação. Depois da data, até uma versão remover a rota, ela responde 410 `route.retired` com os mesmos cabeçalhos (DEC-148, provisório). Na v1 nenhuma rota do produto está descontinuada.
 - **Correlação** (RNF-006): toda resposta traz `X-Correlation-Id`. O cliente pode enviar o próprio.
 
 ### 2.8 Conteúdo não confiável

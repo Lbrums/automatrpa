@@ -94,6 +94,7 @@ body as authentication entry points; this does not create anonymous access to pr
 | 422 | `auth.password_policy` | New password outside provisional policy |
 | 428 | `precondition.required` | Missing required If-Match |
 | 423 | `auth.account_locked` | Login to an account in its lockout interval |
+| 410 | `route.retired` | A deprecated route after its published sunset date (CA-017.5, provisional DEC-148) |
 | 429 | `rate.limited`, `stream.limit` | Request window or connection limit exceeded |
 | 503 | `installation.maintenance` | Core in maintenance mode |
 
