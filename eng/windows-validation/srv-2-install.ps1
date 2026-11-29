@@ -8,55 +8,17 @@ $Fqdn = "$Name.arp.test"
 $Root = "C:\Program Files\AutomatRPA\$Version"
 $Cli = "$Root\cli\AutomatRpa.Cli.exe"
 
-function Invoke-Cli([string[]] $Arguments, [string[]] $Lines = @()) {
-    $info = [Diagnostics.ProcessStartInfo]::new($Cli)
-    $info.Arguments = ($Arguments | ForEach-Object { if ($_ -match '[\s"]') { '"' + $_.Replace('"', '\"') + '"' } else { $_ } }) -join ' '
-    $info.RedirectStandardInput = $true; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
-    $info.UseShellExecute = $false
-    $process = [Diagnostics.Process]::Start($info)
-    foreach ($line in $Lines) { $process.StandardInput.WriteLine($line) }
-    $process.StandardInput.Close()
-    $out = $process.StandardOutput.ReadToEndAsync(); $err = $process.StandardError.ReadToEndAsync()
-    $process.WaitForExit()
-    [pscustomobject]@{ Code = $process.ExitCode; Out = $out.Result.Trim(); Err = $err.Result.Trim() }
-}
-
-function Assert-Cli($Result, [string] $What) {
-    "$What -> exit $($Result.Code)"
-    if ($Result.Out) { $Result.Out }
-    if ($Result.Err) { "stderr: $($Result.Err)" }
-    if ($Result.Code -ne 0) { throw "$What failed" }
-}
+Clear-DnsClientCache
 
 Step 'trust the test domain root'
 Get-DropFile 'pki/arp-root.cer' "$Work\arp-root.cer"
 Import-Certificate -FilePath "$Work\arp-root.cer" -CertStoreLocation Cert:\LocalMachine\Root | Select-Object Subject | Format-List | Out-String
 
 Step "release files $Version"
-$drop = "$Work\drop-$Version"
-New-Item -ItemType Directory -Force -Path $drop | Out-Null
-Get-DropFile "$Version/SHA256SUMS" "$drop\SHA256SUMS"
-foreach ($line in Get-Content "$drop\SHA256SUMS") {
-    $hash, $file = $line -split '  ', 2
-    if ($file -notlike '*.zip') { continue }
-    Get-DropFile "$Version/$file" "$drop\$file"
-    if ((Get-FileHash -Algorithm SHA256 "$drop\$file").Hash.ToLowerInvariant() -ne $hash) { throw "$file does not match SHA256SUMS" }
-    $part = ($file -split '-')[1]
-    Expand-Archive -Force -Path "$drop\$file" -DestinationPath "$Root\$part"
-    "$file ok -> $Root\$part"
-}
+Install-ReleaseFiles $Version $Root
 
 Step 'TLS certificate'
-$ca = New-SelfSignedCertificate -Subject "CN=ARP $Name Test Server CA" -KeyUsage CertSign, CRLSign -TextExtension '2.5.29.19={critical}{text}ca=true' `
-    -KeyAlgorithm ECDSA_nistP256 -CertStoreLocation Cert:\LocalMachine\My -NotAfter (Get-Date).AddDays(30)
-$server = New-SelfSignedCertificate -Subject "CN=$Fqdn" -DnsName $Fqdn, $Name -Signer $ca -KeyAlgorithm ECDSA_nistP256 -KeyExportPolicy Exportable `
-    -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.1' -CertStoreLocation Cert:\LocalMachine\My -NotAfter (Get-Date).AddDays(30)
-Export-Certificate -Cert $ca -FilePath "$Work\server-ca.cer" -Type CERT | Out-Null
-Import-Certificate -FilePath "$Work\server-ca.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-Set-DropFile "pki/$Name-server-ca.cer" "$Work\server-ca.cer"
-$pfxPassword = New-TestPassword
-Export-PfxCertificate -Cert $server -FilePath "$Work\server.pfx" -Password (ConvertTo-SecureString $pfxPassword -AsPlainText -Force) | Out-Null
-"server certificate $($server.Thumbprint) for $Fqdn"
+$pfxPassword = New-ServerPfx $Name $Fqdn "$Work\server.pfx"
 
 Step 'install core'
 Assert-Cli (Invoke-Cli @('install', 'core', '--binary', "$Root\core\AutomatRpa.Core.Host.exe")) 'install core'
@@ -70,6 +32,8 @@ $setup = Invoke-Cli @('setup', '--name', "arp-$Name", '--mode', 'production', '-
     @($secrets.adminPassword, $secrets.recoveryPassphrase, $pfxPassword)
 Assert-Cli $setup 'setup'
 Set-DropFile "secrets/$Name-recovery.key" "$Work\recovery.key"
+# The recovery key leaves the server once (ADR-012): only the private container keeps it.
+Remove-Item "$Work\recovery.key"
 Assert-Cli (Invoke-Cli @('admin', 'status')) 'admin status'
 
 Step 'agent'
