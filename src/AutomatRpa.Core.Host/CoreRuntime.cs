@@ -136,10 +136,25 @@ public sealed class CoreRuntime : IAsyncDisposable
         this.options = options;
         this.clock = clock;
         Directory.CreateDirectory(options.DataDirectory);
+        protectors = new HostProtectorKeys(options.DataDirectory);
+        // A restore staged in maintenance mode replaces the data folder's files before anything opens them (CA-018.4).
+        var restored = InstallationBackups.ApplyPending(options.DataDirectory, protectors, options.Log.WriteLine);
         new Migrator(clock).Migrate(DatabasePath, PlatformMigrations.All);
         adminConnection = Open();
         adminTrail = new AuditTrail(adminConnection, clock);
-        protectors = new HostProtectorKeys(options.DataDirectory);
+        if (restored is not null)
+        {
+            // The record of the restore goes into the restored trail, which the call's own record did not reach.
+            using (var tx = PlatformDatabase.BeginShared(adminConnection))
+            {
+                adminTrail.Append(new AuditEntry("os_user", restored.ActorId, restored.ActorLabel, "admin.restore_backup", null, null, null, null, "cli", "allowed", null,
+                    new System.Text.Json.Nodes.JsonObject { ["backup_id"] = restored.BackupId, ["stage"] = "applied" }.ToJsonString()));
+                tx.Commit();
+            }
+
+            options.Log.WriteLine($"the backup {restored.BackupId} of the installation {restored.InstallationId} is restored into the data folder");
+        }
+
         certificates = options.CertificateStore ?? new CoreCertificateStore(options.DataDirectory);
         var setupConnection = Open();
         Setup = new CoreSetup(options.DataDirectory, setupConnection, new AuditTrail(setupConnection, clock), certificates, protectors, clock);
@@ -161,6 +176,7 @@ public sealed class CoreRuntime : IAsyncDisposable
                 options.Log.WriteLine($"the installation is now in mixed mode with the {added.Name} environment (DEC-134)");
             },
             Log = options.Log.WriteLine,
+            Backups = new InstallationBackups(options.DataDirectory, Setup, protectors, clock, options.ProductVersion),
         };
     }
 

@@ -70,6 +70,23 @@ public sealed class HostProtectorKeys(string dataDirectory) : IProtectorKeys
         return new ProtectorKey(DevelopmentKind, keyName, rsa.ExportSubjectPublicKeyInfo());
     }
 
+    /// <summary>The protector key named <paramref name="keyName"/> when it exists on this server, created
+    /// otherwise: a restore onto the server that made the backup keeps its key (CA-018.4).</summary>
+    public ProtectorKey Ensure(string keyName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(keyName);
+        if (!OperatingSystem.IsWindows())
+        {
+            using var existing = Open(DevelopmentKind, keyName);
+            if (existing is not null)
+            {
+                return new ProtectorKey(DevelopmentKind, keyName, existing.ExportSubjectPublicKeyInfo());
+            }
+        }
+
+        return Create(keyName);
+    }
+
     /// <summary>Deletes a protector key; nothing happens when it does not exist.</summary>
     public void Delete(string kind, string keyName)
     {

@@ -7,7 +7,19 @@ requirements, decisions and criteria stay where `docs/README.md` says.
 
 Last update: 29/11/2026.
 
-## Current state (29/11/2026, latest): M7 delivered, next M8
+## Current state (29/11/2026, latest): M8 in progress
+
+- M8 is GitHub milestone 6, issues #147 to #154. The maintainer answered Q-E6.7 on 29/11/2026: the disk quotas
+  of RF-010 and the rate limit of RF-017 enter the v1 besides RF-029 (DEC-146; issue #153).
+- First M8 PR (branch restarted from `211d5f7`): #147 backup and restore (CA-018.4, provisional DEC-145):
+  `automatrpa backup create --out` and `backup restore --from --recovery-key [--replace]` over the admin
+  channel (`CreateBackup`, `RestoreBackup`), the sealed manifest, the restore staged in maintenance mode and
+  applied at the next start, `docs/operations/backup-restore.md` with RPO and RTO; tests
+  `BackupRestoreTests` (Linux) and the vault's recovered-key and seal tests. Not yet: a restore between two
+  Windows Servers.
+- Next: #153 (quotas and rate limit), #149, #148, #151, #152; #150 needs the reference server.
+
+## Previous state (29/11/2026): M7 delivered, next M8
 
 - M7 closed by the close PR with `docs/plan/m7-report.md` and M7 in `eng/milestones.json` (milestone CI on the
   close PR's head, base `95c6793`). Code of the milestone: PRs #139 to #145. Next: M8, operation and the v1

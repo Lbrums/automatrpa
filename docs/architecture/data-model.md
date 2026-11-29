@@ -247,7 +247,7 @@ Para o expurgo a ordem se inverte: o estado "apagado" é confirmado antes de o d
 
 O backup de cada arquivo SQLite usa a API de backup online. **A ordem importa: primeiro `platform.db`, depois os demais armazenamentos.** Como o dado é gravado antes do estado (D3), todo o que o banco da plataforma referencia no instante do backup já existe nos armazenamentos copiados depois. O contrário (copiar uma execução e depois o banco) poderia deixar linhas sem dados.
 
-Depois de uma restauração, a partida reconcilia: diretórios sem linha são removidos, linhas sem diretório seguem a última linha da tabela acima, e as tentativas vivas no instante do backup viram `interrupted` na reconciliação com os agentes (RF-009). O backup é inútil sem a chave mestra do cofre (RF-011).
+Depois de uma restauração, a partida reconcilia: diretórios sem linha são removidos, linhas sem diretório seguem a última linha da tabela acima, e as tentativas vivas no instante do backup viram `interrupted` na reconciliação com os agentes (RF-009). O backup é inútil sem a chave mestra do cofre (RF-011). O formato do arquivo, o selo do manifesto e a restauração em modo de manutenção estão na DEC-145 e em `docs/operations/backup-restore.md` (M8).
 
 ### 8.4 Migrações (RNF-010)
 

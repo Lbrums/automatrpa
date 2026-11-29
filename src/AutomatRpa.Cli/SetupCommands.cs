@@ -166,7 +166,7 @@ public static class SetupCommands
     }
 
     /// <summary>Reads secrets without echo from the terminal, or one per line from a redirected input.</summary>
-    private sealed class SecretReader(TextReader input, TextWriter prompt)
+    internal sealed class SecretReader(TextReader input, TextWriter prompt)
     {
         private readonly bool terminal = ReferenceEquals(input, Console.In) && !Console.IsInputRedirected;
 

@@ -44,7 +44,7 @@ public static class AdminCommands
           automatrpa promotion self-approval [--allow | --refuse]
           automatrpa directory show | clear
           automatrpa directory set --host <domain controller>... [--port 636] --base-dn <DN> --domain <UPN suffix>
-        """ + "\n" + SetupCommands.Help + CatalogCommands.Help + PromotionCommands.Help + """
+        """ + "\n" + SetupCommands.Help + BackupCommands.Help + CatalogCommands.Help + PromotionCommands.Help + """
           (on Windows: [--admin-pipe <name>] [--core-service <name>], an elevated terminal;
            on Linux, for development: [--admin-socket <path>])
         """;
@@ -115,7 +115,7 @@ public static class AdminCommands
             ["directory", "clear"] => client => Directory(client, new DirectorySettings(), output),
             ["directory", "set", .. var options] when DirectoryOptions(options) is { } settings => client => Directory(client, settings, output),
             ["mode", "set", "--admin", var administrator, var mode] => client => ChangeMode(client, mode, administrator, output),
-            var other => SetupCommands.TryParse(other, input, output, error) ?? CatalogCommands.TryParse(other, output, error)
+            var other => SetupCommands.TryParse(other, input, output, error) ?? BackupCommands.TryParse(other, input, output, error) ?? CatalogCommands.TryParse(other, output, error)
                 ?? PromotionCommands.TryParse(other, service, output, error),
         };
         if (command is null)

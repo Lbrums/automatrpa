@@ -41,6 +41,7 @@ public static class AuditEvents
     public static IReadOnlyDictionary<string, string> AdministrationTypes { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["admin.rotate_master_key"] = "vault_keys",
+        ["admin.restore_backup"] = "vault_keys",
         ["admin.change_mode"] = "mode",
         ["admin.approve_catalog_packages"] = "library_catalog",
         ["admin.remove_catalog_entry"] = "library_catalog",
