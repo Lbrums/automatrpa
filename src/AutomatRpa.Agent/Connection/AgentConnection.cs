@@ -344,9 +344,11 @@ public sealed class AgentConnection(AgentConnectionOptions options, IAgentWork w
                     }
                 }
             }
-            catch (OperationCanceledException) when (ended.IsCancellationRequested && !cancellation.IsCancellationRequested)
+            catch (Exception e) when (e is OperationCanceledException or RpcException { StatusCode: StatusCode.Cancelled }
+                && ended.IsCancellationRequested && !cancellation.IsCancellationRequested)
             {
-                // Only the worker ends the read this way, when it failed: awaiting it below throws its exception.
+                // Only the worker ends the read this way, when it failed: awaiting it below throws its exception. The
+                // read of a cancelled call fails with the Cancelled status of gRPC, not with the worker's error.
             }
 
             queue.Writer.TryComplete();

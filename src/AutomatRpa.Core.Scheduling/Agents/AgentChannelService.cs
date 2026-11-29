@@ -78,9 +78,6 @@ public sealed class AgentChannelService(
 
                 await queue.Writer.WriteAsync(message, stream.Ended.Token).ConfigureAwait(false);
             }
-
-            queue.Writer.TryComplete();
-            await worker.ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -92,40 +89,40 @@ public sealed class AgentChannelService(
         }
         finally
         {
+            // The worker handles what was read before the end, then ends the stream; a failure of its own is
+            // the call's failure.
             queue.Writer.TryComplete();
-            await stream.EndAsync().ConfigureAwait(false);
-            await worker.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            streams.TryRemove(new KeyValuePair<string, Stream>(session.AgentId, stream));
-            hub.Close(session);
-            stream.Dispose();
+            try
+            {
+                await worker.ConfigureAwait(false);
+            }
+            finally
+            {
+                streams.TryRemove(new KeyValuePair<string, Stream>(session.AgentId, stream));
+                hub.Close(session);
+                stream.Dispose();
+            }
         }
     }
 
     /// <summary>How many messages of an agent may wait to be handled; a full queue pauses the read.</summary>
     private const int WorkQueueLength = 1024;
 
-    /// <summary>Handles the agent's messages in the order they came and writes the answers. A failed write ends the
-    /// stream.</summary>
+    /// <summary>Handles the agent's messages in the order they came and writes the answers. However it stops (the
+    /// read ended, the session closed, a write or a handler failed), it ends the stream, so the read stops too.</summary>
     private async Task HandleAsync(ChannelReader<AgentMessage> queue, AgentSession session, Stream stream)
     {
         await Task.Yield();
         try
         {
-            while (await queue.WaitToReadAsync(stream.Ended.Token).ConfigureAwait(false))
+            while (session.IsOpen && await queue.WaitToReadAsync(stream.Ended.Token).ConfigureAwait(false))
             {
                 while (session.IsOpen && queue.TryRead(out var message))
                 {
                     if (!await stream.TrySendAsync(hub.Receive(session, message)).ConfigureAwait(false))
                     {
-                        await stream.EndAsync().ConfigureAwait(false);
                         return;
                     }
-                }
-
-                if (!session.IsOpen)
-                {
-                    await stream.EndAsync().ConfigureAwait(false);
-                    return;
                 }
             }
         }
@@ -133,10 +130,9 @@ public sealed class AgentChannelService(
         {
             // The stream ended.
         }
-        catch
+        finally
         {
             await stream.EndAsync().ConfigureAwait(false);
-            throw;
         }
     }
 
