@@ -58,6 +58,9 @@ public static class AgentAdminCommands
              slot rule of the Windows Firewall; host names are resolved now, so apply again when their addresses change)
           automatrpa agent enroll --core <https://host:port> --name <agent name>
             (the one-time enrollment code is read from the standard input; the agent service enrolls itself)
+          automatrpa agent drain start [--wait-min <n>] | stop | status
+            (new dispatches are refused while the agent drains, its attempts go on to their results; --wait-min waits
+             until none is left, and ends the drain if the time runs out; a restarted agent takes work again)
           (the agent's channel; on Windows: [--agent-pipe <name>] [--agent-service <name>], an elevated terminal;
            on Linux, for development: [--agent-socket <path>])
         """;
@@ -68,7 +71,7 @@ public static class AgentAdminCommands
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
-        if (args is not ["slot", ..] and not ["agent", "enroll", ..])
+        if (args is not ["slot", ..] and not ["agent", "enroll" or "drain", ..])
         {
             return null;
         }
@@ -105,6 +108,11 @@ public static class AgentAdminCommands
             ["slot", "rotate-password", var slot] when !slot.StartsWith("--", StringComparison.Ordinal) && services is not null =>
                 client => Rotate(client, slot, services, output, error),
             ["slot", "firewall", "show"] => client => ShowFirewall(client, services, output),
+            ["agent", "drain", "start"] => client => Drain(client, true, null, output, error),
+            ["agent", "drain", "start", "--wait-min", var minutes] when uint.TryParse(minutes, NumberStyles.None, CultureInfo.InvariantCulture, out var wait)
+                && wait is > 0 and <= 24 * 60 => client => Drain(client, true, DrainMinute * wait, output, error),
+            ["agent", "drain", "stop"] => client => Drain(client, false, null, output, error),
+            ["agent", "drain", "status"] => client => DrainStatus(client, output),
             ["slot", "firewall", "apply"] when services?.ApplyFirewall is not null => client => ApplyFirewall(client, services, output, error),
             _ => null,
         };
@@ -187,6 +195,57 @@ public static class AgentAdminCommands
 
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"caller: {status.Caller.User} ({status.Caller.Sid}), logon {status.Caller.Logon}, process {status.Caller.ProcessId}"));
+        return Program.Ok;
+    }
+
+    /// <summary>How often <c>agent drain start --wait-min</c> asks the agent how many attempts it still holds.</summary>
+    public static TimeSpan DrainPoll { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>One minute of <c>--wait-min</c>; the tests shorten it.</summary>
+    public static TimeSpan DrainMinute { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>The agent's local drain (RNF-010, provisional DEC-149). With <paramref name="wait"/>, waits until
+    /// the agent holds no attempt; when the time runs out the drain ends, so the agent takes work again, and the
+    /// command fails.</summary>
+    private static async Task<int> Drain(AgentAdmin.AgentAdminClient client, bool draining, TimeSpan? wait, TextWriter output, TextWriter error)
+    {
+        var state = await client.SetDrainingAsync(new SetDrainingRequest { Draining = draining }, Deadline()).ConfigureAwait(false);
+        if (!draining)
+        {
+            output.WriteLine("drain ended: the agent takes new dispatches");
+            return Program.Ok;
+        }
+
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"draining: {state.InFlight} attempt(s) in flight"));
+        if (wait is null)
+        {
+            return Program.Ok;
+        }
+
+        var until = DateTime.UtcNow + wait.Value;
+        while (state.InFlight > 0)
+        {
+            if (DateTime.UtcNow >= until)
+            {
+                await client.SetDrainingAsync(new SetDrainingRequest { Draining = false }, Deadline()).ConfigureAwait(false);
+                error.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"the agent still holds {state.InFlight} attempt(s) after the wait: the drain ended and the agent takes work again"));
+                return AdminCommands.Failed;
+            }
+
+            await Task.Delay(DrainPoll).ConfigureAwait(false);
+            state = (await client.GetAgentStatusAsync(new GetAgentStatusRequest(), Deadline()).ConfigureAwait(false)).Drain ?? new DrainState();
+        }
+
+        output.WriteLine("drained: no attempt left on the agent");
+        return Program.Ok;
+    }
+
+    private static async Task<int> DrainStatus(AgentAdmin.AgentAdminClient client, TextWriter output)
+    {
+        var drain = (await client.GetAgentStatusAsync(new GetAgentStatusRequest(), Deadline()).ConfigureAwait(false)).Drain ?? new DrainState();
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"{(drain.Draining ? "draining" : "not draining")}: {drain.InFlight} attempt(s) in flight"));
         return Program.Ok;
     }
 

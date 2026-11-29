@@ -174,3 +174,8 @@ field automatrpa.admin.v1.RestoreUpload.chunk = 2 : bytes oneof part
 field automatrpa.admin.v1.RestoreUpload.header = 1 : automatrpa.admin.v1.RestoreHeader oneof part
 rpc automatrpa.admin.v1.LocalAdmin.CreateBackup (automatrpa.admin.v1.CreateBackupRequest) returns (stream automatrpa.admin.v1.BackupPart)
 rpc automatrpa.admin.v1.LocalAdmin.RestoreBackup (stream automatrpa.admin.v1.RestoreUpload) returns (automatrpa.admin.v1.RestoreBackupResponse)
+field automatrpa.admin.v1.AgentStatus.drain = 4 : automatrpa.admin.v1.DrainState
+field automatrpa.admin.v1.DrainState.draining = 1 : bool
+field automatrpa.admin.v1.DrainState.in_flight = 2 : uint32
+field automatrpa.admin.v1.SetDrainingRequest.draining = 1 : bool
+rpc automatrpa.admin.v1.AgentAdmin.SetDraining (automatrpa.admin.v1.SetDrainingRequest) returns (automatrpa.admin.v1.DrainState)

@@ -61,6 +61,13 @@ public interface IServerInstaller
     /// <summary>Removes the slot account.</summary>
     void RemoveSlot(string name);
 
+    /// <summary>Stops the service and points it at <paramref name="executable"/>, keeping its arguments, account
+    /// and settings (RNF-010, provisional DEC-149). The service is not started.</summary>
+    void ReplaceBinary(string name, string executable);
+
+    /// <summary>The local ports of the inbound rule, or null when it does not exist.</summary>
+    IReadOnlyCollection<int>? InboundPorts(string ruleName);
+
     /// <summary>Hands the slot's password to the agent and sets it on the account (DEC-97): the rotation of
     /// <c>automatrpa slot rotate-password</c>, which also creates the agent's copy.</summary>
     int RotateSlotPassword(string slot, TextWriter output, TextWriter errors);
@@ -337,7 +344,7 @@ public static class InstallCommands
     }
 
     /// <summary>The installer on Windows: the platform module, and the slot rotation of the agent's CLI.</summary>
-    private sealed class WindowsServerInstaller : IServerInstaller
+    internal sealed class WindowsServerInstaller : IServerInstaller
     {
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
@@ -441,6 +448,19 @@ public static class InstallCommands
                 ServiceInstaller.Uninstall(name, Timeout);
             }
         }
+
+        public void ReplaceBinary(string name, string executable)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                ServiceInstaller.ReplaceBinary(name, executable, Timeout);
+            }
+        }
+
+        public IReadOnlyCollection<int>? InboundPorts(string ruleName) =>
+            OperatingSystem.IsWindows() && InboundFirewall.Ports(ruleName) is { } ports
+                ? [.. ports.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(p => int.Parse(p, CultureInfo.InvariantCulture))]
+                : null;
 
         public void RemoveInbound(string ruleName)
         {

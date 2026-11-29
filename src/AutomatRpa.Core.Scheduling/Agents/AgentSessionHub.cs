@@ -30,9 +30,10 @@ public sealed record AgentSessionOptions
     /// with no minimum by default.</summary>
     public Version? MinimumAgentVersion { get; init; }
 
-    /// <summary>How long an agent that refused a dispatch for its disk quota gets no new step (RF-010, provisional
-    /// DEC-147), default 30 s: the step waits for it or goes to another agent, instead of a refusal each pass.</summary>
-    public TimeSpan DiskRefusalPause { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>How long an agent that refused a dispatch for its disk quota (RF-010, provisional DEC-147) or its
+    /// local drain (RNF-010, provisional DEC-149) gets no new step, default 30 s: the step waits for it or goes to
+    /// another agent, instead of a refusal each pass.</summary>
+    public TimeSpan RefusalPause { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>Size limits sent in the Welcome (Q-AG.1, DEC-88).</summary>
     public Limits Limits { get; init; } = new()
@@ -83,12 +84,12 @@ public sealed class AgentSession
     /// Read from <c>agents.draining</c> at each <see cref="AgentSessionHub.OpenSessions"/>.</summary>
     public bool Draining { get; internal set; }
 
-    /// <summary>The agent refused a dispatch for its disk quota and gets no new step until
-    /// <see cref="AgentSessionOptions.DiskRefusalPause"/> passes (RF-010, provisional DEC-147). Set at each
-    /// <see cref="AgentSessionHub.OpenSessions"/>.</summary>
-    public bool DiskFull { get; internal set; }
+    /// <summary>The agent refused a dispatch for its disk quota (RF-010, provisional DEC-147) or because it drains
+    /// for an update (RNF-010, provisional DEC-149), and gets no new step until
+    /// <see cref="AgentSessionOptions.RefusalPause"/> passes. Set at each <see cref="AgentSessionHub.OpenSessions"/>.</summary>
+    public bool Paused { get; internal set; }
 
-    internal DateTimeOffset DiskFullUntil { get; set; }
+    internal DateTimeOffset PausedUntil { get; set; }
 
     internal DateTimeOffset LastHeartbeat { get; set; }
 }
@@ -278,12 +279,18 @@ public sealed partial class AgentSessionHub
                 case AgentMessage.BodyOneofCase.Result:
                     return [Result(session, message.Result)];
                 case AgentMessage.BodyOneofCase.Refused:
-                    if (message.Refused.Reason == RefusalReason.DiskQuota)
+                    var cause = message.Refused.Reason switch
                     {
-                        session.DiskFullUntil = clock.GetUtcNow() + options.DiskRefusalPause;
+                        RefusalReason.DiskQuota => "agent_disk_quota",
+                        RefusalReason.Draining => "agent_draining",
+                        _ => "dispatch_refused",
+                    };
+                    if (cause != "dispatch_refused")
+                    {
+                        session.PausedUntil = clock.GetUtcNow() + options.RefusalPause;
                     }
 
-                    attempts.Refused(session.AgentId, Key(message.Refused.Attempt), message.Refused.Reason == RefusalReason.DiskQuota ? "agent_disk_quota" : "dispatch_refused");
+                    attempts.Refused(session.AgentId, Key(message.Refused.Attempt), cause);
                     return [];
                 case AgentMessage.BodyOneofCase.AdminAudit:
                     return AdminAudit(session, message.AdminAudit);
@@ -366,7 +373,7 @@ public sealed partial class AgentSessionHub
             foreach (var session in open)
             {
                 session.Draining = draining.Contains(session.AgentId);
-                session.DiskFull = session.DiskFullUntil > now;
+                session.Paused = session.PausedUntil > now;
             }
 
             return [.. open.Select(s => (s, attempts.Live(s.AgentId).Count))];

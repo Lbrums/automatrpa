@@ -366,20 +366,22 @@ public class AgentSessionTests
         Assert.Equal("running", AttemptState(db, running));
     }
 
-    [Fact]
-    public void RF_010_an_agent_that_refuses_for_its_disk_quota_gets_no_new_step_for_a_while()
+    [Theory]
+    [InlineData(RefusalReason.DiskQuota, "agent_disk_quota")]
+    [InlineData(RefusalReason.Draining, "agent_draining")]
+    public void RF_010_an_agent_that_refuses_for_its_disk_quota_or_its_drain_gets_no_new_step_for_a_while(RefusalReason reason, string cause)
     {
         using var db = new SessionDatabase();
         var session = db.Connect();
         var attempt = db.Hub.Dispatch(session, db.NewStepRun(), new DispatchMessage()).Dispatch.Attempt;
 
-        db.Hub.Receive(session, new AgentMessage { Refused = new DispatchRefused { Attempt = attempt, Reason = RefusalReason.DiskQuota } });
+        db.Hub.Receive(session, new AgentMessage { Refused = new DispatchRefused { Attempt = attempt, Reason = reason } });
 
         Assert.Equal(("refused", "pending"), (AttemptState(db, attempt), StepState(db, attempt)));
-        Assert.Equal("agent_disk_quota", db.Scalar($"SELECT cause FROM state_transitions WHERE entity_id = '{attempt.AttemptId}' AND to_state = 'refused'"));
-        Assert.True(Assert.Single(db.Hub.OpenSessions()).Session.DiskFull);
-        db.Clock.Now += new AgentSessionOptions().DiskRefusalPause;
-        Assert.False(Assert.Single(db.Hub.OpenSessions()).Session.DiskFull);
+        Assert.Equal(cause, db.Scalar($"SELECT cause FROM state_transitions WHERE entity_id = '{attempt.AttemptId}' AND to_state = 'refused'"));
+        Assert.True(Assert.Single(db.Hub.OpenSessions()).Session.Paused);
+        db.Clock.Now += new AgentSessionOptions().RefusalPause;
+        Assert.False(Assert.Single(db.Hub.OpenSessions()).Session.Paused);
     }
 
     [Fact]

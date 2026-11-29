@@ -28,7 +28,7 @@ public static class Program
         usage:
           automatrpa --version
           automatrpa validate [--catalog <folder of step-type manifests>] [--format text|json] <file.flow.yaml>...
-        """ + "\n" + DomainCommands.Help + FlowRunCommands.Help + StepTypeCommands.Help + InstallCommands.Help + AdminCommands.Help + AgentAdminCommands.Help;
+        """ + "\n" + DomainCommands.Help + FlowRunCommands.Help + StepTypeCommands.Help + InstallCommands.Help + UpdateCommands.Help + AdminCommands.Help + AgentAdminCommands.Help;
 
     /// <summary>Runs the program and returns the process exit code.</summary>
     public static int Main(string[] args)
@@ -71,7 +71,7 @@ public static class Program
             case ["validate", .. var rest]:
                 return Validate(rest, output, error);
             default:
-                var code = InstallCommands.TryRun(args, output, error) ?? FlowRunCommands.TryRun(args, output, error) ?? StepTypeCommands.TryRun(args, output, error) ?? DomainCommands.TryRun(args, input, output, error) ?? AgentAdminCommands.TryRun(args, output, error, input: input) ?? AdminCommands.TryRun(args, input, output, error, null) ?? Usage;
+                var code = InstallCommands.TryRun(args, output, error) ?? UpdateCommands.TryRun(args, input, output, error) ?? FlowRunCommands.TryRun(args, output, error) ?? StepTypeCommands.TryRun(args, output, error) ?? DomainCommands.TryRun(args, input, output, error) ?? AgentAdminCommands.TryRun(args, output, error, input: input) ?? AdminCommands.TryRun(args, input, output, error, null) ?? Usage;
                 if (code == Usage)
                 {
                     error.WriteLine(Help);

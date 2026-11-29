@@ -27,7 +27,13 @@ Last update: 29/11/2026.
 - Third M8 PR: #149 deprecated routes (CA-017.5, provisional DEC-148): `ApiDeprecation` endpoint metadata adds
   `Deprecation`, `Sunset` and `Link`, and answers 410 `route.retired` after the sunset date; tested with two
   test-only routes in `PublicApiTests.Deprecation.cs`.
-- Next: #148, #151, #152; #150 needs the reference server.
+- #153 merged as PR #156 (`5a5ef7b`), CI green. #149 open as PR #157.
+- Fourth M8 PR: #148 update with drain (provisional DEC-149): `automatrpa update core --binary --backup-out`
+  (backup first, swap the service binary and the inbound rule, migrate on start) and `update agent --binary
+  [--drain-wait-min]` (local drain through the agent channel's new `SetDraining`, `REFUSAL_REASON_DRAINING`,
+  the core pauses that agent 30 s); test `CoreRestartTests.RNF_010_an_update_with_runs_in_progress_ends_without_loss_or_duplication`.
+  The Windows service swap (`ServiceInstaller.ReplaceBinary`) runs only on the Windows CI, not tested there yet.
+- Next: #151, #152; #150 needs the reference server.
 
 ## Previous state (29/11/2026): M7 delivered, next M8
 

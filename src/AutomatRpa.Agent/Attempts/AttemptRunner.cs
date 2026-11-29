@@ -65,9 +65,11 @@ public interface IStepLauncher
 /// keeps none.</param>
 /// <param name="disk">The agent's disk quota (RF-010, DEC-147): a dispatch is refused while it is reached; null
 /// checks none.</param>
+/// <param name="drain">The agent's local drain (RNF-010, DEC-149): a dispatch is refused while it lasts; null drains
+/// never.</param>
 public sealed class AttemptRunner(
     IStepLauncher launcher, AgentStateStore store, uint slots, TimeProvider clock, Func<string, string?>? readiness = null, IAttemptFileUploader? uploader = null,
-    NetworkAllowlistCache? network = null, AgentDiskQuota? disk = null) : IAgentWork
+    NetworkAllowlistCache? network = null, AgentDiskQuota? disk = null, AgentDrain? drain = null) : IAgentWork
 {
     private readonly ConcurrentDictionary<string, Running> running = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> delivering = new(StringComparer.Ordinal);
@@ -130,6 +132,7 @@ public sealed class AttemptRunner(
         }
 
         var refusal = !leaseValid ? (RefusalReason.LeaseExpired, "the lease expired")
+            : drain is { Draining: true } ? (RefusalReason.Draining, "the agent is draining for an update")
             : running.Count >= slots ? (RefusalReason.NoFreeSlot, "every slot is busy")
             : disk?.Refusal() is { } full ? (RefusalReason.DiskQuota, full)
             : readiness?.Invoke(dispatch.NetworkAllowlist?.Digest ?? string.Empty) is { } notReady ? (RefusalReason.StartFailed, notReady)
