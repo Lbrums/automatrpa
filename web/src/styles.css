@@ -497,3 +497,31 @@ button {
   background: var(--warn-bg);
   color: var(--warn);
 }
+
+/* Windows high contrast (forced-colors; WCAG 1.4.1 and 1.4.11, finding A-4 of the accessibility review): the
+   browser replaces the colors, so the states drawn only with a background keep a system color. */
+@media (forced-colors: active) {
+  .react-aria-Checkbox[data-selected] .box,
+  .react-aria-Radio[data-selected] .box {
+    forced-color-adjust: none;
+    background: SelectedItem;
+    border-color: SelectedItem;
+  }
+  .react-aria-ListBoxItem[data-focused],
+  .react-aria-ListBoxItem[data-selected] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .react-aria-Button.primary {
+    border: 2px solid ButtonText;
+  }
+  .react-aria-Button[data-disabled] {
+    opacity: 1;
+    color: GrayText;
+    border-color: GrayText;
+  }
+  .badge {
+    border: 1px solid CanvasText;
+  }
+}

@@ -139,7 +139,7 @@ public static class AuditEvents
                 "auth.second_factor.start", "auth.second_factor.enable", "auth.second_factor.disable"),
             .. Of("authentication", ["user", "service_account"], false, "auth.token.revoke"),
             .. Of("identity", user, false, "user.create", "user.create_first_administrator", "user.directory_create",
-                "user.second_factor_reset"),
+                "user.second_factor_reset", "user.update", "user.erase"),
             .. Of("identity", ["role_grant"], false, "role_grant.create", "role_grant.delete"),
             .. Of("identity", ["service_account"], false, "service_account.create", "service_account.update", "service_account.delete", "service_account.token_create"),
             .. Of("configuration", ["config"], true, "config.update", "config.delete", "settings.update", "settings.delete"),

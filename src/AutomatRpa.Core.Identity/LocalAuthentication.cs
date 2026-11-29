@@ -29,6 +29,10 @@ public sealed class LocalAuthentication
         this.policy.Validate();
     }
 
+    /// <summary>The idle time after which a browser session ends; a request that is not a background one renews
+    /// it.</summary>
+    public TimeSpan SessionIdle => policy.SessionIdle;
+
     /// <summary>Authenticates a local person, issuing either a browser cookie or a CLI bearer token.
     /// Passwords and raw credentials never enter audit records or database rows. A person whose second factor is on
     /// also gives the code of the moment (<paramref name="code"/>, DEC-144): without it the answer is

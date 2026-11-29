@@ -265,4 +265,26 @@ describe('web interface over the fake core', () => {
     act(() => sources.last.emit('session-expired', '{}', '7-99'));
     expect(await screen.findByText('Sua sessão expirou. Entre novamente.')).toBeTruthy();
   });
+
+  it('RNF_013_warns_before_the_idle_session_ends_and_extends_it_with_one_action', async () => {
+    // WCAG 2.2.1 (DEC-158): an idle time of 3 s warns 1.5 s ahead; Continuar conectado renews it on the core.
+    const core = new FakeCore();
+    core.idleTimeoutMs = 3000;
+    start(core);
+    await login();
+    const warning = await screen.findByRole('alertdialog', {}, { timeout: 3000 });
+    expect(within(warning).getByText('Sua sessão vai expirar')).toBeTruthy();
+    const before = core.requests.filter((r) => r.path === '/api/v1/session' && r.method === 'GET').length;
+    fireEvent.click(within(warning).getByRole('button', { name: 'Continuar conectado' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const renewals = core.requests.filter((r) => r.path === '/api/v1/session' && r.method === 'GET');
+    expect(renewals.length).toBe(before + 1);
+    expect(renewals.at(-1)?.background).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Execuções' })).toBeTruthy();
+
+    // Left alone, the session ends and the login says why.
+    expect(
+      await screen.findByText('Sua sessão expirou. Entre novamente.', {}, { timeout: 5000 }),
+    ).toBeTruthy();
+  }, 15000);
 });

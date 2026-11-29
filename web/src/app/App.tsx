@@ -11,7 +11,14 @@ import {
   Select,
   SelectValue,
 } from 'react-aria-components';
-import { ApiError, unwrap, type ApiClient, type CsrfStore, type Schemas } from '../api/client';
+import {
+  ApiError,
+  unwrap,
+  type ActivityStore,
+  type ApiClient,
+  type CsrfStore,
+  type Schemas,
+} from '../api/client';
 import { installationQuery, queryKeys, sessionQuery, type EnvironmentName } from '../api/queries';
 import { Loading, ErrorView } from '../components/common';
 import type { EventSourceFactory } from '../events/eventSource';
@@ -43,6 +50,7 @@ import {
   type LoginReason,
 } from './context';
 import { matchRoute, navigate, paths, useLocation } from './router';
+import { SessionTimeout } from './SessionTimeout';
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -65,6 +73,8 @@ export function createQueryClient(): QueryClient {
 export interface AppProps {
   client: ApiClient;
   csrf: CsrfStore;
+  /** Set by main.tsx: the time of the last request that renewed the session (DEC-158). */
+  activity?: ActivityStore;
   queryClient: QueryClient;
   /** Set by main.tsx; the API client calls it on any 401. */
   bindUnauthorized?: (handler: () => void) => void;
@@ -88,6 +98,7 @@ export function App(props: AppProps) {
 function Services({
   client,
   csrf,
+  activity,
   bindUnauthorized,
   createEventSource,
   children,
@@ -116,6 +127,7 @@ function Services({
     () => ({
       client,
       csrf,
+      activity,
       createEventSource,
       expireSession,
       loginReason,
@@ -133,7 +145,7 @@ function Services({
         endSession('loggedOut');
       },
     }),
-    [client, csrf, createEventSource, endSession, expireSession, loginReason, queryClient],
+    [client, csrf, activity, createEventSource, endSession, expireSession, loginReason, queryClient],
   );
 
   return <ServicesContext.Provider value={services}>{children}</ServicesContext.Provider>;
@@ -311,6 +323,7 @@ function Layout({ children }: { children: ReactNode }) {
       <main id="main" tabIndex={-1}>
         {children}
       </main>
+      <SessionTimeout />
     </>
   );
 }

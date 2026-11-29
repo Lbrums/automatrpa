@@ -298,7 +298,7 @@ public static partial class PublicApi
         api.MapGet("/session", (HttpContext http) =>
         {
             var caller = ApiCaller.Of(http)!;
-            return Results.Json(SessionBody(caller, caller.PersonId is { } person ? context.Authentication.SecondFactorState(person) : null), Json);
+            return Results.Json(SessionBody(caller, context.Authentication.SessionIdle, caller.PersonId is { } person ? context.Authentication.SecondFactorState(person) : null), Json);
         });
         api.MapDelete("/session", (HttpContext http) =>
         {
@@ -369,7 +369,7 @@ public static partial class PublicApi
 
         http.Response.Cookies.Append(CookieName, result.Credential!, CookieOptions(null));
         return Results.Json(SessionBody(new ApiPrincipal(result.User.Id, result.User.Username, result.User.DisplayName, context.Roles.Of(result.User.Id),
-            result.CsrfToken, result.ExpiresAt!.Value)), Json);
+            result.CsrfToken, result.ExpiresAt!.Value), context.Authentication.SessionIdle), Json);
     }
 
     /// <summary><c>POST /tokens</c>: the CLI logs in (API specification, section 2.3; Q-AP.5).</summary>
@@ -699,12 +699,14 @@ public static partial class PublicApi
     private static ApiPrincipal Principal(AuthenticatedCredential credential, PublicApiContext context) => new(
         credential.User.Id, credential.User.Username, credential.User.DisplayName, context.Roles.Of(credential.User.Id), credential.CsrfToken, credential.ExpiresAt);
 
-    private static object SessionBody(ApiPrincipal principal, string? secondFactor = null) => new
+    private static object SessionBody(ApiPrincipal principal, TimeSpan idle, string? secondFactor = null) => new
     {
         user = new { id = principal.UserId, username = principal.Username, displayName = principal.DisplayName },
         roles = principal.Roles.Select(r => new { role = r.Role, environment = r.Environment, folderId = r.FolderId }).ToArray(),
         csrfToken = principal.CsrfToken,
         expiresAt = principal.ExpiresAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+        // The idle time after which the session ends, so the interface warns before it does (WCAG 2.2.1, DEC-158).
+        idleTimeoutMs = (long)idle.TotalMilliseconds,
         // none, pending or active for a local person; null for a directory person (DEC-144).
         secondFactor,
     };
