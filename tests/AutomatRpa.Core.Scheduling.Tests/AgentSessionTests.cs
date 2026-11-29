@@ -367,6 +367,22 @@ public class AgentSessionTests
     }
 
     [Fact]
+    public void RF_010_an_agent_that_refuses_for_its_disk_quota_gets_no_new_step_for_a_while()
+    {
+        using var db = new SessionDatabase();
+        var session = db.Connect();
+        var attempt = db.Hub.Dispatch(session, db.NewStepRun(), new DispatchMessage()).Dispatch.Attempt;
+
+        db.Hub.Receive(session, new AgentMessage { Refused = new DispatchRefused { Attempt = attempt, Reason = RefusalReason.DiskQuota } });
+
+        Assert.Equal(("refused", "pending"), (AttemptState(db, attempt), StepState(db, attempt)));
+        Assert.Equal("agent_disk_quota", db.Scalar($"SELECT cause FROM state_transitions WHERE entity_id = '{attempt.AttemptId}' AND to_state = 'refused'"));
+        Assert.True(Assert.Single(db.Hub.OpenSessions()).Session.DiskFull);
+        db.Clock.Now += new AgentSessionOptions().DiskRefusalPause;
+        Assert.False(Assert.Single(db.Hub.OpenSessions()).Session.DiskFull);
+    }
+
+    [Fact]
     public void ADR_007_rule_6_only_the_agent_that_holds_the_attempt_completes_it()
     {
         using var db = new SessionDatabase();

@@ -61,3 +61,23 @@ is not evidence of an installation restored on a clean Windows Server. Full back
 upgrade procedures, including drainage and a pre-migration backup, are M8 deliveries. If a recovery file
 or its passphrase is lost, preserve the working installation and escalate to its custodian; do not
 reinitialize the vault or replace the setup as a recovery shortcut.
+
+## Request limits and disk quotas
+
+Provisional DEC-147 (RF-010, RF-017, P-05, T-10). The defaults protect the core and the agents. A value of 0
+turns a limit off.
+
+| Limit | Default | Where it is set |
+| --- | --- | --- |
+| Logins per minute and address (`POST /session`, `POST /tokens`) | 5 | core: `--login-requests-per-minute` |
+| Authenticated requests per minute and identity | 120 | core: `--api-requests-per-minute` |
+| Files of one run in the data folder | 10 GiB | core: `--run-disk-quota-gib` |
+| Attempt directory | 4 GiB | agent: `--attempt-disk-quota-mib` |
+| Work folders of all the agent's attempts | 50 GiB | agent: `--disk-quota-gib` |
+| Free space the agent keeps on its volume | 2 GiB | agent: `--min-free-gib` |
+
+- A refused request gets 429 `rate.limited` with `Retry-After`. The first refusal of each address or identity
+  in each minute is audited as `rate.denied`. A restart of the core starts new windows.
+- An attempt over its quota fails as `permanent`.
+- An agent over its quota refuses each dispatch, and the core gives it no step for 30 seconds. The step
+  waits in the queue without using a try.

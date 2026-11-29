@@ -166,7 +166,7 @@ public static class AuditEvents
             .. Of("runs", ["run"], true, "run.create", "run.cancel", "run.resume"),
             .. Of("runs", ["flow"], true, "run.dropped"),
             .. Of("artifact_downloads", ["artifact"], true, "artifact.download"),
-            .. Of("denied_permissions", [], false, Denied),
+            .. Of("denied_permissions", [], false, Denied, "rate.denied"),
             .. Of("agents", ["agent"], true, "agent.enroll", "agent.credential_renew", "agent.credential_revoke", "agent.drain", "agent.undrain"),
             .. Of("agents", ["agent_enrollment"], true, "agent.enrollment_create"),
             .. Of("audit_trail", ["audit_trail"], false, "audit.export"),

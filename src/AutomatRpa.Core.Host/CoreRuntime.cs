@@ -57,6 +57,12 @@ public sealed record CoreOptions(string DataDirectory, string ProductVersion)
     /// <summary>Where the public API listens, over TLS with the core's certificate (RNF-002).</summary>
     public IPEndPoint ApiEndpoint { get; init; } = new(IPAddress.Any, DefaultApiPort);
 
+    /// <summary>The request limits of the public API (RF-017, DEC-112, DEC-146).</summary>
+    public Api.ApiRateLimitOptions RateLimits { get; init; } = new();
+
+    /// <summary>The disk quota of one run's directory in bytes (RF-010, provisional DEC-147); 0 turns it off.</summary>
+    public long RunDiskBytes { get; init; } = 10L << 30;
+
     /// <summary>The limits of the browser sessions and the login (RF-019).</summary>
     public Identity.AuthenticationPolicy SessionLimits { get; init; } = new();
 
@@ -329,6 +335,7 @@ public sealed class CoreRuntime : IAsyncDisposable
                     {
                         MaxFileBytes = (long)options.Sessions.Limits.MaxAttemptFileBytes,
                         MaxAttemptBytes = (long)options.Sessions.Limits.MaxAttemptFilesBytes,
+                        MaxRunBytes = options.RunDiskBytes,
                     }));
 
                 var builder = WebApplication.CreateSlimBuilder();
@@ -512,6 +519,8 @@ public sealed class CoreRuntime : IAsyncDisposable
                 ServiceAccounts = new Identity.ServiceAccounts(connection, new AuditTrail(connection, clock), clock),
                 OperationPermissions = Api.OperationPermissions.All,
                 Audit = RefusalTrail(connection),
+                LoginLimit = new Api.ApiRateLimit(options.RateLimits.LoginPerMinute, options.RateLimits.MaxTracked, clock),
+                RequestLimit = new Api.ApiRateLimit(options.RateLimits.RequestsPerMinute, options.RateLimits.MaxTracked, clock),
             };
             api = await Api.PublicApi.StartAsync(options.ApiEndpoint, certificate, context, ApiRoutes ?? ProductRoutes()).ConfigureAwait(false);
             serverCertificates.Add(certificate);

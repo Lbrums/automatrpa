@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using AutomatRpa.Abstractions.Isolation;
 using AutomatRpa.Agent.Attempts;
 using AutomatRpa.Agent.Steps;
 using AutomatRpa.Protocol.Agent.V1;
@@ -26,7 +27,8 @@ public sealed class StepProcessTests : IDisposable
         }
     }
 
-    private StepProcessLauncher Launcher() => new(new PythonFixture("minimal_step.py"), root, new StepLogs(), TimeProvider.System);
+    private StepProcessLauncher Launcher(AttemptLimits? limits = null) =>
+        new(new PythonFixture("minimal_step.py"), root, new StepLogs(), TimeProvider.System, limits: limits);
 
     private static Dispatch Dispatch(string mode, uint heartbeatTimeoutMs = 60000, JsonObject? extra = null) => new()
     {
@@ -70,6 +72,17 @@ public sealed class StepProcessTests : IDisposable
 
         Assert.Equal((Outcome.Failed, FailureCategory.Permanent), (outcome.Outcome, outcome.FailureCategory));
         Assert.Contains(reason, outcome.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RF_010_a_step_that_fills_its_attempt_directory_over_its_disk_quota_fails_as_permanent()
+    {
+        var launcher = Launcher(AttemptLimits.Default with { DiskBytes = 2L << 20 });
+        var outcome = await (await launcher.StartAsync(Dispatch("fill", extra: new JsonObject { ["mb"] = 4 }), TestContext.Current.CancellationToken))
+            .Completion.WaitAsync(TimeSpan.FromSeconds(150), TestContext.Current.CancellationToken);
+
+        Assert.Equal((Outcome.Failed, FailureCategory.Permanent), (outcome.Outcome, outcome.FailureCategory));
+        Assert.Contains("over its disk quota", outcome.Message, StringComparison.Ordinal);
     }
 
     [Fact]

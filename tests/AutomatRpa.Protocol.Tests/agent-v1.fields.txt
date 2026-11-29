@@ -128,6 +128,7 @@ enum automatrpa.agent.v1.RefusalReason.REFUSAL_REASON_START_FAILED = 3
 enum automatrpa.agent.v1.RefusalReason.REFUSAL_REASON_MISSING_CAPABILITY = 4
 enum automatrpa.agent.v1.RefusalReason.REFUSAL_REASON_STEP_TYPE_UNAVAILABLE = 5
 enum automatrpa.agent.v1.RefusalReason.REFUSAL_REASON_DRAINING = 6
+enum automatrpa.agent.v1.RefusalReason.REFUSAL_REASON_DISK_QUOTA = 7
 enum automatrpa.agent.v1.RejectReason.REJECT_REASON_UNSPECIFIED = 0
 enum automatrpa.agent.v1.RejectReason.REJECT_REASON_PROTOCOL_VERSION = 1
 enum automatrpa.agent.v1.RejectReason.REJECT_REASON_AGENT_VERSION = 2

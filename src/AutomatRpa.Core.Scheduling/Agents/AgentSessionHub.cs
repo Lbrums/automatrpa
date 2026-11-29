@@ -30,6 +30,10 @@ public sealed record AgentSessionOptions
     /// with no minimum by default.</summary>
     public Version? MinimumAgentVersion { get; init; }
 
+    /// <summary>How long an agent that refused a dispatch for its disk quota gets no new step (RF-010, provisional
+    /// DEC-147), default 30 s: the step waits for it or goes to another agent, instead of a refusal each pass.</summary>
+    public TimeSpan DiskRefusalPause { get; init; } = TimeSpan.FromSeconds(30);
+
     /// <summary>Size limits sent in the Welcome (Q-AG.1, DEC-88).</summary>
     public Limits Limits { get; init; } = new()
     {
@@ -78,6 +82,13 @@ public sealed class AgentSession
     /// <summary>The agent is draining (RF-012, CA-012.5): it gets no new step and finishes the ones it runs.
     /// Read from <c>agents.draining</c> at each <see cref="AgentSessionHub.OpenSessions"/>.</summary>
     public bool Draining { get; internal set; }
+
+    /// <summary>The agent refused a dispatch for its disk quota and gets no new step until
+    /// <see cref="AgentSessionOptions.DiskRefusalPause"/> passes (RF-010, provisional DEC-147). Set at each
+    /// <see cref="AgentSessionHub.OpenSessions"/>.</summary>
+    public bool DiskFull { get; internal set; }
+
+    internal DateTimeOffset DiskFullUntil { get; set; }
 
     internal DateTimeOffset LastHeartbeat { get; set; }
 }
@@ -267,7 +278,12 @@ public sealed partial class AgentSessionHub
                 case AgentMessage.BodyOneofCase.Result:
                     return [Result(session, message.Result)];
                 case AgentMessage.BodyOneofCase.Refused:
-                    attempts.Refused(session.AgentId, Key(message.Refused.Attempt));
+                    if (message.Refused.Reason == RefusalReason.DiskQuota)
+                    {
+                        session.DiskFullUntil = clock.GetUtcNow() + options.DiskRefusalPause;
+                    }
+
+                    attempts.Refused(session.AgentId, Key(message.Refused.Attempt), message.Refused.Reason == RefusalReason.DiskQuota ? "agent_disk_quota" : "dispatch_refused");
                     return [];
                 case AgentMessage.BodyOneofCase.AdminAudit:
                     return AdminAudit(session, message.AdminAudit);
@@ -346,9 +362,11 @@ public sealed partial class AgentSessionHub
             }
 
             var open = byAgent.Values.Where(s => s.IsOpen).ToList();
+            var now = clock.GetUtcNow();
             foreach (var session in open)
             {
                 session.Draining = draining.Contains(session.AgentId);
+                session.DiskFull = session.DiskFullUntil > now;
             }
 
             return [.. open.Select(s => (s, attempts.Live(s.AgentId).Count))];

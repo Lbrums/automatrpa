@@ -40,6 +40,13 @@ public sealed record PublicApiContext(string ProductVersion, LocalAuthentication
 
     /// <summary>Appends a refusal of the API itself to the audit trail, in a transaction of its own (RF-020).</summary>
     public Action<AuditEntry>? Audit { get; init; }
+
+    /// <summary>The login requests of each source address (DEC-112); null limits none.</summary>
+    public ApiRateLimit? LoginLimit { get; init; }
+
+    /// <summary>The authenticated requests of each person or service account (RF-017, DEC-112, DEC-146); null
+    /// limits none.</summary>
+    public ApiRateLimit? RequestLimit { get; init; }
 }
 
 /// <summary>The authenticated caller of a request: the person, its roles now, and the CSRF token of a browser
@@ -212,6 +219,14 @@ public static partial class PublicApi
             {
                 http.Response.Headers.RetryAfter = "60";
                 await Problem(http, 503, "core.maintenance", "The core is in maintenance mode", null).ConfigureAwait(false);
+                return;
+            }
+
+            // Before the password is hashed: five a minute per address across both logins (DEC-112).
+            if (anonymous && context.LoginLimit is { } login && HttpMethods.IsPost(http.Request.Method)
+                && (http.Request.Path.Equals(Prefix + "/session", StringComparison.Ordinal) || http.Request.Path.Equals(Prefix + "/tokens", StringComparison.Ordinal))
+                && !await Admit(http, context, login, "login", http.Connection.RemoteIpAddress?.ToString() ?? "unknown", null).ConfigureAwait(false))
+            {
                 return;
             }
 
@@ -591,8 +606,40 @@ public static partial class PublicApi
             : (username, password, otp);
     }
 
+    /// <summary>Counts the request against <paramref name="limit"/>; when refused, answers 429 <c>rate.limited</c> with
+    /// <c>Retry-After</c> and audits the first refusal of the key in the window (<c>rate.denied</c>).</summary>
+    private static async Task<bool> Admit(HttpContext http, PublicApiContext context, ApiRateLimit limit, string policy, string key, ApiPrincipal? caller)
+    {
+        var decision = limit.Acquire(key);
+        if (decision.Allowed)
+        {
+            return true;
+        }
+
+        if (decision.FirstRefusal)
+        {
+            context.Audit?.Invoke(new AuditEntry(caller?.Kind ?? "user", caller?.UserId, caller?.Username ?? "anonymous", "rate.denied", null, null, null, null,
+                AuditOrigin.Current?.Source ?? "api", "denied", http.TraceIdentifier, new JsonObject
+                {
+                    ["policy"] = policy,
+                    ["retry_after"] = decision.RetryAfterSeconds,
+                }.ToJsonString(), http.Connection.RemoteIpAddress?.ToString()));
+        }
+
+        http.Response.Headers.RetryAfter = decision.RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await Problem(http, 429, "rate.limited", "Too many requests", null).ConfigureAwait(false);
+        return false;
+    }
+
     private static async Task Continue(HttpContext http, RequestDelegate next, PublicApiContext context)
     {
+        // RF-017: the traffic of one identity, whatever credential it uses (DEC-112).
+        if (ApiCaller.Of(http) is { } identity && context.RequestLimit is { } requests
+            && !await Admit(http, context, requests, "requests", identity.Kind + ":" + identity.UserId, identity).ConfigureAwait(false))
+        {
+            return;
+        }
+
         if (http.GetEndpoint() is not { } endpoint)
         {
             await Problem(http, 404, "resource.not_found", "Not found", null).ConfigureAwait(false);

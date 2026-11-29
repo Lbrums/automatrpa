@@ -74,4 +74,31 @@ public class HostEntryPointTests
             Assert.Contains("only under the Windows service control manager", error, StringComparison.Ordinal);
         }
     }
+
+    /// <summary>RF-010 and RF-017 (provisional DEC-147): the core reads its request limits and run disk quota, and
+    /// the agent its disk quotas, from the command line; a value that is not a count shows the usage.</summary>
+    [Fact]
+    public void RF_017_the_core_takes_its_request_limits_and_run_disk_quota_from_the_command_line()
+    {
+        var (code, _, error) = Run(EntryPoint("core"), "run", "--api-requests-per-minute", "10", "--login-requests-per-minute", "0",
+            "--run-disk-quota-gib", "5", "--service");
+        Assert.Equal(OperatingSystem.IsWindows() ? 1 : 64, code);
+        Assert.Contains("service control manager", error, StringComparison.Ordinal);
+
+        Assert.Equal(64, Run(EntryPoint("core"), "run", "--run-disk-quota-gib", "much").Code);
+        Assert.Equal(64, Run(EntryPoint("core"), "run", "--api-requests-per-minute", "-1").Code);
+    }
+
+    [Theory]
+    [InlineData(AgentHost::AutomatRpa.Agent.Program.Unavailable, "--attempt-disk-quota-mib", "512", "--disk-quota-gib", "20", "--min-free-gib", "1")]
+    [InlineData(AgentHost::AutomatRpa.Agent.Program.Usage, "--disk-quota-gib", "lots")]
+    [InlineData(AgentHost::AutomatRpa.Agent.Program.Usage, "--min-free-gib", "-2")]
+    public void RF_010_the_agent_takes_its_disk_quotas_from_the_command_line(int expected, params string[] flags)
+    {
+        using var error = new StringWriter();
+
+        // Without a machine key store the agent stops after reading its command line, before connecting.
+        Assert.Equal(expected, AgentHost::AutomatRpa.Agent.Program.Run(["run", .. flags], new StringReader(string.Empty), TextWriter.Null, error, null,
+            TimeProvider.System, TestContext.Current.CancellationToken));
+    }
 }

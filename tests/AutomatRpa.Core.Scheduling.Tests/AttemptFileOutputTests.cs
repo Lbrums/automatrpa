@@ -269,6 +269,24 @@ public sealed class AttemptFileOutputTests
     }
 
     [Fact]
+    public async Task RF_010_a_file_that_takes_its_run_over_the_run_disk_quota_is_refused()
+    {
+        using var db = new SessionDatabase();
+        var session = db.Connect();
+        var attempt = db.Running(session, SessionDatabase.WithFiles);
+        var run = db.Data.RunDirectory("runs/run");
+        var used = Directory.EnumerateFiles(run, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
+        var bytes = "content"u8.ToArray();
+        var limits = new AttemptFileLimits { MaxRunBytes = used + bytes.Length };
+
+        Assert.Equal(AttemptFileStatus.Accepted, await Upload(db, attempt, "a.bin", bytes, limits));
+        // The same path again replaces its copy; another file goes over the run's quota.
+        Assert.Equal(AttemptFileStatus.Accepted, await Upload(db, attempt, "a.bin", bytes, limits));
+        Assert.Equal(AttemptFileStatus.TooLarge, await Upload(db, attempt, "b.bin", bytes, limits));
+        Assert.Equal(AttemptFileStatus.Accepted, await Upload(db, attempt, "b.bin", bytes, new AttemptFileLimits { MaxRunBytes = 0 }));
+    }
+
+    [Fact]
     public async Task RF_010_a_failed_attempt_keeps_none_of_its_files()
     {
         using var db = new SessionDatabase();

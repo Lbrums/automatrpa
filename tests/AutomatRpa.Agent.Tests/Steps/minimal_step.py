@@ -110,6 +110,16 @@ def main() -> int:
             send({"type": "heartbeat"})
         send({"type": "result", "outputs": {"held_mb": len(held) * 16}})
         return 0
+    if mode == "fill":
+        # Writes more into its attempt directory than its disk quota allows (RF-010), then waits to be ended.
+        with open("fill.bin", "wb") as out:
+            for _ in range(int(inputs.get("mb", 8))):
+                out.write(b"\0" * (1024 * 1024))
+                out.flush()
+                send({"type": "heartbeat"})
+        while True:
+            time.sleep(0.1)
+            send({"type": "heartbeat"})
     if mode == "spawn":
         # Starts more processes at once than the attempt's limit allows.
         children = [subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(30)"]) for _ in range(int(inputs.get("count", 4)))]
