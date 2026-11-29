@@ -19,7 +19,7 @@ O teste `tests/AutomatRpa.Protocol.Tests` garante isso no CI:
 | Regra da ADR-007 | No contrato |
 | --- | --- |
 | 1. Versão | `Hello.protocol_version` e `agent_version`. Uma versão incompatível recebe `Reject` com `PROTOCOL_VERSION` ou `AGENT_VERSION` (CA-012.2) |
-| 2. Sinal de vida e perda | `Heartbeat` e `HeartbeatAck`, que devolve `sent_at_agent_ms`. O tempo de perda vem em `Welcome.lost_after_ms` |
+| 2. Sinal de vida e perda | `Heartbeat` e `HeartbeatAck`, que devolve `sent_at_agent_ms`. O tempo de perda vem em `Welcome.lost_after_ms`. O core confirma o `Heartbeat`, e o agente registra o `HeartbeatAck`, assim que os lê, antes das mensagens anteriores ainda em tratamento; a reconciliação do `Heartbeat` segue a ordem do fluxo (DEC-155) |
 | 3. Lease | `Welcome.lease_ms`, contada a partir do horário de envio do último sinal de vida confirmado, no relógio monotônico do agente |
 | 4. Valores configuráveis | `Welcome` traz os três tempos da instalação, com os padrões da DEC-69 (2 s, 7 s, 10 s) |
 | 5. Keepalive | Ping do HTTP/2, configurado no transporte, fora das mensagens |

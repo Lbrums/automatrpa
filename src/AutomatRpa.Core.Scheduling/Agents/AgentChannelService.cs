@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Threading.Channels;
 using AutomatRpa.Abstractions.Attempts;
 using AutomatRpa.Abstractions.StepTypes;
 using AutomatRpa.Protocol.Agent.V1;
@@ -60,15 +61,26 @@ public sealed class AgentChannelService(
 
         stream.Session = session;
         streams[session.AgentId] = stream;
+        // The messages are handled in order on a worker of their own; the reader answers each heartbeat as it
+        // reads it, so a backlog of results and logs never delays the acknowledgement (rules 2 and 3, DEC-155).
+        var queue = Channel.CreateBounded<AgentMessage>(new BoundedChannelOptions(WorkQueueLength) { SingleReader = true, SingleWriter = true });
+        var worker = HandleAsync(queue.Reader, session, stream);
         try
         {
             while (session.IsOpen && await requestStream.MoveNext(stream.Ended.Token).ConfigureAwait(false))
             {
-                if (!await stream.TrySendAsync(hub.Receive(session, requestStream.Current)).ConfigureAwait(false))
+                var message = requestStream.Current;
+                if (message.BodyCase == AgentMessage.BodyOneofCase.Heartbeat
+                    && !await stream.TrySendAsync(hub.Acknowledge(session, message.Heartbeat)).ConfigureAwait(false))
                 {
                     break;
                 }
+
+                await queue.Writer.WriteAsync(message, stream.Ended.Token).ConfigureAwait(false);
             }
+
+            queue.Writer.TryComplete();
+            await worker.ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -80,9 +92,51 @@ public sealed class AgentChannelService(
         }
         finally
         {
+            queue.Writer.TryComplete();
+            await stream.EndAsync().ConfigureAwait(false);
+            await worker.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             streams.TryRemove(new KeyValuePair<string, Stream>(session.AgentId, stream));
             hub.Close(session);
             stream.Dispose();
+        }
+    }
+
+    /// <summary>How many messages of an agent may wait to be handled; a full queue pauses the read.</summary>
+    private const int WorkQueueLength = 1024;
+
+    /// <summary>Handles the agent's messages in the order they came and writes the answers. A failed write ends the
+    /// stream.</summary>
+    private async Task HandleAsync(ChannelReader<AgentMessage> queue, AgentSession session, Stream stream)
+    {
+        await Task.Yield();
+        try
+        {
+            while (await queue.WaitToReadAsync(stream.Ended.Token).ConfigureAwait(false))
+            {
+                while (session.IsOpen && queue.TryRead(out var message))
+                {
+                    if (!await stream.TrySendAsync(hub.Receive(session, message)).ConfigureAwait(false))
+                    {
+                        await stream.EndAsync().ConfigureAwait(false);
+                        return;
+                    }
+                }
+
+                if (!session.IsOpen)
+                {
+                    await stream.EndAsync().ConfigureAwait(false);
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The stream ended.
+        }
+        catch
+        {
+            await stream.EndAsync().ConfigureAwait(false);
+            throw;
         }
     }
 

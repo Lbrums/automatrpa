@@ -119,6 +119,10 @@ public sealed class FileOutputEndToEndTests : IDisposable
                 Assert.True(DateTime.UtcNow < deadline, "the run did not end");
                 await Task.Delay(100, TestContext.Current.CancellationToken);
             }
+
+            // The run ends when the core commits the result; the agent clears its outbox when the acknowledgement
+            // that follows reaches it, so the agent keeps running until then (ADR-007 rule 7).
+            await OutboxEmptied(agentState, deadline);
         }
         finally
         {
@@ -153,6 +157,15 @@ public sealed class FileOutputEndToEndTests : IDisposable
         Assert.Equal(1500000, ((string)JsonNode.Parse(File.ReadAllText(Path.Combine(runDirectory, "artifacts", outputs["text"].ArtifactId!)))!).Length);
         Assert.Equal(3, artifacts.Count);
         Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(agentState, "outbox")));
+    }
+
+    private static async Task OutboxEmptied(string agentState, DateTime deadline)
+    {
+        while (Directory.EnumerateFileSystemEntries(Path.Combine(agentState, "outbox")).Any())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the agent did not clear its outbox after the result acknowledgement");
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
     }
 
     private const string Evidence = """
@@ -201,6 +214,10 @@ public sealed class FileOutputEndToEndTests : IDisposable
                 Assert.True(DateTime.UtcNow < deadline, "the run did not end");
                 await Task.Delay(100, TestContext.Current.CancellationToken);
             }
+
+            // The run ends when the core commits the result; the agent clears its outbox when the acknowledgement
+            // that follows reaches it, so the agent keeps running until then (ADR-007 rule 7).
+            await OutboxEmptied(agentState, deadline);
         }
         finally
         {

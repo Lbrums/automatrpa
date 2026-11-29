@@ -120,9 +120,39 @@ public class AgentSessionTests
         using var db = new SessionDatabase();
         var session = db.Connect();
 
-        var ack = Assert.Single(db.Hub.Receive(session, SessionDatabase.Heartbeat(123456, 0))).HeartbeatAck;
+        var ack = Assert.Single(db.Hub.Acknowledge(session, SessionDatabase.Heartbeat(123456, 0).Heartbeat)).HeartbeatAck;
 
         Assert.Equal((123456L, db.Clock.Now.ToUnixTimeMilliseconds()), (ack.EchoSentAtAgentMs, ack.CoreTimeUnixMs));
+    }
+
+    [Fact]
+    public void DEC_155_the_heartbeat_handled_in_order_only_reconciles_and_a_closed_session_gets_no_acknowledgement()
+    {
+        using var db = new SessionDatabase();
+        var session = db.Connect();
+
+        Assert.DoesNotContain(db.Hub.Receive(session, SessionDatabase.Heartbeat(123456, 0)), reply => reply.BodyCase == CoreMessage.BodyOneofCase.HeartbeatAck);
+
+        var old = session;
+        db.Hub.Open("fp-agent-a", SessionDatabase.Hello());
+        Assert.Empty(db.Hub.Acknowledge(old, SessionDatabase.Heartbeat(1, 0).Heartbeat));
+    }
+
+    [Fact]
+    public void DEC_155_an_acknowledged_heartbeat_keeps_the_session_from_being_lost()
+    {
+        using var db = new SessionDatabase();
+        var session = db.Connect();
+        var attempt = db.Running(session);
+        var start = db.Clock.Now;
+
+        db.Clock.Now = start.AddMilliseconds(9000);
+        db.Hub.Acknowledge(session, SessionDatabase.Heartbeat(9000, 0).Heartbeat);
+        db.Clock.Now = start.AddMilliseconds(15000);
+
+        Assert.Empty(db.Hub.CheckLost());
+        Assert.Equal("running", AttemptState(db, attempt));
+        Assert.True(session.IsOpen);
     }
 
     [Fact]
