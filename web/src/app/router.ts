@@ -15,6 +15,7 @@ export type Route =
   | { name: 'calendar'; calendarId: string }
   | { name: 'health' }
   | { name: 'account' }
+  | { name: 'promotions' }
   | { name: 'flowNotifications'; flowId: string }
   | { name: 'ideFlow'; flowId: string }
   | { name: 'ideNewFlow' }
@@ -42,6 +43,7 @@ export function matchRoute(pathname: string): Route {
   if (is(pathname, '/calendars')) return { name: 'calendars' };
   if (is(pathname, '/health')) return { name: 'health' };
   if (is(pathname, '/account')) return { name: 'account' };
+  if (is(pathname, '/promotions')) return { name: 'promotions' };
   if (is(pathname, '/ide/flows/new')) return { name: 'ideNewFlow' };
   if (is(pathname, '/ide/step-types/new')) return { name: 'ideNewStepType' };
   const logs = LOGS.exec(pathname);
@@ -76,6 +78,7 @@ export const paths = {
   calendar: (calendarId: string) => `/calendars/${encodeURIComponent(calendarId)}`,
   health: () => '/health',
   account: () => '/account',
+  promotions: () => '/promotions',
   flowNotifications: (flowId: string) => `/flows/${encodeURIComponent(flowId)}/notifications`,
   ideFlow: (flowId: string) => `/ide/flows/${encodeURIComponent(flowId)}`,
   ideNewFlow: () => '/ide/flows/new',

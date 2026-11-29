@@ -225,6 +225,27 @@ export class FakeCore {
 
   /** Flow sources by version id, for the IDE (GET /flow-versions/{id}/content). */
   readonly flowSources = new Map<string, string>();
+  /** The promotion requests of mixed mode (RF-027). */
+  readonly promotions: S['PromotionRequest'][] = [];
+  /** Whether self-approval is on in the fake installation (DEC-53). */
+  selfApprovalAllowed = true;
+  /** When set, POST /promotions answers 409 promotion.validation_failed with these problems (CA-027.3). */
+  promotionProblems: S['Diagnostic'][] | undefined;
+
+  /**
+   * A mixed installation where the session is a developer in development and an approver in production: the
+   * world of internal promotion (RF-026, RF-027), with the development flow `hello`.
+   */
+  mix(): this {
+    this.develop();
+    this.installation = { ...this.installation, mode: 'mixed', environments: ['development', 'production'] };
+    this.roles = [
+      { role: 'developer', environment: 'development', folderId: null },
+      { role: 'approver', environment: 'production', folderId: null },
+    ];
+    return this;
+  }
+
   /** The step types published through the IDE, by name. */
   readonly stepTypes: S['StepTypeVersion'][] = [];
   private created = 0;
@@ -701,6 +722,8 @@ export class FakeCore {
     if (p === '/installation') return { status: 200, body: this.installation };
     const secondFactor = this.handleSecondFactor(req, p);
     if (secondFactor) return secondFactor;
+    const promotion = this.handlePromotions(req, p);
+    if (promotion) return promotion;
     const ide = this.handleIde(req, p);
     if (ide) return ide;
     if (p === '/flows') {
@@ -1035,6 +1058,58 @@ export class FakeCore {
         ],
       },
     };
+  }
+
+  // Internal promotion (RF-027): a request of a development flow's active version, decided by an approver.
+  private handlePromotions(req: FakeRequest, p: string): FakeResponse | null {
+    if (p === '/promotions' && req.method === 'GET') {
+      const status = req.query.get('status');
+      const items = this.promotions
+        .filter((r) => !status || r.status === status)
+        .map((r) => ({ ...r, selfApprovalAllowed: this.selfApprovalAllowed }));
+      return { status: 200, body: { items } };
+    }
+    if (p === '/promotions' && req.method === 'POST') {
+      const body = (req.body ?? {}) as { flowId?: string };
+      const flow = this.flows.find((f) => f.id === body.flowId && f.environment === 'development');
+      if (!flow?.activeVersion) return problem(404, 'resource.not_found');
+      if (this.promotionProblems) {
+        const refused = problem(409, 'promotion.validation_failed');
+        return { ...refused, body: { ...(refused.body as object), errors: this.promotionProblems } };
+      }
+      const request: S['PromotionRequest'] = {
+        id: `0190a000-0000-7000-8000-00000009${String(this.promotions.length + 1).padStart(4, '0')}`,
+        flowKey: flow.key,
+        sourceFlowId: flow.id,
+        sourceVersionId: flow.activeVersion.id,
+        versionNumber: flow.activeVersion.number,
+        sourceEnvironment: 'development',
+        targetEnvironment: 'production',
+        status: 'pending',
+        requestedBy: IDS.user,
+        requestedAt: '2026-11-29T12:00:00Z',
+        selfApprovalAllowed: this.selfApprovalAllowed,
+        version: 1,
+      };
+      this.promotions.unshift(request);
+      return { status: 201, body: request };
+    }
+    const m = /^\/promotions\/([^/]+)\/(approve|reject|withdraw)$/.exec(p);
+    if (!m || req.method !== 'POST') return null;
+    const request = this.promotions.find((r) => r.id === m[1]);
+    if (!request) return problem(404, 'resource.not_found');
+    const given = req.header('If-Match');
+    if (given !== null && given.replace(/"/g, '') !== String(request.version))
+      return problem(412, 'concurrency.stale');
+    if (request.status !== 'pending') return problem(409, 'promotion.not_pending');
+    const self = request.requestedBy === IDS.user;
+    if (m[2] === 'approve' && self && !this.selfApprovalAllowed)
+      return problem(403, 'promotion.self_approval_disabled');
+    request.status = m[2] === 'approve' ? 'approved' : m[2] === 'reject' ? 'rejected' : 'withdrawn';
+    if (m[2] === 'approve') request.selfApproved = self;
+    request.decidedBy = IDS.user;
+    request.version += 1;
+    return { status: 200, body: request };
   }
 
   // The second factor of the fake person: password FAKE_USER.password, code 123456 (DEC-144).
