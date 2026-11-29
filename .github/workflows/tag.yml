@@ -1,0 +1,45 @@
+# Creates an annotated version tag on a commit of main (DEC-83: one tag per delivered milestone), run by hand by
+# the maintainers or on their instruction. It refuses a tag that exists, a name that is not vX.Y.Z[-pre] and a
+# commit that is not on main. Pushing a tag publishes nothing: no release, no artifact (R-11, DEC-150).
+name: tag
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag name (vX.Y.Z or vX.Y.Z-pre)"
+        required: true
+      commit:
+        description: "Full SHA of a commit on main"
+        required: true
+      message:
+        description: "Annotation (one line)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Tag
+        env:
+          TAG: ${{ inputs.tag }}
+          COMMIT: ${{ inputs.commit }}
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "not a version tag: $TAG"; exit 1; }
+          echo "$COMMIT" | grep -Eq '^[0-9a-f]{40}$' || { echo "give the full SHA"; exit 1; }
+          printf '%s' "$MESSAGE" | grep -q '^[^[:cntrl:]]\{1,200\}$' || { echo "one line of 1 to 200 characters"; exit 1; }
+          git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$COMMIT is not on main"; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then echo "$TAG exists"; exit 1; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$MESSAGE" "$COMMIT"
+          git push origin "refs/tags/$TAG"
+          echo "pushed $TAG at $COMMIT"

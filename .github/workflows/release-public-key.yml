@@ -1,0 +1,30 @@
+# Prints the public half of the release key (RNF-012, DEC-153), read from Azure Key Vault through the
+# repository's managed identity (OIDC, no stored secret). Its output is what eng/release-signing-key.pub.pem holds;
+# run by hand when the key is created or rotated, and compare with the committed file.
+name: release-public-key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  ARP_RELEASE_VAULT: kv-arp-rel-6f7tr6ku
+  ARP_RELEASE_KEY: release-signing
+  ARP_AZURE_TENANT: 6645013f-b80d-41e4-8215-2dca8047ec0c
+  ARP_AZURE_CLIENT_ID: 1a8c3d10-cf39-4728-8280-b8c846dee299
+
+jobs:
+  public-key:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Public key
+        run: |
+          python3 eng/release.py public-key-key-vault --vault "$ARP_RELEASE_VAULT" --key "$ARP_RELEASE_KEY" \
+            --tenant "$ARP_AZURE_TENANT" --client-id "$ARP_AZURE_CLIENT_ID" --out "$RUNNER_TEMP/release-signing-key.pub.pem"
+          if [ -f eng/release-signing-key.pub.pem ]; then
+            cmp eng/release-signing-key.pub.pem "$RUNNER_TEMP/release-signing-key.pub.pem" && echo "the committed public key matches the vault"
+          fi

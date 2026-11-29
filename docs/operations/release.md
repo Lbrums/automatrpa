@@ -1,9 +1,8 @@
 # Release artifacts: build, SBOM and signature
 
-Status: M8, provisional DEC-150. Requirement: RNF-012 (signed releases, an SBOM for each release, a
+Status: M8, DEC-150 and DEC-153. Requirement: RNF-012 (signed releases, an SBOM for each release, a
 reproducible build). The commands below ran on Linux; the reproducibility check also runs in the
-`reproducible` job of `.github/workflows/build.yml`. No release has been signed yet: the release key does
-not exist until the maintainers create it (section 4).
+`reproducible` job of `.github/workflows/build.yml`. The release key is in Azure Key Vault (section 4).
 
 ## 1. What a release holds
 
@@ -48,20 +47,23 @@ It exits 0 only when the signature of `SHA256SUMS` holds and every file matches 
 Python, `openssl dgst -sha256 -verify <key> -signature SHA256SUMS.sig SHA256SUMS` and
 `sha256sum -c SHA256SUMS` (or `Get-FileHash` on Windows) check the same thing.
 
-## 4. The release key (maintainers)
+## 4. The release key
 
-The private key never enters the repository, a command-line argument or an environment variable. To create
-it, once, on a maintainer's machine:
+DEC-153 replaces the stored key of DEC-150. The release key is an EC P-256 key named `release-signing` in the
+Azure Key Vault `kv-arp-rel-6f7tr6ku` (resource group `rg-automatrpa-release`). It cannot be exported, so the
+private key never exists outside the vault: not in the repository, not in a GitHub secret, not on a machine.
 
-```sh
-openssl ecparam -name prime256v1 -genkey -noout -out release-signing-key.pem
-openssl ec -in release-signing-key.pem -pubout -out eng/release-signing-key.pub.pem
-```
+- The manual workflow `.github/workflows/release.yml` builds twice, compares, and signs `SHA256SUMS` through
+  the vault (`python3 eng/release.py sign-key-vault ...`). The job signs in as the managed identity
+  `id-automatrpa-github` by OpenID Connect: the identity trusts this repository's `main` branch through a
+  federated credential, and holds the Key Vault Crypto User role on that vault only. The vault returns the
+  ES256 signature as `r || s`; the script writes it as DER, which `openssl` and `release.py verify` read.
+- The public key is `eng/release-signing-key.pub.pem`. The manual workflow
+  `.github/workflows/release-public-key.yml` reads it from the vault and compares it with the committed
+  file.
+- Recovery: the vault keeps deleted keys for 90 days and refuses a purge (purge protection). A new key
+  means a new public key file in a pull request. Releases signed before stay verifiable with the old file,
+  from the repository's history.
 
-Commit only the public key (`eng/release-signing-key.pub.pem`), in a pull request. Store the private key
-as the repository secret `RELEASE_SIGNING_KEY` and keep an offline copy. The manual workflow
-`.github/workflows/release.yml` then builds twice, compares, signs with that secret (written to a
-temporary file only its process can read, and deleted at the end) and verifies with the public key.
-
-The workflow publishes nothing and uploads no artifact. While R-11 is open (the name check and the
-trademark filing), making a release available is the maintainers' decision.
+The workflow publishes nothing and uploads no artifact. Making a release available stays the maintainers'
+act (DEC-152).
