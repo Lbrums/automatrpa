@@ -210,6 +210,50 @@ public sealed class AttemptRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task RF_010_while_the_agent_is_over_its_disk_quota_every_dispatch_is_refused_before_any_process_starts()
+    {
+        var clock = new ManualClock();
+        long? free = 10L << 30;
+        var quota = new AgentDiskQuota(directory, new AgentDiskLimits { WorkBytes = 4, MinFreeBytes = 1L << 30 }, clock, _ => free);
+        var runner = new AttemptRunner(launcher, new AgentStateStore(directory), 2, TimeProvider.System, disk: quota);
+        var sent = new Sent();
+        var files = Directory.CreateDirectory(Path.Combine(directory, "attempt-files", "old")).FullName;
+        await File.WriteAllBytesAsync(Path.Combine(files, "kept.bin"), new byte[5], TestContext.Current.CancellationToken);
+
+        await runner.OnDispatchAsync(Dispatch(1), true, sent.Send, TestContext.Current.CancellationToken);
+
+        var refused = Assert.Single(sent.Messages).Refused;
+        Assert.Equal(RefusalReason.DiskQuota, refused.Reason);
+        Assert.Contains("over its disk quota of 4", refused.Detail, StringComparison.Ordinal);
+        Assert.Empty(launcher.Started);
+
+        // The measure is kept a few seconds; then the space freed counts, and a full volume refuses on its own.
+        File.Delete(Path.Combine(files, "kept.bin"));
+        free = 1L << 20;
+        Assert.NotNull(quota.Refusal());
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.Contains("bytes free", quota.Refusal(), StringComparison.Ordinal);
+        free = null;
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.Null(quota.Refusal());
+        await runner.OnDispatchAsync(Dispatch(2, "step-2"), true, sent.Send, TestContext.Current.CancellationToken);
+        Assert.Single(launcher.Started);
+        Assert.Equal(0, AgentDiskQuota.DirectorySize(Path.Combine(directory, "missing")));
+    }
+
+    /// <summary>A monotonic clock that moves only when told.</summary>
+    private sealed class ManualClock : TimeProvider
+    {
+        private long ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => ticks;
+
+        public void Advance(TimeSpan by) => ticks += by.Ticks;
+    }
+
+    [Fact]
     public async Task DEC_98_while_the_slot_firewall_rule_is_not_in_place_every_dispatch_is_refused_before_any_process_starts()
     {
         string? notReady = "the firewall rule 'AutomatRPA slot egress' of the slots does not exist";

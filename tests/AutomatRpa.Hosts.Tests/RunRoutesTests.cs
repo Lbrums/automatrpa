@@ -144,6 +144,8 @@ public sealed partial class RunRoutesTests : IAsyncDisposable
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the Unix socket is the Linux development transport of the administration channel");
         core = await CoreRuntime.StartAsync(new CoreOptions(Data, "1.2.3-test")
         {
+            // These tests log in a person per role and walk every route: the request limits have tests of their own.
+            RateLimits = new() { LoginPerMinute = 0, RequestsPerMinute = 0 },
             AgentEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
             ApiEndpoint = new IPEndPoint(IPAddress.Loopback, 0),
             AdminSocket = Socket,

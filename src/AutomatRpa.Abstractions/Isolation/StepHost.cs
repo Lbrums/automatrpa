@@ -8,6 +8,10 @@ public sealed record AttemptLimits(long JobMemoryBytes, int ActiveProcesses)
 {
     /// <summary>The defaults of Q-06.3: 2 GB and 64 processes.</summary>
     public static AttemptLimits Default { get; } = new(2L * 1024 * 1024 * 1024, 64);
+
+    /// <summary>The files in the attempt directory together (RF-010, P-05, provisional DEC-147), default 4 GiB: over
+    /// it the agent ends the attempt as a permanent failure. 0 sets no quota.</summary>
+    public long DiskBytes { get; init; } = 4L << 30;
 }
 
 /// <summary>What to start for an attempt. Never a shell command line (DEC-89): a program and its arguments.</summary>

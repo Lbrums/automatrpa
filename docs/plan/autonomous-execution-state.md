@@ -16,8 +16,15 @@ Last update: 29/11/2026.
   channel (`CreateBackup`, `RestoreBackup`), the sealed manifest, the restore staged in maintenance mode and
   applied at the next start, `docs/operations/backup-restore.md` with RPO and RTO; tests
   `BackupRestoreTests` (Linux) and the vault's recovered-key and seal tests. Not yet: a restore between two
-  Windows Servers.
-- Next: #153 (quotas and rate limit), #149, #148, #151, #152; #150 needs the reference server.
+  Windows Servers. Merged as PR #155 (`7c80fd1`), CI green on Linux and Windows Server 2022 and 2025.
+- Second M8 PR: #153 (provisional DEC-147). Rate limit of the public API (`ApiRateLimits.cs`: five logins a
+  minute per address before any password check, 120 requests a minute per identity across its credentials,
+  429 `rate.limited` with `Retry-After`, one `rate.denied` per key and window) and the disk quotas: per
+  attempt on the agent (4 GiB, permanent failure), per agent (50 GiB of work folders and 2 GiB free, dispatch
+  refused with `REFUSAL_REASON_DISK_QUOTA`, the core pauses that agent 30 s) and per run on the core (10 GiB,
+  the file refused as too large). Tests in `PublicApiTests.RateLimits.cs`, `AttemptRunnerTests`,
+  `StepProcessTests`, `AgentSessionTests` and `AttemptFileOutputTests`. Not run on Windows locally.
+- Next: #149, #148, #151, #152; #150 needs the reference server.
 
 ## Previous state (29/11/2026): M7 delivered, next M8
 

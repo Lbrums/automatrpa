@@ -40,6 +40,9 @@ public static class Program
              connects to the core it enrolled with, renews its credential and runs the attempts the core
              dispatches, each under a slot account; --python names the interpreter of python step types;
              stops on Ctrl+C or SIGTERM)
+                               [--attempt-disk-quota-mib <n>] [--disk-quota-gib <n>] [--min-free-gib <n>]
+            (disk quotas, RF-010: one attempt directory, 4096 MiB by default; all the attempts of the agent,
+             50 GiB; the free space kept on the volume, 2 GiB; 0 turns one off)
         """;
 
     /// <summary>Runs the program and returns the process exit code.</summary>
@@ -113,9 +116,12 @@ public static class Program
     /// <param name="source">Overrides where the step type files come from; tests only.</param>
     /// <param name="network">Keeps the allowed destinations of the dispatches for the local CLI (RF-029).</param>
     /// <param name="processes">Keeps the processes of the attempts, for their blocked connections (DEC-143).</param>
+    /// <param name="disk">The agent's disk quota (RF-010, DEC-147); null takes the defaults.</param>
+    /// <param name="attemptDiskBytes">The disk quota of one attempt directory; null takes the default.</param>
     public static IAgentWork Attempts(
         string state, uint slots, IReadOnlyList<string> slotAccounts, string? python, AgentCredentialManager credentials, AttemptLogShipper logs, TimeProvider clock, TextWriter log,
-        IStepTypeSource? source = null, NetworkAllowlistCache? network = null, Network.AttemptProcesses? processes = null)
+        IStepTypeSource? source = null, NetworkAllowlistCache? network = null, Network.AttemptProcesses? processes = null, AgentDiskLimits? disk = null,
+        long? attemptDiskBytes = null)
     {
         ArgumentNullException.ThrowIfNull(slotAccounts);
         ArgumentNullException.ThrowIfNull(log);
@@ -139,8 +145,11 @@ public static class Program
         }
 
         var cache = new StepTypeCache(stepTypes, source ?? new CoreStepTypeSource(credentials), python);
-        var launcher = new StepTypeFetchingLauncher(cache, new StepProcessLauncher(cache, Path.Combine(state, "attempts"), logs, clock, host, processes: processes));
-        return new LogShippingWork(new AttemptRunner(launcher, new AgentStateStore(state), slots, clock, readiness, new CoreAttemptFileUploader(credentials), network), logs);
+        var limits = AutomatRpa.Abstractions.Isolation.AttemptLimits.Default;
+        limits = limits with { DiskBytes = attemptDiskBytes ?? limits.DiskBytes };
+        var launcher = new StepTypeFetchingLauncher(cache, new StepProcessLauncher(cache, Path.Combine(state, "attempts"), logs, clock, host, limits, processes: processes));
+        return new LogShippingWork(new AttemptRunner(launcher, new AgentStateStore(state), slots, clock, readiness, new CoreAttemptFileUploader(credentials), network,
+            new AgentDiskQuota(state, disk ?? new AgentDiskLimits(), clock)), logs);
     }
 
     /// <summary><c>enroll</c> (DEC-94, rules 1 to 3): the token comes on the standard input, as a secret must
@@ -261,6 +270,8 @@ public static class Program
         var slotAccounts = new List<string>();
         string? python = null;
         var adminPipe = AgentAdminHost.PipeName;
+        var disk = new AgentDiskLimits();
+        long? attemptDisk = null;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -278,6 +289,18 @@ public static class Program
                     slotAccounts.Add(args[++i]);
                     break;
                 case "--slots" when i + 1 < args.Length && uint.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out slots) && slots > 0:
+                    i++;
+                    break;
+                case "--attempt-disk-quota-mib" when i + 1 < args.Length && long.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var attemptMib):
+                    attemptDisk = attemptMib << 20;
+                    i++;
+                    break;
+                case "--disk-quota-gib" when i + 1 < args.Length && long.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var workGib):
+                    disk = disk with { WorkBytes = workGib << 30 };
+                    i++;
+                    break;
+                case "--min-free-gib" when i + 1 < args.Length && long.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var freeGib):
+                    disk = disk with { MinFreeBytes = freeGib << 30 };
                     i++;
                     break;
                 default:
@@ -363,7 +386,8 @@ public static class Program
 
             try
             {
-                attempts = Attempts(state, slots, slotAccounts, python, credentials, logs, clock, error, network: network, processes: processes);
+                attempts = Attempts(state, slots, slotAccounts, python, credentials, logs, clock, error, network: network, processes: processes, disk: disk,
+                    attemptDiskBytes: attemptDisk);
             }
             catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException
                 or System.Security.Cryptography.CryptographicException)

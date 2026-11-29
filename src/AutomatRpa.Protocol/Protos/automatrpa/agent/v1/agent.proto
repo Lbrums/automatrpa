@@ -204,6 +204,8 @@ enum RefusalReason {
   REFUSAL_REASON_MISSING_CAPABILITY = 4;
   REFUSAL_REASON_STEP_TYPE_UNAVAILABLE = 5;  // files could not be fetched or failed the hash check
   REFUSAL_REASON_DRAINING = 6;
+  // The agent's work folder is over its quota, or its volume is below the free space it keeps (RF-010, DEC-147).
+  REFUSAL_REASON_DISK_QUOTA = 7;
 }
 
 // ---------------------------------------------------------------------------------------------------------

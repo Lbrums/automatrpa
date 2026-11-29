@@ -72,7 +72,7 @@ public sealed class StepDispatcher(
             foreach (var step in ready)
             {
                 var agent = sessions
-                    .Where(s => s.IsOpen && !s.Draining && s.EnvironmentId == step.EnvironmentId && running[s.AgentId] < s.Slots &&
+                    .Where(s => s.IsOpen && !s.Draining && !s.DiskFull && s.EnvironmentId == step.EnvironmentId && running[s.AgentId] < s.Slots &&
                         step.Capabilities.All(c => s.Capabilities.Contains(c, StringComparer.Ordinal)))
                     .OrderBy(s => running[s.AgentId])
                     .ThenBy(s => s.AgentId, StringComparer.Ordinal)

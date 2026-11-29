@@ -90,6 +90,7 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
             Browsers = program.Browsers ?? [],
             Staging = Path.Combine(filesRoot, AttemptFolder(dispatch.Attempt.AttemptId)),
             FileLimits = fileLimits,
+            DiskQuota = limits.DiskBytes,
         };
         running.Begin();
         return Task.FromResult<IStepProcess>(running);
@@ -121,6 +122,9 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
         private long helloAt;
         private StepOutcome? reported;
         private StepOutcome? stopReason;
+
+        /// <summary>The bytes the attempt directory may hold (DEC-147); 0 for no quota.</summary>
+        public long DiskQuota { get; init; }
 
         public StepProcess(IHostedStep process, Dispatch dispatch, string workDir, IStepLogSink logs, TimeProvider clock)
         {
@@ -379,9 +383,23 @@ public sealed class StepProcessLauncher(IStepProgramResolver programs, string at
         private async Task WatchAsync()
         {
             var started = clock.GetTimestamp();
+            var lastDiskCheck = started;
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100), clock);
             while (!process.HasExited && await timer.WaitForNextTickAsync().ConfigureAwait(false))
             {
+                // The disk quota of the attempt (RF-010, DEC-147), measured once a second.
+                if (DiskQuota > 0 && clock.GetElapsedTime(lastDiskCheck) >= TimeSpan.FromSeconds(1))
+                {
+                    lastDiskCheck = clock.GetTimestamp();
+                    var used = Attempts.AgentDiskQuota.DirectorySize(workDir);
+                    if (used > DiskQuota)
+                    {
+                        Violation(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                            $"the attempt directory holds {used} bytes, over its disk quota of {DiskQuota} (RF-010)"));
+                        return;
+                    }
+                }
+
                 var silence = clock.GetElapsedTime(Volatile.Read(ref lastSign));
                 var greeted = Volatile.Read(ref helloAt) != 0;
                 string? reason = null;

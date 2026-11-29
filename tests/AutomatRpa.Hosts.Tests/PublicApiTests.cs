@@ -20,7 +20,7 @@ namespace AutomatRpa.Hosts.Tests;
 /// 2): credentials on every route but the liveness (RNF-002), browser sessions with CSRF, lockout after failed
 /// logins (CA-019.3), RFC 9457 problems without internals (CA-017.3), correlation ids, TLS 1.2 or later, and
 /// 503 in maintenance mode (ADR-013, rule 7).</summary>
-public sealed class PublicApiTests : IAsyncDisposable
+public sealed partial class PublicApiTests : IAsyncDisposable
 {
     private const string AdminPassword = "fake-Admin-pass-0001";
 
@@ -48,7 +48,7 @@ public sealed class PublicApiTests : IAsyncDisposable
         Assert.Empty(leaks);
     }
 
-    private async Task Start(bool maintenance = false, bool setUp = true)
+    private async Task Start(bool maintenance = false, bool setUp = true, ApiRateLimitOptions? limits = null)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the Unix socket is the Linux development transport of the administration channel");
         client?.Dispose();
@@ -66,6 +66,7 @@ public sealed class PublicApiTests : IAsyncDisposable
             AdminCallers = new FixedCallers(new AdminCaller("FAKE\\admin", "S-1-5-21-1-2-3-500", "interactive", 77, 1, true, true, false, false)),
             SessionLimits = new AutomatRpa.Core.Identity.AuthenticationPolicy { FailureLimit = 3 },
             WebRoot = Path.Combine(directory, "web"),
+            RateLimits = limits ?? new(),
         }, cancellation: TestContext.Current.CancellationToken);
         if (setUp && core.Setup.Current() is null)
         {

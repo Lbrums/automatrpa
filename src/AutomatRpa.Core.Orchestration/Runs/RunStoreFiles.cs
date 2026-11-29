@@ -15,6 +15,11 @@ public sealed record AttemptFileLimits
 
     /// <summary>All the files of one attempt together, default 1 GiB.</summary>
     public long MaxAttemptBytes { get; init; } = 1L << 30;
+
+    /// <summary>Everything in the directory of one run together (its <c>run.db</c>, artifacts and staged files),
+    /// default 10 GiB; 0 turns it off (RF-010, P-05, provisional DEC-147). A file that would take the run over it is
+    /// refused as too large, so one run cannot fill the core's disk.</summary>
+    public long MaxRunBytes { get; init; } = 10L << 30;
 }
 
 /// <summary>Where an attempt's files wait in its run's directory (Data model, section 7):
@@ -95,6 +100,11 @@ public sealed class RunStoreFiles(SqliteConnection connection, RunDataRoot data,
             return AttemptFileStatus.TooLarge;
         }
 
+        if (limits.MaxRunBytes > 0 && RunBytes(runDirectory, folder, key) + sizeBytes > limits.MaxRunBytes)
+        {
+            return AttemptFileStatus.TooLarge;
+        }
+
         var temporary = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".part");
         try
         {
@@ -142,6 +152,37 @@ public sealed class RunStoreFiles(SqliteConnection connection, RunDataRoot data,
                 System.IO.File.Delete(temporary);
             }
         }
+    }
+
+    /// <summary>The bytes in a run's directory, leaving out the earlier copies of the path being written (they go
+    /// when it is accepted) and the temporary files of writes in progress.</summary>
+    private static long RunBytes(string runDirectory, string folder, string key)
+    {
+        long total = 0;
+        foreach (var file in new DirectoryInfo(runDirectory).EnumerateFiles("*", new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        }))
+        {
+            if (file.Name.EndsWith(".part", StringComparison.Ordinal)
+                || (string.Equals(file.DirectoryName, folder, StringComparison.Ordinal) && file.Name.StartsWith(key + ".", StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            try
+            {
+                total += file.Length;
+            }
+            catch (FileNotFoundException)
+            {
+                // Removed while walked.
+            }
+        }
+
+        return total;
     }
 
     private string? RunDirectory(AttemptKey attempt)

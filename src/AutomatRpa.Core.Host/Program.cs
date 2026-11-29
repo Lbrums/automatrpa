@@ -22,10 +22,14 @@ public static class Program
           automatrpa-core --version
           automatrpa-core run [--data <folder>] [--maintenance] [--agent-endpoint <address:port>] [--api-endpoint <address:port>]
                               [--admin-pipe <name>] [--admin-socket <path>] [--service]
+                              [--api-requests-per-minute <n>] [--login-requests-per-minute <n>]
+                              [--run-disk-quota-gib <n>]
             (--service: started by the Windows service control manager as the service AutomatRpaCore;
              serves the local administration channel in every state; once the installation is set up with
              'automatrpa setup', and outside --maintenance, serves the agents and runs the queue;
-             stops on Ctrl+C or SIGTERM)
+             stops on Ctrl+C or SIGTERM; the API allows 120 requests a minute per identity and 5 logins a
+             minute per address by default, 0 turns a limit off; the files of one run may take 10 GiB of
+             the data folder by default, 0 turns that quota off)
         """;
 
     /// <summary>Runs the program and returns the process exit code.</summary>
@@ -103,6 +107,18 @@ public static class Program
                     break;
                 case "--service":
                     service = true;
+                    break;
+                case "--api-requests-per-minute" when i + 1 < args.Length && int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var requests):
+                    options = options with { RateLimits = options.RateLimits with { RequestsPerMinute = requests } };
+                    i++;
+                    break;
+                case "--login-requests-per-minute" when i + 1 < args.Length && int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var logins):
+                    options = options with { RateLimits = options.RateLimits with { LoginPerMinute = logins } };
+                    i++;
+                    break;
+                case "--run-disk-quota-gib" when i + 1 < args.Length && long.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var gib) && gib <= 1L << 20:
+                    options = options with { RunDiskBytes = gib << 30 };
+                    i++;
                     break;
                 default:
                     error.WriteLine(Help);

@@ -102,7 +102,8 @@ public interface IAttemptLedger
     /// <param name="agentId">The agent the attempt was dispatched to.</param>
     /// <param name="attempt">The attempt.</param>
     /// <param name="cause">The cause recorded in the state history: <c>dispatch_refused</c> when the agent
-    /// refused it, <c>dispatch_undelivered</c> when the dispatch never reached the agent.</param>
+    /// refused it, <c>agent_disk_quota</c> when it refused for its disk quota (DEC-147), <c>dispatch_undelivered</c> when the
+    /// dispatch never reached the agent.</param>
     bool Refused(string agentId, AttemptKey attempt, string cause = "dispatch_refused");
 
     /// <summary>Ends a live attempt the agent can no longer finish (agent lost, or the attempt is unknown to
