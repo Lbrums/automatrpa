@@ -7,7 +7,24 @@ requirements, decisions and criteria stay where `docs/README.md` says.
 
 Last update: 29/11/2026.
 
-## Current state (29/11/2026, latest): M8 in progress
+## Current state (29/11/2026, latest): M8 code on main, exit pending human actions
+
+- Merged: #148 as PR #158 (`2317880`); #151 as PR #159 (`0da9716`), with the reproducibility fix (the
+  orchestration module's `[LoggerMessage]` methods in one class, `Log`, checked by
+  `ReproducibleBuildTests`); #152 and #150 as PR #160 (accessibility fixes and review, the guides in
+  `docs/guides/`, `--run-limit` of DEC-151 and the CI-scale load test).
+- `docs/plan/m8-report.md` records the M8 as **not delivered**: RNF-014 on the reference server and the 24 h
+  soak, the six v1 publication criteria of the Discovery report, and R-11 are maintainers' actions. The M8
+  stays out of `eng/milestones.json` until then.
+- Run `load.yml` by hand on `main` (it can be dispatched only from the default branch) and fill in the
+  GitHub runner rows of `docs/quality/load-test.md`.
+- Open findings for the maintainers: no route edits or deletes a user account (LGPD); the guides are in
+  English while RNF-017 asks for pt-BR; the default rate limit is below one client making 200 triggers a
+  minute; the step contract is `v1` while the publication criterion says 0.x.
+- Local environment notes: `global.json` is set to the local SDK and marked assume-unchanged; the CA1859 errors
+  of AutomatRpa.Agent.Tests appear only with the local SDK (`-p:RunAnalyzers=false` for a full local build).
+
+## Earlier state (29/11/2026): M8 in progress
 
 - M8 is GitHub milestone 6, issues #147 to #154. The maintainer answered Q-E6.7 on 29/11/2026: the disk quotas
   of RF-010 and the rate limit of RF-017 enter the v1 besides RF-029 (DEC-146; issue #153).
