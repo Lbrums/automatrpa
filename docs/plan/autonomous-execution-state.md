@@ -16,8 +16,9 @@ Last update: 29/11/2026.
 - `docs/plan/m8-report.md` records the M8 as **not delivered**: RNF-014 on the reference server and the 24 h
   soak, the six v1 publication criteria of the Discovery report, and R-11 are maintainers' actions. The M8
   stays out of `eng/milestones.json` until then.
-- Run `load.yml` by hand on `main` (it can be dispatched only from the default branch) and fill in the
-  GitHub runner rows of `docs/quality/load-test.md`.
+- `load.yml` ran on the GitHub runners (run 46303563710): Linux passes; Windows Server 2022 (2 vCPU) fails
+  with 24 of 220 runs interrupted by the agent's lease, an overload of 8 times the installer's default limit
+  for 2 vCPU, recorded in `docs/quality/load-test.md` with a proposal on heartbeat ordering.
 - Open findings for the maintainers: no route edits or deletes a user account (LGPD); the guides are in
   English while RNF-017 asks for pt-BR; the default rate limit is below one client making 200 triggers a
   minute; the step contract is `v1` while the publication criterion says 0.x.
