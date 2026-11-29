@@ -5,9 +5,19 @@ what was done, what is in progress and the exact next task. A new session reads 
 against Git and GitHub; the repository wins when they differ. It is a working record, not a source of truth:
 requirements, decisions and criteria stay where `docs/README.md` says.
 
-Last update: 28/11/2026.
+Last update: 29/11/2026.
 
-## Current state (28/11/2026, latest): M7 in progress
+## Current state (29/11/2026, latest): M7 delivered, next M8
+
+- M7 closed by the close PR with `docs/plan/m7-report.md` and M7 in `eng/milestones.json` (milestone CI on the
+  close PR's head, base `95c6793`). Code of the milestone: PRs #139 to #145. Next: M8, operation and the v1
+  candidate (installer with update and drain, backup and restore, load in CI, the P1 candidates of Q-E6.7).
+- Human actions pending: confirm DEC-120 to DEC-142 and DEC-144 and the license reviews of pg8000 and scramp;
+  push the tags `v0.2.0` (`5f1b285`), `v0.3.0` (`d9b5b9f`), `v0.4.0` (`95c6793`) and `v0.5.0` (the close
+  merge); AD and SQL Server against real servers; the promotion key in a TPM; the Windows checks of the M6
+  report.
+
+## M7 record (28/11/2026 to 29/11/2026)
 
 - M6 closed (PR #132, `95c6793`). M7 is GitHub milestone 5, issues #133 to #138.
 - Done on `claude/project-thread-ncum3g` (first M7 PR):
