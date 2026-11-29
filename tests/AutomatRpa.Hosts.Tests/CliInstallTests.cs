@@ -273,6 +273,19 @@ public sealed class CliInstallTests
         Assert.Null(UpdateCommands.TryRun(["install", "core"], null, TextWriter.Null, TextWriter.Null, server));
     }
 
+    [Fact]
+    public void RNF_018_the_usage_puts_every_command_on_a_line_of_its_own()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(64, CliHost::AutomatRpa.Cli.Program.Run(["no-such-command"], TextReader.Null, output, error));
+        var lines = error.ToString().Split('\n');
+        foreach (var command in new[] { "flow publish", "step-type publish", "install core", "update core", "admin status", "slot status" })
+        {
+            Assert.Contains(lines, line => line.TrimStart().StartsWith("automatrpa " + command, StringComparison.Ordinal));
+        }
+    }
+
     private sealed class Recorder : IServerInstaller
     {
         public List<string> Steps { get; } = [];
