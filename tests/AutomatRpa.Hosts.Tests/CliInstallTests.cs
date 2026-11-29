@@ -4,6 +4,7 @@ using System.Net;
 using AutomatRpa.Abstractions.Keys;
 using IServerInstaller = CliHost::AutomatRpa.Cli.IServerInstaller;
 using InstallCommands = CliHost::AutomatRpa.Cli.InstallCommands;
+using UpdateCommands = CliHost::AutomatRpa.Cli.UpdateCommands;
 
 namespace AutomatRpa.Hosts.Tests;
 
@@ -173,6 +174,105 @@ public sealed class CliInstallTests
         Assert.Contains("run the terminal as administrator", error, StringComparison.Ordinal);
     }
 
+    private (int Code, string Output, string Error) Update(Func<string[], int> channel, params string[] args)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var code = UpdateCommands.TryRun(args, TextReader.Null, output, error, server, command =>
+        {
+            server.Steps.Add("core: " + string.Join(' ', command));
+            return channel(command);
+        }, command =>
+        {
+            server.Steps.Add("agent: " + string.Join(' ', command));
+            return channel(command);
+        }) ?? -1;
+        return (code, output.ToString(), error.ToString());
+    }
+
+    [Fact]
+    public void RNF_010_update_core_makes_a_backup_first_then_points_the_service_and_its_rule_at_the_new_binary()
+    {
+        var (code, output, error) = Update(_ => 0, "update", "core", "--binary", @"C:\Program Files\AutomatRPA\v2\core.exe", "--backup-out", @"E:\b\pre-v2.zip",
+            "--admin-pipe", "fake-pipe");
+
+        Assert.Equal((0, string.Empty), (code, error));
+        Assert.Equal(
+        [
+            @"binary C:\Program Files\AutomatRPA\v2\core.exe",
+            @"core: backup create --out E:\b\pre-v2.zip --admin-pipe fake-pipe",
+            @"replace AutomatRpaCore C:\Program Files\AutomatRPA\v2\core.exe",
+            "inbound AutomatRPA core 8443,7443",
+            "start AutomatRpaCore",
+            "core: admin status --admin-pipe fake-pipe",
+        ], server.Steps);
+        Assert.Contains("to go back", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RNF_010_without_its_backup_or_its_drain_an_update_changes_nothing()
+    {
+        var (code, _, error) = Update(command => command[0] == "backup" ? 1 : 0, "update", "core", "--binary", @"C:\arp\core.exe", "--backup-out", @"E:\b.zip");
+        Assert.Equal(1, code);
+        Assert.Contains("no backup, no update", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(server.Steps, s => s.StartsWith("replace", StringComparison.Ordinal) || s.StartsWith("start", StringComparison.Ordinal));
+
+        server.Steps.Clear();
+        (code, _, error) = Update(command => command[1] == "drain" ? 1 : 0, "update", "agent", "--binary", @"C:\arp\agent.exe", "--drain-wait-min", "5");
+        Assert.Equal(1, code);
+        Assert.Contains("not drained", error, StringComparison.Ordinal);
+        Assert.Equal([@"binary C:\arp\agent.exe", "agent: agent drain start --wait-min 5"], server.Steps);
+
+        server.Steps.Clear();
+        server.BinaryRefused = "BUILTIN\\Users can write";
+        Assert.Equal(1, Update(_ => 0, "update", "core", "--binary", @"C:\Users\x\core.exe", "--backup-out", @"E:\b.zip").Code);
+        Assert.Equal([@"binary C:\Users\x\core.exe"], server.Steps);
+        server.Steps.Clear();
+        Assert.Equal(1, Update(_ => 0, "update", "agent", "--binary", @"C:\Users\x\agent.exe").Code);
+        Assert.Equal([@"binary C:\Users\x\agent.exe"], server.Steps);
+    }
+
+    [Fact]
+    public void RNF_010_update_agent_drains_it_then_restarts_it_on_the_new_binary()
+    {
+        var (code, output, error) = Update(_ => 0, "update", "agent", "--binary", @"C:\Program Files\AutomatRPA\v2\agent.exe", "--agent-pipe", "fake-agent");
+
+        Assert.Equal((0, string.Empty), (code, error));
+        Assert.Equal(
+        [
+            @"binary C:\Program Files\AutomatRPA\v2\agent.exe",
+            "agent: agent drain start --wait-min 60 --agent-pipe fake-agent",
+            @"replace AutomatRpaAgent C:\Program Files\AutomatRPA\v2\agent.exe",
+            "start AutomatRpaAgent",
+        ], server.Steps);
+        Assert.Contains("takes work again", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("update", "core", "--binary", "core.exe")]
+    [InlineData("update", "agent", "--binary", "agent.exe", "--backup-out", "b.zip")]
+    [InlineData("update", "core", "--binary", "core.exe", "--backup-out", "b.zip", "--drain-wait-min", "5")]
+    [InlineData("update", "agent", "--binary", "agent.exe", "--drain-wait-min", "0")]
+    [InlineData("update", "agent")]
+    [InlineData("update", "both", "--binary", "x.exe")]
+    [InlineData("update", "agent", "--binary", "a.exe", "--unknown")]
+    public void RNF_010_a_wrong_update_command_line_shows_the_usage(params string[] args)
+    {
+        Assert.Equal(64, Update(_ => 0, args).Code);
+        Assert.Empty(server.Steps);
+    }
+
+    [Fact]
+    public void RNF_010_an_update_that_windows_refuses_says_so()
+    {
+        server.Refuse = true;
+        var (code, _, error) = Update(_ => 0, "update", "agent", "--binary", @"C:\arp\agent.exe");
+
+        Assert.Equal(1, code);
+        Assert.Contains("the update stopped", error, StringComparison.Ordinal);
+        Assert.Null(UpdateCommands.TryRun(["install", "core"], null, TextWriter.Null, TextWriter.Null, server));
+    }
+
     private sealed class Recorder : IServerInstaller
     {
         public List<string> Steps { get; } = [];
@@ -235,6 +335,18 @@ public sealed class CliInstallTests
         public void Uninstall(string name) => Steps.Add($"uninstall {name}");
 
         public void RemoveInbound(string ruleName) => Steps.Add($"remove inbound {ruleName}");
+
+        public void ReplaceBinary(string name, string executable)
+        {
+            if (Refuse)
+            {
+                throw new System.ComponentModel.Win32Exception(5, "access denied");
+            }
+
+            Steps.Add($"replace {name} {executable}");
+        }
+
+        public IReadOnlyCollection<int>? InboundPorts(string ruleName) => [8443, 7443];
 
         public void RemoveSlotFirewall() => Steps.Add("remove slot firewall");
 

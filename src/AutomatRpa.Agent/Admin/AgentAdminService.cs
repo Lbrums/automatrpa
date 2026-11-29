@@ -132,8 +132,26 @@ public sealed class AgentAdminService(AgentAdminOptions options) : AgentAdmin.Ag
             status.Slots.Add(new SlotStatus { Name = slot, HasPassword = has, RotationPending = pending });
         }
 
+        status.Drain = DrainState();
         return Task.FromResult(status);
     }
+
+    /// <inheritdoc />
+    public override Task<DrainState> SetDraining(SetDrainingRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (options.Drain is not { } drain)
+        {
+            throw new RpcException(new Status(StatusCode.Unimplemented, "this agent runs no attempts, so it has nothing to drain"));
+        }
+
+        drain.Draining = request.Draining;
+        options.Log?.Invoke(request.Draining ? "drain started: new dispatches are refused until the agent restarts or the drain ends" : "drain ended");
+        return Task.FromResult(DrainState());
+    }
+
+    private DrainState DrainState() =>
+        options.Drain is { } drain ? new DrainState { Draining = drain.Draining, InFlight = (uint)Math.Max(0, drain.InFlight) } : new DrainState();
 
     /// <inheritdoc />
     public override Task<AgentNetworkAllowlist> GetNetworkAllowlist(GetNetworkAllowlistRequest request, ServerCallContext context)
@@ -249,6 +267,9 @@ public sealed record AgentAdminOptions(string ProductVersion, ISlotPasswords Pas
 
     /// <summary>The latest allowed network destinations from the core (RF-029), or null.</summary>
     public AutomatRpa.Agent.Connection.NetworkAllowlistCache? Network { get; init; }
+
+    /// <summary>The agent's local drain for an update (RNF-010, DEC-149), or null where the agent runs no attempts.</summary>
+    public AutomatRpa.Agent.Attempts.AgentDrain? Drain { get; init; }
 }
 
 /// <summary>The enrollment the agent's channel runs inside the agent's process, so the key belongs to the

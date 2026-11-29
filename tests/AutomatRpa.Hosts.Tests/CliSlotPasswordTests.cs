@@ -46,7 +46,8 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
 
     private static AgentAdminCaller Root(bool allowed = true) => new("root", "0", "peer", 42, 0, allowed, HighIntegrity: true, System: false, Remote: false);
 
-    private async Task<bool> Start(AgentAdminCaller? caller = null, Action<string>? log = null, NetworkAllowlistCache? network = null)
+    private async Task<bool> Start(AgentAdminCaller? caller = null, Action<string>? log = null, NetworkAllowlistCache? network = null,
+        AgentHost::AutomatRpa.Agent.Attempts.AgentDrain? drain = null)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -54,7 +55,7 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
             return false;
         }
 
-        host = await AgentAdminHost.StartUnixSocketAsync(Socket, new AgentAdminOptions("9.8.7-test", passwords) { Log = log, Network = network }, new ListAudit(audit),
+        host = await AgentAdminHost.StartUnixSocketAsync(Socket, new AgentAdminOptions("9.8.7-test", passwords) { Log = log, Network = network, Drain = drain }, new ListAudit(audit),
             new FixedCallers(caller ?? Root()), TestContext.Current.CancellationToken);
         return true;
     }
@@ -80,6 +81,72 @@ public sealed class CliSlotPasswordTests : IAsyncDisposable
         using var error = new StringWriter();
         var code = AgentAdminCommands.TryRun([.. args, "--agent-socket", Socket], output, error, services) ?? -1;
         return (code, output.ToString(), error.ToString());
+    }
+
+    [Fact]
+    public async Task RNF_010_a_drain_refuses_new_work_waits_for_the_attempts_in_flight_and_ends_when_asked()
+    {
+        var drain = new AgentHost::AutomatRpa.Agent.Attempts.AgentDrain();
+        var inFlight = 2;
+        drain.Count(() => Volatile.Read(ref inFlight));
+        var logged = new List<string>();
+        if (!await Start(log: logged.Add, drain: drain))
+        {
+            return;
+        }
+
+        CliHost::AutomatRpa.Cli.AgentAdminCommands.DrainPoll = TimeSpan.FromMilliseconds(50);
+        Assert.Equal((0, "not draining: 2 attempt(s) in flight\n"), (Cli(null, "agent", "drain", "status").Code, Cli(null, "agent", "drain", "status").Output.ReplaceLineEndings("\n")));
+        var waiting = Task.Run(() => Cli(null, "agent", "drain", "start", "--wait-min", "1"), TestContext.Current.CancellationToken);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        Assert.False(waiting.IsCompleted);
+        Assert.True(drain.Draining);
+        Volatile.Write(ref inFlight, 0);
+        var (code, output, _) = await waiting.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.Equal(0, code);
+        Assert.Contains("drained: no attempt left", output, StringComparison.Ordinal);
+        Assert.Contains("draining: 0 attempt(s) in flight", Cli(null, "agent", "drain", "status").Output, StringComparison.Ordinal);
+
+        Assert.Equal(0, Cli(null, "agent", "drain", "stop").Code);
+        Assert.False(drain.Draining);
+        Assert.Contains("drain ended", logged);
+        Assert.Contains(audit, a => a.Action == "agent_admin.set_draining" && a.Result == "allowed");
+        Assert.Equal(64, Cli(null, "agent", "drain", "start", "--wait-min", "0").Code);
+    }
+
+    [Fact]
+    public async Task RNF_010_a_drain_that_runs_out_of_time_ends_and_the_agent_takes_work_again()
+    {
+        var drain = new AgentHost::AutomatRpa.Agent.Attempts.AgentDrain();
+        drain.Count(() => 1);
+        if (!await Start(drain: drain))
+        {
+            return;
+        }
+
+        CliHost::AutomatRpa.Cli.AgentAdminCommands.DrainPoll = TimeSpan.FromMilliseconds(50);
+        CliHost::AutomatRpa.Cli.AgentAdminCommands.DrainMinute = TimeSpan.FromSeconds(1);
+        var started = DateTime.UtcNow;
+        var (code, _, error) = await Task.Run(() => Cli(null, "agent", "drain", "start", "--wait-min", "1"), TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, code);
+        CliHost::AutomatRpa.Cli.AgentAdminCommands.DrainMinute = TimeSpan.FromMinutes(1);
+        Assert.True(DateTime.UtcNow - started >= TimeSpan.FromSeconds(1));
+        Assert.Contains("still holds 1 attempt(s)", error, StringComparison.Ordinal);
+        Assert.False(drain.Draining);
+    }
+
+    [Fact]
+    public async Task RNF_010_an_agent_with_no_attempts_has_nothing_to_drain()
+    {
+        if (!await Start())
+        {
+            return;
+        }
+
+        Assert.Equal(1, Cli(null, "agent", "drain", "start").Code);
+        Assert.Contains("not draining: 0", Cli(null, "agent", "drain", "status").Output, StringComparison.Ordinal);
     }
 
     [Fact]

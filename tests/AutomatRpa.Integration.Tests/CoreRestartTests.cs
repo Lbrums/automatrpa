@@ -410,4 +410,72 @@ public sealed class CoreRestartTests : IAsyncDisposable
         Assert.Equal(after.Select(s => $"{s.Key}.{s.Value}").Order(StringComparer.Ordinal), started);
         Assert.Equal(0L, Count("SELECT count(*) FROM step_runs WHERE attempts_used > 1"));
     }
+
+    /// <summary>RNF-010 (provisional DEC-149): the update of an installation with runs in progress, as
+    /// <c>automatrpa update agent</c> and <c>update core</c> do it. The agent drains (new dispatches refused, its
+    /// attempts go on to their results) and stops; the core stops and starts again on the same data; a new agent
+    /// process on the same state takes the work again. Nothing is lost and nothing runs twice.</summary>
+    [Fact]
+    public async Task RNF_010_an_update_with_runs_in_progress_ends_without_loss_or_duplication()
+    {
+        const int Runs = 6;
+        var (runIds, agentCertificate, coreKey) = await Prepare(Runs, workMs: 600);
+        using var agentKey = agentCertificate;
+        var port = FreePort();
+        await StartCore(port);
+        var launcher = new StepProcessLauncher(new RunEndToEndTests.FlowSteps(executions), attempts, new RunEndToEndTests.NoLogs(), TimeProvider.System);
+        var options = new AgentConnectionOptions(new Uri($"https://127.0.0.1:{port}"), agentKey, coreKey, "1.0.0", 3, ["python-3.12"])
+        {
+            ReconnectDelay = TimeSpan.FromMilliseconds(100),
+            MaxReconnectDelay = TimeSpan.FromMilliseconds(200),
+        };
+
+        // The agent before the update, with its local drain.
+        var drain = new AgentDrain();
+        var before = new AttemptRunner(launcher, new AgentStateStore(agentState), 3, TimeProvider.System, drain: drain);
+        drain.Count(() => before.InFlight.Count);
+        var oldAgent = new AgentConnection(options, before, TimeProvider.System);
+        using (var stopOld = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken))
+        {
+            var running = oldAgent.RunAsync(stopOld.Token);
+            await Until(() => Count("SELECT count(*) FROM step_runs WHERE state = 'succeeded'") >= 2, () => "2 steps complete");
+            drain.Draining = true;
+            await Until(() => drain.InFlight == 0, () => $"the agent drains; in flight {drain.InFlight}; {Dump()}");
+            var drained = Directory.GetFiles(executions).Length;
+            await Until(() => Count("SELECT count(*) FROM state_transitions WHERE cause = 'agent_draining'") > 0, () => $"a dispatch is refused while draining; {Dump()}");
+            // While it drains, no attempt starts on it.
+            Assert.Equal(drained, Directory.GetFiles(executions).Length);
+            await stopOld.CancelAsync();
+            await running;
+        }
+
+        // The core's update: it stops and starts again on the same data folder.
+        Kill();
+        await StartCore(port);
+        Assert.True(Count("SELECT count(*) FROM runs WHERE state IN ('succeeded', 'failed', 'cancelled')") < Runs, "runs are still in progress across the update");
+
+        // The agent after the update: a new process on the same state, not draining.
+        var after = new AttemptRunner(launcher, new AgentStateStore(agentState), 3, TimeProvider.System, drain: new AgentDrain());
+        var newAgent = new AgentConnection(options, after, TimeProvider.System);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var agentRunning = newAgent.RunAsync(stop.Token);
+        try
+        {
+            await Until(() => Count("SELECT count(*) FROM runs WHERE state IN ('succeeded', 'failed', 'cancelled')") == Runs, () => $"every run ends; {Dump()}");
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await agentRunning;
+        }
+
+        Assert.True(Runs == Count($"SELECT count(*) FROM runs WHERE state = 'succeeded' AND id IN ({string.Join(",", runIds.Select(r => $"'{r}'"))})"),
+            $"a run did not succeed: {Dump()}");
+        var completed = Completed();
+        Assert.Equal(Runs * 3, completed.Count);
+        var started = Directory.GetFiles(executions).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(completed.Select(s => $"{s.Key}.{s.Value}").Order(StringComparer.Ordinal), started);
+        // A refusal while draining used no try (ADR-007 rule 9).
+        Assert.Equal(0L, Count("SELECT count(*) FROM step_runs WHERE attempts_used > 1"));
+    }
 }

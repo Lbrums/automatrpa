@@ -27,6 +27,7 @@ public static class ServiceInstaller
     private const uint ServiceSidTypeUnrestricted = 1;
     private const int ControlStop = 1;
     private const int ErrorServiceDoesNotExist = 1060;
+    private const int ErrorInsufficientBuffer = 122;
     private const int ErrorServiceNotActive = 1062;
     private const int ErrorServiceAlreadyRunning = 1056;
     private const int ErrorServiceExists = 1073;
@@ -143,6 +144,61 @@ public static class ServiceInstaller
         if (!DeleteService(service) && Marshal.GetLastPInvokeError() is var deleteError && deleteError != ErrorServiceMarkedForDelete)
         {
             throw new Win32Exception(deleteError);
+        }
+    }
+
+    /// <summary>Stops the service and points it at <paramref name="executable"/>, keeping its arguments, account
+    /// and every other setting (RNF-010, the update of provisional DEC-149). The service is not started.</summary>
+    /// <exception cref="Win32Exception">Windows refused, or the service does not exist.</exception>
+    public static void ReplaceBinary(string name, string executable, TimeSpan timeout)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(executable);
+        using var manager = Manager();
+        using var service = Open(manager, name);
+        var commandLine = WithProgram(BinaryPath(service), Path.GetFullPath(executable));
+        StopAndWait(service, name, timeout);
+        Check(ChangeServiceConfigW(service, ServiceNoChange, ServiceNoChange, ServiceNoChange, commandLine, null, IntPtr.Zero, null, null, null, null));
+    }
+
+    /// <summary><paramref name="commandLine"/> with its program, the first token, replaced by
+    /// <paramref name="executable"/>; the arguments stay as they are.</summary>
+    public static string WithProgram(string commandLine, string executable)
+    {
+        ArgumentNullException.ThrowIfNull(commandLine);
+        var text = commandLine.TrimStart();
+        int end;
+        if (text.StartsWith('"'))
+        {
+            end = text.IndexOf('"', 1);
+            end = end < 0 ? text.Length : end + 1;
+        }
+        else
+        {
+            end = text.IndexOf(' ', StringComparison.Ordinal);
+            end = end < 0 ? text.Length : end;
+        }
+
+        return CommandLine([executable]) + text[end..];
+    }
+
+    private static string BinaryPath(ServiceHandle service)
+    {
+        if (QueryServiceConfigW(service, IntPtr.Zero, 0, out var needed) || Marshal.GetLastPInvokeError() != ErrorInsufficientBuffer)
+        {
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        }
+
+        var buffer = Marshal.AllocHGlobal(needed);
+        try
+        {
+            Check(QueryServiceConfigW(service, buffer, needed, out _));
+            // QUERY_SERVICE_CONFIGW: three DWORDs, then lpBinaryPathName, aligned to a pointer.
+            return Marshal.PtrToStringUni(Marshal.ReadIntPtr(buffer, IntPtr.Size == 8 ? 16 : 12)) ?? string.Empty;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
         }
     }
 
@@ -384,7 +440,12 @@ public static class ServiceInstaller
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ChangeServiceConfigW(ServiceHandle service, uint type, uint start, uint errorControl, string binaryPath,
-        string? loadOrderGroup, IntPtr tagId, string? dependencies, string? account, string? password, string displayName);
+        string? loadOrderGroup, IntPtr tagId, string? dependencies, string? account, string? password, string? displayName);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryServiceConfigW(ServiceHandle service, IntPtr config, int size, out int needed);
 
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

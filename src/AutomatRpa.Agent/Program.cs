@@ -118,10 +118,11 @@ public static class Program
     /// <param name="processes">Keeps the processes of the attempts, for their blocked connections (DEC-143).</param>
     /// <param name="disk">The agent's disk quota (RF-010, DEC-147); null takes the defaults.</param>
     /// <param name="attemptDiskBytes">The disk quota of one attempt directory; null takes the default.</param>
+    /// <param name="drain">The agent's local drain for an update (RNF-010, DEC-149); null drains never.</param>
     public static IAgentWork Attempts(
         string state, uint slots, IReadOnlyList<string> slotAccounts, string? python, AgentCredentialManager credentials, AttemptLogShipper logs, TimeProvider clock, TextWriter log,
         IStepTypeSource? source = null, NetworkAllowlistCache? network = null, Network.AttemptProcesses? processes = null, AgentDiskLimits? disk = null,
-        long? attemptDiskBytes = null)
+        long? attemptDiskBytes = null, AgentDrain? drain = null)
     {
         ArgumentNullException.ThrowIfNull(slotAccounts);
         ArgumentNullException.ThrowIfNull(log);
@@ -148,8 +149,10 @@ public static class Program
         var limits = AutomatRpa.Abstractions.Isolation.AttemptLimits.Default;
         limits = limits with { DiskBytes = attemptDiskBytes ?? limits.DiskBytes };
         var launcher = new StepTypeFetchingLauncher(cache, new StepProcessLauncher(cache, Path.Combine(state, "attempts"), logs, clock, host, limits, processes: processes));
-        return new LogShippingWork(new AttemptRunner(launcher, new AgentStateStore(state), slots, clock, readiness, new CoreAttemptFileUploader(credentials), network,
-            new AgentDiskQuota(state, disk ?? new AgentDiskLimits(), clock)), logs);
+        var runner = new AttemptRunner(launcher, new AgentStateStore(state), slots, clock, readiness, new CoreAttemptFileUploader(credentials), network,
+            new AgentDiskQuota(state, disk ?? new AgentDiskLimits(), clock), drain);
+        drain?.Count(() => runner.InFlight.Count);
+        return new LogShippingWork(runner, logs);
     }
 
     /// <summary><c>enroll</c> (DEC-94, rules 1 to 3): the token comes on the standard input, as a secret must
@@ -325,6 +328,7 @@ public static class Program
         var audit = new CoreAgentAdminAudit(state, clock, error);
         var credentials = new AgentCredentialManager(state, keys, clock);
         var network = new NetworkAllowlistCache(clock);
+        var drain = new AgentDrain();
         // The connections the slot rule blocks, from the Security log, audited by the core (CA-029.1, DEC-143).
         var processes = new Network.AttemptProcesses(clock);
         var blocked = OperatingSystem.IsWindows() && slotAccounts.Count > 0
@@ -335,7 +339,7 @@ public static class Program
         if (OperatingSystem.IsWindows())
         {
             passwords = new StoredSlotPasswords(new SlotPasswordStore(Path.Combine(state, "slots.json")), slotAccounts);
-            var options = new AgentAdminOptions(ProductVersion(), passwords, new ChannelEnrollment(credentials)) { Log = error.WriteLine, Network = network };
+            var options = new AgentAdminOptions(ProductVersion(), passwords, new ChannelEnrollment(credentials)) { Log = error.WriteLine, Network = network, Drain = drain };
             admin = AgentAdminHost.StartNamedPipeAsync(options, audit, adminPipe, stop).GetAwaiter().GetResult();
         }
 
@@ -387,7 +391,7 @@ public static class Program
             try
             {
                 attempts = Attempts(state, slots, slotAccounts, python, credentials, logs, clock, error, network: network, processes: processes, disk: disk,
-                    attemptDiskBytes: attemptDisk);
+                    attemptDiskBytes: attemptDisk, drain: drain);
             }
             catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException
                 or System.Security.Cryptography.CryptographicException)

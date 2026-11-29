@@ -396,6 +396,11 @@ service AgentAdmin {
   // FAILED_PRECONDITION when the agent is already enrolled, or with the reason when the core refuses the code or
   // does not answer; INVALID_ARGUMENT for an address that is not https; UNIMPLEMENTED where the agent cannot enroll.
   rpc EnrollAgent(EnrollAgentRequest) returns (EnrollAgentResponse);
+
+  // Starts or ends the agent's local drain (RNF-010, provisional DEC-149): while it lasts, every new dispatch is
+  // refused with REFUSAL_REASON_DRAINING and the attempts in flight go on to their results. It ends with the
+  // process, so the agent started after an update takes work again. Used by `automatrpa update agent`.
+  rpc SetDraining(SetDrainingRequest) returns (DrainState);
 }
 
 message GetAgentStatusRequest {}
@@ -404,6 +409,17 @@ message AgentStatus {
   string product_version = 1;
   Caller caller = 2;
   repeated SlotStatus slots = 3;
+  DrainState drain = 4;        // RNF-010, provisional DEC-149
+}
+
+message SetDrainingRequest {
+  bool draining = 1;
+}
+
+message DrainState {
+  bool draining = 1;
+  // The attempts the agent still holds: starting, running, or with a result not yet acknowledged by the core.
+  uint32 in_flight = 2;
 }
 
 message SlotStatus {
