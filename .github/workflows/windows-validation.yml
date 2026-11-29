@@ -51,3 +51,15 @@ jobs:
         run: |
           python3 eng/azure_drop.py --account "$ARP_DROP_ACCOUNT" --container drop --prefix "$VERSION" \
             --tenant "$ARP_AZURE_TENANT" --client-id "$ARP_AZURE_CLIENT_ID" "$RUNNER_TEMP"/drop/*
+      - name: Upload the scenario scripts
+        run: |
+          # Each scenario runs through Azure Run Command from this container (the VM reads it with its managed
+          # identity), with the shared helpers in front and the version as its one parameter.
+          mkdir -p "$RUNNER_TEMP/scripts"
+          for script in eng/windows-validation/*.ps1; do
+            name=$(basename "$script")
+            [ "$name" = common.ps1 ] && continue
+            { printf 'param([string] $Version = %s)\n' "''"; cat eng/windows-validation/common.ps1; printf '\n'; cat "$script"; } > "$RUNNER_TEMP/scripts/$name"
+          done
+          python3 eng/azure_drop.py --account "$ARP_DROP_ACCOUNT" --container drop --prefix scripts \
+            --tenant "$ARP_AZURE_TENANT" --client-id "$ARP_AZURE_CLIENT_ID" "$RUNNER_TEMP"/scripts/*

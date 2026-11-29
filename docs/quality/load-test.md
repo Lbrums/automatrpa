@@ -1,6 +1,6 @@
 # Load test (RNF-014)
 
-Status: M8, provisional DEC-151. RNF-014 sets these targets, with the values of DEC-70:
+Status: M8, DEC-151 (confirmed 29/11/2026). RNF-014 sets these targets, with the values of DEC-70:
 
 - 200 published flows per environment;
 - 20 runs at once, with no degradation;

@@ -1,6 +1,6 @@
 # Backup and restore
 
-Status: M8, provisional DEC-145. These commands run in the Linux tests
+Status: M8, DEC-145. These commands run in the Linux tests
 (`tests/AutomatRpa.Hosts.Tests/BackupRestoreTests.cs`, CA-018.4), which the Windows runners skip. On
 Windows Server they have not run yet, with the service, the named pipe and the CNG protector key. Requirements: RF-018, RNF-015 and CA-018.4, under ADR-012 (decision 6) and
 ADR-013 (rule 7).

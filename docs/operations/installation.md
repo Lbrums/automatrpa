@@ -85,7 +85,7 @@ The folder ids come from `GET /api/v1/folders`; the web UI is at `https://<core>
 
 ## 5. Update
 
-Provisional DEC-149 (RNF-010). Copy the new binaries next to the old ones, in a folder only administrators
+DEC-149 (RNF-010). Copy the new binaries next to the old ones, in a folder only administrators
 can change, then:
 
 ```powershell
