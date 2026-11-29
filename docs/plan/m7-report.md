@@ -1,6 +1,6 @@
 # Relatório do marco M7 — Ambientes, promoção e segurança completa
 
-**Estado:** Entregue em 29/11/2026. O código do marco entrou na `main` pelos PRs #139 a #145. O CI do marco (DEC-90, DEC-111) passou na cabeça do PR de fechamento (`{{HEAD}}`), com base no fechamento do M6 (`95c6793`): `build` ([execução {{BUILD}}](https://github.com/Lbrums/automatrpa/actions/runs/{{BUILD}})), com Linux, Windows Server 2022 e 2025, SDK Python no Linux e no Windows Server 2025, interface web, cadeia de suprimentos e cobertura combinada; e `docs` ([execução {{DOCS}}](https://github.com/Lbrums/automatrpa/actions/runs/{{DOCS}})). Versão pré-lançamento **0.5** (Q-E6.5, DEC-46), sem garantia de compatibilidade e sem publicação.
+**Estado:** Entregue em 29/11/2026. O código do marco entrou na `main` pelos PRs #139 a #145. O CI do marco (DEC-90, DEC-111) passou na cabeça do PR de fechamento (`59d7541`; o commit seguinte só corrige uma tabela deste relatório e preenche as medições), com base no fechamento do M6 (`95c6793`): `build` ([execução 46223451806](https://github.com/Lbrums/automatrpa/actions/runs/46223451806)), com Linux, Windows Server 2022 e 2025, SDK Python no Linux e no Windows Server 2025, interface web, cadeia de suprimentos e cobertura combinada; e `docs` na cabeça seguinte ([execução 46223508234](https://github.com/Lbrums/automatrpa/actions/runs/46223508234)). Versão pré-lançamento **0.5** (Q-E6.5, DEC-46), sem garantia de compatibilidade e sem publicação.
 
 **Issues do marco:** #133 (modos de instalação), #134 (identidade completa), #135 (promoção e pacotes assinados), #136 (auditoria completa), #137 (lista de destinos de rede) e #138 (aceite e fechamento).
 
@@ -56,11 +56,11 @@ O verificador de rastreabilidade (`TraceabilityTests`) confere, com o M7 em `eng
 
 | Medida | Valor |
 | --- | --- |
-| Testes .NET | {{DOTNET}} |
-| Interface web | 150 testes Vitest e Playwright com axe-core; carga inicial 215 KB comprimida (limite 300 KB), editor 144 KB carregado depois (limite 200 KB); {{WEB}} |
-| Cobertura das linhas alteradas no M7 | {{CHANGED}} |
-| Cobertura por módulo (CI do marco) | {{MODULES}} |
-| Cadeia de suprimentos | {{SUPPLY}} |
+| Testes .NET | 1 749 no CI do marco, 0 falhas. Linux: 1 691 passam, 58 pulados (só do Windows). Windows Server 2022 e 2025: 1 398 passam cada, 351 pulados (transporte de desenvolvimento do Linux), mais os testes de vagas e da suíte de contenção como SYSTEM. M6: 1 613 |
+| Interface web | 150 testes Vitest e Playwright com axe-core; carga inicial 215 KB comprimida (limite 300 KB), editor 144 KB carregado depois (limite 200 KB); 12 testes Playwright no CI; job `web` verde |
+| Cobertura das linhas alteradas no M7 | 93,8% (3 818 de 4 072), desde o fechamento do M6 (`95c6793`), com Linux e Windows somados (mínimo 88,2%) |
+| Cobertura por módulo (CI do marco) | Identidade: 97,7%. Auditoria: 100%. Promoção: 94,4%. Cofre: 96,7%. Agente: 92,4%. CLI: 91,9%. Host do core: 92,1%. Orquestração: 93,3%. Plataforma Windows: 80,6%. Todos acima dos pisos da DEC-82 |
+| Cadeia de suprimentos | Uma dependência nova (`System.DirectoryServices.Protocols`, MIT); licenças NuGet, npm e Python e as auditorias de vulnerabilidade sem achados; gitleaks sem achados; OpenAPI sem erro (job `supply-chain` verde) |
 | Achados do CI | Corrigidos sem pular nem enfraquecer testes, com a causa em cada PR. A recusa por permissão era gravada depois de a resposta sair (#143). Um teste cortava o token em todo `_` do segredo (#143). O leitor do log Security só rodava no passo sem cobertura (#143). A CLI lia duas vezes o corpo de uma recusa de login (#144, achado na suíte local) |
 
 ## 5. Compatibilidade
