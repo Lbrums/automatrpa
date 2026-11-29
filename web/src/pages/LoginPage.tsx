@@ -52,7 +52,9 @@ export function LoginPage() {
     <main id="main" className="login">
       <h1>{t('app.title')}</h1>
       <Form className="login-form" onSubmit={(e) => void onSubmit(e)} aria-labelledby="login-heading">
-        <h2 id="login-heading">{t('login.heading')}</h2>
+        <h2 id="login-heading" data-page-title>
+          {t('login.heading')}
+        </h2>
         {notice ? (
           <p className="notice" role="status">
             {notice}

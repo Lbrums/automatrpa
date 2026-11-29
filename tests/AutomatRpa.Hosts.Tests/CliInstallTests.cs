@@ -44,6 +44,19 @@ public sealed class CliInstallTests
         Assert.Contains("next: automatrpa setup", output, StringComparison.Ordinal);
     }
 
+    /// <summary>RNF-014 (provisional DEC-151): the administrator sets the run limit at install; the agent takes
+    /// none.</summary>
+    [Fact]
+    public void RNF_014_install_core_passes_the_run_limit_to_the_service()
+    {
+        var (code, _, error) = Cli("install", "core", "--binary", @"C:\Program Files\AutomatRPA\automatrpa-core.exe", "--run-limit", "32");
+        Assert.Equal((0, string.Empty), (code, error));
+        Assert.Contains(server.Steps, s => s.StartsWith("service AutomatRpaCore", StringComparison.Ordinal) && s.EndsWith("--agent-endpoint 0.0.0.0:7443 --run-limit 32", StringComparison.Ordinal));
+
+        Assert.Equal(64, Cli("install", "core", "--binary", @"C:\Program Files\AutomatRPA\automatrpa-core.exe", "--run-limit", "0").Code);
+        Assert.Equal(64, Cli("install", "agent", "--binary", @"C:\Program Files\AutomatRPA\automatrpa-agent.exe", "--slots", "2", "--run-limit", "4").Code);
+    }
+
     [Fact]
     public void DEC_118_installing_the_core_again_keeps_the_vault_key_of_its_data_folder()
     {
@@ -271,6 +284,19 @@ public sealed class CliInstallTests
         Assert.Equal(1, code);
         Assert.Contains("the update stopped", error, StringComparison.Ordinal);
         Assert.Null(UpdateCommands.TryRun(["install", "core"], null, TextWriter.Null, TextWriter.Null, server));
+    }
+
+    [Fact]
+    public void RNF_018_the_usage_puts_every_command_on_a_line_of_its_own()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(64, CliHost::AutomatRpa.Cli.Program.Run(["no-such-command"], TextReader.Null, output, error));
+        var lines = error.ToString().Split('\n');
+        foreach (var command in new[] { "flow publish", "step-type publish", "install core", "update core", "admin status", "slot status" })
+        {
+            Assert.Contains(lines, line => line.TrimStart().StartsWith("automatrpa " + command, StringComparison.Ordinal));
+        }
     }
 
     private sealed class Recorder : IServerInstaller

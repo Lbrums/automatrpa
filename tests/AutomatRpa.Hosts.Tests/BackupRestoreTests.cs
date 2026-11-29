@@ -3,6 +3,7 @@ extern alias CoreHost;
 
 using System.IO.Compression;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using AutomatRpa.Abstractions.Audit;
@@ -266,6 +267,20 @@ public sealed class BackupRestoreTests : IAsyncDisposable
         Assert.False(Directory.Exists(Path.Combine(DataB, "restore")));
         await Start(DataB, maintenance: true);
         Assert.Null(core!.Setup.Current());
+    }
+
+    [Fact]
+    public async Task ADR_013_rule_7_the_cli_reports_why_the_core_refused_a_restore_before_the_upload_ended()
+    {
+        await Installation();
+        Assert.Equal(Cli.Ok, Run(null, "backup", "create", "--out", BackupFile).Code);
+
+        // A large backup: the operating core refuses on the first message, while the CLI is still sending.
+        var large = Path.Combine(directory, "large.zip");
+        Rewrite(BackupFile, large, (_, bytes) => bytes, ("runs/large.bin", RandomNumberGenerator.GetBytes(64 * 1024 * 1024)));
+        var refused = Restore(file: large);
+        Assert.Equal(1, refused.Code);
+        Assert.Contains("maintenance mode only", refused.Err, StringComparison.Ordinal);
     }
 
     [Fact]

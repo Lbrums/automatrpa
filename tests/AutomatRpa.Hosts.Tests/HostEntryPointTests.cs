@@ -81,12 +81,14 @@ public class HostEntryPointTests
     public void RF_017_the_core_takes_its_request_limits_and_run_disk_quota_from_the_command_line()
     {
         var (code, _, error) = Run(EntryPoint("core"), "run", "--api-requests-per-minute", "10", "--login-requests-per-minute", "0",
-            "--run-disk-quota-gib", "5", "--service");
+            "--run-disk-quota-gib", "5", "--run-limit", "20", "--service");
         Assert.Equal(OperatingSystem.IsWindows() ? 1 : 64, code);
         Assert.Contains("service control manager", error, StringComparison.Ordinal);
 
         Assert.Equal(64, Run(EntryPoint("core"), "run", "--run-disk-quota-gib", "much").Code);
         Assert.Equal(64, Run(EntryPoint("core"), "run", "--api-requests-per-minute", "-1").Code);
+        Assert.Equal(64, Run(EntryPoint("core"), "run", "--run-limit", "0").Code);
+        Assert.Equal(64, Run(EntryPoint("core"), "run", "--run-limit", "1001").Code);
     }
 
     [Theory]

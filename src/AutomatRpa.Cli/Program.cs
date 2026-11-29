@@ -24,11 +24,11 @@ public static class Program
     /// <summary>A file or the catalog could not be read (sysexits EX_NOINPUT).</summary>
     public const int NoInput = 66;
 
-    private const string Help = """
+    private static readonly string Help = """
         usage:
           automatrpa --version
           automatrpa validate [--catalog <folder of step-type manifests>] [--format text|json] <file.flow.yaml>...
-        """ + "\n" + DomainCommands.Help + FlowRunCommands.Help + StepTypeCommands.Help + InstallCommands.Help + UpdateCommands.Help + AdminCommands.Help + AgentAdminCommands.Help;
+        """ + "\n" + string.Join('\n', DomainCommands.Help, FlowRunCommands.Help, StepTypeCommands.Help, InstallCommands.Help, UpdateCommands.Help, AdminCommands.Help, AgentAdminCommands.Help);
 
     /// <summary>Runs the program and returns the process exit code.</summary>
     public static int Main(string[] args)

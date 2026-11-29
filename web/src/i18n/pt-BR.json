@@ -1,5 +1,6 @@
 {
   "app.title": "AutomatRPA",
+  "app.pageTitle": "{page} – AutomatRPA",
   "app.skipToContent": "Pular para o conteúdo",
   "app.loading": "Carregando…",
   "nav.label": "Navegação principal",

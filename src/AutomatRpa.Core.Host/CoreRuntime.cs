@@ -60,6 +60,10 @@ public sealed record CoreOptions(string DataDirectory, string ProductVersion)
     /// <summary>The request limits of the public API (RF-017, DEC-112, DEC-146).</summary>
     public Api.ApiRateLimitOptions RateLimits { get; init; } = new();
 
+    /// <summary>Most runs of the installation running at once (RF-008, DEC-63, DEC-70, provisional DEC-151); null
+    /// takes the installer default, 1.25 per vCPU up to 20.</summary>
+    public int? RunLimit { get; init; }
+
     /// <summary>The disk quota of one run's directory in bytes (RF-010, provisional DEC-147); 0 turns it off.</summary>
     public long RunDiskBytes { get; init; } = 10L << 30;
 
@@ -378,7 +382,7 @@ public sealed class CoreRuntime : IAsyncDisposable
                 var secretsConnection = Local();
                 var secrets = new SecretService(secretsConnection, openedVault, new AuditTrail(secretsConnection, clock), new EnvironmentKinds(secretsConnection), clock);
                 var scheduling = new SchedulingLoop(
-                    new RunDispatcher(queue, DispatchLimits.InstallerDefault(Environment.ProcessorCount)),
+                    new RunDispatcher(queue, options.RunLimit is { } runLimit ? new DispatchLimits(runLimit) : DispatchLimits.InstallerDefault(Environment.ProcessorCount)),
                     new StepDispatcher(engine, hub, new CatalogStepTypes(engineConnection), channel.DispatchAsync, secrets: secrets, cancel: channel.CancelAsync,
                         waits: new StepRunWaits(engineConnection), config: new ConfigValues(engineConnection, clock), network: new NetworkAllowlists(engineConnection, clock)),
                     () => channel.CheckLostAsync(),

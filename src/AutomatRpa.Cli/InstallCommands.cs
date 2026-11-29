@@ -94,7 +94,7 @@ public static class InstallCommands
 
     /// <summary>The help lines.</summary>
     public const string Help = """
-          automatrpa install core --binary <automatrpa-core.exe> [--data <folder>] [--api-port <n>] [--agent-port <n>]
+          automatrpa install core --binary <automatrpa-core.exe> [--data <folder>] [--api-port <n>] [--agent-port <n>] [--run-limit <n>]
           automatrpa install agent --binary <automatrpa-agent.exe> --slots <n> [--state <folder>] [--slot-prefix <prefix>]
                                    [--python <interpreter>] [--allow <address>]...
           automatrpa uninstall core | agent [--remove-slots --slots <n> [--slot-prefix <prefix>]]
@@ -169,9 +169,12 @@ public static class InstallCommands
         var data = options.Folder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AutomatRpa", "core");
         var apiPort = options.ApiPort ?? DefaultApiPort;
         var agentPort = options.AgentPort ?? DefaultAgentPort;
+        // The run limit stays the core's default (1.25 per vCPU, at most 20) unless the administrator sets it
+        // (provisional DEC-151).
         string[] arguments = ["run", "--service", "--data", data,
             "--api-endpoint", string.Create(CultureInfo.InvariantCulture, $"0.0.0.0:{apiPort}"),
-            "--agent-endpoint", string.Create(CultureInfo.InvariantCulture, $"0.0.0.0:{agentPort}")];
+            "--agent-endpoint", string.Create(CultureInfo.InvariantCulture, $"0.0.0.0:{agentPort}"),
+            .. options.RunLimit is { } limit ? ["--run-limit", limit.ToString(CultureInfo.InvariantCulture)] : Array.Empty<string>()];
         var sid = installer.InstallService(CoreService, "AutomatRPA core", "AutomatRPA core: public API, web UI, agent channel and queue (RNF-010).",
             options.Binary, arguments);
         installer.SecureFolder(data, sid);
@@ -190,7 +193,7 @@ public static class InstallCommands
 
     private static int InstallAgent(Options options, IServerInstaller installer, TextWriter output, TextWriter error)
     {
-        if (options.Binary is null || options.Slots is not { } slots || options.ApiPort is not null || options.AgentPort is not null)
+        if (options.Binary is null || options.Slots is not { } slots || options.ApiPort is not null || options.AgentPort is not null || options.RunLimit is not null)
         {
             error.WriteLine("install agent needs --binary and --slots and takes no core option");
             return Program.Usage;
@@ -288,10 +291,10 @@ public static class InstallCommands
     private static readonly string[] SlotProcessRightsNames = ["SeAssignPrimaryTokenPrivilege", "SeIncreaseQuotaPrivilege"];
 
     private sealed record Options(string? Binary, string? Folder, int? ApiPort, int? AgentPort, uint? Slots, string? SlotPrefix, string? Python,
-        List<IPAddress> Allowed, bool RemoveSlots, string? FolderOption = null)
+        List<IPAddress> Allowed, bool RemoveSlots, string? FolderOption = null, int? RunLimit = null)
     {
         public bool IsEmpty => Binary is null && Folder is null && ApiPort is null && AgentPort is null && Slots is null && SlotPrefix is null && Python is null
-            && Allowed.Count == 0 && !RemoveSlots;
+            && Allowed.Count == 0 && !RemoveSlots && RunLimit is null;
 
         public static Options? Parse(string[] args)
         {
@@ -313,6 +316,9 @@ public static class InstallCommands
                         break;
                     case "--agent-port" when Port(value) is { } agent:
                         options = options with { AgentPort = agent };
+                        break;
+                    case "--run-limit" when int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var runLimit) && runLimit is >= 1 and <= 1000:
+                        options = options with { RunLimit = runLimit };
                         break;
                     case "--slots" when uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var slots) && slots is > 0 and <= 64:
                         options = options with { Slots = slots };

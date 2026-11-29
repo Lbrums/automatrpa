@@ -17,19 +17,23 @@ public static class Program
     /// <summary>The command line is wrong (sysexits EX_USAGE).</summary>
     public const int Usage = 64;
 
+    /// <summary>The highest <c>--run-limit</c> the core takes (provisional DEC-151).</summary>
+    public const int MaxRunLimit = 1000;
+
     private const string Help = """
         usage:
           automatrpa-core --version
           automatrpa-core run [--data <folder>] [--maintenance] [--agent-endpoint <address:port>] [--api-endpoint <address:port>]
                               [--admin-pipe <name>] [--admin-socket <path>] [--service]
                               [--api-requests-per-minute <n>] [--login-requests-per-minute <n>]
-                              [--run-disk-quota-gib <n>]
+                              [--run-disk-quota-gib <n>] [--run-limit <n>]
             (--service: started by the Windows service control manager as the service AutomatRpaCore;
              serves the local administration channel in every state; once the installation is set up with
              'automatrpa setup', and outside --maintenance, serves the agents and runs the queue;
              stops on Ctrl+C or SIGTERM; the API allows 120 requests a minute per identity and 5 logins a
              minute per address by default, 0 turns a limit off; the files of one run may take 10 GiB of
-             the data folder by default, 0 turns that quota off)
+             the data folder by default, 0 turns that quota off; --run-limit sets how many runs run at once,
+             by default 1.25 per vCPU, at most 20)
         """;
 
     /// <summary>Runs the program and returns the process exit code.</summary>
@@ -118,6 +122,10 @@ public static class Program
                     break;
                 case "--run-disk-quota-gib" when i + 1 < args.Length && long.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var gib) && gib <= 1L << 20:
                     options = options with { RunDiskBytes = gib << 30 };
+                    i++;
+                    break;
+                case "--run-limit" when i + 1 < args.Length && int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var runLimit) && runLimit is >= 1 and <= MaxRunLimit:
+                    options = options with { RunLimit = runLimit };
                     i++;
                     break;
                 default:
