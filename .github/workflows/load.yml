@@ -44,3 +44,4 @@ jobs:
         run: |
           dotnet test --project tests/AutomatRpa.Integration.Tests -c Release --no-build --filter-method "*RNF_014_*"
           { echo "### ${{ matrix.os }}"; cat "$ARP_LOAD_REPORT"; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$ARP_LOAD_REPORT"

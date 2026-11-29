@@ -374,7 +374,14 @@ public sealed class LoadTests : IAsyncDisposable
     {
         using var reader = PlatformDatabase.Open(DatabasePath);
         using var command = reader.CreateCommand();
-        command.CommandText = "SELECT state || ' ' || count(*) FROM runs GROUP BY state UNION ALL SELECT 'agent ' || status FROM agents";
+        // The failures by category, so a failed load says why (attempt and step run states with their category).
+        command.CommandText = """
+            SELECT 'runs ' || state || ' ' || count(*) FROM runs GROUP BY state
+            UNION ALL SELECT 'runs failed as ' || coalesce(failure_category, '-') || ' ' || count(*) FROM runs WHERE state = 'failed' GROUP BY failure_category
+            UNION ALL SELECT 'step runs ' || state || ' ' || coalesce(failure_category, '-') || ' ' || count(*) FROM step_runs WHERE state <> 'succeeded' GROUP BY state, failure_category
+            UNION ALL SELECT 'attempts ' || state || ' ' || coalesce(failure_category, '-') || ' ' || count(*) FROM attempts WHERE state <> 'succeeded' GROUP BY state, failure_category
+            UNION ALL SELECT 'agent ' || status FROM agents
+            """;
         using var rows = command.ExecuteReader();
         var lines = new List<string>();
         while (rows.Read())

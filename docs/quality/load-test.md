@@ -51,11 +51,33 @@ limit off. An integrator that triggers this many runs needs the limit raised
 | Where | Date | 200 triggers | All ended | Most at once | Dispatch, free slot, p95 | `GET /runs` p95 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Linux sandbox, 4 vCPU (Ubuntu 24.04) | 29/11/2026 | 2.4 s | 20.8 s | 20 | 242 ms | 66 ms (97 reads) |
-| GitHub runner, Linux | pending | | | | | |
-| GitHub runner, Windows Server 2022 | pending | | | | | |
+| GitHub runner, Linux, 2 vCPU (Ubuntu 24.04), run 46303563710 | 29/11/2026 | 3.2 s | 21.3 s | 20 | 270 ms | 83 ms (96 reads) |
+| GitHub runner, Windows Server 2022, 2 vCPU, run 46303563710 | 29/11/2026 | 24.8 s | 45.7 s | 20 | 732 ms | **1342 ms** (66 reads) |
 
 The work alone takes 200 × 1.5 s / 20 slots = 15 s, so the 20.8 s to drain includes about 6 s of
 overhead: process starts and the dispatch passes.
+
+### The Windows runner fails the test
+
+On the Windows Server 2022 runner the test fails, in both runs (46301701601 and 46303563710). In the second,
+24 of 220 runs failed, all as `interrupted`, with one refused dispatch, and `GET /runs` missed its target.
+The agent stayed connected. `interrupted` with the agent connected is the lease of ADR-007 rule 3: the
+agent went 7 s without a heartbeat acknowledgement, stopped every attempt it held and refused a new one.
+The steps are not idempotent, so the core failed them instead of repeating them (CA-009.3).
+
+The runner has 2 vCPU. The test holds the run limit at 20, the reference server's default. The installer's
+default for 2 vCPU is 1.25 × 2, so 2 runs (DEC-70), and the test asks for 8 times that. PoC-01 Track C saw
+the same behaviour with 20 runs at once on 4 vCPU (`docs/poc/poc-01-report.md`): the protection worked,
+no run was lost or duplicated, and the capacity guard is the global limit (DEC-63), not the lease times.
+The Linux runner, with the same 2 vCPU, passes, because Windows spends more per process start and per
+write.
+
+So the failure is a measured overload, not a defect found in the product, and the test keeps its targets.
+It does not show whether 20 runs at once hold on Windows with enough CPU: that is the reference server's
+run. One observation for the maintainers: the core answers a heartbeat in the order of the agent's
+stream, under the same lock as results and logs, so under load a heartbeat waits behind them. Answering
+heartbeats ahead of the other messages would make the lease less sensitive to load, but it changes the
+agent protocol's behaviour (ADR-007) and is left as a proposal.
 
 ## 3. Not covered here
 
