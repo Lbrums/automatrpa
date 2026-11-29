@@ -223,6 +223,27 @@ public sealed class CliInstallTests
     }
 
     [Fact]
+    public void DEC_159_maintenance_on_and_off_restart_the_core_service_with_and_without_the_flag()
+    {
+        // ADR-013 rule 7: the CLI reaches only the service's process, so the service itself runs in maintenance
+        // mode for a restore (CA-018.4) and goes back to normal operation, which applies it.
+        var (code, output, error) = Update(_ => 0, "maintenance", "on", "--admin-pipe", "fake-pipe");
+        Assert.Equal((0, string.Empty), (code, error));
+        Assert.Equal(["maintenance AutomatRpaCore on", "start AutomatRpaCore", "core: admin status --admin-pipe fake-pipe"], server.Steps);
+        Assert.Contains("maintenance off", output, StringComparison.Ordinal);
+
+        server.Steps.Clear();
+        Assert.Equal(0, Update(_ => 0, "maintenance", "off").Code);
+        Assert.Equal(["maintenance AutomatRpaCore off", "start AutomatRpaCore", "core: admin status"], server.Steps);
+
+        server.Steps.Clear();
+        Assert.Equal(64, Update(_ => 0, "maintenance").Code);
+        Assert.Equal(64, Update(_ => 0, "maintenance", "maybe").Code);
+        Assert.Equal(64, Update(_ => 0, "maintenance", "on", "--binary", "x").Code);
+        Assert.Empty(server.Steps);
+    }
+
+    [Fact]
     public void RNF_010_without_its_backup_or_its_drain_an_update_changes_nothing()
     {
         var (code, _, error) = Update(command => command[0] == "backup" ? 1 : 0, "update", "core", "--binary", @"C:\arp\core.exe", "--backup-out", @"E:\b.zip");
@@ -371,6 +392,8 @@ public sealed class CliInstallTests
 
             Steps.Add($"replace {name} {executable}");
         }
+
+        public void SetMaintenance(string name, bool enabled) => Steps.Add($"maintenance {name} {(enabled ? "on" : "off")}");
 
         public IReadOnlyCollection<int>? InboundPorts(string ruleName) => [8443, 7443];
 

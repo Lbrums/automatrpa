@@ -96,5 +96,7 @@ Cada item do catálogo lista as suas vulnerabilidades conhecidas, importadas dos
   arquivo e a chave de recuperação em lugares separados.
 - Atualize com `automatrpa update core` (que faz um backup antes) e `automatrpa update agent` (que drena
   antes), como diz a seção 5 de [`instalacao.md`](instalacao.md), incluindo o retorno à versão anterior.
+- `automatrpa maintenance on` reinicia o serviço do core em modo de manutenção, e `off` o reinicia em operação
+  normal (DEC-159).
 - Restaure num servidor limpo com o core em modo de manutenção, como diz
   [`backup-restauracao.md`](backup-restauracao.md).

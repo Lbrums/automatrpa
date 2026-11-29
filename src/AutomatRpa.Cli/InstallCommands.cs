@@ -65,6 +65,10 @@ public interface IServerInstaller
     /// and settings (RNF-010, provisional DEC-149). The service is not started.</summary>
     void ReplaceBinary(string name, string executable);
 
+    /// <summary>Stops the service and adds <c>--maintenance</c> to its arguments, or removes it (ADR-013 rule 7,
+    /// DEC-159). The service is not started.</summary>
+    void SetMaintenance(string name, bool enabled);
+
     /// <summary>The local ports of the inbound rule, or null when it does not exist.</summary>
     IReadOnlyCollection<int>? InboundPorts(string ruleName);
 
@@ -460,6 +464,14 @@ public static class InstallCommands
             if (OperatingSystem.IsWindows())
             {
                 ServiceInstaller.ReplaceBinary(name, executable, Timeout);
+            }
+        }
+
+        public void SetMaintenance(string name, bool enabled)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                ServiceInstaller.SetMaintenance(name, enabled, Timeout);
             }
         }
 

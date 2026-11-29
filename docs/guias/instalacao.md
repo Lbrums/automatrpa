@@ -101,9 +101,9 @@ automatrpa update agent --binary "C:\Program Files\AutomatRPA\agent-0.6\AutomatR
   aponta-o para o binário novo com os mesmos argumentos e a mesma conta, move a regra de entrada para o binário
   novo com as mesmas portas e o inicia. O core novo migra os seus bancos ao iniciar, somente para a frente. Um
   core mais antigo recusa um banco migrado por um mais novo. Para voltar:
-  1. pare o serviço e rode o core novo à mão em modo de manutenção na mesma pasta de dados
-     ([restauração](backup-restauracao.md), seção 2);
-  2. restaure o backup com `--replace` e depois pare esse core;
+  1. `automatrpa maintenance on` reinicia o core novo em modo de manutenção (DEC-159,
+     [restauração](backup-restauracao.md), seção 2);
+  2. restaure o backup com `--replace`;
   3. rode `automatrpa install core` de novo com o binário anterior e os mesmos `--data` e portas. Ele mantém a
      chave do cofre e inicia o serviço, que aplica a restauração antes de abrir qualquer coisa.
 - As execuções em andamento continuam depois da reinicialização do core: os agentes mantêm as suas tentativas e

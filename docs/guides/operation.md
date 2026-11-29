@@ -99,5 +99,7 @@ Each catalog item lists its known vulnerabilities, imported from the advisory fi
   recovery key apart.
 - Update with `automatrpa update core` (it makes a backup first) and `automatrpa update agent` (it drains
   first), as section 5 of [`installation.md`](../operations/installation.md) says, rollback included.
+- `automatrpa maintenance on` restarts the core service in maintenance mode, and `off` restarts it in normal
+  operation (DEC-159).
 - Restore on a clean server with the core in maintenance mode, as
   [`backup-restore.md`](../operations/backup-restore.md) says.

@@ -1,7 +1,7 @@
 # Backup e restauração
 
 Situação: versão em pt-BR do [`backup-restore.md`](../operations/backup-restore.md) (RNF-017, DEC-157). M8,
-DEC-145. Estes comandos rodam nos testes em Linux (`tests/AutomatRpa.Hosts.Tests/BackupRestoreTests.cs`,
+DEC-145 e DEC-159. Estes comandos rodam nos testes em Linux (`tests/AutomatRpa.Hosts.Tests/BackupRestoreTests.cs`,
 CA-018.4), que os runners Windows pulam; a execução no Windows Server está descrita em
 [`windows-validation.md`](../quality/windows-validation.md). Requisitos: RF-018, RNF-015 e CA-018.4, sob a
 ADR-012 (decisão 6) e a ADR-013 (regra 7).
@@ -50,8 +50,9 @@ dois, o backup não serve para nada.
 
 Uma restauração só roda com o core em modo de manutenção (ADR-013, regra 7), e ela leva duas inicializações.
 
-1. Pare o serviço do core. Inicie o core à mão em modo de manutenção, com a mesma pasta de dados:
-   `AutomatRpa.Core.Host.exe run --data <pasta de dados> --maintenance`.
+1. Ponha o core em modo de manutenção: `automatrpa maintenance on` reinicia o serviço do core com
+   `--maintenance` (DEC-159). A CLI só fala com o processo do próprio serviço (ADR-013, regra 5), então um core
+   iniciado à mão não recebe a restauração no Windows.
 2. Restaure o arquivo. Num servidor que já tem uma instalação configurada, acrescente `--replace`; sem ele, nada
    substitui uma instalação.
 
@@ -66,20 +67,20 @@ Uma restauração só roda com o core em modo de manutenção (ADR-013, regra 7)
      novo é recusado.
    - O core prepara os arquivos em `restore\`, embrulha a chave mestra com a chave protetora deste servidor e
      aposenta os protetores do servidor antigo.
-3. Pare o core e inicie-o de novo. Antes de abrir qualquer coisa, ele move os arquivos preparados para a pasta
-   de dados, um item por vez. Se uma inicialização parar no meio, a próxima termina a movimentação. Uma
+3. `automatrpa maintenance off` reinicia o serviço do core em operação normal. Antes de abrir qualquer coisa, ele
+   move os arquivos preparados para a pasta de dados, um item por vez. Se uma inicialização parar no meio, a próxima termina a movimentação. Uma
    restauração que não foi preparada por inteiro é descartada. A trilha de auditoria restaurada registra a
    restauração (`admin.restore_backup`, etapa `applied`).
 
 Em **outro servidor**, restam três passos depois da restauração:
 
-- **Certificado TLS.** Defina-o com o core ainda em modo de manutenção:
-  `automatrpa tls set-certificate --tls-pfx <arquivo>`. Até lá, o core não começa a operar.
+- **Certificado TLS.** Defina-o depois de a restauração ser aplicada: `automatrpa tls set-certificate --tls-pfx
+  <arquivo>`, e reinicie o core (`automatrpa maintenance off` de novo). Até lá, o core não começa a operar.
 - **Chave de promoção.** Crie uma nova (`automatrpa promotion key create`). Depois fixe-a de novo em cada
   produção que importa desta instalação (ADR-010).
 - **Agentes.** Registre-os de novo (DEC-94). Eles fixam a chave TLS do servidor antigo.
 
-Por fim, reinicie o serviço normalmente. As execuções que estavam vivas quando o backup foi feito ficam
+As execuções que estavam vivas quando o backup foi feito ficam
 `interrupted` quando o core se reconcilia com os agentes (RF-009).
 
 ## 3. RPO e RTO
