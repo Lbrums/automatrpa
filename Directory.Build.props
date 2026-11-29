@@ -17,6 +17,9 @@
     <!-- Dependencies are pinned in Directory.Packages.props and locked with content hashes (RNF-012). -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+    <!-- The release publishes for win-x64 (DEC-150): its restore graph is locked too, so a locked-mode
+         publish finds every package it needs in the lock files. -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <!-- NuGet audit of direct and transitive packages at every restore; with warnings as errors, any known
          vulnerability fails the build (RNF-012). An exception needs a NuGetAuditSuppress item with its reason. -->

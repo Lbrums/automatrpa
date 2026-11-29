@@ -1653,19 +1653,4 @@ public sealed partial class RunEngine(
     private sealed record StepRow(
         string Id, string NodeId, string Path, string Kind, string State, string? StepTypeVersionId, string? FailureCategory, int AttemptsUsed, int MaxAttempts,
         long? NextAttemptAt, string? ChildRunId, long? StartedAt);
-
-    private static partial class Log
-    {
-        [LoggerMessage(EventId = 2201, EventName = "StepInputUnresolved", Level = LogLevel.Warning,
-            Message = "Run {RunId}: input {Input} of step {StepId} could not be resolved ({Problem}); the step fails as permanent")]
-        public static partial void InputUnresolved(ILogger logger, string runId, string stepId, string input, string problem);
-
-        [LoggerMessage(EventId = 2202, EventName = "StepFailedBeforeDispatch", Level = LogLevel.Warning,
-            Message = "Run {RunId}: step {StepId} cannot be dispatched ({Cause}); it fails before any attempt")]
-        public static partial void StepFailedBeforeDispatch(ILogger logger, string runId, string stepId, string cause);
-
-        [LoggerMessage(EventId = 2203, EventName = "RunFailed", Level = LogLevel.Information,
-            Message = "Run {RunId} failed ({Category}, {Code})")]
-        public static partial void RunFailed(ILogger logger, string runId, string category, string code);
-    }
 }

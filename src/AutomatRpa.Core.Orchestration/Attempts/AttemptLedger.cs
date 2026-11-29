@@ -547,23 +547,3 @@ public sealed class AttemptLedger(
         return rows;
     }
 }
-
-/// <summary>Structured log messages of the ledger (RNF-006).</summary>
-internal static partial class Log
-{
-    [LoggerMessage(EventId = 2101, EventName = "AttemptOutputsRefused", Level = LogLevel.Warning,
-        Message = "Attempt {AttemptId} of step run {StepRunId} failed: its outputs do not match step type version {StepTypeVersionId} ({Cause}): {Problems}")]
-    public static partial void OutputsRefused(ILogger logger, string attemptId, string stepRunId, string stepTypeVersionId, string cause, string problems);
-
-    [LoggerMessage(EventId = 2102, EventName = "RunStoreMissing", Level = LogLevel.Error,
-        Message = "The run of step run {StepRunId} has no run store: the result data of attempt {AttemptId} was not kept (Data model, section 8.2)")]
-    public static partial void RunStoreMissing(ILogger logger, string stepRunId, string attemptId);
-
-    [LoggerMessage(EventId = 2103, EventName = "AttemptStateRefused", Level = LogLevel.Warning,
-        Message = "Attempt {AttemptId} of step run {StepRunId} failed: its state write was refused ({Cause}, variable {Variable})")]
-    public static partial void StateRefused(ILogger logger, string attemptId, string stepRunId, string cause, string variable);
-
-    [LoggerMessage(EventId = 2104, EventName = "AttemptFilesRefused", Level = LogLevel.Warning,
-        Message = "Attempt {AttemptId} of step run {StepRunId} failed: its files do not match its outputs ({Cause}): {Details}")]
-    public static partial void FilesRefused(ILogger logger, string attemptId, string stepRunId, string cause, string details);
-}
