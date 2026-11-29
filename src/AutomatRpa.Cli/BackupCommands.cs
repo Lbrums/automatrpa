@@ -203,21 +203,30 @@ public static class BackupCommands
         {
             // No deadline: the core checks every file and stages it.
             using var call = client.RestoreBackup();
-            await call.RequestStream.WriteAsync(new RestoreUpload
+            try
             {
-                Header = new RestoreHeader { RecoveredMasterKey = ByteString.CopyFrom(recovered), Replace = replace },
-            }).ConfigureAwait(false);
-            await using (var file = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read, ChunkBytes, useAsync: true))
-            {
-                var buffer = new byte[ChunkBytes];
-                int read;
-                while ((read = await file.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+                await call.RequestStream.WriteAsync(new RestoreUpload
                 {
-                    await call.RequestStream.WriteAsync(new RestoreUpload { Chunk = ByteString.CopyFrom(buffer, 0, read) }).ConfigureAwait(false);
+                    Header = new RestoreHeader { RecoveredMasterKey = ByteString.CopyFrom(recovered), Replace = replace },
+                }).ConfigureAwait(false);
+                await using (var file = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read, ChunkBytes, useAsync: true))
+                {
+                    var buffer = new byte[ChunkBytes];
+                    int read;
+                    while ((read = await file.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+                    {
+                        await call.RequestStream.WriteAsync(new RestoreUpload { Chunk = ByteString.CopyFrom(buffer, 0, read) }).ConfigureAwait(false);
+                    }
                 }
+
+                await call.RequestStream.CompleteAsync().ConfigureAwait(false);
+            }
+            catch (Exception ended) when (ended is RpcException or InvalidOperationException)
+            {
+                // The core may refuse the restore (maintenance mode, --replace) before the upload ends. The write then
+                // fails without the core's reason, which the response below carries.
             }
 
-            await call.RequestStream.CompleteAsync().ConfigureAwait(false);
             var restored = await call.ResponseAsync.ConfigureAwait(false);
             output.WriteLine($"staged: the backup {restored.BackupId} of {restored.InstallationName} ({restored.InstallationId})");
             error.WriteLine("restart the core service to apply it. On another server, set the TLS certificate first (start the core with --maintenance and run 'automatrpa tls set-certificate'), create a new promotion key, and enroll the agents again (DEC-94)");
