@@ -135,6 +135,49 @@ public sealed partial class SecretService(
         tx.Commit();
     }
 
+    /// <summary>The flows that may receive the secret (CA-011.3), ordered by id.</summary>
+    public IReadOnlyList<string> Flows(string secretId)
+    {
+        using var command = Command(PlatformDatabase.CurrentTransaction(connection), "SELECT flow_id FROM secret_flows WHERE secret_id = @secret ORDER BY flow_id;",
+            ("@secret", secretId));
+        using var reader = command.ExecuteReader();
+        var flows = new List<string>();
+        while (reader.Read())
+        {
+            flows.Add(reader.GetString(0));
+        }
+
+        return flows;
+    }
+
+    /// <summary>Replaces the flows that may receive the secret (CA-011.3) in one transaction, each flow added or
+    /// taken off audited with it as <c>secret.authorize_flow</c> or <c>secret.unauthorize_flow</c>. The caller checks
+    /// that each flow is one of the secret's environment.</summary>
+    /// <exception cref="KeyNotFoundException">No such secret.</exception>
+    public IReadOnlyList<string> SetFlows(string environmentId, string name, IReadOnlyCollection<string> flowIds, AuditActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(flowIds);
+        ArgumentNullException.ThrowIfNull(actor);
+        using var tx = PlatformDatabase.BeginShared(connection);
+        var secret = Find(tx, environmentId, name) ?? throw new KeyNotFoundException($"no secret named '{name}' in the environment");
+        var current = Flows(secret.Id);
+        foreach (var flowId in current.Except(flowIds, StringComparer.Ordinal))
+        {
+            Execute(tx, "DELETE FROM secret_flows WHERE secret_id = @secret AND flow_id = @flow;", ("@secret", secret.Id), ("@flow", flowId));
+            Audit(actor, "secret.unauthorize_flow", secret.Id, name, environmentId, "allowed", null, new JsonObject { ["flow_id"] = flowId });
+        }
+
+        foreach (var flowId in flowIds.Except(current, StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            Execute(tx, "INSERT INTO secret_flows (secret_id, flow_id) VALUES (@secret, @flow);", ("@secret", secret.Id), ("@flow", flowId));
+            Audit(actor, "secret.authorize_flow", secret.Id, name, environmentId, "allowed", null, new JsonObject { ["flow_id"] = flowId });
+        }
+
+        var flows = Flows(secret.Id);
+        tx.Commit();
+        return flows;
+    }
+
     /// <summary>Deletes a secret: its metadata, its list of flows and every version of its value
     /// (crypto-shredding, RNF-016). A connection that still points to it keeps the delete from happening.</summary>
     /// <returns>False when there was no such secret.</returns>

@@ -113,5 +113,7 @@ automatrpa run show <run id>
   the outputs.
 - Put values that change per environment in the configuration (`config.<name>`), not in the file.
 - Never put a secret in the configuration. A secret is a credential that the step declares (RF-011).
+  Outside development, an administrator lists the flows that may receive each secret
+  (`PUT /secrets/{secretId}/flows`, CA-011.3); a step of any other flow fails with `secret_not_authorized`.
 - Keep large data in tables and artifacts (files). Inline outputs are limited to 1 MiB.
 - Give each step that calls another system a `timeout`.

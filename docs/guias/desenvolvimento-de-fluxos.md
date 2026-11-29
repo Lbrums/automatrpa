@@ -113,5 +113,7 @@ automatrpa run show <id da execução>
 - Dê a cada passo um `id` que diga o que ele faz. O id nomeia o passo nos logs, no histórico e nas saídas.
 - Coloque os valores que mudam por ambiente na configuração (`config.<nome>`), não no arquivo.
 - Nunca coloque um segredo na configuração. Um segredo é uma credencial que o passo declara (RF-011).
+  Fora do desenvolvimento, um administrador lista os fluxos que podem receber cada segredo
+  (`PUT /secrets/{secretId}/flows`, CA-011.3); um passo de qualquer outro fluxo falha com `secret_not_authorized`.
 - Mantenha dados grandes em tabelas e artefatos (arquivos). As saídas em linha são limitadas a 1 MiB.
 - Dê um `timeout` a cada passo que chama outro sistema.

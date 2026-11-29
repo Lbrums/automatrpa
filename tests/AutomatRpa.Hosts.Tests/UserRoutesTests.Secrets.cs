@@ -155,6 +155,59 @@ public sealed partial class UserRoutesTests
     }
 
     [Fact]
+    public async Task CA_011_3_the_flows_that_may_receive_a_secret_are_set_through_the_api_and_audited()
+    {
+        await Start();
+        var admin = await As("root.admin");
+        Sql($"""
+            INSERT INTO flows (id, environment_id, folder_id, flow_key, created_by, created_at) VALUES ('{ProdFlowA}', '{production}', '{folderP}', 'prod_a', 'tester', 0);
+            INSERT INTO flows (id, environment_id, folder_id, flow_key, created_by, created_at) VALUES ('{ProdFlowB}', '{production}', '{folderP}', 'prod_b', 'tester', 0);
+            INSERT INTO flows (id, environment_id, folder_id, flow_key, created_by, created_at) VALUES ('{DevFlow}', '{development}', '{folderA}', 'dev_a', 'tester', 0);
+            """);
+        var created = await Send(admin, HttpMethod.Post, "secrets", new { environment = "production", name = "erp.api", type = "token", value = new { token = FakeSecretValue } });
+        var id = (string)created.Body!["id"]!;
+
+        var set = await Send(admin, HttpMethod.Put, $"secrets/{id}/flows", new { flows = new[] { ProdFlowB, ProdFlowA, ProdFlowA } });
+        Assert.True(set.Status == HttpStatusCode.OK, set.Text);
+        Assert.Equal([ProdFlowA, ProdFlowB], set.Body!["flows"]!.AsArray().Select(f => (string?)f));
+        Assert.Equal(id, (string?)set.Body["secretId"]);
+        var narrowed = await Send(admin, HttpMethod.Put, $"secrets/{id}/flows", new { flows = new[] { ProdFlowB } });
+        Assert.Equal([ProdFlowB], narrowed.Body!["flows"]!.AsArray().Select(f => (string?)f));
+        Assert.Equal(ProdFlowB, Scalar($"SELECT group_concat(flow_id) FROM secret_flows WHERE secret_id = '{id}';"));
+        Assert.Equal(["secret.authorize_flow", "secret.authorize_flow", "secret.unauthorize_flow"],
+            Audit("secret.").Where(a => a.Action.Contains("_flow", StringComparison.Ordinal)).Select(a => a.Action));
+
+        // Only flows of the secret's environment, by id, in a list; no wildcard (DEC-138).
+        foreach (var body in new object[] { new { flows = new[] { DevFlow } }, new { flows = new[] { "*" } }, new { flows = new[] { Guid.CreateVersion7().ToString() } }, new { flows = "all" }, new { other = 1 },
+            new { flows = new object[] { 7 } }, new { flows = Enumerable.Repeat(ProdFlowA, SecretRoutes.MaxFlows + 1).ToArray() } })
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(admin, HttpMethod.Put, $"secrets/{id}/flows", body)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(admin, HttpMethod.Put, $"secrets/{id}/flows", "[]")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(admin, HttpMethod.Put, $"secrets/{id}/flows", "{\"flows\": ")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(admin, HttpMethod.Put, $"secrets/{Guid.CreateVersion7()}/flows", new { flows = Array.Empty<string>() })).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(admin, HttpMethod.Put, "secrets/not-an-id/flows", new { flows = Array.Empty<string>() })).Status);
+        Assert.Equal(ProdFlowB, Scalar($"SELECT group_concat(flow_id) FROM secret_flows WHERE secret_id = '{id}';"));
+
+        // A developer and an operator do not write secrets; outside its environments a secret is not found.
+        AddUser("prod.dev", ("developer", production, null));
+        var refused = await Send(await As("prod.dev"), HttpMethod.Put, $"secrets/{id}/flows", new { flows = new[] { ProdFlowA } });
+        Assert.Equal((HttpStatusCode.Forbidden, "permission.denied"), (refused.Status, (string?)refused.Body!["code"]));
+        AddUser("dev.only", ("administrator", development, null));
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(await As("dev.only"), HttpMethod.Put, $"secrets/{id}/flows", new { flows = new[] { ProdFlowA } })).Status);
+
+        // An empty list takes every flow off.
+        Assert.Empty((await Send(admin, HttpMethod.Put, $"secrets/{id}/flows", new { flows = Array.Empty<string>() })).Body!["flows"]!.AsArray());
+        Assert.Equal("0", Scalar($"SELECT count(*) FROM secret_flows WHERE secret_id = '{id}';"));
+        Assert.DoesNotContain(FakeSecretValue, Dump("audit_events"), StringComparison.Ordinal);
+    }
+
+    private const string ProdFlowA = "0190c0de-0000-7000-8000-00000000000a";
+    private const string ProdFlowB = "0190c0de-0000-7000-8000-00000000000b";
+    private const string DevFlow = "0190c0de-0000-7000-8000-00000000000d";
+
+    [Fact]
     public async Task RF_019_a_local_user_changes_its_own_password_and_every_session_ends()
     {
         await Start();

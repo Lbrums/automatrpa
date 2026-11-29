@@ -1331,6 +1331,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/secrets/{secretId}/flows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the flows that may receive a secret
+         * @description CA-011.3: the whole list, each id a flow of the secret's environment; no wildcard (DEC-138). A step of a
+         *     flow outside the list receives no value and fails as a permanent error (`secret_not_authorized`). Each flow
+         *     added or taken off is audited as `secret.authorize_flow` or `secret.unauthorize_flow` in the same
+         *     transaction. Cookie authentication needs CSRF.
+         */
+        put: operations["setSecretFlows"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/secrets/{secretId}/value": {
         parameters: {
             query?: never;
@@ -2936,6 +2959,14 @@ export interface components {
             /** @enum {string} */
             type: "username_password" | "token" | "certificate" | "ssh_key" | "oauth_client" | "generic";
             value: components["schemas"]["SecretValue"];
+        };
+        SecretFlows: {
+            flows: string[];
+            /** Format: uuid */
+            secretId: string;
+        };
+        SecretFlowsUpdate: {
+            flows: string[];
         };
         SecretPage: {
             items: components["schemas"]["Secret"][];
@@ -6100,6 +6131,47 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             413: components["responses"]["TooLarge"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    setSecretFlows: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                secretId: components["parameters"]["SecretId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretFlowsUpdate"];
+            };
+        };
+        responses: {
+            /** @description The list as stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretFlows"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];

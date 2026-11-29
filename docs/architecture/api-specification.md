@@ -257,7 +257,7 @@ Uma execução de uma instalação de Produção disparada pela IDE responde 403
 | `POST /secrets` | Criar. O valor é só de escrita | `secrets.write` | RF-011 | ✔ |
 | `PUT /secrets/{id}/value` | Substituir o valor; `If-Match`; auditado sem o valor | `secrets.write` | RF-011, CA-011.6 | ✔ |
 | `PATCH /secrets/{id}`; `DELETE /secrets/{id}` | Descrição e modo; excluir | `secrets.write` | RF-011 | |
-| `PUT /secrets/{id}/flows` | Fluxos autorizados a recebê-lo | `secrets.write` | CA-011.3 | |
+| `PUT /secrets/{id}/flows` | Fluxos autorizados a recebê-lo: a lista inteira, só fluxos do ambiente do segredo, auditada por fluxo | `secrets.write` | CA-011.3 | ✔ |
 | `GET, POST /connections`; `GET, PUT, DELETE /connections/{id}` | Conexões: parâmetros não secretos e a referência a um segredo | `secrets.read`; escrita `secrets.write` | RF-011 | |
 
 ### 4.7 Estado persistente e agentes

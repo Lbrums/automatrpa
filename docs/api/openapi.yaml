@@ -2407,6 +2407,40 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /secrets/{secretId}/flows:
+    put:
+      tags: [Secrets]
+      operationId: setSecretFlows
+      summary: Replace the flows that may receive a secret
+      description: |
+        CA-011.3: the whole list, each id a flow of the secret's environment; no wildcard (DEC-138). A step of a
+        flow outside the list receives no value and fails as a permanent error (`secret_not_authorized`). Each flow
+        added or taken off is audited as `secret.authorize_flow` or `secret.unauthorize_flow` in the same
+        transaction. Cookie authentication needs CSRF.
+      x-permission: secrets.write
+      x-audit: secret.authorize_flow
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/SecretId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecretFlowsUpdate' }
+      responses:
+        '200':
+          description: The list as stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecretFlows' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /state/variables:
     get:
       tags: [State]
@@ -4796,6 +4830,19 @@ components:
       description: Write-only. The fields depend on the secret type.
       writeOnly: true
       additionalProperties: true
+
+    SecretFlowsUpdate:
+      type: object
+      required: [flows]
+      properties:
+        flows: { type: array, maxItems: 1000, items: { type: string, format: uuid } }
+
+    SecretFlows:
+      type: object
+      required: [secretId, flows]
+      properties:
+        secretId: { type: string, format: uuid }
+        flows: { type: array, items: { type: string, format: uuid } }
 
     EventType:
       type: string
