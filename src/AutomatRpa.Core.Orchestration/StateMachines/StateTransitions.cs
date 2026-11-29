@@ -252,7 +252,7 @@ public sealed partial class StateTransitions(TimeProvider clock, ILogger<StateTr
 
     private StateTransitionRefusedException Refused(EntityKind kind, string entityId, string? from, string to, Exception? inner)
     {
-        OrchestrationLog.TransitionRefused(logger, inner, StateMachine.StorageName(kind), entityId, from ?? "(new)", to);
+        Log.TransitionRefused(logger, inner, StateMachine.StorageName(kind), entityId, from ?? "(new)", to);
         return new StateTransitionRefusedException(kind, entityId, from, to, inner);
     }
 

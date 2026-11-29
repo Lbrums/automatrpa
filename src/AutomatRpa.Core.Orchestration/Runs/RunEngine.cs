@@ -439,7 +439,7 @@ public sealed partial class RunEngine(
                     var result = Evaluator(walk).Resolve(written, scope.Context, input.Type);
                     if (!result.Succeeded)
                     {
-                        OrchestrationLog.InputUnresolved(logger, walk.Run.Id, id, name, Code(result.Problem!.Value));
+                        Log.InputUnresolved(logger, walk.Run.Id, id, name, Code(result.Problem!.Value));
                         return FailUnstarted(walk, row, "permanent", "input_unresolved", new JsonObject
                         {
                             ["step"] = id,
@@ -1306,7 +1306,7 @@ public sealed partial class RunEngine(
             Execute(tx, "UPDATE step_runs SET started_at = @now, finished_at = @now, failure_category = @category WHERE id = @id;", ("@now", Now()), ("@category", category), ("@id", row.Id));
         }
 
-        OrchestrationLog.StepFailedBeforeDispatch(logger, run.Id, row.NodeId, cause);
+        Log.StepFailedBeforeDispatch(logger, run.Id, row.NodeId, cause);
         // The failure moves the run on at once: a catch, the end of a branch, or the end of the run.
         AdvanceIn(tx, run.Id);
         tx.Commit();
@@ -1364,7 +1364,7 @@ public sealed partial class RunEngine(
         Execute(walk.Tx, "UPDATE runs SET finished_at = @now, failure_category = @category WHERE id = @id;", ("@now", walk.Now), ("@category", category), ("@id", walk.Run.Id));
         if (state == "failed")
         {
-            OrchestrationLog.RunFailed(logger, walk.Run.Id, category ?? "-", (string?)message?["code"] ?? "-");
+            Log.RunFailed(logger, walk.Run.Id, category ?? "-", (string?)message?["code"] ?? "-");
         }
     }
 

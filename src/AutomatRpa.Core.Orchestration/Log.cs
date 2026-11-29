@@ -5,7 +5,7 @@ namespace AutomatRpa.Core.Orchestration;
 /// <summary>Structured log messages of the orchestration module (RNF-006). They live in one class on purpose: the
 /// logging source generator writes the classes of an assembly in an order that changes from one compilation to the
 /// next, so two classes would make the build not reproducible (RNF-012, provisional DEC-150).</summary>
-internal static partial class OrchestrationLog
+internal static partial class Log
 {
     [LoggerMessage(EventId = 2101, EventName = "AttemptOutputsRefused", Level = LogLevel.Warning,
         Message = "Attempt {AttemptId} of step run {StepRunId} failed: its outputs do not match step type version {StepTypeVersionId} ({Cause}): {Problems}")]

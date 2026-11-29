@@ -293,7 +293,7 @@ public sealed class AttemptLedger(
         catch (FileNotFoundException)
         {
             // A run without its store (Data model, section 8.2) has nowhere to keep data; recovery fails the run.
-            OrchestrationLog.RunStoreMissing(logger, stepRunId, result.Attempt.AttemptId);
+            Log.RunStoreMissing(logger, stepRunId, result.Attempt.AttemptId);
             return;
         }
 
@@ -349,14 +349,14 @@ public sealed class AttemptLedger(
 
         if (RunDirectoryOf(tx, stepRunId) is not { } runDirectory || !File.Exists(Path.Combine(runDirectory, RunStore.FileName)))
         {
-            OrchestrationLog.RunStoreMissing(logger, stepRunId, result.Attempt.AttemptId);
+            Log.RunStoreMissing(logger, stepRunId, result.Attempt.AttemptId);
             return null;
         }
 
         var verdict = AttemptFileIntake.Store(runDirectory, stepRunId, result, manifest, matched, clock.GetUtcNow());
         if (verdict.FailureCategory is not null)
         {
-            OrchestrationLog.FilesRefused(logger, result.Attempt.AttemptId, stepRunId, verdict.Cause, verdict.Details ?? "{}");
+            Log.FilesRefused(logger, result.Attempt.AttemptId, stepRunId, verdict.Cause, verdict.Details ?? "{}");
         }
         else
         {
@@ -382,7 +382,7 @@ public sealed class AttemptLedger(
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SqliteException)
         {
             // Evidence is a help to the operator, never a reason to lose the result.
-            OrchestrationLog.FilesRefused(logger, result.Attempt.AttemptId, stepRunId, "evidence_not_kept", "{}");
+            Log.FilesRefused(logger, result.Attempt.AttemptId, stepRunId, "evidence_not_kept", "{}");
         }
     }
 
@@ -421,7 +421,7 @@ public sealed class AttemptLedger(
         var refusal = state is null ? new StateRefusal("state_not_declared", string.Empty) : state.Apply(tx, stepRunId, result.StateJson);
         if (refusal is not null)
         {
-            OrchestrationLog.StateRefused(logger, result.Attempt.AttemptId, stepRunId, refusal.Cause, refusal.Variable);
+            Log.StateRefused(logger, result.Attempt.AttemptId, stepRunId, refusal.Cause, refusal.Variable);
         }
 
         return refusal;
@@ -448,7 +448,7 @@ public sealed class AttemptLedger(
         var verdict = outputs.Check(stepType, result.OutputsJson, result.SpilledOutputs as IReadOnlyCollection<string>);
         if (verdict.FailureCategory is not null)
         {
-            OrchestrationLog.OutputsRefused(logger, result.Attempt.AttemptId, stepRunId, stepType ?? "-", verdict.Cause,
+            Log.OutputsRefused(logger, result.Attempt.AttemptId, stepRunId, stepType ?? "-", verdict.Cause,
                 string.Join(", ", verdict.Problems.Select(p => $"{p.Output}: {p.Kind}{(p.Expected.Length > 0 ? $" ({p.Expected})" : "")}")));
         }
 
