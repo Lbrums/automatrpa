@@ -85,7 +85,7 @@ The folder ids come from `GET /api/v1/folders`; the web UI is at `https://<core>
 
 ## 5. Update
 
-Provisional DEC-149 (RNF-010). Copy the new binaries next to the old ones, in a folder only administrators
+DEC-149 (RNF-010). Copy the new binaries next to the old ones, in a folder only administrators
 can change, then:
 
 ```powershell
@@ -98,9 +98,9 @@ automatrpa update agent --binary "C:\Program Files\AutomatRPA\agent-0.6\AutomatR
   service, points it at the new binary with the same arguments and account, moves the inbound rule to the
   new binary with the same ports, and starts it. The new core migrates its databases on start, forward only.
   An older core refuses a database migrated by a newer one. To go back:
-  1. stop the service, and run the new core by hand in maintenance mode on the same data folder
-     ([restore](backup-restore.md#2-restore));
-  2. restore the backup with `--replace`, then stop that core;
+  1. `automatrpa maintenance on` restarts the new core in maintenance mode (DEC-159,
+     [restore](backup-restore.md#2-restore));
+  2. restore the backup with `--replace`;
   3. run `automatrpa install core` again with the previous binary and the same `--data` and ports. It
      keeps the vault key and starts the service, which applies the restore before it opens anything.
 - Runs in progress go on across the core's restart: the agents keep their attempts and their results.
@@ -110,8 +110,8 @@ automatrpa update agent --binary "C:\Program Files\AutomatRPA\agent-0.6\AutomatR
   again.
 - `automatrpa agent drain start | stop | status` runs the same drain by hand, for maintenance of the agent's
   server.
-- Not yet run on Windows by a person outside the team; the Linux test is
-  `RNF_010_an_update_with_runs_in_progress_ends_without_loss_or_duplication`.
+- The Linux test is `RNF_010_an_update_with_runs_in_progress_ends_without_loss_or_duplication`; the run on Windows
+  Servers is in [`windows-validation.md`](../quality/windows-validation.md).
 
 ## 6. Removal
 

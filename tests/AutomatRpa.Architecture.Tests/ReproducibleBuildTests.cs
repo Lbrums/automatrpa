@@ -1,6 +1,6 @@
 namespace AutomatRpa.Architecture.Tests;
 
-/// <summary>RNF-012 (provisional DEC-150): the release build is reproducible. The logging source generator writes
+/// <summary>RNF-012 (DEC-150): the release build is reproducible. The logging source generator writes
 /// the classes that declare <c>[LoggerMessage]</c> in an order that changes between compilations, so an assembly
 /// with two such classes differs from one build to the next; each module keeps its log messages in one file and
 /// one class.</summary>

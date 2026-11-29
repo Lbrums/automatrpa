@@ -199,6 +199,8 @@ jobs:
           done
       - name: Test coverage gate boundaries
         run: python3 eng/test_coverage_gate.py
+      - name: Test the release signature formats (DEC-150)
+        run: python3 eng/test_release_signing.py
       - name: Check changed lines and module floors
         env:
           BASE: ${{ inputs.base }}

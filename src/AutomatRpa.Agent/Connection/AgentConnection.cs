@@ -1,5 +1,6 @@
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
+using System.Threading.Channels;
 using AutomatRpa.Abstractions;
 using AutomatRpa.Protocol.Agent.V1;
 using Grpc.Core;
@@ -306,58 +307,116 @@ public sealed class AgentConnection(AgentConnectionOptions options, IAgentWork w
         await Send(new AgentMessage { Hello = hello }).ConfigureAwait(false);
 
         using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        // The work runs in order on a worker of its own, so that a slow dispatch (a process start under load) never
+        // holds back the heartbeat acknowledgements behind it: the lease follows the core's answers, not the
+        // agent's own backlog (ADR-007 rule 3, DEC-155).
+        var queue = Channel.CreateBounded<CoreMessage>(new BoundedChannelOptions(WorkQueueLength) { SingleReader = true, SingleWriter = true });
+        var worker = WorkAsync(queue.Reader, Send, ended, cancellation);
         Task? heartbeats = null;
         try
         {
-            while (await call.ResponseStream.MoveNext(cancellation).ConfigureAwait(false))
+            try
             {
-                var message = call.ResponseStream.Current;
-                switch (message.BodyCase)
+                while (await call.ResponseStream.MoveNext(ended.Token).ConfigureAwait(false))
                 {
-                    case CoreMessage.BodyOneofCase.Reject:
-                        return new AgentStop(message.Reject.Reason, message.Reject.Detail);
-                    case CoreMessage.BodyOneofCase.Welcome:
-                        Session = message.Welcome;
-                        options.Network?.Update(message.Welcome.NetworkAllowlist);
-                        options.Welcomed?.Invoke(message.Welcome);
-                        leaseMs = message.Welcome.LeaseMs;
-                        heartbeats = HeartbeatsAsync(Send, TimeSpan.FromMilliseconds(message.Welcome.HeartbeatIntervalMs), ended.Token);
-                        await work.OnSessionAsync(Send, cancellation).ConfigureAwait(false);
-                        break;
-                    case CoreMessage.BodyOneofCase.HeartbeatAck:
-                        InterlockedMax(ref lastAckedSentAt, message.HeartbeatAck.EchoSentAtAgentMs);
-                        break;
-                    case CoreMessage.BodyOneofCase.Dispatch:
-                        await work.OnDispatchAsync(message.Dispatch, LeaseValid, Send, cancellation).ConfigureAwait(false);
-                        break;
-                    case CoreMessage.BodyOneofCase.Cancel:
-                        await work.OnCancelAsync(message.Cancel, cancellation).ConfigureAwait(false);
-                        break;
-                    case CoreMessage.BodyOneofCase.ResultAck:
-                        await work.OnResultAckAsync(message.ResultAck, cancellation).ConfigureAwait(false);
-                        break;
-                    case CoreMessage.BodyOneofCase.AdminAuditAck:
-                        await work.OnAdminAuditAckAsync(message.AdminAuditAck, cancellation).ConfigureAwait(false);
-                        break;
-                    case CoreMessage.BodyOneofCase.LogAck:
-                        await work.OnLogAckAsync(message.LogAck, cancellation).ConfigureAwait(false);
-                        break;
-                    case CoreMessage.BodyOneofCase.ConnectionBlockedAck:
-                        await work.OnConnectionBlockedAckAsync(message.ConnectionBlockedAck, cancellation).ConfigureAwait(false);
-                        break;
+                    var message = call.ResponseStream.Current;
+                    switch (message.BodyCase)
+                    {
+                        case CoreMessage.BodyOneofCase.Reject:
+                            // What the core sent before the Reject is still done, in order.
+                            queue.Writer.TryComplete();
+                            await worker.ConfigureAwait(false);
+                            return new AgentStop(message.Reject.Reason, message.Reject.Detail);
+                        case CoreMessage.BodyOneofCase.Welcome:
+                            Session = message.Welcome;
+                            options.Network?.Update(message.Welcome.NetworkAllowlist);
+                            options.Welcomed?.Invoke(message.Welcome);
+                            leaseMs = message.Welcome.LeaseMs;
+                            heartbeats = HeartbeatsAsync(Send, TimeSpan.FromMilliseconds(message.Welcome.HeartbeatIntervalMs), ended.Token);
+                            await queue.Writer.WriteAsync(message, ended.Token).ConfigureAwait(false);
+                            break;
+                        case CoreMessage.BodyOneofCase.HeartbeatAck:
+                            InterlockedMax(ref lastAckedSentAt, message.HeartbeatAck.EchoSentAtAgentMs);
+                            break;
+                        default:
+                            await queue.Writer.WriteAsync(message, ended.Token).ConfigureAwait(false);
+                            break;
+                    }
                 }
             }
+            catch (Exception e) when (e is OperationCanceledException or RpcException { StatusCode: StatusCode.Cancelled }
+                && ended.IsCancellationRequested && !cancellation.IsCancellationRequested)
+            {
+                // Only the worker ends the read this way, when it failed: awaiting it below throws its exception. The
+                // read of a cancelled call fails with the Cancelled status of gRPC, not with the worker's error.
+            }
 
+            queue.Writer.TryComplete();
+            await worker.ConfigureAwait(false);
             return null;
         }
         finally
         {
-            work.OnSessionEnded();
+            queue.Writer.TryComplete();
             await ended.CancelAsync().ConfigureAwait(false);
+            await worker.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            work.OnSessionEnded();
             if (heartbeats is not null)
             {
                 await heartbeats.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
+        }
+    }
+
+    /// <summary>How many messages of the core may wait for the work; a full queue pauses the read.</summary>
+    private const int WorkQueueLength = 1024;
+
+    /// <summary>Hands the core's messages to the work in the order they came. A failure ends the session's read,
+    /// and the session ends with that failure.</summary>
+    private async Task WorkAsync(ChannelReader<CoreMessage> queue, Func<AgentMessage, Task> send, CancellationTokenSource ended, CancellationToken cancellation)
+    {
+        await Task.Yield();
+        try
+        {
+            while (await queue.WaitToReadAsync(ended.Token).ConfigureAwait(false))
+            {
+                while (queue.TryRead(out var message))
+                {
+                    switch (message.BodyCase)
+                    {
+                        case CoreMessage.BodyOneofCase.Welcome:
+                            await work.OnSessionAsync(send, cancellation).ConfigureAwait(false);
+                            break;
+                        case CoreMessage.BodyOneofCase.Dispatch:
+                            await work.OnDispatchAsync(message.Dispatch, LeaseValid, send, cancellation).ConfigureAwait(false);
+                            break;
+                        case CoreMessage.BodyOneofCase.Cancel:
+                            await work.OnCancelAsync(message.Cancel, cancellation).ConfigureAwait(false);
+                            break;
+                        case CoreMessage.BodyOneofCase.ResultAck:
+                            await work.OnResultAckAsync(message.ResultAck, cancellation).ConfigureAwait(false);
+                            break;
+                        case CoreMessage.BodyOneofCase.AdminAuditAck:
+                            await work.OnAdminAuditAckAsync(message.AdminAuditAck, cancellation).ConfigureAwait(false);
+                            break;
+                        case CoreMessage.BodyOneofCase.LogAck:
+                            await work.OnLogAckAsync(message.LogAck, cancellation).ConfigureAwait(false);
+                            break;
+                        case CoreMessage.BodyOneofCase.ConnectionBlockedAck:
+                            await work.OnConnectionBlockedAckAsync(message.ConnectionBlockedAck, cancellation).ConfigureAwait(false);
+                            break;
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ended.IsCancellationRequested)
+        {
+            // The session ended first.
+        }
+        catch
+        {
+            await ended.CancelAsync().ConfigureAwait(false);
+            throw;
         }
     }
 

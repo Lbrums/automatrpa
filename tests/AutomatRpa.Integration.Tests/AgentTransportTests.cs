@@ -1,4 +1,6 @@
 using System.Reflection;
+using AutomatRpa.Abstractions;
+using AutomatRpa.Abstractions.Attempts;
 using AutomatRpa.Agent.Admin;
 using AutomatRpa.Agent.Connection;
 using AutomatRpa.Core.Scheduling.Agents;
@@ -211,6 +213,140 @@ public class AgentTransportTests
 
         await stop.CancelAsync();
         Assert.Equal(RejectReason.Unspecified, (await running).Reason);
+    }
+
+    [Fact]
+    public async Task DEC_155_a_slow_dispatch_on_the_agent_does_not_hold_back_the_heartbeat_acknowledgements()
+    {
+        // The agent answers a dispatch on its message worker; the heartbeat acknowledgements are read ahead of it,
+        // so a dispatch that takes longer than the lease keeps the lease valid (ADR-007 rules 2 and 3).
+        await using var core = await CoreServer.StartAsync(new AgentSessionOptions { HeartbeatIntervalMs = 200, LeaseMs = 1400, LostAfterMs = 2000 });
+        var work = new SlowWork(slowDispatch: TimeSpan.FromSeconds(3));
+        var agent = core.Agent(CoreServer.AgentA, work);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var running = agent.RunAsync(stop.Token);
+        await Until(() => agent.Session is not null && agent.LeaseValid, "the agent is connected");
+
+        Assert.True(await core.Channel.DispatchAsync("agent-a", "step-1", new Dispatch()));
+        await Until(() => work.Dispatching, "the agent works on the dispatch");
+        while (work.Dispatching)
+        {
+            Assert.True(agent.LeaseValid, "the lease stays valid while the dispatch is handled");
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(0, work.LeasesLost);
+        await Until(() => (string?)core.Scalar("SELECT state FROM attempts") == "refused", "the refusal reaches the core");
+        Assert.Empty(await core.Channel.CheckLostAsync());
+        await stop.CancelAsync();
+        await running;
+    }
+
+    [Fact]
+    public async Task DEC_155_a_slow_log_store_on_the_core_does_not_hold_back_the_heartbeat_acknowledgements()
+    {
+        // The core stores a log batch on the stream's worker; heartbeats read behind it are acknowledged at once, so
+        // the agent keeps its lease and the core does not take the agent for lost (ADR-007 rules 2 and 3).
+        var logs = new SlowLogs(TimeSpan.FromSeconds(3));
+        await using var core = await CoreServer.StartAsync(new AgentSessionOptions { HeartbeatIntervalMs = 200, LeaseMs = 1400, LostAfterMs = 2000 }, logs);
+        var work = new SlowWork(sendLogs: true);
+        var agent = core.Agent(CoreServer.AgentA, work);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var running = agent.RunAsync(stop.Token);
+        await Until(() => agent.Session is not null && agent.LeaseValid, "the agent is connected");
+
+        Assert.True(await core.Channel.DispatchAsync("agent-a", "step-1", new Dispatch()));
+        await Until(() => logs.Storing, "the core stores the log batch");
+        while (logs.Storing)
+        {
+            Assert.True(agent.LeaseValid, "the lease stays valid while the core stores the logs");
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(1, logs.Batches);
+        Assert.Equal(0, work.LeasesLost);
+        Assert.Empty(await core.Channel.CheckLostAsync());
+        Assert.Equal("connected", core.Scalar("SELECT status FROM agents WHERE id = 'agent-a'"));
+        await stop.CancelAsync();
+        await running;
+    }
+
+    /// <summary>Takes its time on a dispatch, or starts the attempt and sends one log batch.</summary>
+    private sealed class SlowWork(TimeSpan slowDispatch = default, bool sendLogs = false) : IAgentWork
+    {
+        private readonly RefusingWork inner = new();
+        private int dispatching;
+        private int leasesLost;
+
+        public bool Dispatching => Volatile.Read(ref dispatching) == 1;
+
+        public int LeasesLost => Volatile.Read(ref leasesLost);
+
+        public ulong LastDispatchSeq => inner.LastDispatchSeq;
+
+        public IReadOnlyList<AttemptRef> InFlight => inner.InFlight;
+
+        public async Task OnDispatchAsync(Dispatch dispatch, bool leaseValid, Func<AgentMessage, Task> send, CancellationToken cancellation)
+        {
+            if (sendLogs)
+            {
+                await send(new AgentMessage { Started = new AttemptStarted { Attempt = dispatch.Attempt } });
+                await send(new AgentMessage
+                {
+                    Logs = new LogBatch
+                    {
+                        Attempt = dispatch.Attempt,
+                        Lines = { new LogLine { Seq = 1, AtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Level = LogLevel.Info, Source = LogSource.Step, Message = "fake log line" } },
+                    },
+                });
+                return;
+            }
+
+            Volatile.Write(ref dispatching, 1);
+            try
+            {
+                await Task.Delay(slowDispatch, cancellation);
+                await inner.OnDispatchAsync(dispatch, leaseValid, send, cancellation);
+            }
+            finally
+            {
+                Volatile.Write(ref dispatching, 0);
+            }
+        }
+
+        public Task OnCancelAsync(Cancel cancel, CancellationToken cancellation) => inner.OnCancelAsync(cancel, cancellation);
+
+        public Task OnResultAckAsync(ResultAck ack, CancellationToken cancellation) => inner.OnResultAckAsync(ack, cancellation);
+
+        public Task OnSessionAsync(Func<AgentMessage, Task> send, CancellationToken cancellation) => inner.OnSessionAsync(send, cancellation);
+
+        public void OnSessionEnded() => inner.OnSessionEnded();
+
+        public Task OnLeaseLostAsync(CancellationToken cancellation)
+        {
+            Interlocked.Increment(ref leasesLost);
+            return inner.OnLeaseLostAsync(cancellation);
+        }
+    }
+
+    /// <summary>A log store that blocks on each batch, as a slow disk would.</summary>
+    private sealed class SlowLogs(TimeSpan delay) : IAttemptLogStore
+    {
+        private int storing;
+        private int batches;
+
+        public bool Storing => Volatile.Read(ref storing) == 1;
+
+        public int Batches => Volatile.Read(ref batches);
+
+        public ulong Append(AttemptKey attempt, IReadOnlyList<AttemptLogLine> lines)
+        {
+            Volatile.Write(ref storing, 1);
+            Thread.Sleep(delay);
+            Interlocked.Increment(ref batches);
+            Volatile.Write(ref storing, 0);
+            return lines.Count == 0 ? 0 : lines.Max(l => l.Seq);
+        }
     }
 
     private sealed class BrokenOnceWork : IAgentWork

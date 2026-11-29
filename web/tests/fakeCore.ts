@@ -78,6 +78,8 @@ export class FakeCore {
   readonly csrfToken = 'csrf-fake-token-1';
   /** The state of the fake person's second factor (DEC-144). */
   secondFactor: 'none' | 'pending' | 'active' = 'none';
+  /** The idle time of a session (DEC-158). */
+  idleTimeoutMs = 30 * 60 * 1000;
   private sessionId: string | undefined;
   private epoch = 7;
   private sequence = 40;
@@ -1159,6 +1161,7 @@ export class FakeCore {
       roles: this.roles,
       csrfToken: this.csrfToken,
       expiresAt: '2026-11-12T18:00:00Z',
+      idleTimeoutMs: this.idleTimeoutMs,
       secondFactor: this.secondFactor,
     };
   }

@@ -91,7 +91,7 @@ internal sealed class CoreServer : IAsyncDisposable
     /// <summary>The data folder of the run stores.</summary>
     public RunDataRoot Data => new(directory);
 
-    public static async Task<CoreServer> StartAsync(AgentSessionOptions? options = null)
+    public static async Task<CoreServer> StartAsync(AgentSessionOptions? options = null, IAttemptLogStore? logs = null)
     {
         var directory = Directory.CreateTempSubdirectory("arp-core-").FullName;
         var path = Path.Combine(directory, "platform.db");
@@ -123,7 +123,7 @@ internal sealed class CoreServer : IAsyncDisposable
         var data = new RunDataRoot(directory);
         RunStore.Create(data.RunDirectory("runs/run"), "run", "sample", 1, clock.GetUtcNow(), []).Dispose();
         var ledger = new AttemptLedger(connection, new StateTransitions(clock, NullLogger<StateTransitions>.Instance), new CatalogStepTypes(connection), clock, NullLogger<AttemptLedger>.Instance, data);
-        var hub = new AgentSessionHub(connection, ledger, new AgentStateHistory(connection, clock), new DiscardingLogs(), options ?? new AgentSessionOptions(), clock);
+        var hub = new AgentSessionHub(connection, ledger, new AgentStateHistory(connection, clock), logs ?? new DiscardingLogs(), options ?? new AgentSessionOptions(), clock);
         var credentials = new AgentCredentials(connection, new AutomatRpa.Core.Audit.AuditTrail(connection, clock), clock);
         var channel = new AgentChannelService(hub, context =>
             context.GetHttpContext().Connection.ClientCertificate is { } certificate ? CertificateFingerprints.Of(certificate) : null, credentials,

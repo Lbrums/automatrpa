@@ -25,8 +25,8 @@ namespace AutomatRpa.Core.Host.Api;
 public sealed record SecretRouteServices(SqliteConnection Connection, Func<Installation?> Installation, Func<VaultStore?> Vault, TimeProvider Clock);
 
 /// <summary>The secret routes of the public API (RF-011; API specification, section 4.6): list the metadata of an
-/// environment's secrets (<c>secrets.read</c>), create a secret and replace its value (<c>secrets.write</c>). No
-/// route returns a value, in a body, a header or a record (CA-011.1): a value is read from the request bytes by
+/// environment's secrets (<c>secrets.read</c>), create a secret, replace its value and the flows that may receive it
+/// (<c>secrets.write</c>). No route returns a value, in a body, a header or a record (CA-011.1): a value is read from the request bytes by
 /// position, handed to the vault and the bytes are zeroed, never turned into a string. Creation and replacement
 /// are audited without the value, in the transaction of the change (CA-011.6). Outside every environment where the
 /// caller holds a role, a secret answers 404; with a role but not the permission, 403 <c>permission.denied</c>,
@@ -46,7 +46,11 @@ public static class SecretRoutes
         ["GET /secrets"] = Identity.Permissions.SecretsRead,
         ["POST /secrets"] = Identity.Permissions.SecretsWrite,
         ["PUT /secrets/{secretId}/value"] = Identity.Permissions.SecretsWrite,
+        ["PUT /secrets/{secretId}/flows"] = Identity.Permissions.SecretsWrite,
     };
+
+    /// <summary>The most flows a secret's list holds.</summary>
+    public const int MaxFlows = 1000;
 
     /// <summary>Adds the routes to <paramref name="api"/>.</summary>
     public static void Map(RouteGroupBuilder api, SecretRouteServices services)
@@ -57,6 +61,7 @@ public static class SecretRoutes
         api.MapGet("/secrets", (HttpContext http) => handlers.List(http));
         api.MapPost("/secrets", Task<IResult> (HttpContext http) => handlers.Create(http));
         api.MapPut("/secrets/{secretId}/value", Task<IResult> (HttpContext http, string secretId) => handlers.Replace(http, secretId));
+        api.MapPut("/secrets/{secretId}/flows", Task<IResult> (HttpContext http, string secretId) => handlers.SetFlows(http, secretId));
     }
 
     private sealed class Handlers(SecretRouteServices services)
@@ -235,6 +240,73 @@ public static class SecretRoutes
                 {
                     CryptographicOperations.ZeroMemory(body);
                 }
+            }
+        }
+
+        /// <summary>Replaces the flows that may receive the secret (CA-011.3; API specification, section 4.6): the
+        /// whole list, each id a flow of the secret's environment, with no wildcard (DEC-138). A flow outside the list
+        /// gets no value and its step fails as a permanent error.</summary>
+        public async Task<IResult> SetFlows(HttpContext http, string secretId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            if (!IsId(secretId))
+            {
+                return NotFound(http);
+            }
+
+            JsonNode? body;
+            try
+            {
+                body = await JsonNode.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted).ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+                return Malformed(http);
+            }
+
+            if (body is not JsonObject fields)
+            {
+                return Malformed(http);
+            }
+
+            lock (PlatformDatabase.Gate(connection))
+            {
+                var secrets = Secrets;
+                if (secrets.Get(secretId) is not { } current || !caller.Roles.Any(g => g.EnvironmentId == current.Metadata.EnvironmentId))
+                {
+                    return NotFound(http);
+                }
+
+                var secret = current.Metadata;
+                if (!Identity.Permissions.Allows(caller.Roles, Identity.Permissions.SecretsWrite, secret.EnvironmentId))
+                {
+                    return Denied(http, caller, Identity.Permissions.SecretsWrite, "secret.flows", secret, secret.EnvironmentId);
+                }
+
+                if (fields["flows"] is not JsonArray given || given.Count > MaxFlows)
+                {
+                    return Invalid(http, $"flows is a list of up to {MaxFlows.ToString(CultureInfo.InvariantCulture)} flow ids");
+                }
+
+                var queries = new AutomatRpa.Core.Orchestration.Flows.FlowQueries(connection);
+                var flows = new HashSet<string>(StringComparer.Ordinal);
+                for (var i = 0; i < given.Count; i++)
+                {
+                    if (given[i] is not JsonValue item || !item.TryGetValue<string>(out var flowId) || !IsId(flowId)
+                        || queries.Flow(flowId) is not { } flow || flow.EnvironmentId != secret.EnvironmentId)
+                    {
+                        return Invalid(http, $"flows[{i.ToString(CultureInfo.InvariantCulture)}] is not a flow of the secret's environment");
+                    }
+
+                    flows.Add(flowId);
+                }
+
+                var stored = secrets.SetFlows(secret.EnvironmentId, secret.Name, flows, Actor(caller));
+                return Json(new JsonObject
+                {
+                    ["secretId"] = secret.Id,
+                    ["flows"] = new JsonArray([.. stored.Select(f => (JsonNode?)f)]),
+                });
             }
         }
 

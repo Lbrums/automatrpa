@@ -1331,6 +1331,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/secrets/{secretId}/flows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the flows that may receive a secret
+         * @description CA-011.3: the whole list, each id a flow of the secret's environment; no wildcard (DEC-138). A step of a
+         *     flow outside the list receives no value and fails as a permanent error (`secret_not_authorized`). Each flow
+         *     added or taken off is audited as `secret.authorize_flow` or `secret.unauthorize_flow` in the same
+         *     transaction. Cookie authentication needs CSRF.
+         */
+        put: operations["setSecretFlows"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/secrets/{secretId}/value": {
         parameters: {
             query?: never;
@@ -1943,8 +1966,7 @@ export interface paths {
          * @description A local account with a password (RF-019). Roles come from `POST /role-grants`. A password outside the
          *     policy answers 422 `auth.password_policy`; a name in use, in any letter case, answers 409
          *     `resource.name_taken`. The password is never returned, audited or kept in the idempotency record: a repeat
-         *     with the same key and another password is a 422 `idempotency_key_reused`. Directory (AD) users and
-         *     `PATCH /users/{userId}` come later.
+         *     with the same key and another password is a 422 `idempotency_key_reused`. Directory (AD) users come from their first login (DEC-137); `PATCH /users/{userId}` changes a person (DEC-156).
          */
         post: operations["createUser"];
         delete?: never;
@@ -1964,10 +1986,28 @@ export interface paths {
         get: operations["getUser"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Erase a person's personal data
+         * @description LGPD, RNF-016, DEC-156. Removes the person's name, login name, mail address, password, directory SID, second
+         *     factor, sessions, personal tokens, role grants, directory groups and notification rules. The user stays,
+         *     disabled, as `erased-<id>` named "Erased user", because runs and the append-only audit trail refer to it; the
+         *     audit records written before keep what they recorded, within their retention. The login name is free again,
+         *     and a person of the directory who logs in later is a new user. Same rules as disabling; an erased user is a
+         *     404 for every change.
+         */
+        delete: operations["eraseUser"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a person's name, mail address or status
+         * @description RNF-016, DEC-156. `disabled` refuses the person's logins, sessions and tokens from the next request and ends
+         *     the sessions and personal tokens at once; `active` lets the person in again with the same roles. The caller
+         *     needs `users.manage` in every environment where the person holds a role. Nobody disables their own account
+         *     (409 `user.self`), and the last environment-wide Administrator of an environment is never disabled (409
+         *     `role_grant.last_administrator`). The audit names the fields that changed, never the values of the name or
+         *     the address. A person of the directory gets the name of the directory back at the next login.
+         */
+        patch: operations["updateUser"];
         trace?: never;
     };
     "/users/{userId}/second-factor": {
@@ -2920,6 +2960,14 @@ export interface components {
             type: "username_password" | "token" | "certificate" | "ssh_key" | "oauth_client" | "generic";
             value: components["schemas"]["SecretValue"];
         };
+        SecretFlows: {
+            flows: string[];
+            /** Format: uuid */
+            secretId: string;
+        };
+        SecretFlowsUpdate: {
+            flows: string[];
+        };
         SecretPage: {
             items: components["schemas"]["Secret"][];
             page: components["schemas"]["PageInfo"];
@@ -2972,6 +3020,11 @@ export interface components {
             csrfToken: string;
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * Format: int64
+             * @description Idle time after which the session ends; each request that is not a background one (X-Arp-Background) renews it. The interface warns before it ends (WCAG 2.2.1, DEC-158).
+             */
+            idleTimeoutMs?: number;
             roles: {
                 environment: components["schemas"]["EnvironmentName"];
                 /** Format: uuid */
@@ -3173,6 +3226,14 @@ export interface components {
         UserList: {
             items: components["schemas"]["User"][];
             page: components["schemas"]["PageInfo"];
+        };
+        UserUpdate: {
+            /** @description The same rules as at creation. */
+            displayName?: string;
+            /** @description A plain address, or null to remove it. */
+            email?: string | null;
+            /** @enum {string} */
+            status?: "active" | "disabled";
         };
         ValidationResult: {
             /** @description Hash the content would have as a version (CA-025.6). */
@@ -6075,6 +6136,47 @@ export interface operations {
             503: components["responses"]["Maintenance"];
         };
     };
+    setSecretFlows: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                secretId: components["parameters"]["SecretId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretFlowsUpdate"];
+            };
+        };
+        responses: {
+            /** @description The list as stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretFlows"];
+                };
+            };
+            400: components["responses"]["Malformed"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
     replaceSecretValue: {
         parameters: {
             query?: never;
@@ -7496,6 +7598,85 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    eraseUser: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Maintenance"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag of the resource the change is based on. A stale one is a 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /**
+                 * @description Required for unsafe cookie-authenticated requests, absent for Bearer. Synchronizer token:
+                 *     32 pseudorandom bytes encoded as 43 unpadded base64url characters, bound to the session.
+                 *     HMAC-SHA256 of the domain label automatrpa csrf v1, keyed by the random cookie bytes.
+                 *     Constant-time comparison; failure is 403 csrf.invalid. Login instead checks Origin.
+                 */
+                "X-CSRF-Token"?: components["parameters"]["CsrfToken"];
+            };
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserUpdate"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Invalid"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["Maintenance"];
         };

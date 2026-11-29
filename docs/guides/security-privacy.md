@@ -15,7 +15,7 @@ Rules this guide summarizes:
 
 | Data | Where | Personal data | Kept for |
 | --- | --- | --- | --- |
-| People: user name, display name, e-mail, roles, last login | `platform.db` | yes | no limit: this version has no route to change or remove an account (section 5) |
+| People: user name, display name, e-mail, roles, last login | `platform.db` | yes | until the account is erased (section 5) |
 | Passwords (local accounts) | `platform.db`, as a salted hash | yes (credential) | until changed |
 | Second-factor secrets | `vault.db`, encrypted (ADR-012) | yes (credential) | until turned off |
 | Secrets and connections of the automations | `vault.db`, encrypted | maybe (credentials of third parties) | until replaced; old versions are deleted |
@@ -71,14 +71,20 @@ following:
 - **Access:** export the person's audit records, and read their account (`GET /users/{userId}`).
 - **Run data:** shorten the data retention of the environment whose runs handled the person's data.
   There is no route that erases one run before its retention ends.
-- **Access to data:** revoke every role grant of the person (`DELETE` of each grant), so they see
-  nothing more.
-- **Audit records** are kept for accountability and are not edited.
+- **Correction:** an Administrator changes the person's display name and e-mail with
+  `PATCH /users/{userId}` (`displayName`, `email`; `null` removes the address). The audit names the fields that
+  changed, not their values (DEC-156).
+- **Blocking:** `PATCH /users/{userId}` with `"status": "disabled"` ends the person's sessions and personal
+  tokens at once and refuses every later login; `"active"` lets them in again with the same roles.
+- **Deletion:** `DELETE /users/{userId}` erases the person's account data: user name, display name, e-mail,
+  password hash, directory SID, second factor, sessions, tokens, role grants, directory groups and
+  notification rules. The account stays as an anonymous, disabled `erased-<id>` ("Erased user"), because runs
+  and the audit trail refer to it. A person of the directory who logs in again becomes a new user.
+- **Audit records** are kept for accountability and are not edited: those written before an erasure keep the
+  names they recorded until the audit retention removes them (`automatrpa audit retention`).
 
-**Gap in this version.** No route or command changes or removes a person's account: user name, display
-name and e-mail. Correction and deletion of those fields are not possible today. This is reported to the
-maintainers as a proposal for v1 (a new requirement needs their approval). Until then, ask for an account
-only the data it needs, and leave the e-mail empty when the person gets no notifications.
+Nobody disables or erases their own account, and the last Administrator of an environment is never disabled
+or erased. The caller needs the Administrator role in every environment where the person holds a role.
 
 ## 6. Security in short
 

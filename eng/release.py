@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Release artifacts of AutomatRPA (RNF-012, provisional DEC-150): a reproducible build, an SBOM and a signature.
+"""Release artifacts of AutomatRPA (RNF-012, DEC-150, DEC-153): a reproducible build, an SBOM and a signature.
 
 Commands:
 
@@ -19,6 +19,12 @@ Commands:
       key is read from a file, never from an argument or the environment, and never written anywhere.
   release.py verify --dir <release folder> --public-key <public key file (PEM)>
       Checks SHA256SUMS.sig against SHA256SUMS and every file against SHA256SUMS. Exit 0 only when both hold.
+  release.py sign-key-vault --dir <release folder> --vault <name> --key <name> --tenant <id> --client-id <id>
+      Signs SHA256SUMS with the release key kept in Azure Key Vault (EC P-256, not exportable; DEC-153), from a GitHub Actions job with id-token: write: the job's OIDC token is exchanged for a token
+      of the managed identity, Key Vault signs the SHA-256 digest (ES256) and the signature is written as DER,
+      the format openssl verifies. No key or secret exists outside the vault.
+  release.py public-key-key-vault --vault <name> --key <name> --tenant <id> --client-id <id> --out <new file>
+      Writes the public half of the Key Vault release key as PEM (the file eng/release-signing-key.pub.pem).
 
 The time of every ZIP entry and of the SBOM is SOURCE_DATE_EPOCH when it is set, otherwise the time of the
 commit (git log -1 --format=%ct). Standard library only; `build` needs the .NET SDK of global.json and
@@ -238,6 +244,33 @@ def verify(folder: Path, public_key: Path) -> int:
     return 0
 
 
+def _azure() -> object:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import azure_oidc  # noqa: PLC0415 - only these commands need it
+
+    return azure_oidc
+
+
+def sign_key_vault(folder: Path, vault: str, key: str, tenant: str, client_id: str) -> int:
+    azure = _azure()
+    token = azure.access_token(tenant, client_id, azure.KEY_VAULT_SCOPE)
+    digest = hashlib.sha256((folder / SUMS).read_bytes()).digest()
+    raw = azure.key_vault_sign_sha256(vault, key, digest, token)
+    (folder / SIGNATURE).write_bytes(azure.ecdsa_raw_to_der(raw))
+    print(f"signed with the Key Vault key {key}: {folder / SIGNATURE}")
+    return 0
+
+
+def public_key_key_vault(vault: str, key: str, tenant: str, client_id: str, out: Path) -> int:
+    if out.exists():
+        raise SystemExit(f"{out} exists: the public key goes to a new file")
+    azure = _azure()
+    token = azure.access_token(tenant, client_id, azure.KEY_VAULT_SCOPE)
+    out.write_text(azure.p256_jwk_to_pem(azure.key_vault_public_key(vault, key, token)), encoding="ascii")
+    print(out.read_text(encoding="ascii"), end="")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -256,7 +289,21 @@ def main(argv: list[str]) -> int:
     v = commands.add_parser("verify")
     v.add_argument("--dir", type=Path, required=True)
     v.add_argument("--public-key", type=Path, required=True)
+    for name in ("sign-key-vault", "public-key-key-vault"):
+        k = commands.add_parser(name)
+        if name == "sign-key-vault":
+            k.add_argument("--dir", type=Path, required=True)
+        else:
+            k.add_argument("--out", type=Path, required=True)
+        k.add_argument("--vault", required=True)
+        k.add_argument("--key", required=True)
+        k.add_argument("--tenant", required=True)
+        k.add_argument("--client-id", required=True)
     args = parser.parse_args(argv)
+    if args.command == "sign-key-vault":
+        return sign_key_vault(args.dir, args.vault, args.key, args.tenant, args.client_id)
+    if args.command == "public-key-key-vault":
+        return public_key_key_vault(args.vault, args.key, args.tenant, args.client_id, args.out)
     if args.command == "build":
         return build(args.out, args.version)
     if args.command == "sbom":

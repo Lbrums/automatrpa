@@ -1,8 +1,9 @@
 # Backup and restore
 
-Status: M8, provisional DEC-145. These commands run in the Linux tests
-(`tests/AutomatRpa.Hosts.Tests/BackupRestoreTests.cs`, CA-018.4), which the Windows runners skip. On
-Windows Server they have not run yet, with the service, the named pipe and the CNG protector key. Requirements: RF-018, RNF-015 and CA-018.4, under ADR-012 (decision 6) and
+Status: M8, DEC-145 and DEC-159. These commands run in the Linux tests
+(`tests/AutomatRpa.Hosts.Tests/BackupRestoreTests.cs`, CA-018.4), which the Windows runners skip. The run on
+Windows Servers, with the service, the named pipe and the CNG protector key, is recorded in
+[`windows-validation.md`](../quality/windows-validation.md). Requirements: RF-018, RNF-015 and CA-018.4, under ADR-012 (decision 6) and
 ADR-013 (rule 7).
 
 Every command runs in an **elevated** PowerShell on the core's server. The recovery passphrase is never
@@ -49,8 +50,9 @@ useless.
 
 A restore runs only while the core is in maintenance mode (ADR-013, rule 7), and it takes two starts.
 
-1. Stop the core service. Start the core by hand in maintenance mode, with the same data folder:
-   `AutomatRpa.Core.Host.exe run --data <data folder> --maintenance`.
+1. Put the core in maintenance mode: `automatrpa maintenance on` restarts the core service with `--maintenance`
+   (DEC-159). The CLI talks only to the service's own process (ADR-013 rule 5), so a core started by hand cannot
+   take the restore on Windows.
 2. Restore the file. On a server that already has an installation set up, add `--replace`; without
    it, nothing replaces an installation.
 
@@ -65,20 +67,20 @@ A restore runs only while the core is in maintenance mode (ADR-013, rule 7), and
      core is refused.
    - The core stages the files under `restore\`, wraps the master key for this server's protector key,
      and retires the old server's protectors.
-3. Stop the core and start it again. Before it opens anything, it moves the staged files into the data
-   folder, one item at a time. If a start stops halfway, the next start finishes the move. A restore that
+3. `automatrpa maintenance off` restarts the core service in normal operation. Before it opens anything, it
+   moves the staged files into the data folder, one item at a time. If a start stops halfway, the next start finishes the move. A restore that
    was not staged whole is dropped. The restored audit trail records the restore (`admin.restore_backup`,
    stage `applied`).
 
 On **another server**, three steps remain after the restore:
 
-- **TLS certificate.** Set it while the core is still in maintenance mode:
-  `automatrpa tls set-certificate --tls-pfx <file>`. Until then, the core does not start operating.
+- **TLS certificate.** Set it once the restore is applied: `automatrpa tls set-certificate --tls-pfx <file>`, then
+  restart the core (`automatrpa maintenance off` again). Until then, the core does not start operating.
 - **Promotion key.** Create a new one (`automatrpa promotion key create`). Then pin it again in each
   production that imports from this installation (ADR-010).
 - **Agents.** Enroll them again (DEC-94). They pin the old server's TLS key.
 
-Finally, restart the service normally. Runs that were alive when the backup was made become
+Runs that were alive when the backup was made become
 `interrupted` when the core reconciles with the agents (RF-009).
 
 ## 3. RPO and RTO
@@ -108,5 +110,6 @@ Each company chooses its RPO and RTO (RNF-015). This is how to meet them:
   - a changed file, a changed manifest, or an extra file;
   - a restore outside maintenance mode;
   - a restore that stopped halfway.
-- **Windows.** The tests use the Linux development transport of the administration channel. The named
-  pipe, the CNG protector key and a restore between two Windows Servers have not been run yet.
+- **Windows.** The tests use the Linux development transport of the administration channel. The restore between
+  two Windows Servers, with the named pipe and the CNG protector key, is in
+  [`windows-validation.md`](../quality/windows-validation.md), with what ran and what did not.

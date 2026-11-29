@@ -20,8 +20,9 @@ public static class BackupCommands
     public const string Help = """
           automatrpa backup create --out <new file>
           automatrpa backup restore --from <backup file> --recovery-key <recovery key file> [--replace]
-            (the core must run with --maintenance; asks for the recovery passphrase without echo, or reads it from
-             the standard input when it is redirected; the restore is applied at the core's next start)
+            (the core must run in maintenance mode: 'automatrpa maintenance on' on Windows; asks for the recovery
+             passphrase without echo, or reads it from the standard input when it is redirected; the restore is
+             applied at the core's next start)
         """;
 
     private const int ChunkBytes = 1024 * 1024;
@@ -229,7 +230,7 @@ public static class BackupCommands
 
             var restored = await call.ResponseAsync.ConfigureAwait(false);
             output.WriteLine($"staged: the backup {restored.BackupId} of {restored.InstallationName} ({restored.InstallationId})");
-            error.WriteLine("restart the core service to apply it. On another server, set the TLS certificate first (start the core with --maintenance and run 'automatrpa tls set-certificate'), create a new promotion key, and enroll the agents again (DEC-94)");
+            error.WriteLine("'automatrpa maintenance off' applies it as the core starts. On another server, then set the TLS certificate ('automatrpa tls set-certificate'), restart the core ('automatrpa maintenance off' again), create a new promotion key and enroll the agents again (DEC-94)");
             return Program.Ok;
         }
         finally

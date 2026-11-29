@@ -38,8 +38,8 @@ public sealed record UserRouteServices(SqliteConnection Connection, Func<Install
 
 /// <summary>The routes of local users and role grants of the public API, the part M3 delivers (RF-019, DEC-37;
 /// API specification, section 4.1; Delivery plan, M3): list, read and create local users; list, grant and
-/// revoke roles per environment and folder. <c>PATCH /users/{id}</c>, directory (AD) users and grants to directory
-/// groups come later. Users belong to the installation and roles to an environment: an Administrator of any
+/// revoke roles per environment and folder; change, disable and erase a person (DEC-156). Directory (AD) users come from
+/// their first login and grants to directory groups from DEC-137. Users belong to the installation and roles to an environment: an Administrator of any
 /// environment creates users, and granting a role in an environment needs the Administrator role there (RF-019,
 /// DEC-80). The routes read that as <c>users.manage</c> held on the whole environment, not through a folder grant
 /// (provisional, documented in the API specification). Without it the routes answer 403 <c>permission.denied</c>, audited as
@@ -55,6 +55,8 @@ public static class UserRoutes
         ["GET /users"] = Identity.Permissions.UsersManage,
         ["POST /users"] = Identity.Permissions.UsersManage,
         ["GET /users/{userId}"] = Identity.Permissions.UsersManage,
+        ["PATCH /users/{userId}"] = Identity.Permissions.UsersManage,
+        ["DELETE /users/{userId}"] = Identity.Permissions.UsersManage,
         ["DELETE /users/{userId}/second-factor"] = Identity.Permissions.UsersManage,
         ["GET /role-grants"] = Identity.Permissions.UsersManage,
         ["POST /role-grants"] = Identity.Permissions.UsersManage,
@@ -70,6 +72,8 @@ public static class UserRoutes
         api.MapGet("/users", (HttpContext http) => handlers.ListUsers(http));
         api.MapPost("/users", Task<IResult> (HttpContext http) => handlers.CreateUser(http));
         api.MapGet("/users/{userId}", (HttpContext http, string userId) => handlers.GetUser(http, userId));
+        api.MapPatch("/users/{userId}", Task<IResult> (HttpContext http, string userId) => handlers.UpdateUser(http, userId));
+        api.MapDelete("/users/{userId}", (HttpContext http, string userId) => handlers.EraseUser(http, userId));
         api.MapDelete("/users/{userId}/second-factor", (HttpContext http, string userId) => handlers.ResetSecondFactor(http, userId));
         api.MapGet("/role-grants", (HttpContext http) => handlers.ListGrants(http));
         api.MapPost("/role-grants", Task<IResult> (HttpContext http) => handlers.CreateGrant(http));
@@ -155,6 +159,158 @@ public static class UserRoutes
 
             http.Response.Headers.ETag = ETag(user.Version);
             return Json(UserJson(user));
+        }
+
+        /// <summary>Changes a person's display name, mail address or status (RF-019, RNF-016, DEC-156). The caller
+        /// manages users in every environment where the person holds a role; nobody disables themselves, and the last
+        /// Administrator of an environment is never disabled (409 <c>role_grant.last_administrator</c>).</summary>
+        public async Task<IResult> UpdateUser(HttpContext http, string userId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            if (Managed(caller).Count == 0)
+            {
+                return Denied(http, caller, "user.update", "user", IsId(userId) ? userId : null, null);
+            }
+
+            if (await Body(http).ConfigureAwait(false) is not { } body)
+            {
+                return Malformed(http);
+            }
+
+            if (!IsId(userId))
+            {
+                return NotFound(http);
+            }
+
+            if (body.Any(p => p.Key is not ("displayName" or "email" or "status")))
+            {
+                return Invalid(http, "only displayName, email and status change");
+            }
+
+            if ((body.ContainsKey("displayName") && Text(body, "displayName") is null) || (body["email"] is not null && Text(body, "email") is null)
+                || (body.ContainsKey("status") && Text(body, "status") is null))
+            {
+                return Invalid(http, "displayName and status are text, and email is text or null");
+            }
+
+            var status = Text(body, "status");
+            lock (PlatformDatabase.Gate(connection))
+            {
+                using var transaction = PlatformDatabase.BeginShared(connection);
+                if (users.Find(userId) is not { } before || LocalUsers.Erased(before))
+                {
+                    return NotFound(http);
+                }
+
+                if (Reach(caller, userId) is { } refused)
+                {
+                    transaction.Dispose();
+                    return Denied(http, caller, "user.update", "user", userId, refused);
+                }
+
+                if (http.Request.Headers.IfMatch.ToString() is { Length: > 0 } match && match != ETag(before.Version))
+                {
+                    return PublicApi.ProblemResult(http, 412, "precondition.failed", "The user changed", null);
+                }
+
+                if (status == "disabled" && before.Status == "active" && Keeper(http, caller, userId) is { } kept)
+                {
+                    return kept;
+                }
+
+                UserRecord updated;
+                try
+                {
+                    updated = users.Update(userId, Text(body, "displayName"), body.ContainsKey("displayName"), Text(body, "email"), body.ContainsKey("email"), status)!;
+                }
+                catch (ArgumentException invalid)
+                {
+                    return Invalid(http, invalid.Message);
+                }
+
+                // The audit names the fields that changed and the status, never the name or address they hold (RNF-016).
+                Audit(http, caller, "user.update", "user", userId, updated.Username, null, "allowed", new JsonObject
+                {
+                    ["changed"] = new JsonArray([.. body.Select(p => p.Key).Order(StringComparer.Ordinal).Select(k => (JsonNode?)k)]),
+                    ["status"] = new JsonObject { ["before"] = before.Status, ["after"] = updated.Status },
+                });
+                transaction.Commit();
+                http.Response.Headers.ETag = ETag(updated.Version);
+                return Json(UserJson(updated));
+            }
+        }
+
+        /// <summary>Erases a person's personal data (LGPD, RNF-016, DEC-156), under the same rules as disabling: the
+        /// row stays, disabled and anonymous, for the records that refer to it.</summary>
+        public IResult EraseUser(HttpContext http, string userId)
+        {
+            var caller = ApiCaller.Of(http)!;
+            if (Managed(caller).Count == 0)
+            {
+                return Denied(http, caller, "user.erase", "user", IsId(userId) ? userId : null, null);
+            }
+
+            if (!IsId(userId))
+            {
+                return NotFound(http);
+            }
+
+            lock (PlatformDatabase.Gate(connection))
+            {
+                using var transaction = PlatformDatabase.BeginShared(connection);
+                if (users.Find(userId) is not { } before || LocalUsers.Erased(before))
+                {
+                    return NotFound(http);
+                }
+
+                if (Reach(caller, userId) is { } refused)
+                {
+                    transaction.Dispose();
+                    return Denied(http, caller, "user.erase", "user", userId, refused);
+                }
+
+                if (before.Status == "active" && Keeper(http, caller, userId) is { } kept)
+                {
+                    return kept;
+                }
+
+                users.Erase(userId);
+                // The record keeps the id only: the name it would carry is what is being erased.
+                Audit(http, caller, "user.erase", "user", userId, LocalUsers.ErasedDisplayName, null, "allowed", new JsonObject { ["kind"] = before.Kind });
+                transaction.Commit();
+            }
+
+            services.Authentication?.SecondFactors?.Remove(userId);
+            return Results.NoContent();
+        }
+
+        /// <summary>The environment, if any, where the person holds a role and the caller does not manage users: the
+        /// change touches every environment of the person (CA-019.2), so it needs all of them.</summary>
+        private string? Reach(ApiPrincipal caller, string userId)
+        {
+            var managed = Managed(caller).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+            return grants.Of(userId).Select(g => g.EnvironmentId).FirstOrDefault(e => !managed.Contains(e));
+        }
+
+        /// <summary>Refuses to take an active person out when it is the caller (409 <c>user.self</c>) or the last
+        /// environment-wide Administrator of an environment (409 <c>role_grant.last_administrator</c>).</summary>
+        private IResult? Keeper(HttpContext http, ApiPrincipal caller, string userId)
+        {
+            if (caller.UserId == userId)
+            {
+                return PublicApi.ProblemResult(http, 409, "user.self", "A person cannot disable or erase their own account", null);
+            }
+
+            foreach (var grant in grants.Of(userId).Where(g => g is { Role: "administrator", FolderId: null }).Select(g => g.EnvironmentId).Distinct())
+            {
+                if (grants.EnvironmentAdministrators(grant) <= 1)
+                {
+                    return PublicApi.ProblemResult(http, 409, "role_grant.last_administrator",
+                        "The last Administrator of the environment cannot be disabled or erased", null);
+                }
+            }
+
+            return null;
         }
 
         /// <summary>An administrator turns off the second factor of a person who lost it (RF-019, DEC-144); the

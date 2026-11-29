@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { ApiClient, CsrfStore, Schemas } from '../api/client';
+import type { ActivityStore, ApiClient, CsrfStore, Schemas } from '../api/client';
 import type { EnvironmentName } from '../api/queries';
 import type { EventSourceFactory } from '../events/eventSource';
 
@@ -8,6 +8,8 @@ export type LoginReason = 'expired' | 'loggedOut' | undefined;
 export interface AppServices {
   client: ApiClient;
   csrf: CsrfStore;
+  /** The time of the last request that renewed the session, when the interface tracks it (DEC-158). */
+  activity?: ActivityStore | undefined;
   createEventSource?: EventSourceFactory | undefined;
   /** The session ended on the server (401, session-expired): back to the login screen. */
   expireSession: () => void;

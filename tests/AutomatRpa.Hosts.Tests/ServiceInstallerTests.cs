@@ -64,6 +64,21 @@ public sealed class ServiceInstallerTests : IDisposable
         Assert.Equal(expected, ServiceInstaller.WithProgram(commandLine, executable));
     }
 
+    [Theory]
+    [InlineData(@"""C:\A\core.exe"" run --service --data ""D:\arp data""", true, @"""C:\A\core.exe"" run --service --data ""D:\arp data"" --maintenance")]
+    [InlineData(@"""C:\A\core.exe"" run --service --maintenance", true, @"""C:\A\core.exe"" run --service --maintenance")]
+    [InlineData(@"""C:\A\core.exe"" run --service --maintenance --maintenance ", false, @"""C:\A\core.exe"" run --service")]
+    [InlineData(@"C:\A\core.exe run --service", false, @"C:\A\core.exe run --service")]
+    public void DEC_159_maintenance_mode_is_the_last_argument_of_the_service_command_line(string commandLine, bool on, string expected)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("the service installer is Windows only");
+        }
+
+        Assert.Equal(expected, ServiceInstaller.WithMaintenance(commandLine, on));
+    }
+
     /// <summary>On a CI runner, or on a disposable server with ARP_INSTALL_TESTS=required; never over an
     /// installation that is already there, which the cleanup would remove.</summary>
     private bool Enabled()
@@ -171,6 +186,18 @@ public sealed class ServiceInstallerTests : IDisposable
         Assert.Equal(ServiceInstaller.WithProgram(arguments, next), ServiceInstaller.CommandLineOf(InstallCommands.CoreService));
         Assert.StartsWith("\"" + next + "\" run --service --data", ServiceInstaller.CommandLineOf(InstallCommands.CoreService), StringComparison.Ordinal);
         Assert.Equal("7443,8443", InboundFirewall.Ports(InstallCommands.CoreRule));
+
+        // DEC-159: maintenance on restarts the service with --maintenance last, and off without it.
+        var updatedLine = ServiceInstaller.CommandLineOf(InstallCommands.CoreService)!;
+        foreach (var on in new[] { true, false })
+        {
+            using var output3 = new StringWriter();
+            using var error3 = new StringWriter();
+            var toggled = UpdateCommands.TryRun(["maintenance", on ? "on" : "off"], TextReader.Null, output3, error3, admin: command => 0);
+            Assert.True(toggled == 0, $"maintenance: {toggled}\n{output3}\n{error3}");
+            Assert.Equal("running", ServiceInstaller.State(InstallCommands.CoreService));
+            Assert.Equal(on ? updatedLine + " --maintenance" : updatedLine, ServiceInstaller.CommandLineOf(InstallCommands.CoreService));
+        }
 
         Assert.Equal(0, Cli("uninstall", "core").Code);
         Assert.Null(ServiceInstaller.State(InstallCommands.CoreService));

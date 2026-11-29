@@ -1,0 +1,65 @@
+# Builds the release files of one version and puts them in the private blob container of the Windows validation
+# on Azure VMs (RNF-001, RNF-010, RNF-015, DEC-154), run by hand. The VMs have no public address; they read the
+# files with their own managed identities and run the scenarios of eng/windows-validation/. The job signs in to
+# Azure by OpenID Connect as the repository's managed identity (no stored secret), and the container takes Entra
+# ID tokens only. Nothing here is a release: the files are for the test VMs, which are deleted after the run.
+name: windows-validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (x.y.z or x.y.z-label)"
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  CI: "true"
+  ARP_AZURE_TENANT: 6645013f-b80d-41e4-8215-2dca8047ec0c
+  ARP_AZURE_CLIENT_ID: 1a8c3d10-cf39-4728-8280-b8c846dee299
+  ARP_DROP_ACCOUNT: arpdropsciqqb4w7s
+
+jobs:
+  drop:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: "22"
+      - name: Version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
+      - name: Build
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          (cd web && npm ci --no-audit --no-fund && npm run build)
+          python3 eng/release.py build --out "$RUNNER_TEMP/drop" --version "$VERSION"
+      - name: Upload to the validation container
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 eng/azure_drop.py --account "$ARP_DROP_ACCOUNT" --container drop --prefix "$VERSION" \
+            --tenant "$ARP_AZURE_TENANT" --client-id "$ARP_AZURE_CLIENT_ID" "$RUNNER_TEMP"/drop/*
+      - name: Upload the scenario scripts
+        run: |
+          # Each scenario runs through Azure Run Command from this container (the VM reads it with its managed
+          # identity), with the shared helpers in front and the version as its one parameter.
+          mkdir -p "$RUNNER_TEMP/scripts"
+          for script in eng/windows-validation/*.ps1; do
+            name=$(basename "$script")
+            [ "$name" = common.ps1 ] && continue
+            { printf 'param([string] $Version = %s)\n' "''"; cat eng/windows-validation/common.ps1; printf '\n'; cat "$script"; } > "$RUNNER_TEMP/scripts/$name"
+          done
+          python3 eng/azure_drop.py --account "$ARP_DROP_ACCOUNT" --container drop --prefix scripts \
+            --tenant "$ARP_AZURE_TENANT" --client-id "$ARP_AZURE_CLIENT_ID" "$RUNNER_TEMP"/scripts/*

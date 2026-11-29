@@ -37,6 +37,29 @@ export function csrfMiddleware(store: CsrfStore): Middleware {
   };
 }
 
+/**
+ * When the last answer that renewed the session arrived: every successful request but a background one renews it
+ * on the core (ADR-009). The interface warns before the idle time runs out (WCAG 2.2.1, DEC-158).
+ */
+export class ActivityStore {
+  private at = Date.now();
+  last(): number {
+    return this.at;
+  }
+  touch(): void {
+    this.at = Date.now();
+  }
+}
+
+export function activityMiddleware(store: ActivityStore): Middleware {
+  return {
+    onResponse({ request, response }) {
+      if (response.ok && request.headers.get(BACKGROUND_HEADER) !== '1') store.touch();
+      return response;
+    },
+  };
+}
+
 function unauthorizedMiddleware(onUnauthorized: () => void): Middleware {
   return {
     onResponse({ request, response, schemaPath }) {
@@ -50,6 +73,7 @@ function unauthorizedMiddleware(onUnauthorized: () => void): Middleware {
 
 export interface ApiClientOptions {
   csrf: CsrfStore;
+  activity?: ActivityStore;
   onUnauthorized?: () => void;
   fetch?: (input: Request) => Promise<Response>;
   origin?: string;
@@ -63,6 +87,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     ...(options.fetch ? { fetch: options.fetch } : {}),
   });
   client.use(csrfMiddleware(options.csrf));
+  if (options.activity) client.use(activityMiddleware(options.activity));
   if (options.onUnauthorized) client.use(unauthorizedMiddleware(options.onUnauthorized));
   return client;
 }

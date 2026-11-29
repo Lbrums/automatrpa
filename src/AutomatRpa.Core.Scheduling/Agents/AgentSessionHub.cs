@@ -72,7 +72,14 @@ public sealed class AgentSession
     public string EnvironmentId { get; }
 
     /// <summary>False once the session was superseded, lost or closed.</summary>
-    public bool IsOpen { get; internal set; } = true;
+    public bool IsOpen
+    {
+        get => Volatile.Read(ref open);
+        internal set => Volatile.Write(ref open, value);
+    }
+
+    private bool open = true;
+    private long lastHeartbeatTicks;
 
     /// <summary>The attempts the agent runs at once, from its Hello (at least 1).</summary>
     public int Slots { get; internal set; } = 1;
@@ -91,7 +98,13 @@ public sealed class AgentSession
 
     internal DateTimeOffset PausedUntil { get; set; }
 
-    internal DateTimeOffset LastHeartbeat { get; set; }
+    /// <summary>When the last heartbeat arrived. Written by the stream's reader without the hub's lock
+    /// (<see cref="AgentSessionHub.Acknowledge"/>), so it is kept as UTC ticks read and written atomically.</summary>
+    internal DateTimeOffset LastHeartbeat
+    {
+        get => new(Interlocked.Read(ref lastHeartbeatTicks), TimeSpan.Zero);
+        set => Interlocked.Exchange(ref lastHeartbeatTicks, value.UtcTicks);
+    }
 }
 
 /// <summary>The result of a Hello.</summary>
@@ -242,6 +255,25 @@ public sealed partial class AgentSessionHub
         }
     }
 
+    /// <summary>Answers a heartbeat at once, as the stream reads it, without the hub's lock and before the messages
+    /// still waiting ahead of it are handled: a slow result or log batch never delays the acknowledgement, so the
+    /// agent's lease and the core's time to loss follow the agent's liveness and not the core's backlog (ADR-007
+    /// rules 2 and 3, DEC-155). The heartbeat is then handled again in order by <see cref="Receive"/>, for the
+    /// reconciliation.</summary>
+    public IReadOnlyList<CoreMessage> Acknowledge(AgentSession session, Heartbeat heartbeat)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(heartbeat);
+        if (!session.IsOpen)
+        {
+            return [];
+        }
+
+        var now = clock.GetUtcNow();
+        session.LastHeartbeat = now;
+        return [new CoreMessage { HeartbeatAck = new HeartbeatAck { EchoSentAtAgentMs = heartbeat.SentAtAgentMs, CoreTimeUnixMs = now.ToUnixTimeMilliseconds() } }];
+    }
+
     /// <summary>Handles a message of an open session and returns what to send back.</summary>
     public IReadOnlyList<CoreMessage> Receive(AgentSession session, AgentMessage message)
     {
@@ -257,20 +289,10 @@ public sealed partial class AgentSessionHub
             switch (message.BodyCase)
             {
                 case AgentMessage.BodyOneofCase.Heartbeat:
+                    // The acknowledgement went out already (Acknowledge); what is left is the reconciliation, in the
+                    // order of the stream, after every message the agent sent before the heartbeat (rule 8).
                     session.LastHeartbeat = clock.GetUtcNow();
-                    var replies = new List<CoreMessage>
-                    {
-                        new()
-                        {
-                            HeartbeatAck = new HeartbeatAck
-                            {
-                                EchoSentAtAgentMs = message.Heartbeat.SentAtAgentMs,
-                                CoreTimeUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
-                            },
-                        },
-                    };
-                    replies.AddRange(Reconcile(session.AgentId, message.Heartbeat.InFlight, message.Heartbeat.LastDispatchSeq));
-                    return replies;
+                    return Reconcile(session.AgentId, message.Heartbeat.InFlight, message.Heartbeat.LastDispatchSeq);
                 case AgentMessage.BodyOneofCase.Started:
                     attempts.Started(session.AgentId, Key(message.Started.Attempt));
                     return [];

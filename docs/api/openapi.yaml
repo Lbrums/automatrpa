@@ -493,8 +493,7 @@ paths:
         A local account with a password (RF-019). Roles come from `POST /role-grants`. A password outside the
         policy answers 422 `auth.password_policy`; a name in use, in any letter case, answers 409
         `resource.name_taken`. The password is never returned, audited or kept in the idempotency record: a repeat
-        with the same key and another password is a 422 `idempotency_key_reused`. Directory (AD) users and
-        `PATCH /users/{userId}` come later.
+        with the same key and another password is a 422 `idempotency_key_reused`. Directory (AD) users come from their first login (DEC-137); `PATCH /users/{userId}` changes a person (DEC-156).
       x-permission: users.manage
       x-audit: user.create
       parameters:
@@ -548,6 +547,68 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+    patch:
+      tags: [Users]
+      operationId: updateUser
+      summary: Change a person's name, mail address or status
+      description: |
+        RNF-016, DEC-156. `disabled` refuses the person's logins, sessions and tokens from the next request and ends
+        the sessions and personal tokens at once; `active` lets the person in again with the same roles. The caller
+        needs `users.manage` in every environment where the person holds a role. Nobody disables their own account
+        (409 `user.self`), and the last environment-wide Administrator of an environment is never disabled (409
+        `role_grant.last_administrator`). The audit names the fields that changed, never the values of the name or
+        the address. A person of the directory gets the name of the directory back at the next login.
+      x-permission: users.manage
+      x-audit: user.update
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserUpdate' }
+      responses:
+        '200':
+          description: Changed.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [Users]
+      operationId: eraseUser
+      summary: Erase a person's personal data
+      description: |
+        LGPD, RNF-016, DEC-156. Removes the person's name, login name, mail address, password, directory SID, second
+        factor, sessions, personal tokens, role grants, directory groups and notification rules. The user stays,
+        disabled, as `erased-<id>` named "Erased user", because runs and the append-only audit trail refer to it; the
+        audit records written before keep what they recorded, within their retention. The login name is free again,
+        and a person of the directory who logs in later is a new user. Same rules as disabling; an erased user is a
+        404 for every change.
+      x-permission: users.manage
+      x-audit: user.erase
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204': { description: Erased. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /users/{userId}/second-factor:
     delete:
       tags: [Users]
@@ -2346,6 +2407,40 @@ paths:
         '503': { $ref: '#/components/responses/Maintenance' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /secrets/{secretId}/flows:
+    put:
+      tags: [Secrets]
+      operationId: setSecretFlows
+      summary: Replace the flows that may receive a secret
+      description: |
+        CA-011.3: the whole list, each id a flow of the secret's environment; no wildcard (DEC-138). A step of a
+        flow outside the list receives no value and fails as a permanent error (`secret_not_authorized`). Each flow
+        added or taken off is audited as `secret.authorize_flow` or `secret.unauthorize_flow` in the same
+        transaction. Cookie authentication needs CSRF.
+      x-permission: secrets.write
+      x-audit: secret.authorize_flow
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/SecretId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecretFlowsUpdate' }
+      responses:
+        '200':
+          description: The list as stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecretFlows' }
+        '400': { $ref: '#/components/responses/Malformed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /state/variables:
     get:
       tags: [State]
@@ -3846,6 +3941,11 @@ components:
               folderId: { type: [string, 'null'], format: uuid }
         csrfToken: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
         expiresAt: { type: string, format: date-time }
+        idleTimeoutMs:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 'Idle time after which the session ends; each request that is not a background one (X-Arp-Background) renews it. The interface warns before it ends (WCAG 2.2.1, DEC-158).'
         secondFactor:
           type: [string, 'null']
           enum: [none, pending, active, null]
@@ -4731,6 +4831,19 @@ components:
       writeOnly: true
       additionalProperties: true
 
+    SecretFlowsUpdate:
+      type: object
+      required: [flows]
+      properties:
+        flows: { type: array, maxItems: 1000, items: { type: string, format: uuid } }
+
+    SecretFlows:
+      type: object
+      required: [secretId, flows]
+      properties:
+        secretId: { type: string, format: uuid }
+        flows: { type: array, items: { type: string, format: uuid } }
+
     EventType:
       type: string
       enum: [run.state, step.state, attempt.state, queue.changed, agent.state, reset, session-expired]
@@ -4873,6 +4986,14 @@ components:
           type: [string, 'null']
           maxLength: 254
           description: The address notifications go to (RF-015, DEC-43); a plain address, without a display name.
+    UserUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 200, description: 'The same rules as at creation.' }
+        email: { type: [string, 'null'], maxLength: 254, description: 'A plain address, or null to remove it.' }
+        status: { type: string, enum: [active, disabled] }
     ServiceAccount:
       type: object
       required: [id, name, status, createdBy, createdAt, version]

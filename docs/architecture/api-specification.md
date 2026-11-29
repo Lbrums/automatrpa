@@ -160,7 +160,7 @@ A coluna **OA** marca as operações que já estão em `openapi.yaml`. A coluna 
 | `POST /session/password` | Trocar a própria senha | nenhuma | RF-019 | ✔ |
 | `POST /tokens` | Entrar pela CLI: usuário, senha e código; devolve um token de pessoa | nenhuma | RF-018 | ✔ |
 | `DELETE /tokens/{id}` | Revogar um token (efeito imediato) | `users.manage`; o dono, o próprio | CA-019.4 | |
-| `GET, POST /users`; `GET, PATCH /users/{id}` | Contas locais e do AD. No M3 só `GET, POST /users` e `GET /users/{id}`, de contas locais; `PATCH` e as contas do AD vêm depois (nota abaixo) | `users.manage` | RF-019 | ✔ (M3) |
+| `GET, POST /users`; `GET, PATCH, DELETE /users/{id}` | Contas locais e do AD. No M3 só `GET, POST /users` e `GET /users/{id}`, de contas locais; as contas do AD vêm do primeiro login (DEC-137); `PATCH` corrige e desativa e `DELETE` elimina os dados pessoais (DEC-156) | `users.manage` | RF-019, RNF-016 | ✔ (M3, M8) |
 | `POST /users/{id}/unlock`, `/password-reset` | Desbloquear conta; redefinir senha | `users.manage` | CA-019.3 | |
 | `GET, POST /service-accounts`; `GET, PATCH, DELETE /service-accounts/{id}` | Contas de serviço; desativar ou remover recusa os tokens na requisição seguinte (DEC-136) | `users.manage` | RF-019, DEC-136 | ✔ |
 | `GET, POST /service-accounts/{id}/tokens`; `DELETE /service-accounts/{id}/tokens/{tokenId}` | Tokens com escopo e validade de até 366 dias; o valor aparece só na criação; a revogação tem efeito imediato (DEC-136) | `users.manage` | RF-017, CA-017.4, CA-019.4, CA-019.5, DEC-136 | ✔ |
@@ -257,7 +257,7 @@ Uma execução de uma instalação de Produção disparada pela IDE responde 403
 | `POST /secrets` | Criar. O valor é só de escrita | `secrets.write` | RF-011 | ✔ |
 | `PUT /secrets/{id}/value` | Substituir o valor; `If-Match`; auditado sem o valor | `secrets.write` | RF-011, CA-011.6 | ✔ |
 | `PATCH /secrets/{id}`; `DELETE /secrets/{id}` | Descrição e modo; excluir | `secrets.write` | RF-011 | |
-| `PUT /secrets/{id}/flows` | Fluxos autorizados a recebê-lo | `secrets.write` | CA-011.3 | |
+| `PUT /secrets/{id}/flows` | Fluxos autorizados a recebê-lo: a lista inteira, só fluxos do ambiente do segredo, auditada por fluxo | `secrets.write` | CA-011.3 | ✔ |
 | `GET, POST /connections`; `GET, PUT, DELETE /connections/{id}` | Conexões: parâmetros não secretos e a referência a um segredo | `secrets.read`; escrita `secrets.write` | RF-011 | |
 
 ### 4.7 Estado persistente e agentes

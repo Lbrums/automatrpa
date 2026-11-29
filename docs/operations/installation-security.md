@@ -64,7 +64,7 @@ reinitialize the vault or replace the setup as a recovery shortcut.
 
 ## Request limits and disk quotas
 
-Provisional DEC-147 (RF-010, RF-017, P-05, T-10). The defaults protect the core and the agents. A value of 0
+DEC-147 (RF-010, RF-017, P-05, T-10). The defaults protect the core and the agents. A value of 0
 turns a limit off.
 
 | Limit | Default | Where it is set |

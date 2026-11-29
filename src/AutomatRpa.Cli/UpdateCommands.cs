@@ -18,6 +18,9 @@ public static class UpdateCommands
              way back is that backup's restore)
           automatrpa update agent --binary <new automatrpa-agent.exe> [--drain-wait-min <n>]
             (drains the agent first, 60 minutes at most by default; if attempts remain, nothing is changed)
+          automatrpa maintenance on | off
+            (restarts the core service in maintenance mode, for a restore or the TLS certificate of a restored
+             installation, or back to normal operation, which applies a staged restore)
         """;
 
     private const uint DefaultDrainMinutes = 60;
@@ -36,6 +39,11 @@ public static class UpdateCommands
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
+        if (args is ["maintenance", ..])
+        {
+            return Maintenance(args, input, output, error, installer, admin);
+        }
+
         if (args is not ["update", ..])
         {
             return null;
@@ -101,6 +109,57 @@ public static class UpdateCommands
         }
     }
 
+    /// <summary><c>maintenance on | off</c> (ADR-013 rule 7, DEC-159): the core service restarts with or without
+    /// <c>--maintenance</c>. The CLI talks only to the service's own process (rule 5), so this is how a restore,
+    /// and the TLS certificate of a restored installation, reach a core in maintenance mode on Windows.</summary>
+    private static int Maintenance(string[] args, TextReader? input, TextWriter output, TextWriter error, IServerInstaller? installer,
+        Func<string[], int>? admin)
+    {
+        var channel = new List<string>();
+        for (var i = 2; i < args.Length; i += 2)
+        {
+            if (args[i] is not ("--admin-socket" or "--admin-pipe" or "--core-service") || i + 1 >= args.Length)
+            {
+                error.WriteLine(Help);
+                return Program.Usage;
+            }
+
+            channel.Add(args[i]);
+            channel.Add(args[i + 1]);
+        }
+
+        if (args.Length < 2 || args[1] is not ("on" or "off"))
+        {
+            error.WriteLine(Help);
+            return Program.Usage;
+        }
+
+        installer ??= OperatingSystem.IsWindows() ? new InstallCommands.WindowsServerInstaller() : null;
+        if (installer is null)
+        {
+            error.WriteLine("maintenance restarts the core's Windows service: on Linux, start the core with --maintenance");
+            return AdminCommands.Unavailable;
+        }
+
+        admin ??= command => AdminCommands.TryRun(command, input, output, error, null) ?? Program.Usage;
+        var on = args[1] == "on";
+        try
+        {
+            installer.SetMaintenance(InstallCommands.CoreService, on);
+            installer.Start(InstallCommands.CoreService);
+        }
+        catch (Exception e) when (e is Win32Exception or UnauthorizedAccessException or TimeoutException or InvalidOperationException)
+        {
+            error.WriteLine($"the core service did not restart: {e.Message} (run the terminal as administrator)");
+            return AdminCommands.Failed;
+        }
+
+        output.WriteLine(on
+            ? $"service {InstallCommands.CoreService} runs in maintenance mode: it serves this channel only; 'automatrpa maintenance off' when done"
+            : $"service {InstallCommands.CoreService} runs normally; a staged restore was applied as it started");
+        return admin(["admin", "status", .. CoreChannel(channel)]);
+    }
+
     private static int UpdateCore(string binary, string backup, List<string> channel, IServerInstaller installer, Func<string[], int> admin,
         TextWriter output, TextWriter error)
     {
@@ -127,7 +186,7 @@ public static class UpdateCommands
 
         installer.Start(InstallCommands.CoreService);
         output.WriteLine($"service {InstallCommands.CoreService} runs {Path.GetFullPath(binary)}; its databases migrated on start");
-        output.WriteLine($"to go back: restore {Path.GetFullPath(backup)} with this core in maintenance mode, then install the previous binary again (docs/operations/installation.md)");
+        output.WriteLine($"to go back: 'automatrpa maintenance on', restore {Path.GetFullPath(backup)}, then install the previous binary again (docs/operations/installation.md)");
         return admin(["admin", "status", .. coreChannel]);
     }
 

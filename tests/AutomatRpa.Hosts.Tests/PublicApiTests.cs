@@ -198,6 +198,8 @@ public sealed partial class PublicApiTests : IAsyncDisposable
         Assert.Equal(["development", "production"], session["roles"]!.AsArray().Select(r => (string)r!["environment"]!).Order(StringComparer.Ordinal));
         Assert.All(session["roles"]!.AsArray(), r => Assert.Equal("administrator", (string?)r!["role"]));
         Assert.False(string.IsNullOrEmpty((string?)session["csrfToken"]));
+        // The idle time, so the interface warns before the session ends (WCAG 2.2.1, DEC-158).
+        Assert.Equal(30 * 60 * 1000L, (long?)session["idleTimeoutMs"]);
         var installation = (await Send(HttpMethod.Get, "installation")).Body!;
         Assert.Equal("mixed", (string?)installation["mode"]);
         Assert.Equal("v1", (string?)installation["apiVersion"]);

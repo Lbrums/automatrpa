@@ -161,6 +161,36 @@ public static class ServiceInstaller
         Check(ChangeServiceConfigW(service, ServiceNoChange, ServiceNoChange, ServiceNoChange, commandLine, null, IntPtr.Zero, null, null, null, null));
     }
 
+    /// <summary>Stops the service and adds <c>--maintenance</c> to its command line, or removes it, keeping the
+    /// program, the other arguments and every other setting (ADR-013 rule 7, DEC-159). The service is not
+    /// started.</summary>
+    /// <exception cref="Win32Exception">Windows refused, or the service does not exist.</exception>
+    public static void SetMaintenance(string name, bool enabled, TimeSpan timeout)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        using var manager = Manager();
+        using var service = Open(manager, name);
+        var commandLine = WithMaintenance(BinaryPath(service), enabled);
+        StopAndWait(service, name, timeout);
+        Check(ChangeServiceConfigW(service, ServiceNoChange, ServiceNoChange, ServiceNoChange, commandLine, null, IntPtr.Zero, null, null, null, null));
+    }
+
+    /// <summary><paramref name="commandLine"/> ending with <c> --maintenance</c> when <paramref name="enabled"/>, and
+    /// without it otherwise. The installer and this method are the only writers of the flag, always last.</summary>
+    public static string WithMaintenance(string commandLine, bool enabled)
+    {
+        ArgumentNullException.ThrowIfNull(commandLine);
+        var text = commandLine.TrimEnd();
+        while (text.EndsWith(MaintenanceFlag, StringComparison.Ordinal))
+        {
+            text = text[..^MaintenanceFlag.Length].TrimEnd();
+        }
+
+        return enabled ? text + MaintenanceFlag : text;
+    }
+
+    private const string MaintenanceFlag = " --maintenance";
+
     /// <summary>The command line the service starts, or null when it does not exist.</summary>
     public static string? CommandLineOf(string name)
     {

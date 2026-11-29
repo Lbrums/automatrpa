@@ -219,6 +219,100 @@ public sealed partial class LocalUsers(SqliteConnection connection, IAuditTrail 
         return Find(id)!;
     }
 
+    /// <summary>The display name an erased person keeps (DEC-156): the row stays, so that the records that point at
+    /// it (runs, audit) keep their integrity, but nothing in it identifies the person any more.</summary>
+    public const string ErasedDisplayName = "Erased user";
+
+    /// <summary>Changes the display name, the mail address or the status of the person <paramref name="id"/> (RF-019,
+    /// RNF-016, DEC-156): <c>disabled</c> refuses every login, session and token of the person from the next request,
+    /// and ends the sessions and personal tokens at once; <c>active</c> lets the person in again. Runs in the
+    /// caller's shared transaction, which writes the audit record and commits; the caller holds
+    /// <c>PlatformDatabase.Gate</c>.</summary>
+    /// <returns>The user as changed; null when it does not exist or was erased.</returns>
+    /// <exception cref="ArgumentException">A bad display name, mail address or status.</exception>
+    /// <exception cref="InvalidOperationException">No shared transaction is open.</exception>
+    public UserRecord? Update(string id, string? displayName, bool changeDisplayName, string? email, bool changeEmail, string? status)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        if (status is not (null or "active" or "disabled"))
+        {
+            throw new ArgumentException("the status is active or disabled", nameof(status));
+        }
+
+        if (changeDisplayName && DisplayNameProblem(displayName) is { } problem)
+        {
+            throw new ArgumentException(problem, nameof(displayName));
+        }
+
+        if (changeEmail && email is not null && !ValidEmail(email))
+        {
+            throw new ArgumentException("a mail address is a plain address such as name@example.test", nameof(email));
+        }
+
+        var tx = PlatformDatabase.CurrentTransaction(connection) ?? throw new InvalidOperationException("a user is changed inside a shared transaction");
+        if (Find(id) is not { } before || Erased(before))
+        {
+            return null;
+        }
+
+        Execute(tx, """
+            UPDATE users SET display_name = CASE WHEN @changeName THEN @name ELSE display_name END,
+              email = CASE WHEN @changeEmail THEN @email ELSE email END,
+              status = COALESCE(@status, status), version = version + 1 WHERE id = @id;
+            """, ("@changeName", changeDisplayName), ("@name", (object?)displayName?.Trim() ?? DBNull.Value), ("@changeEmail", changeEmail),
+            ("@email", (object?)email ?? DBNull.Value), ("@status", (object?)status ?? DBNull.Value), ("@id", id));
+        if (status == "disabled")
+        {
+            Execute(tx, "DELETE FROM sessions WHERE user_id = @id; DELETE FROM api_tokens WHERE owner_user_id = @id;", ("@id", id));
+        }
+
+        return Find(id);
+    }
+
+    /// <summary>Erases the personal data of <paramref name="id"/> (LGPD, RNF-016, DEC-156): the name, login name,
+    /// mail address, password hash, directory SID, second-factor state, login failures, sessions, personal tokens,
+    /// role grants, directory groups and notification rules of the person. The row stays, disabled, under a
+    /// neutral name, because runs and the append-only audit trail refer to it (RF-020); the audit records already
+    /// written keep what they recorded, within their retention. A directory person who logs in again becomes a
+    /// new user. Runs in the caller's shared transaction; the caller removes the second-factor secret from the
+    /// vault after the commit.</summary>
+    /// <returns>The user before the erasure; null when it does not exist or was already erased.</returns>
+    /// <exception cref="InvalidOperationException">No shared transaction is open.</exception>
+    public UserRecord? Erase(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        var tx = PlatformDatabase.CurrentTransaction(connection) ?? throw new InvalidOperationException("a user is erased inside a shared transaction");
+        if (Find(id) is not { } before || Erased(before))
+        {
+            return null;
+        }
+
+        Execute(tx, """
+            DELETE FROM sessions WHERE user_id = @id;
+            DELETE FROM api_tokens WHERE owner_user_id = @id;
+            DELETE FROM role_grants WHERE user_id = @id;
+            DELETE FROM directory_memberships WHERE user_id = @id;
+            DELETE FROM auth_login_failures WHERE user_id = @id;
+            DELETE FROM notification_rules WHERE user_id = @id;
+            UPDATE users SET username = @username, display_name = @name, email = NULL,
+              password_hash = CASE WHEN kind = 'local' THEN '!erased' ELSE NULL END,
+              directory_sid = CASE WHEN kind = 'directory' THEN 'erased:' || id ELSE NULL END,
+              second_factor_secret = NULL, second_factor_state = NULL, second_factor_step = NULL,
+              status = 'disabled', failed_attempts = 0, locked_until = NULL, last_login_at = NULL, version = version + 1
+            WHERE id = @id;
+            """, ("@id", id), ("@username", ErasedUsername(id)), ("@name", ErasedDisplayName));
+        return before;
+    }
+
+    /// <summary>Whether <paramref name="user"/> was erased (DEC-156).</summary>
+    public static bool Erased(UserRecord user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return user.Username == ErasedUsername(user.Id);
+    }
+
+    private static string ErasedUsername(string id) => "erased-" + id.Replace("-", string.Empty, StringComparison.Ordinal);
+
     /// <summary>The stored password hash of the local user <paramref name="id"/>, or null, so that the caller
     /// verifies a password with <see cref="PasswordHasher.Verify"/> outside the gate. It never leaves the core.</summary>
     public string? LocalPasswordHash(string id)

@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import axe from 'axe-core';
 import { expect } from 'vitest';
-import { createApiClient, CsrfStore } from '../src/api/client';
+import { ActivityStore, createApiClient, CsrfStore } from '../src/api/client';
 import { App, createQueryClient } from '../src/app/App';
 import { FakeEventSources } from './fakeEventSource';
 import { FAKE_USER, type FakeCore, fakeFetch } from './fakeCore';
@@ -11,12 +11,19 @@ export function start(core: FakeCore) {
   const sources = new FakeEventSources();
   const csrf = new CsrfStore();
   let onUnauthorized: () => void = () => undefined;
-  const client = createApiClient({ csrf, fetch: fakeFetch(core), onUnauthorized: () => onUnauthorized() });
+  const activity = new ActivityStore();
+  const client = createApiClient({
+    csrf,
+    activity,
+    fetch: fakeFetch(core),
+    onUnauthorized: () => onUnauthorized(),
+  });
   const queryClient = createQueryClient();
   const view = render(
     <App
       client={client}
       csrf={csrf}
+      activity={activity}
       queryClient={queryClient}
       createEventSource={sources.factory}
       bindUnauthorized={(h) => {

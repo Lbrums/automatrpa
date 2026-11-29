@@ -1,9 +1,10 @@
-# Release candidate artifacts (RNF-012, provisional DEC-150), run by hand. It builds the web UI and the hosts
+# Release candidate artifacts (RNF-012, DEC-150, DEC-153), run by hand. It builds the web UI and the hosts
 # twice and checks that both builds are the same, writes the SBOM, signs SHA256SUMS with the release key and
 # verifies the signature and every file. It publishes nothing and keeps nothing: no GitHub release, no artifact
 # and no public download until the formal conditions are met (R-11); the files a person keeps are built the same
-# way with eng/release.py on the maintainers' build machine. Without the secret RELEASE_SIGNING_KEY (a PEM ECDSA P-256
-# private key, kept by the maintainers) and the public key eng/release-signing-key.pub.pem, the job fails.
+# way with eng/release.py. The release key is an EC P-256 key in Azure Key Vault that cannot be exported (DEC-153):
+# the job signs through the vault with the repository's managed identity, by OpenID Connect, and no secret is
+# stored in GitHub. It then verifies with the committed public key eng/release-signing-key.pub.pem.
 name: release
 
 on:
@@ -15,8 +16,14 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 env:
+  # Not secrets: the names of the vault, the key and the managed identity trusted by this repository (OIDC).
+  ARP_RELEASE_VAULT: kv-arp-rel-6f7tr6ku
+  ARP_RELEASE_KEY: release-signing
+  ARP_AZURE_TENANT: 6645013f-b80d-41e4-8215-2dca8047ec0c
+  ARP_AZURE_CLIENT_ID: 1a8c3d10-cf39-4728-8280-b8c846dee299
   DOTNET_NOLOGO: "true"
   DOTNET_CLI_TELEMETRY_OPTOUT: "true"
   CI: "true"
@@ -46,15 +53,9 @@ jobs:
           (cd web && npm run build)
           python3 eng/release.py build --out "$RUNNER_TEMP/release" --version "$VERSION"
           python3 eng/release.py compare "$RUNNER_TEMP/first" "$RUNNER_TEMP/release"
-      - name: Sign
-        env:
-          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+      - name: Sign through Azure Key Vault
         run: |
-          test -n "$RELEASE_SIGNING_KEY" || { echo "no RELEASE_SIGNING_KEY secret: the maintainers create the release key (DEC-150)"; exit 1; }
           test -f eng/release-signing-key.pub.pem || { echo "no eng/release-signing-key.pub.pem"; exit 1; }
-          umask 077
-          key="$(mktemp)"
-          trap 'rm -f "$key"' EXIT
-          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
-          python3 eng/release.py sign --dir "$RUNNER_TEMP/release" --key "$key"
+          python3 eng/release.py sign-key-vault --dir "$RUNNER_TEMP/release" --vault "$ARP_RELEASE_VAULT" \
+            --key "$ARP_RELEASE_KEY" --tenant "$ARP_AZURE_TENANT" --client-id "$ARP_AZURE_CLIENT_ID"
           python3 eng/release.py verify --dir "$RUNNER_TEMP/release" --public-key eng/release-signing-key.pub.pem

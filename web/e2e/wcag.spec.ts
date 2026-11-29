@@ -1,7 +1,9 @@
 // The WCAG 2.2 AA criteria axe-core does not decide (RNF-013; docs/quality/accessibility-review.md): a title
 // per screen (2.4.2), keyboard operation with the skip link and a visible focus (2.1.1, 2.4.1, 2.4.7), reflow
 // at 320 CSS pixels outside the data grids (1.4.10), text spacing (1.4.12) and the minimum target size of
-// the controls (2.5.8). Headless Chromium against the built dist/ and a fake core.
+// the controls (2.5.8), contrast in the dark theme (1.4.3) and the states under Windows high contrast
+// (forced-colors, 1.4.1 and 1.4.11). Headless Chromium against the built dist/ and a fake core.
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { FAKE_USER, FakeCore } from '../tests/fakeCore';
 import { startFakeServer, type RunningServer } from './fakeServer';
@@ -130,4 +132,43 @@ test('RNF_013_text_spacing_does_not_hide_content', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   expect(await overflowing(page)).toEqual([]);
   await expect(page.getByRole('grid', { name: 'Histórico e fila de execuções' })).toBeVisible();
+});
+
+test('RNF_013_the_dark_theme_passes_the_contrast_check_on_the_main_screens', async ({ page }) => {
+  // The light theme is checked by CA_016_5 in app.spec.ts; this is the theme of prefers-color-scheme: dark.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await login(page);
+  const failures: string[] = [];
+  for (const [path, heading] of SCREENS) {
+    await page.goto(`${server.url}${path}`);
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    const result = await new AxeBuilder({ page })
+      .withRules(['color-contrast', 'link-in-text-block'])
+      .analyze();
+    for (const v of result.violations)
+      failures.push(`${path} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+  }
+  expect(failures).toEqual([]);
+});
+
+test('RNF_013_windows_high_contrast_keeps_the_selected_state_and_the_focus_visible', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await login(page);
+  await page.goto(`${server.url}/schedules/new`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Nova agenda' })).toBeVisible();
+  // A selected radio button is drawn with a system color, not with the page's background (finding A-4).
+  const selected = page.locator('.react-aria-Radio[data-selected] .box').first();
+  await expect(selected).toBeVisible();
+  const [box, canvas] = await selected.evaluate((el) => [
+    getComputedStyle(el).backgroundColor,
+    getComputedStyle(document.body).backgroundColor,
+  ]);
+  expect(box).not.toBe(canvas);
+  // The focus outline survives the forced colors (2.4.7).
+  await page.keyboard.press('Tab');
+  const outline = await page.evaluate(() => {
+    const el = document.activeElement;
+    return el ? getComputedStyle(el).outlineStyle : 'none';
+  });
+  expect(outline).not.toBe('none');
 });

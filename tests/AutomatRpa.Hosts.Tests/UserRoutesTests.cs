@@ -178,7 +178,7 @@ public sealed partial class UserRoutesTests : IAsyncDisposable
 
     private async Task<Caller> As(string username) => callers.TryGetValue(username, out var caller) ? caller : callers[username] = await Login(username);
 
-    private static async Task<Reply> Send(Caller caller, HttpMethod method, string path, object? body = null, bool csrf = true, string? key = null)
+    private static async Task<Reply> Send(Caller caller, HttpMethod method, string path, object? body = null, bool csrf = true, string? key = null, string? ifMatch = null)
     {
         using var request = new HttpRequestMessage(method, path);
         if (body is string text)
@@ -198,6 +198,11 @@ public sealed partial class UserRoutesTests : IAsyncDisposable
         if (key is not null)
         {
             request.Headers.Add(FlowRoutes.IdempotencyHeader, key);
+        }
+
+        if (ifMatch is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
         }
 
         var response = await caller.Client.SendAsync(request, TestContext.Current.CancellationToken);
