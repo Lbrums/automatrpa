@@ -161,6 +161,20 @@ public static class ServiceInstaller
         Check(ChangeServiceConfigW(service, ServiceNoChange, ServiceNoChange, ServiceNoChange, commandLine, null, IntPtr.Zero, null, null, null, null));
     }
 
+    /// <summary>The command line the service starts, or null when it does not exist.</summary>
+    public static string? CommandLineOf(string name)
+    {
+        using var manager = Manager();
+        using var service = OpenServiceW(manager, name, ServiceAll);
+        if (service.IsInvalid)
+        {
+            var error = Marshal.GetLastPInvokeError();
+            return error == ErrorServiceDoesNotExist ? null : throw new Win32Exception(error);
+        }
+
+        return BinaryPath(service);
+    }
+
     /// <summary><paramref name="commandLine"/> with its program, the first token, replaced by
     /// <paramref name="executable"/>; the arguments stay as they are.</summary>
     public static string WithProgram(string commandLine, string executable)

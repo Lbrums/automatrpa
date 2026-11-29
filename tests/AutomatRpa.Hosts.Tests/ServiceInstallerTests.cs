@@ -6,6 +6,7 @@ using AutomatRpa.Platform.Windows;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using InstallCommands = CliHost::AutomatRpa.Cli.InstallCommands;
+using UpdateCommands = CliHost::AutomatRpa.Cli.UpdateCommands;
 
 namespace AutomatRpa.Hosts.Tests;
 
@@ -47,6 +48,22 @@ public sealed class ServiceInstallerTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(@"""C:\Program Files\A\core.exe"" run --service --data ""D:\arp data""", @"C:\Program Files\B\core.exe",
+        @"""C:\Program Files\B\core.exe"" run --service --data ""D:\arp data""")]
+    [InlineData(@"C:\arp\core.exe run --service", @"C:\arp2\core.exe", @"C:\arp2\core.exe run --service")]
+    [InlineData(@"C:\arp\core.exe", @"C:\new dir\core.exe", @"""C:\new dir\core.exe""")]
+    [InlineData(@"""C:\unclosed", @"C:\x.exe", @"C:\x.exe")]
+    public void RNF_010_an_update_replaces_the_program_of_the_service_command_line_and_keeps_its_arguments(string commandLine, string executable, string expected)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("the service installer is Windows only");
+        }
+
+        Assert.Equal(expected, ServiceInstaller.WithProgram(commandLine, executable));
+    }
+
     /// <summary>On a CI runner, or on a disposable server with ARP_INSTALL_TESTS=required; never over an
     /// installation that is already there, which the cleanup would remove.</summary>
     private bool Enabled()
@@ -63,10 +80,10 @@ public sealed class ServiceInstallerTests : IDisposable
         return true;
     }
 
-    private string Install()
+    private string Install(string folder = "bin")
     {
         // The hosts and their dependencies, as the test output holds them.
-        var bin = Path.Combine(root, "bin");
+        var bin = Path.Combine(root, folder);
         foreach (var file in Directory.EnumerateFiles(AppContext.BaseDirectory, "*", SearchOption.AllDirectories))
         {
             var target = Path.Combine(bin, Path.GetRelativePath(AppContext.BaseDirectory, file));
@@ -136,6 +153,23 @@ public sealed class ServiceInstallerTests : IDisposable
             new HashSet<string> { new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null).Value, new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).Value, sid.Value },
             rules.Select(r => r.Account.Value).ToHashSet());
         Assert.Contains(rules, r => r.Account == sid && r.Rights.HasFlag(FileSystemRights.Modify) && !r.Rights.HasFlag(FileSystemRights.ChangePermissions));
+        Assert.Equal("7443,8443", InboundFirewall.Ports(InstallCommands.CoreRule));
+
+        // RNF-010 (DEC-149): the update points the service at the new binary with the same arguments, and the
+        // inbound rule follows it with the same ports. The backup is a fake here: the installation is not set up.
+        var next = Path.Combine(Install("bin next"), "AutomatRpa.Core.Host.exe");
+        var arguments = ServiceInstaller.CommandLineOf(InstallCommands.CoreService)!;
+        using (var output2 = new StringWriter())
+        using (var error2 = new StringWriter())
+        {
+            var updated = UpdateCommands.TryRun(["update", "core", "--binary", next, "--backup-out", Path.Combine(root, "before.zip")], TextReader.Null, output2, error2,
+                admin: command => 0);
+            Assert.True(updated == 0, $"update core: {updated}\n{output2}\n{error2}");
+        }
+
+        Assert.Equal("running", ServiceInstaller.State(InstallCommands.CoreService));
+        Assert.Equal(ServiceInstaller.WithProgram(arguments, next), ServiceInstaller.CommandLineOf(InstallCommands.CoreService));
+        Assert.StartsWith("\"" + next + "\" run --service --data", ServiceInstaller.CommandLineOf(InstallCommands.CoreService), StringComparison.Ordinal);
         Assert.Equal("7443,8443", InboundFirewall.Ports(InstallCommands.CoreRule));
 
         Assert.Equal(0, Cli("uninstall", "core").Code);
