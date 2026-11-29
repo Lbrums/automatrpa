@@ -36,7 +36,7 @@ O verificador de rastreabilidade (`TraceabilityTests`) confere, com o M7 em `eng
 | Promoção com aprovação, alerta de autoaprovação e pacotes assinados (RF-027, ADR-010, P-04) | API e rotas de promoção (`src/AutomatRpa.Core.Host/Api/PromotionRoutes.cs`), assinatura e importação (`src/AutomatRpa.Core.Promotion/`). CLI: `promotion key`, `promotion origin` e `promotion self-approval`. Tela de promoções com o alerta de autoaprovação (`web/src/pages/PromotionsPage.tsx`). DEC-139, DEC-140 |
 | Identidade completa: AD via LDAPS com grupos, contas de serviço, pastas e segundo fator (RF-019) | `src/AutomatRpa.Core.Identity/`: contas de serviço e tokens, diretório e segundo fator. A matriz inteira em `UserRoutesTests.Matrix`. O segredo do segundo fator fica no cofre (`SecondFactorVault`, migração 5) e a pessoa o gerencia na tela "Minha conta". DEC-136 a DEC-138, DEC-144 |
 | Auditoria completa com exportação (RF-020) | `GET /audit/events` e `/audit/events/export` (NDJSON com os *hashes*); retenção pela CLI local; catálogo `AuditEvents`; DEC-135, DEC-142 |
-| Lista de destinos de rede por ambiente (RF-029) | `GET`/`PUT /network-allowlist`, a lista e o seu resumo no `Welcome` e em cada `Dispatch`, e `automatrpa slot firewall show|apply` no agente. Conexões bloqueadas lidas do log Security e auditadas como `network.connection_blocked`. DEC-141, DEC-143 |
+| Lista de destinos de rede por ambiente (RF-029) | `GET`/`PUT /network-allowlist`, a lista e o seu resumo no `Welcome` e em cada `Dispatch`, e `automatrpa slot firewall show` e `apply` no agente. Conexões bloqueadas lidas do log Security e auditadas como `network.connection_blocked`. DEC-141, DEC-143 |
 
 ## 3. Desvios
 
