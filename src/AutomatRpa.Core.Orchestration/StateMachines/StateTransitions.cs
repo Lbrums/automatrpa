@@ -252,13 +252,9 @@ public sealed partial class StateTransitions(TimeProvider clock, ILogger<StateTr
 
     private StateTransitionRefusedException Refused(EntityKind kind, string entityId, string? from, string to, Exception? inner)
     {
-        LogRefused(logger, inner, StateMachine.StorageName(kind), entityId, from ?? "(new)", to);
+        OrchestrationLog.TransitionRefused(logger, inner, StateMachine.StorageName(kind), entityId, from ?? "(new)", to);
         return new StateTransitionRefusedException(kind, entityId, from, to, inner);
     }
-
-    [LoggerMessage(EventId = 2301, EventName = "StateTransitionRefused", Level = LogLevel.Error,
-        Message = "Internal error: transition of {EntityKind} {EntityId} from {FromState} to {ToState} is not in the state machine (CA-023.1)")]
-    private static partial void LogRefused(ILogger logger, Exception? exception, string entityKind, string entityId, string fromState, string toState);
 
     private static void CheckCode(string code, string parameter)
     {

@@ -439,7 +439,7 @@ public sealed partial class RunEngine(
                     var result = Evaluator(walk).Resolve(written, scope.Context, input.Type);
                     if (!result.Succeeded)
                     {
-                        Log.InputUnresolved(logger, walk.Run.Id, id, name, Code(result.Problem!.Value));
+                        OrchestrationLog.InputUnresolved(logger, walk.Run.Id, id, name, Code(result.Problem!.Value));
                         return FailUnstarted(walk, row, "permanent", "input_unresolved", new JsonObject
                         {
                             ["step"] = id,
@@ -1306,7 +1306,7 @@ public sealed partial class RunEngine(
             Execute(tx, "UPDATE step_runs SET started_at = @now, finished_at = @now, failure_category = @category WHERE id = @id;", ("@now", Now()), ("@category", category), ("@id", row.Id));
         }
 
-        Log.StepFailedBeforeDispatch(logger, run.Id, row.NodeId, cause);
+        OrchestrationLog.StepFailedBeforeDispatch(logger, run.Id, row.NodeId, cause);
         // The failure moves the run on at once: a catch, the end of a branch, or the end of the run.
         AdvanceIn(tx, run.Id);
         tx.Commit();
@@ -1364,7 +1364,7 @@ public sealed partial class RunEngine(
         Execute(walk.Tx, "UPDATE runs SET finished_at = @now, failure_category = @category WHERE id = @id;", ("@now", walk.Now), ("@category", category), ("@id", walk.Run.Id));
         if (state == "failed")
         {
-            Log.RunFailed(logger, walk.Run.Id, category ?? "-", (string?)message?["code"] ?? "-");
+            OrchestrationLog.RunFailed(logger, walk.Run.Id, category ?? "-", (string?)message?["code"] ?? "-");
         }
     }
 
@@ -1653,19 +1653,4 @@ public sealed partial class RunEngine(
     private sealed record StepRow(
         string Id, string NodeId, string Path, string Kind, string State, string? StepTypeVersionId, string? FailureCategory, int AttemptsUsed, int MaxAttempts,
         long? NextAttemptAt, string? ChildRunId, long? StartedAt);
-
-    private static partial class Log
-    {
-        [LoggerMessage(EventId = 2201, EventName = "StepInputUnresolved", Level = LogLevel.Warning,
-            Message = "Run {RunId}: input {Input} of step {StepId} could not be resolved ({Problem}); the step fails as permanent")]
-        public static partial void InputUnresolved(ILogger logger, string runId, string stepId, string input, string problem);
-
-        [LoggerMessage(EventId = 2202, EventName = "StepFailedBeforeDispatch", Level = LogLevel.Warning,
-            Message = "Run {RunId}: step {StepId} cannot be dispatched ({Cause}); it fails before any attempt")]
-        public static partial void StepFailedBeforeDispatch(ILogger logger, string runId, string stepId, string cause);
-
-        [LoggerMessage(EventId = 2203, EventName = "RunFailed", Level = LogLevel.Information,
-            Message = "Run {RunId} failed ({Category}, {Code})")]
-        public static partial void RunFailed(ILogger logger, string runId, string category, string code);
-    }
 }

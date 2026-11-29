@@ -293,7 +293,7 @@ public sealed class AttemptLedger(
         catch (FileNotFoundException)
         {
             // A run without its store (Data model, section 8.2) has nowhere to keep data; recovery fails the run.
-            Log.RunStoreMissing(logger, stepRunId, result.Attempt.AttemptId);
+            OrchestrationLog.RunStoreMissing(logger, stepRunId, result.Attempt.AttemptId);
             return;
         }
 
@@ -349,14 +349,14 @@ public sealed class AttemptLedger(
 
         if (RunDirectoryOf(tx, stepRunId) is not { } runDirectory || !File.Exists(Path.Combine(runDirectory, RunStore.FileName)))
         {
-            Log.RunStoreMissing(logger, stepRunId, result.Attempt.AttemptId);
+            OrchestrationLog.RunStoreMissing(logger, stepRunId, result.Attempt.AttemptId);
             return null;
         }
 
         var verdict = AttemptFileIntake.Store(runDirectory, stepRunId, result, manifest, matched, clock.GetUtcNow());
         if (verdict.FailureCategory is not null)
         {
-            Log.FilesRefused(logger, result.Attempt.AttemptId, stepRunId, verdict.Cause, verdict.Details ?? "{}");
+            OrchestrationLog.FilesRefused(logger, result.Attempt.AttemptId, stepRunId, verdict.Cause, verdict.Details ?? "{}");
         }
         else
         {
@@ -382,7 +382,7 @@ public sealed class AttemptLedger(
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SqliteException)
         {
             // Evidence is a help to the operator, never a reason to lose the result.
-            Log.FilesRefused(logger, result.Attempt.AttemptId, stepRunId, "evidence_not_kept", "{}");
+            OrchestrationLog.FilesRefused(logger, result.Attempt.AttemptId, stepRunId, "evidence_not_kept", "{}");
         }
     }
 
@@ -421,7 +421,7 @@ public sealed class AttemptLedger(
         var refusal = state is null ? new StateRefusal("state_not_declared", string.Empty) : state.Apply(tx, stepRunId, result.StateJson);
         if (refusal is not null)
         {
-            Log.StateRefused(logger, result.Attempt.AttemptId, stepRunId, refusal.Cause, refusal.Variable);
+            OrchestrationLog.StateRefused(logger, result.Attempt.AttemptId, stepRunId, refusal.Cause, refusal.Variable);
         }
 
         return refusal;
@@ -448,7 +448,7 @@ public sealed class AttemptLedger(
         var verdict = outputs.Check(stepType, result.OutputsJson, result.SpilledOutputs as IReadOnlyCollection<string>);
         if (verdict.FailureCategory is not null)
         {
-            Log.OutputsRefused(logger, result.Attempt.AttemptId, stepRunId, stepType ?? "-", verdict.Cause,
+            OrchestrationLog.OutputsRefused(logger, result.Attempt.AttemptId, stepRunId, stepType ?? "-", verdict.Cause,
                 string.Join(", ", verdict.Problems.Select(p => $"{p.Output}: {p.Kind}{(p.Expected.Length > 0 ? $" ({p.Expected})" : "")}")));
         }
 
@@ -546,24 +546,4 @@ public sealed class AttemptLedger(
 
         return rows;
     }
-}
-
-/// <summary>Structured log messages of the ledger (RNF-006).</summary>
-internal static partial class Log
-{
-    [LoggerMessage(EventId = 2101, EventName = "AttemptOutputsRefused", Level = LogLevel.Warning,
-        Message = "Attempt {AttemptId} of step run {StepRunId} failed: its outputs do not match step type version {StepTypeVersionId} ({Cause}): {Problems}")]
-    public static partial void OutputsRefused(ILogger logger, string attemptId, string stepRunId, string stepTypeVersionId, string cause, string problems);
-
-    [LoggerMessage(EventId = 2102, EventName = "RunStoreMissing", Level = LogLevel.Error,
-        Message = "The run of step run {StepRunId} has no run store: the result data of attempt {AttemptId} was not kept (Data model, section 8.2)")]
-    public static partial void RunStoreMissing(ILogger logger, string stepRunId, string attemptId);
-
-    [LoggerMessage(EventId = 2103, EventName = "AttemptStateRefused", Level = LogLevel.Warning,
-        Message = "Attempt {AttemptId} of step run {StepRunId} failed: its state write was refused ({Cause}, variable {Variable})")]
-    public static partial void StateRefused(ILogger logger, string attemptId, string stepRunId, string cause, string variable);
-
-    [LoggerMessage(EventId = 2104, EventName = "AttemptFilesRefused", Level = LogLevel.Warning,
-        Message = "Attempt {AttemptId} of step run {StepRunId} failed: its files do not match its outputs ({Cause}): {Details}")]
-    public static partial void FilesRefused(ILogger logger, string attemptId, string stepRunId, string cause, string details);
 }
