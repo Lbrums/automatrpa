@@ -74,6 +74,11 @@ Last update: 28/11/2026.
   and turning off on the "Minha conta" page and the API, the code at the browser and CLI logins (a wrong or
   reused code counts toward the lockout), the administrator's reset where it manages the person, all audited
   without the secret or the code.
+- Seventh M7 PR: the promotion screen of the web interface (RF-027, DEC-53, DEC-139), found missing in the review
+  of the M7 exit: in mixed mode a developer asks to promote a development flow's active version from the flow
+  list, a failed check shows its problems (CA-027.3), an approver approves (with a confirmation that says when it
+  is a self-approval) or rejects with If-Match, the requester withdraws, and while self-approval is on the
+  screen warns and shows the local CLI command that turns it off (P-04). No API change.
 - Next: #138 close (M7 report, version 0.5, milestone CI).
 - Human actions pending: confirm DEC-120 to DEC-144 and the license reviews of pg8000 and scramp; push the
   tags `v0.2.0` (`5f1b285`), `v0.3.0` (`d9b5b9f`), `v0.4.0` (`95c6793`); the Windows checks of the M6 report;

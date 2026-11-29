@@ -30,6 +30,8 @@ export interface FlowFilters {
   cursor?: string | undefined;
 }
 
+export type PromotionStatus = Schemas['PromotionRequest']['status'];
+
 export const PAGE_SIZE = 50;
 export const LOG_PAGE_SIZE = 200;
 
@@ -58,6 +60,8 @@ export const queryKeys = {
   scheduleAll: ['schedule'] as const,
   schedule: (scheduleId: string) => ['schedule', scheduleId] as const,
   fires: (scheduleId: string, cursor: string | undefined) => ['fires', scheduleId, cursor ?? ''] as const,
+  promotionsAll: ['promotions'] as const,
+  promotions: (status: PromotionStatus | undefined) => ['promotions', status ?? ''] as const,
   calendarsAll: ['calendars'] as const,
   calendars: (environment: EnvironmentName | undefined) => ['calendars', environment ?? ''] as const,
   calendar: (calendarId: string) => ['calendar', calendarId] as const,
@@ -249,6 +253,21 @@ export function flowsQuery(client: ApiClient, filters: FlowFilters) {
               limit: PAGE_SIZE,
             },
           },
+        }),
+      ),
+  });
+}
+
+/** GET /promotions: the requests to production of mixed mode, newest first (RF-027). */
+export function promotionsQuery(client: ApiClient, status: PromotionStatus | undefined) {
+  return queryOptions({
+    queryKey: queryKeys.promotions(status),
+    // Promotions have no live notices: the list is read when the user opens it or acts on it.
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.GET('/promotions', {
+          signal,
+          params: { query: { environment: 'production', status, limit: PAGE_SIZE } },
         }),
       ),
   });

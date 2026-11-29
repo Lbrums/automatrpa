@@ -26,6 +26,7 @@ import { CalendarDetailPage } from '../pages/CalendarDetailPage';
 import { CalendarsPage } from '../pages/CalendarsPage';
 import { FlowNotificationsPage } from '../pages/FlowNotificationsPage';
 import { HealthPage } from '../pages/HealthPage';
+import { PromotionsPage } from '../pages/PromotionsPage';
 import { FlowIdePage, NewFlowIdePage, NewStepTypeIdePage } from '../pages/IdePages';
 import { ScheduleDetailPage } from '../pages/ScheduleDetailPage';
 import { ScheduleFormPage } from '../pages/ScheduleFormPage';
@@ -219,13 +220,18 @@ function Layout({ children }: { children: ReactNode }) {
   const t = useT();
   const session = useSession();
   const { logout } = useServices();
-  const { current } = useEnvironment();
+  const { current, mixed } = useEnvironment();
   const { pathname } = useLocation();
   // Entries the roles cannot use are not offered; the API refuses them anyway (CA-016.2).
   const showCalendars = canReadCalendars(session, current);
   const showHealth = can(session, 'metrics.read', { environment: undefined });
   // The IDE works only in the development environment (RF-025, CA-025.3).
   const showIde = can(session, 'ide.use', { environment: 'development' });
+  // Internal promotion exists only in mixed mode (RF-026, RF-027): developers ask, approvers decide.
+  const showPromotions =
+    mixed &&
+    (can(session, 'promotion.request', { environment: 'development' }) ||
+      can(session, 'promotion.approve', { environment: 'production' }));
   const currentPage = (prefix: string) => (pathname.startsWith(prefix) ? 'page' : undefined);
   return (
     <>
@@ -265,6 +271,13 @@ function Layout({ children }: { children: ReactNode }) {
               <li>
                 <Link href={paths.ideNewFlow()} aria-current={currentPage('/ide')}>
                   {t('nav.ide')}
+                </Link>
+              </li>
+            ) : null}
+            {showPromotions ? (
+              <li>
+                <Link href={paths.promotions()} aria-current={currentPage('/promotions')}>
+                  {t('nav.promotions')}
                 </Link>
               </li>
             ) : null}
@@ -319,6 +332,8 @@ function Screen() {
       return <HealthPage />;
     case 'account':
       return <AccountPage />;
+    case 'promotions':
+      return <PromotionsPage />;
     case 'flowNotifications':
       return <FlowNotificationsPage key={route.flowId} flowId={route.flowId} />;
     case 'ideFlow':

@@ -468,3 +468,16 @@ button {
 .ide-run form {
   margin-bottom: 1rem;
 }
+.badge[data-state='approved'] {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.badge[data-state='rejected'],
+.badge[data-state='warning'] {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.notice.warning {
+  background: var(--warn-bg);
+  color: var(--warn);
+}

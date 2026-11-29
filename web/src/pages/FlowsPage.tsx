@@ -1,6 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
+  Button,
   Cell,
   Column,
   Input,
@@ -12,20 +13,40 @@ import {
   TableBody,
   TableHeader,
 } from 'react-aria-components';
-import { flowsQuery } from '../api/queries';
+import { unwrap } from '../api/client';
+import { flowsQuery, queryKeys } from '../api/queries';
 import { useEnvironment, useServices, useSession } from '../app/context';
 import { can } from '../app/permissions';
-import { paths } from '../app/router';
-import { ErrorView, Loading, Pager, StaleNotice } from '../components/common';
+import { navigate, paths } from '../app/router';
+import { ErrorView, FormError, Loading, Pager, StaleNotice } from '../components/common';
 import { useT } from '../i18n/I18n';
 
-/** GET /flows: the flows visible to the user (RF-016). */
+/** GET /flows: the flows visible to the user (RF-016). In mixed mode a developer asks to promote the active
+ * version of a development flow to production (POST /promotions, RF-027); a failed check lists its problems. */
 export function FlowsPage() {
   const t = useT();
   const { client } = useServices();
   const session = useSession();
-  const { environment } = useEnvironment();
+  const { environment, mixed } = useEnvironment();
+  const queryClient = useQueryClient();
   const [q, setQ] = useState('');
+  const [promoteError, setPromoteError] = useState<unknown>(undefined);
+  const [promoting, setPromoting] = useState(false);
+
+  async function promote(flowId: string) {
+    if (promoting) return;
+    setPromoting(true);
+    setPromoteError(undefined);
+    try {
+      unwrap(await client.POST('/promotions', { body: { flowId } }));
+      await queryClient.invalidateQueries({ queryKey: queryKeys.promotionsAll });
+      navigate(paths.promotions());
+    } catch (err) {
+      setPromoteError(err);
+    } finally {
+      setPromoting(false);
+    }
+  }
   const [search, setSearch] = useState('');
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors.at(-1);
@@ -51,6 +72,7 @@ export function FlowsPage() {
           <Input maxLength={64} />
         </SearchField>
       </div>
+      <FormError error={promoteError} />
       {query.isPending ? (
         <Loading />
       ) : query.data === undefined ? (
@@ -114,6 +136,22 @@ export function FlowsPage() {
                         >
                           {t('flows.edit')}
                         </Link>
+                      ) : null}
+                      {mixed &&
+                      flow.environment === 'development' &&
+                      flow.activeVersion &&
+                      !flow.archivedAt &&
+                      can(session, 'promotion.request', {
+                        environment: flow.environment,
+                        folderId: flow.folderId,
+                      }) ? (
+                        <Button
+                          isDisabled={promoting}
+                          onPress={() => void promote(flow.id)}
+                          aria-label={t('flows.promoteLabel', { key: flow.key })}
+                        >
+                          {t('flows.promote')}
+                        </Button>
                       ) : null}
                     </span>
                   </Cell>
