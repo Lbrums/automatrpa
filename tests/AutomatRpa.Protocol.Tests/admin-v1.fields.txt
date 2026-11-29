@@ -155,3 +155,22 @@ field automatrpa.admin.v1.AgentNetworkAllowlist.digest = 2 : string
 field automatrpa.admin.v1.AgentNetworkAllowlist.received_at = 4 : int64
 field automatrpa.admin.v1.AgentNetworkAllowlist.slots = 3 : repeated string
 rpc automatrpa.admin.v1.AgentAdmin.GetNetworkAllowlist (automatrpa.admin.v1.GetNetworkAllowlistRequest) returns (automatrpa.admin.v1.AgentNetworkAllowlist)
+field automatrpa.admin.v1.BackupPart.chunk = 1 : bytes oneof part
+field automatrpa.admin.v1.BackupPart.summary = 2 : automatrpa.admin.v1.BackupSummary oneof part
+field automatrpa.admin.v1.BackupSummary.backup_id = 1 : string
+field automatrpa.admin.v1.BackupSummary.created_at_unix_ms = 2 : int64
+field automatrpa.admin.v1.BackupSummary.files = 7 : uint32
+field automatrpa.admin.v1.BackupSummary.installation_id = 3 : string
+field automatrpa.admin.v1.BackupSummary.installation_name = 4 : string
+field automatrpa.admin.v1.BackupSummary.sha256 = 6 : string
+field automatrpa.admin.v1.BackupSummary.size = 5 : int64
+field automatrpa.admin.v1.RestoreBackupResponse.backup_id = 1 : string
+field automatrpa.admin.v1.RestoreBackupResponse.created_at_unix_ms = 2 : int64
+field automatrpa.admin.v1.RestoreBackupResponse.installation_id = 3 : string
+field automatrpa.admin.v1.RestoreBackupResponse.installation_name = 4 : string
+field automatrpa.admin.v1.RestoreHeader.recovered_master_key = 1 : bytes
+field automatrpa.admin.v1.RestoreHeader.replace = 2 : bool
+field automatrpa.admin.v1.RestoreUpload.chunk = 2 : bytes oneof part
+field automatrpa.admin.v1.RestoreUpload.header = 1 : automatrpa.admin.v1.RestoreHeader oneof part
+rpc automatrpa.admin.v1.LocalAdmin.CreateBackup (automatrpa.admin.v1.CreateBackupRequest) returns (stream automatrpa.admin.v1.BackupPart)
+rpc automatrpa.admin.v1.LocalAdmin.RestoreBackup (stream automatrpa.admin.v1.RestoreUpload) returns (automatrpa.admin.v1.RestoreBackupResponse)

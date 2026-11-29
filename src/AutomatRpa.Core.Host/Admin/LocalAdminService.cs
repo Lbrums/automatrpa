@@ -43,6 +43,9 @@ public sealed record LocalAdminContext(string ProductVersion, VaultStore? Vault,
 
     /// <summary>The core's log, for what the channel cannot report in a response.</summary>
     public Action<string>? Log { get; init; }
+
+    /// <summary>Backup and restore of the installation (CA-018.4), or null when this process does not offer them.</summary>
+    public InstallationBackups? Backups { get; init; }
 }
 
 /// <summary>What the agent commands work on (DEC-94).</summary>
@@ -617,6 +620,178 @@ public sealed class LocalAdminService(LocalAdminContext core, ExclusiveCommands 
     }
 
     private static string? Empty(string text) => text.Length == 0 ? null : text;
+
+    /// <summary>The size of a chunk of a backup on the channel.</summary>
+    public const int BackupChunkBytes = 1024 * 1024;
+
+    /// <inheritdoc />
+    public override async Task CreateBackup(CreateBackupRequest request, IServerStreamWriter<BackupPart> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(responseStream);
+        ArgumentNullException.ThrowIfNull(context);
+        var backups = Backups();
+        using var command = exclusive.TryEnter("create_backup")
+            ?? throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, $"another exclusive command is running: {exclusive.Running}"));
+        var folder = backups.NewWorkFolder("backup");
+        try
+        {
+            string path;
+            BackupInfo info;
+            try
+            {
+                (path, info) = await Task.Run(() => backups.Create(folder, core.Vault), CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException notSetUp)
+            {
+                throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, notSetUp.Message));
+            }
+
+            await using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, BackupChunkBytes, useAsync: true))
+            {
+                var buffer = new byte[BackupChunkBytes];
+                int read;
+                while ((read = await file.ReadAsync(buffer, context.CancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    await responseStream.WriteAsync(new BackupPart { Chunk = Google.Protobuf.ByteString.CopyFrom(buffer, 0, read) }, context.CancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            await responseStream.WriteAsync(new BackupPart
+            {
+                Summary = new BackupSummary
+                {
+                    BackupId = info.BackupId,
+                    CreatedAtUnixMs = info.CreatedAt.ToUnixTimeMilliseconds(),
+                    InstallationId = info.InstallationId,
+                    InstallationName = info.InstallationName,
+                    Size = info.Size,
+                    Sha256 = info.Sha256,
+                    Files = (uint)info.Files,
+                },
+            }, context.CancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            DeleteFolder(folder);
+        }
+    }
+
+    /// <inheritdoc />
+    public override async Task<RestoreBackupResponse> RestoreBackup(IAsyncStreamReader<RestoreUpload> requestStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(requestStream);
+        ArgumentNullException.ThrowIfNull(context);
+        var backups = Backups();
+        if (!core.Maintenance)
+        {
+            throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition,
+                "a restore runs in maintenance mode only: stop the core and start it with --maintenance (ADR-013, rule 7)"));
+        }
+
+        using var command = exclusive.TryEnter("restore_backup")
+            ?? throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, $"another exclusive command is running: {exclusive.Running}"));
+        var folder = backups.NewWorkFolder("restore");
+        byte[]? key = null;
+        try
+        {
+            var replace = false;
+            var path = Path.Combine(folder, "backup.zip");
+            await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, BackupChunkBytes, useAsync: true))
+            {
+                long total = 0;
+                while (await requestStream.MoveNext(context.CancellationToken).ConfigureAwait(false))
+                {
+                    var part = requestStream.Current;
+                    if (part.PartCase == RestoreUpload.PartOneofCase.Header)
+                    {
+                        if (key is not null || total > 0)
+                        {
+                            throw Invalid("the header of a restore comes once, first");
+                        }
+
+                        key = GC.AllocateUninitializedArray<byte>(part.Header.RecoveredMasterKey.Length, pinned: true);
+                        part.Header.RecoveredMasterKey.Span.CopyTo(key);
+                        replace = part.Header.Replace;
+                    }
+                    else if (part.PartCase == RestoreUpload.PartOneofCase.Chunk)
+                    {
+                        if (key is null)
+                        {
+                            throw Invalid("the bytes of a backup come after the header");
+                        }
+
+                        total += part.Chunk.Length;
+                        if (total > InstallationBackups.MaxBackupBytes)
+                        {
+                            throw Invalid("the backup is too large");
+                        }
+
+                        await file.WriteAsync(part.Chunk.Memory, context.CancellationToken).ConfigureAwait(false);
+                    }
+                }
+
+                await file.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+
+            if (key is null)
+            {
+                throw Invalid("the restore has no header");
+            }
+
+            var actor = Actor(context);
+            BackupInfo info;
+            try
+            {
+                var recovered = key;
+                info = await Task.Run(() => backups.Stage(path, recovered, replace, actor), CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (BackupRefusedException refused)
+            {
+                throw Invalid(refused.Message);
+            }
+            catch (VaultException vault)
+            {
+                throw Invalid(vault.Message);
+            }
+            catch (InvalidOperationException setUp)
+            {
+                throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, setUp.Message));
+            }
+
+            core.Log?.Invoke($"the backup {info.BackupId} of the installation {info.InstallationId} is staged: it replaces the data folder's at the next start of the core");
+            return new RestoreBackupResponse
+            {
+                BackupId = info.BackupId,
+                CreatedAtUnixMs = info.CreatedAt.ToUnixTimeMilliseconds(),
+                InstallationId = info.InstallationId,
+                InstallationName = info.InstallationName,
+            };
+        }
+        finally
+        {
+            if (key is not null)
+            {
+                CryptographicOperations.ZeroMemory(key);
+            }
+
+            DeleteFolder(folder);
+        }
+    }
+
+    private InstallationBackups Backups() =>
+        core.Backups ?? throw new RpcException(new Grpc.Core.Status(StatusCode.FailedPrecondition, "backup and restore are not available in this process"));
+
+    private void DeleteFolder(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception kept) when (kept is IOException or UnauthorizedAccessException)
+        {
+            core.Log?.Invoke($"could not delete the work folder {folder}: {kept.Message}");
+        }
+    }
 
     private static RpcException Invalid(string message) => new(new Grpc.Core.Status(StatusCode.InvalidArgument, message));
 

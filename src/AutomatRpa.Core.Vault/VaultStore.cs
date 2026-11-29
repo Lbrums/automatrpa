@@ -30,6 +30,10 @@ public interface IProtectorKeys
 /// <param name="Kind">Type of the secret (<c>secrets.type</c>), or <c>second_factor</c>.</param>
 public sealed record SecretRef(string SecretId, string EnvironmentId, string Kind);
 
+/// <summary>What a backup carries to recover the vault's active master key (CA-018.4): the ids that the recovered key
+/// must start with and the recovery copy, the key wrapped with the recovery public key (RSA-OAEP, SHA-256).</summary>
+public sealed record VaultRecoveryInfo(string VaultId, string MasterKeyId, byte[] RecoveryCopy);
+
 /// <summary>Settings of an open vault.</summary>
 public sealed record VaultOptions
 {
@@ -236,6 +240,172 @@ public sealed class VaultStore : IDisposable
         {
             CryptographicOperations.ZeroMemory(masterKey);
         }
+    }
+
+    /// <summary>What a backup carries so the CLI can recover the master key with the recovery key (CA-018.4; ADR-012,
+    /// decision 6): the vault's id, its active master key's id and that key's recovery copy, which only the recovery
+    /// private key opens.</summary>
+    public static VaultRecoveryInfo RecoveryInfo(string path)
+    {
+        using var connection = Connect(path, SqliteOpenMode.ReadOnly);
+        CheckVersion(connection);
+        var vaultId = (string)Scalar(connection, null, "SELECT id FROM vault;")!;
+        using var command = Command(connection, null, "SELECT id, recovery_copy FROM master_keys WHERE state = 'active';");
+        using var rows = command.ExecuteReader();
+        var info = rows.Read()
+            ? new VaultRecoveryInfo(vaultId, rows.GetString(0), (byte[])rows[1])
+            : throw new VaultException("the vault has no active master key");
+        SqliteConnection.ClearPool(connection);
+        return info;
+    }
+
+    /// <summary>Restores a vault from a backup with the master key the administrator's CLI recovered (CA-018.4;
+    /// ADR-012, decision 6; ADR-013): <paramref name="recovered"/> is what the recovery private key opened from the
+    /// recovery copy, the vault's and the key's ids followed by the key. It is checked against this vault and, when
+    /// the vault holds a value, by opening a data key with it; then it is wrapped for <paramref name="protector"/>,
+    /// this server's key, and every other protector is retired.</summary>
+    /// <returns>The protectors retired, whose keys the caller deletes where they exist.</returns>
+    /// <exception cref="VaultException">The key is not this vault's active master key.</exception>
+    public static IReadOnlyList<ProtectorKey> RestoreWithRecoveredKey(string path, ReadOnlySpan<byte> recovered, ProtectorKey protector, TimeProvider clock)
+    {
+        ArgumentNullException.ThrowIfNull(protector);
+        ArgumentNullException.ThrowIfNull(clock);
+        using var connection = Connect(path, SqliteOpenMode.ReadWrite);
+        CheckVersion(connection);
+        using var tx = connection.BeginTransaction();
+        var vaultId = (string)Scalar(connection, tx, "SELECT id FROM vault;")!;
+        var masterKeyId = Scalar(connection, tx, "SELECT id FROM master_keys WHERE state = 'active';") as string
+            ?? throw new VaultException("the vault has no active master key");
+        var masterKey = RecoveredKey(recovered, vaultId, masterKeyId);
+        try
+        {
+            using (var probe = Command(connection, tx, """
+                SELECT secret_id, version, environment_id, kind, data_key FROM secret_values WHERE master_key_id = @key LIMIT 1;
+                """, ("@key", masterKeyId)))
+            using (var rows = probe.ExecuteReader())
+            {
+                if (rows.Read())
+                {
+                    var secret = new SecretRef(rows.GetString(0), rows.GetString(2), rows.GetString(3));
+                    var version = rows.GetInt32(1);
+                    var data = VaultEnvelope.AssociatedData("data_key", vaultId, secret.SecretId, version.ToString(CultureInfo.InvariantCulture), secret.EnvironmentId,
+                        secret.Kind, masterKeyId);
+                    CryptographicOperations.ZeroMemory(VaultEnvelope.Open(masterKey, (byte[])rows[4], data));
+                }
+            }
+
+            var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
+            var retired = Protectors(connection, tx, "state IN ('active', 'pending')")
+                .Where(p => p.Kind != protector.Kind || p.KeyName != protector.KeyName).ToList();
+            Execute(connection, tx, "DELETE FROM master_key_wraps;");
+            Execute(connection, tx, "UPDATE protectors SET state = 'retired', retired_at = @at WHERE state IN ('active', 'pending');", ("@at", now));
+            // The same server restoring its own backup finds its key among the retired ones: it becomes active again.
+            var protectorId = Scalar(connection, tx, "SELECT id FROM protectors WHERE kind = @kind AND key_name = @name;",
+                ("@kind", protector.Kind), ("@name", protector.KeyName)) as string;
+            if (protectorId is null)
+            {
+                protectorId = Guid.CreateVersion7(clock.GetUtcNow()).ToString();
+                InsertProtector(connection, tx, protectorId, protector, "active", now);
+            }
+            else
+            {
+                Execute(connection, tx, """
+                    UPDATE protectors SET public_key = @key, state = 'active', activated_at = @at, retired_at = NULL WHERE id = @id;
+                    """, ("@key", protector.PublicKey), ("@at", now), ("@id", protectorId));
+            }
+
+            Execute(connection, tx, "INSERT INTO master_key_wraps (master_key_id, protector_id, wrapped) VALUES (@key, @protector, @wrapped);",
+                ("@key", masterKeyId), ("@protector", protectorId), ("@wrapped", VaultEnvelope.Wrap(protector.PublicKey, vaultId, masterKeyId, masterKey)));
+            tx.Commit();
+            // The staged file is moved at the next start of the core: no pooled handle may keep it open.
+            SqliteConnection.ClearPool(connection);
+            return retired;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(masterKey);
+        }
+    }
+
+    /// <summary>Copies the vault into <paramref name="destination"/>, a new file, with SQLite's online backup: a
+    /// consistent copy while the core reads and writes it (Data model, section 8.3). The values stay encrypted.</summary>
+    public static void Snapshot(string path, string destination)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        if (File.Exists(destination))
+        {
+            throw new IOException($"{destination} already exists");
+        }
+
+        using var source = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
+        source.Open();
+        CheckVersion(source);
+        using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = destination, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString());
+        target.Open();
+        source.BackupDatabase(target);
+    }
+
+    /// <summary>The seal of a backup's manifest (CA-018.4): HMAC-SHA256 with a key derived (HKDF-SHA256) from the
+    /// active master key, so only this vault's core makes it and only its master key, recovered with the recovery
+    /// key, checks it.</summary>
+    /// <param name="manifest">The manifest's bytes, as written in the backup.</param>
+    /// <param name="masterKeyId">The master key the backup's copy of the vault has active.</param>
+    /// <exception cref="VaultException">That key is no longer the active one.</exception>
+    public byte[] SealBackup(ReadOnlySpan<byte> manifest, string masterKeyId)
+    {
+        var (activeId, key) = Active();
+        if (!string.Equals(activeId, masterKeyId, StringComparison.Ordinal))
+        {
+            throw new VaultException("the master key changed during the backup");
+        }
+
+        return Seal(key, vaultId, masterKeyId, manifest);
+    }
+
+    /// <summary>Whether <paramref name="seal"/> is the seal of <paramref name="manifest"/> by the master key
+    /// <paramref name="recovered"/> holds (the vault's and the key's ids, then the key, as the recovery copy opens).</summary>
+    /// <exception cref="VaultException">The recovered key is not the master key <paramref name="masterKeyId"/> of
+    /// the vault <paramref name="vaultId"/>.</exception>
+    public static bool VerifyBackupSeal(ReadOnlySpan<byte> recovered, string vaultId, string masterKeyId, ReadOnlySpan<byte> manifest, ReadOnlySpan<byte> seal)
+    {
+        var key = RecoveredKey(recovered, vaultId, masterKeyId);
+        try
+        {
+            var expected = Seal(key, vaultId, masterKeyId, manifest);
+            return seal.Length == expected.Length && CryptographicOperations.FixedTimeEquals(expected, seal);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    private static byte[] Seal(ReadOnlySpan<byte> masterKey, string vaultId, string masterKeyId, ReadOnlySpan<byte> manifest)
+    {
+        Span<byte> sealKey = stackalloc byte[32];
+        try
+        {
+            HKDF.DeriveKey(HashAlgorithmName.SHA256, masterKey, sealKey, [], VaultEnvelope.AssociatedData("backup_seal", vaultId, masterKeyId));
+            return HMACSHA256.HashData(sealKey, manifest);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(sealKey);
+        }
+    }
+
+    private static byte[] RecoveredKey(ReadOnlySpan<byte> recovered, string vaultId, string masterKeyId)
+    {
+        var header = VaultEnvelope.AssociatedData(vaultId, masterKeyId);
+        if (recovered.Length != header.Length + VaultEnvelope.KeySize || !CryptographicOperations.FixedTimeEquals(recovered[..header.Length], header))
+        {
+            throw new VaultException("the recovered key is not this vault's active master key");
+        }
+
+        var key = GC.AllocateUninitializedArray<byte>(VaultEnvelope.KeySize, pinned: true);
+        recovered[header.Length..].CopyTo(key);
+        return key;
     }
 
     /// <summary>Stores a new version of a secret's value and deletes the older versions in the same transaction

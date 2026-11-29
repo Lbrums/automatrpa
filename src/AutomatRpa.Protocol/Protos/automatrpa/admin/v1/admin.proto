@@ -93,6 +93,20 @@ service LocalAdmin {
   rpc ListPromotionOrigins(ListPromotionOriginsRequest) returns (PromotionOrigins);
   // Removes a pinned key at once: its packages are refused from now on. NOT_FOUND when it is not pinned. Audited.
   rpc UnpinPromotionKey(UnpinPromotionKeyRequest) returns (UnpinPromotionKeyResponse);
+
+  // A consistent backup of the installation (RF-018, RNF-015; Data model, section 8.3): the core copies platform.db
+  // first, with SQLite's online backup, then vault.db, the run stores and the blobs, into one ZIP whose manifest
+  // lists every file with its SHA-256 and is sealed with a key derived from the vault's master key. The stream
+  // carries the ZIP in chunks and ends with a summary. The vault's values stay encrypted; the TLS certificate and
+  // the machine keys are never in it. FAILED_PRECONDITION before the setup. Exclusive.
+  rpc CreateBackup(CreateBackupRequest) returns (stream BackupPart);
+  // Restores a backup (CA-018.4; ADR-012, decision 6; ADR-013, rule 7), in maintenance mode only. The stream carries
+  // a RestoreHeader, with the master key the CLI recovered with the recovery key, then the ZIP in chunks. The core
+  // checks the seal and every file, wraps the master key for this server's protector and stages the files, which
+  // replace the data folder's at the next start of the core. FAILED_PRECONDITION outside maintenance mode, or over
+  // a set-up installation without replace; INVALID_ARGUMENT for a backup that is damaged, changed, of a newer
+  // schema, or not opened by the key. Exclusive.
+  rpc RestoreBackup(stream RestoreUpload) returns (RestoreBackupResponse);
 }
 
 message GetAuditRetentionRequest {}
@@ -438,4 +452,47 @@ message AgentNetworkAllowlist {
 message AgentAllowedDestination {
   string host = 1;
   uint32 port = 2;
+}
+
+message CreateBackupRequest {}
+
+message BackupPart {
+  oneof part {
+    bytes chunk = 1;
+    BackupSummary summary = 2;
+  }
+}
+
+message BackupSummary {
+  string backup_id = 1;
+  int64 created_at_unix_ms = 2;
+  string installation_id = 3;
+  string installation_name = 4;
+  // The size of the whole file, in bytes, and its SHA-256 in lowercase hex.
+  int64 size = 5;
+  string sha256 = 6;
+  // How many files of the data folder the backup holds.
+  uint32 files = 7;
+}
+
+message RestoreUpload {
+  oneof part {
+    RestoreHeader header = 1;
+    bytes chunk = 2;
+  }
+}
+
+message RestoreHeader {
+  // Secret: what the recovery private key opened from the backup's recovery copy, the vault's and the master
+  // key's ids followed by the key (ADR-012, decision 6). Never logged.
+  bytes recovered_master_key = 1;
+  // Replaces the installation set up in this data folder; without it a set-up installation is never replaced.
+  bool replace = 2;
+}
+
+message RestoreBackupResponse {
+  string backup_id = 1;
+  int64 created_at_unix_ms = 2;
+  string installation_id = 3;
+  string installation_name = 4;
 }

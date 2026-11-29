@@ -309,6 +309,62 @@ public sealed class VaultStoreTests : IDisposable
         Assert.Equal("fake value", Text(vault.Read(Secret("s1"))));
     }
 
+    /// <summary>What the CLI recovers from a backup's recovery copy with the recovery key (ADR-012, decision 6).</summary>
+    private static byte[] Recovered(VaultRecoveryInfo info)
+    {
+        using var recovery = RecoveryKey.Open(Recovery.EncryptedPrivateKey, Passphrase);
+        return recovery.Decrypt(info.RecoveryCopy, RSAEncryptionPadding.OaepSHA256);
+    }
+
+    [Fact]
+    public void CA_018_4_the_master_key_the_cli_recovers_restores_a_snapshot_on_a_clean_server_and_checks_the_backup_seal()
+    {
+        var snapshot = System.IO.Path.Combine(directory, "snapshot.db");
+        var manifest = Bytes("""{"format":"fake-manifest"}""");
+        byte[] seal;
+        using (var vault = NewVault("origin"))
+        {
+            vault.Put(Secret("s1"), Bytes("fake value one"));
+            vault.RotateMasterKey();
+            VaultStore.Snapshot(Path, snapshot);
+            Assert.Throws<IOException>(() => VaultStore.Snapshot(Path, snapshot));
+            var info = VaultStore.RecoveryInfo(snapshot);
+            seal = vault.SealBackup(manifest, info.MasterKeyId);
+            Assert.Throws<VaultException>(() => vault.SealBackup(manifest, "another-key"));
+        }
+
+        var recovered = Recovered(VaultStore.RecoveryInfo(snapshot));
+        var (vaultId, masterKeyId) = (VaultStore.RecoveryInfo(snapshot).VaultId, VaultStore.RecoveryInfo(snapshot).MasterKeyId);
+        Assert.True(VaultStore.VerifyBackupSeal(recovered, vaultId, masterKeyId, manifest, seal));
+        Assert.False(VaultStore.VerifyBackupSeal(recovered, vaultId, masterKeyId, Bytes("""{"format":"fake-changed"}"""), seal));
+        Assert.False(VaultStore.VerifyBackupSeal(recovered, vaultId, masterKeyId, manifest, seal.AsSpan(..^1)));
+        Assert.Throws<VaultException>(() => VaultStore.VerifyBackupSeal(recovered, "another-vault", masterKeyId, manifest, seal));
+
+        // A key that is not this vault's active master key is refused, and the vault is left as it was.
+        using var target = new TestKeys();
+        var wrong = (byte[])recovered.Clone();
+        wrong[^1] ^= 1;
+        Assert.Throws<VaultException>(() => VaultStore.RestoreWithRecoveredKey(snapshot, wrong, target.Add("target"), clock));
+        Assert.Throws<VaultException>(() => VaultStore.RestoreWithRecoveredKey(snapshot, recovered.AsSpan(..^1), target.Add("target-2"), clock));
+        Assert.Throws<VaultException>(() => VaultStore.Open(snapshot, target, clock));
+
+        var retired = VaultStore.RestoreWithRecoveredKey(snapshot, recovered, target.Add("target-3"), clock);
+        Assert.Equal("origin", Assert.Single(retired).KeyName);
+        using (var restored = VaultStore.Open(snapshot, target, clock))
+        {
+            Assert.Equal("fake value one", Text(restored.Read(Secret("s1"))));
+        }
+
+        // The same server restoring its own backup keeps its key, which becomes active again.
+        Assert.DoesNotContain(VaultStore.RestoreWithRecoveredKey(snapshot, recovered, target.Get("target-3"), clock), p => p.KeyName == "target-3");
+        using (var again = VaultStore.Open(snapshot, target, clock))
+        {
+            Assert.Equal("fake value one", Text(again.Read(Secret("s1"))));
+        }
+
+        CryptographicOperations.ZeroMemory(recovered);
+    }
+
     [Fact]
     public void CA_018_4_a_backup_restored_on_a_clean_server_with_the_recovery_key_gives_the_same_values()
     {
