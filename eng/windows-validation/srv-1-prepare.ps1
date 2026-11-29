@@ -8,12 +8,13 @@ Invoke-WebRequest -UseBasicParsing -Uri 'https://dot.net/v1/dotnet-install.ps1' 
 [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';C:\Program Files\dotnet', 'Machine')
 & 'C:\Program Files\dotnet\dotnet.exe' --list-runtimes
 Step 'Python 3.12'
-$installer = "$Work\python-3.12.10-amd64.exe"
+# The python.org NuGet package: the full interpreter and standard library, unpacked with no installer (the
+# per-machine installer ended with 1603 on these images).
 if (-not (Test-Path 'C:\Program Files\Python312\python.exe')) {
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' -OutFile $installer
-    $p = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet', 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0', 'Include_launcher=0', "TargetDir=`"C:\Program Files\Python312`"", '/log', "$Work\python-install.log"
-    "installer exit code $($p.ExitCode)"
-    if ($p.ExitCode -ne 0) { Get-Content "$Work\python-install.log" -Tail 15 }
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://www.nuget.org/api/v2/package/python/3.12.10' -OutFile "$Work\python.nupkg.zip"
+    Expand-Archive -Path "$Work\python.nupkg.zip" -DestinationPath "$Work\python-package" -Force
+    New-Item -ItemType Directory -Force -Path 'C:\Program Files\Python312' | Out-Null
+    Copy-Item -Recurse -Force "$Work\python-package\tools\*" 'C:\Program Files\Python312'
 }
 & 'C:\Program Files\Python312\python.exe' --version
 Step 'TPM'

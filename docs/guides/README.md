@@ -1,7 +1,7 @@
 # Guides
 
 Status: M8 (RNF-018). The usage documentation of AutomatRPA lives in the repository and is versioned
-with each release.
+with each release. The pt-BR version of every guide is in [`docs/guias`](../guias/README.md) (RNF-017, DEC-157).
 
 | Guide | For | File |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ requirements.
 | RNF-014 Capacity | [operation](operation.md), section 8; [load test](../quality/load-test.md) |
 | RNF-015 Backup and restore | [backup and restore](../operations/backup-restore.md) |
 | RNF-016 Privacy (LGPD) | [security and privacy](security-privacy.md) |
-| RNF-017 Internationalization | the interface ships pt-BR; these guides are in English (DEC-15) |
+| RNF-017 Internationalization | the interface ships pt-BR; every guide here has its pt-BR version in [`docs/guias`](../guias/README.md) (DEC-157) |
 | RNF-018 Documentation as code | this page |
 | RNF-019 Static analysis and formatting | `CONTRIBUTING.md`; [test strategy](../quality/test-strategy.md) |
 | RNF-020 Modular architecture | [`architecture-v0.md`](../architecture/architecture-v0.md); `eng/modules.json` |

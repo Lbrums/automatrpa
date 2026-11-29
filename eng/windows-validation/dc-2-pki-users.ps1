@@ -16,7 +16,7 @@ do {
 if (-not $dcCert) { throw 'no domain controller certificate was issued' }
 $dcCert | Select-Object Subject, NotAfter | Format-List | Out-String
 Step 'root certificate to the drop'
-$root = Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -eq 'CN=ARP Test Root CA' | Select-Object -First 1
+$root = Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -like 'CN=ARP Test Root CA*' | Select-Object -First 1
 Export-Certificate -Cert $root -FilePath "$Work\arp-root.cer" -Type CERT | Out-Null
 Set-DropFile 'pki/arp-root.cer' "$Work\arp-root.cer"
 Step 'host records'
