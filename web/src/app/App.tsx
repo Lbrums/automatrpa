@@ -20,7 +20,9 @@ import {
   type Schemas,
 } from '../api/client';
 import { installationQuery, queryKeys, sessionQuery, type EnvironmentName } from '../api/queries';
+import { Brand } from '../components/Brand';
 import { Loading, ErrorView } from '../components/common';
+import { Icon, type IconName } from '../components/Icon';
 import type { EventSourceFactory } from '../events/eventSource';
 import { I18nProvider, useT } from '../i18n/I18n';
 import { AccountPage } from '../pages/AccountPage';
@@ -257,74 +259,78 @@ function Layout({ children }: { children: ReactNode }) {
     (can(session, 'promotion.request', { environment: 'development' }) ||
       can(session, 'promotion.approve', { environment: 'production' }));
   const currentPage = (prefix: string) => (pathname.startsWith(prefix) ? 'page' : undefined);
+  const entry = (href: string, icon: IconName, label: string, current: 'page' | undefined) => (
+    <li>
+      <Link href={href} aria-current={current}>
+        <Icon name={icon} />
+        <span>{label}</span>
+      </Link>
+    </li>
+  );
+  const group = (id: 'operation' | 'planning' | 'platform', entries: ReactNode) => (
+    <div className="nav-group">
+      <p id={`nav-${id}`}>{t(`nav.group.${id}`)}</p>
+      <ul aria-labelledby={`nav-${id}`}>{entries}</ul>
+    </div>
+  );
   return (
-    <>
+    <div className="app-shell">
       <a className="skip-link" href="#main">
         {t('app.skipToContent')}
       </a>
-      <header className="app-header">
-        <span className="brand">{t('app.title')}</span>
-        <nav aria-label={t('nav.label')}>
-          <ul>
-            <li>
-              <Link href={paths.flows()} aria-current={currentPage('/flows')}>
-                {t('nav.flows')}
-              </Link>
-            </li>
-            <li>
-              <Link
-                href={paths.runs()}
-                aria-current={currentPage('/runs') ?? (pathname === '/' ? 'page' : undefined)}
-              >
-                {t('nav.runs')}
-              </Link>
-            </li>
-            <li>
-              <Link href={paths.schedules()} aria-current={currentPage('/schedules')}>
-                {t('nav.schedules')}
-              </Link>
-            </li>
-            {showCalendars ? (
-              <li>
-                <Link href={paths.calendars()} aria-current={currentPage('/calendars')}>
-                  {t('nav.calendars')}
-                </Link>
-              </li>
-            ) : null}
-            {showIde ? (
-              <li>
-                <Link href={paths.ideNewFlow()} aria-current={currentPage('/ide')}>
-                  {t('nav.ide')}
-                </Link>
-              </li>
-            ) : null}
-            {showPromotions ? (
-              <li>
-                <Link href={paths.promotions()} aria-current={currentPage('/promotions')}>
-                  {t('nav.promotions')}
-                </Link>
-              </li>
-            ) : null}
-            {showHealth ? (
-              <li>
-                <Link href={paths.health()} aria-current={currentPage('/health')}>
-                  {t('nav.health')}
-                </Link>
-              </li>
-            ) : null}
-          </ul>
-        </nav>
+      <div className="app-sidebar">
+        <Brand />
         <EnvironmentPicker />
-        <Link href={paths.account()} className="user" aria-current={currentPage('/account')}>
-          {t('nav.user', { name: session.user.displayName })}
-        </Link>
-        <Button onPress={() => void logout()}>{t('nav.logout')}</Button>
-      </header>
-      <main id="main" tabIndex={-1}>
-        {children}
-      </main>
+        <nav aria-label={t('nav.label')}>
+          {group(
+            'operation',
+            <>
+              {entry(
+                paths.runs(),
+                'runs',
+                t('nav.runs'),
+                currentPage('/runs') ?? (pathname === '/' ? 'page' : undefined),
+              )}
+              {entry(paths.flows(), 'flows', t('nav.flows'), currentPage('/flows'))}
+              {showIde ? entry(paths.ideNewFlow(), 'ide', t('nav.ide'), currentPage('/ide')) : null}
+              {showPromotions
+                ? entry(paths.promotions(), 'promotions', t('nav.promotions'), currentPage('/promotions'))
+                : null}
+            </>,
+          )}
+          {group(
+            'planning',
+            <>
+              {entry(paths.schedules(), 'schedules', t('nav.schedules'), currentPage('/schedules'))}
+              {showCalendars
+                ? entry(paths.calendars(), 'calendars', t('nav.calendars'), currentPage('/calendars'))
+                : null}
+            </>,
+          )}
+          {showHealth
+            ? group('platform', entry(paths.health(), 'health', t('nav.health'), currentPage('/health')))
+            : null}
+        </nav>
+        <div className="account">
+          <Link href={paths.account()} className="user" aria-current={currentPage('/account')}>
+            <Icon name="user" />
+            <span>
+              <strong>{session.user.displayName}</strong>
+              <small>{t('nav.account')}</small>
+            </span>
+          </Link>
+          <Button className="icon-button" aria-label={t('nav.logout')} onPress={() => void logout()}>
+            <Icon name="logout" />
+          </Button>
+        </div>
+      </div>
+      <div className="app-body">
+        <main id="main" tabIndex={-1}>
+          {children}
+        </main>
+      </div>
       <SessionTimeout />
-    </>
+    </div>
   );
 }
 

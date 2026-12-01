@@ -53,3 +53,22 @@ export function useFormatDateTime(): (iso: string) => string {
     [intl],
   );
 }
+
+/** Time of day in the user's time zone, with the zone shown (RNF-007). */
+export function useFormatTime(): (iso: string) => string {
+  const intl = useIntl();
+  return useCallback(
+    (iso) =>
+      intl.formatDate(iso, { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' }),
+    [intl],
+  );
+}
+
+/** The calendar day of an instant in the user's time zone. */
+export function useFormatDay(): (iso: string) => string {
+  const intl = useIntl();
+  return useCallback(
+    (iso) => intl.formatDate(iso, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    [intl],
+  );
+}

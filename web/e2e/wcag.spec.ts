@@ -97,6 +97,7 @@ test('RNF_013_the_login_and_the_menu_work_by_keyboard_with_a_visible_focus', asy
   await expect(page.getByRole('heading', { level: 1, name: 'Execuções' })).toBeVisible();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
   const flows = page.getByRole('link', { name: 'Fluxos', exact: true });
   await expect(flows).toBeFocused();
   const outline = await flows.evaluate((el) => getComputedStyle(el).outlineWidth);

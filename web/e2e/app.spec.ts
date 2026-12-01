@@ -98,7 +98,7 @@ test('CA_016_4_the_csp_header_blocks_external_and_inline_scripts', async ({ page
 
 test('React Aria styles carry the per-response nonce and break no CSP rule', async ({ page }) => {
   await login(page);
-  await page.getByRole('button', { name: /Todos os estados/ }).click();
+  await page.getByRole('button', { name: /Todas as origens/ }).click();
   await expect(page.getByRole('listbox')).toBeVisible();
   const { nonce, styles } = await page.evaluate(() => ({
     nonce: document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content,
