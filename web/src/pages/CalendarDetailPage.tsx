@@ -13,14 +13,25 @@ import {
   TableHeader,
 } from 'react-aria-components';
 import { ifMatch, unwrap, type Schemas } from '../api/client';
-import { calendarQuery, queryKeys } from '../api/queries';
+import { calendarQuery, calendarsQuery, queryKeys } from '../api/queries';
 import { useServices, useSession } from '../app/context';
 import { can } from '../app/permissions';
 import { navigate, paths } from '../app/router';
-import { ConfirmButton, DateTime, ErrorView, Field, FormError, Loading } from '../components/common';
+import {
+  ConfirmButton,
+  DateTime,
+  ErrorView,
+  Field,
+  FormDialog,
+  FormError,
+  Loading,
+} from '../components/common';
 import { CheckBox, CheckGroup, TextAreaInput, TextInput } from '../components/forms';
 import { useT } from '../i18n/I18n';
 import { asWeekdays, useWeekOptions } from './CalendarsPage';
+import { PageBar } from '../components/PageBar';
+import { WeekDots } from '../components/WeekDots';
+import { YearView } from '../components/YearView';
 
 type Calendar = Schemas['Calendar'];
 type Holiday = Schemas['Holiday'];
@@ -56,11 +67,39 @@ export function CalendarDetailPage({ calendarId }: { calendarId: string }) {
 
   return (
     <>
-      <p>
-        <Link href={paths.calendars()}>{t('calendar.back')}</Link>
-      </p>
-      <h1>{t('calendar.heading', { name: calendar.name })}</h1>
-      <dl className="fields">
+      <PageBar
+        current={calendar.name}
+        parent={{ href: paths.calendars(), label: t('calendars.heading'), name: t('calendar.back') }}
+      />
+      <div className="head">
+        <h1>{t('calendar.heading', { name: calendar.name })}</h1>
+        {canManage ? (
+          <div className="actions">
+            <FormDialog trigger={t('holidays.new')} heading={t('holidays.new')} primary>
+              {(close) => <NewHolidayForm calendar={calendar} onDone={close} />}
+            </FormDialog>
+            <FormDialog trigger={t('calendar.edit')} heading={t('calendar.edit')}>
+              {(close) => <CalendarEditForm calendar={calendar} onDone={close} />}
+            </FormDialog>
+            <FormDialog trigger={t('import.open')} heading={t('import.heading')}>
+              {() => <ImportForm calendar={calendar} />}
+            </FormDialog>
+            <FormDialog trigger={t('seed.open')} heading={t('seed.heading')}>
+              {() => <SeedForm calendar={calendar} />}
+            </FormDialog>
+            <ConfirmButton
+              label={t('calendar.delete')}
+              heading={t('calendar.deleteHeading', { name: calendar.name })}
+              body={t('calendar.deleteBody')}
+              confirm={t('calendar.deleteConfirm')}
+              isDisabled={remove.isPending}
+              onConfirm={() => remove.mutate(calendar)}
+            />
+          </div>
+        ) : null}
+      </div>
+      <FormError error={remove.error} />
+      <dl className="facts">
         <Field label={t('calendar.businessDays')}>
           {week
             .filter((d) => calendar.businessDays.includes(d.id))
@@ -72,28 +111,43 @@ export function CalendarDetailPage({ calendarId }: { calendarId: string }) {
           <DateTime value={calendar.updatedAt} />
         </Field>
       </dl>
-      {canManage ? (
-        <div className="actions">
-          <ConfirmButton
-            label={t('calendar.delete')}
-            heading={t('calendar.deleteHeading', { name: calendar.name })}
-            body={t('calendar.deleteBody')}
-            confirm={t('calendar.deleteConfirm')}
-            isDisabled={remove.isPending}
-            onConfirm={() => remove.mutate(calendar)}
-          />
+      <div className="split">
+        <CalendarRail environment={environment} current={calendar.id} />
+        <div className="split-main">
+          <YearView businessDays={calendar.businessDays} holidays={calendar.holidays} />
+          <Holidays key={`holidays-${calendar.version}`} calendar={calendar} canManage={canManage} />
         </div>
-      ) : null}
-      <FormError error={remove.error} />
-      {canManage ? <CalendarEditForm key={`edit-${calendar.version}`} calendar={calendar} /> : null}
-      <Holidays key={`holidays-${calendar.version}`} calendar={calendar} canManage={canManage} />
-      {canManage ? (
-        <>
-          <ImportForm calendar={calendar} />
-          <SeedForm calendar={calendar} />
-        </>
-      ) : null}
+      </div>
     </>
+  );
+}
+
+/** The calendars of the environment, to move between them. */
+function CalendarRail({
+  environment,
+  current,
+}: {
+  environment: 'development' | 'production';
+  current: string;
+}) {
+  const t = useT();
+  const { client } = useServices();
+  const calendars = useQuery(calendarsQuery(client, environment));
+  return (
+    <nav className="rail" aria-label={t('calendar.others')}>
+      <p aria-hidden="true">{t('calendars.heading')}</p>
+      {(calendars.data?.items ?? []).map((c) => (
+        <Link
+          key={c.id}
+          className="rail-item"
+          href={paths.calendar(c.id)}
+          {...(c.id === current ? { 'aria-current': 'page' as const } : {})}
+        >
+          <span>{c.name}</span>
+          <WeekDots days={c.businessDays} />
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -106,7 +160,65 @@ function useStoreCalendar(calendarId: string) {
   };
 }
 
-function CalendarEditForm({ calendar }: { calendar: Calendar }) {
+/** One more holiday: the whole list is sent, as the API replaces it (RF-022). */
+function NewHolidayForm({ calendar, onDone }: { calendar: Calendar; onDone: () => void }) {
+  const t = useT();
+  const { client } = useServices();
+  const store = useStoreCalendar(calendar.id);
+  const [date, setDate] = useState('');
+  const [name, setName] = useState('');
+  const save = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await client.PUT('/calendars/{calendarId}/holidays', {
+          params: { path: { calendarId: calendar.id }, header: { 'If-Match': ifMatch(calendar.version) } },
+          body: {
+            items: [
+              ...calendar.holidays.map((h) => ({ date: h.date, name: h.name })),
+              { date: date.trim(), name: name.trim() },
+            ],
+          },
+        }),
+      ),
+    onSuccess: () => {
+      store();
+      onDone();
+    },
+  });
+  return (
+    <Form
+      className="form-grid"
+      aria-label={t('holidays.new')}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!save.isPending) save.mutate();
+      }}
+    >
+      <TextInput
+        label={t('holidays.column.date')}
+        description={t('holidays.dateHelp')}
+        value={date}
+        onChange={setDate}
+        isRequired
+      />
+      <TextInput
+        label={t('holidays.column.name')}
+        value={name}
+        onChange={setName}
+        isRequired
+        maxLength={200}
+      />
+      <FormError error={save.error} />
+      <div className="actions">
+        <Button type="submit" className="primary" isDisabled={save.isPending}>
+          {t('holidays.create')}
+        </Button>
+      </div>
+    </Form>
+  );
+}
+
+function CalendarEditForm({ calendar, onDone }: { calendar: Calendar; onDone: () => void }) {
   const t = useT();
   const { client } = useServices();
   const week = useWeekOptions();
@@ -121,16 +233,18 @@ function CalendarEditForm({ calendar }: { calendar: Calendar }) {
           body: { name: name.trim(), businessDays: asWeekdays(days) },
         }),
       ),
-    onSuccess: (next) => store(next),
+    onSuccess: (next) => {
+      store(next);
+      onDone();
+    },
   });
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!save.isPending) save.mutate();
   }
   return (
-    <section aria-labelledby="calendar-edit">
-      <h2 id="calendar-edit">{t('calendar.edit')}</h2>
-      <Form className="form-grid" onSubmit={onSubmit} aria-labelledby="calendar-edit">
+    <>
+      <Form className="form-grid" onSubmit={onSubmit} aria-label={t('calendar.edit')}>
         <TextInput label={t('calendar.name')} value={name} onChange={setName} isRequired maxLength={64} />
         <CheckGroup label={t('calendar.businessDays')} options={week} value={days} onChange={setDays} />
         <FormError error={save.error} />
@@ -140,7 +254,7 @@ function CalendarEditForm({ calendar }: { calendar: Calendar }) {
           </Button>
         </div>
       </Form>
-    </section>
+    </>
   );
 }
 
@@ -236,23 +350,25 @@ function Holidays({ calendar, canManage }: { calendar: Calendar; canManage: bool
               <Button onPress={() => setEditing(true)}>{t('holidays.edit')}</Button>
             </div>
           ) : null}
-          <Table aria-label={t('holidays.tableLabel')} className="table">
-            <TableHeader>
-              <Column isRowHeader>{t('holidays.column.date')}</Column>
-              <Column>{t('holidays.column.name')}</Column>
-            </TableHeader>
-            <TableBody
-              items={calendar.holidays.map((h) => ({ ...h, id: h.date }))}
-              renderEmptyState={() => t('holidays.empty')}
-            >
-              {(h) => (
-                <Row id={h.id}>
-                  <Cell>{h.date}</Cell>
-                  <Cell>{h.name}</Cell>
-                </Row>
-              )}
-            </TableBody>
-          </Table>
+          <div className="table-card">
+            <Table aria-label={t('holidays.tableLabel')} className="table panel-table">
+              <TableHeader>
+                <Column isRowHeader>{t('holidays.column.date')}</Column>
+                <Column>{t('holidays.column.name')}</Column>
+              </TableHeader>
+              <TableBody
+                items={calendar.holidays.map((h) => ({ ...h, id: h.date }))}
+                renderEmptyState={() => t('holidays.empty')}
+              >
+                {(h) => (
+                  <Row id={h.id}>
+                    <Cell>{h.date}</Cell>
+                    <Cell>{h.name}</Cell>
+                  </Row>
+                )}
+              </TableBody>
+            </Table>
+          </div>
         </>
       )}
     </section>
@@ -291,11 +407,10 @@ function ImportForm({ calendar }: { calendar: Calendar }) {
     },
   });
   return (
-    <section aria-labelledby="import-heading">
-      <h2 id="import-heading">{t('import.heading')}</h2>
+    <>
       <Form
         className="form-grid"
-        aria-labelledby="import-heading"
+        aria-label={t('import.heading')}
         onSubmit={(e) => {
           e.preventDefault();
           if (!run.isPending) run.mutate();
@@ -324,7 +439,7 @@ function ImportForm({ calendar }: { calendar: Calendar }) {
           </Button>
         </div>
       </Form>
-    </section>
+    </>
   );
 }
 
@@ -353,12 +468,11 @@ function SeedForm({ calendar }: { calendar: Calendar }) {
     onSuccess: (merge) => store(merge.calendar),
   });
   return (
-    <section aria-labelledby="seed-heading">
-      <h2 id="seed-heading">{t('seed.heading')}</h2>
+    <>
       <p className="muted">{t('seed.help')}</p>
       <Form
         className="form-grid"
-        aria-labelledby="seed-heading"
+        aria-label={t('seed.heading')}
         onSubmit={(e) => {
           e.preventDefault();
           if (!run.isPending) run.mutate();
@@ -391,7 +505,7 @@ function SeedForm({ calendar }: { calendar: Calendar }) {
           </Button>
         </div>
       </Form>
-    </section>
+    </>
   );
 }
 

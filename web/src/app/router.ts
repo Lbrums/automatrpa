@@ -2,6 +2,18 @@
 // else is "not found", so no free text from the address bar reaches an API path.
 import { useSyncExternalStore } from 'react';
 
+export const FLOW_SECTIONS = [
+  'overview',
+  'steps',
+  'io',
+  'variables',
+  'versions',
+  'schedules',
+  'runs',
+  'notifications',
+] as const;
+export type FlowSection = (typeof FLOW_SECTIONS)[number];
+
 export type Route =
   | { name: 'runs' }
   | { name: 'flows' }
@@ -16,7 +28,7 @@ export type Route =
   | { name: 'health' }
   | { name: 'account' }
   | { name: 'promotions' }
-  | { name: 'flowNotifications'; flowId: string }
+  | { name: 'flow'; flowId: string; section: FlowSection }
   | { name: 'ideFlow'; flowId: string }
   | { name: 'ideNewFlow' }
   | { name: 'ideNewStepType' }
@@ -29,7 +41,7 @@ const SCHEDULE = new RegExp(`^/schedules/(${UUID})/?$`);
 const SCHEDULE_EDIT = new RegExp(`^/schedules/(${UUID})/edit/?$`);
 const CALENDAR = new RegExp(`^/calendars/(${UUID})/?$`);
 const IDE_FLOW = new RegExp(`^/ide/flows/(${UUID})/?$`);
-const FLOW_NOTIFICATIONS = new RegExp(`^/flows/(${UUID})/notifications/?$`);
+const FLOW = new RegExp(`^/flows/(${UUID})(?:/([a-z]+))?/?$`);
 
 function is(pathname: string, path: string): boolean {
   return pathname === path || pathname === `${path}/`;
@@ -57,8 +69,9 @@ export function matchRoute(pathname: string): Route {
   if (scheduleEdit?.[1]) return { name: 'scheduleEdit', scheduleId: scheduleEdit[1].toLowerCase() };
   const calendar = CALENDAR.exec(pathname);
   if (calendar?.[1]) return { name: 'calendar', calendarId: calendar[1].toLowerCase() };
-  const notifications = FLOW_NOTIFICATIONS.exec(pathname);
-  if (notifications?.[1]) return { name: 'flowNotifications', flowId: notifications[1].toLowerCase() };
+  const flow = FLOW.exec(pathname);
+  const section = FLOW_SECTIONS.find((s) => s === (flow?.[2] ?? 'overview'));
+  if (flow?.[1] && section) return { name: 'flow', flowId: flow[1].toLowerCase(), section };
   const ide = IDE_FLOW.exec(pathname);
   if (ide?.[1]) return { name: 'ideFlow', flowId: ide[1].toLowerCase() };
   return { name: 'notFound' };
@@ -79,6 +92,8 @@ export const paths = {
   health: () => '/health',
   account: () => '/account',
   promotions: () => '/promotions',
+  flow: (flowId: string, section: FlowSection = 'overview') =>
+    `/flows/${encodeURIComponent(flowId)}${section === 'overview' ? '' : `/${section}`}`,
   flowNotifications: (flowId: string) => `/flows/${encodeURIComponent(flowId)}/notifications`,
   ideFlow: (flowId: string) => `/ide/flows/${encodeURIComponent(flowId)}`,
   ideNewFlow: () => '/ide/flows/new',

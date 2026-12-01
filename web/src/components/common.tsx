@@ -228,6 +228,39 @@ export function ConfirmButton({
   );
 }
 
+/** A form in a window: `children` receives how to close it. */
+export function FormDialog({
+  trigger,
+  heading,
+  primary,
+  children,
+}: {
+  trigger: string;
+  heading: string;
+  primary?: boolean;
+  children: (close: () => void) => ReactNode;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <DialogTrigger isOpen={open} onOpenChange={setOpen}>
+      <Button {...(primary ? { className: 'primary' } : {})}>{trigger}</Button>
+      <ModalOverlay className="modal-overlay" isDismissable>
+        <Modal className="modal">
+          <Dialog>
+            <div className="modal-head">
+              <Heading slot="title">{heading}</Heading>
+              <Button onPress={close}>{t('form.close')}</Button>
+            </div>
+            {children(close)}
+          </Dialog>
+        </Modal>
+      </ModalOverlay>
+    </DialogTrigger>
+  );
+}
+
 /** A local time computed by the core in a named zone (RNF-007), shown as the core wrote it. */
 export function ZonedTime({ value }: { value: string | null | undefined }) {
   if (!value) return <span aria-hidden="true">—</span>;

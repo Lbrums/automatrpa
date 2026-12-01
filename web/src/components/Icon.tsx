@@ -9,6 +9,8 @@ const PATHS = {
   promotions: 'M12 20V5M6 11l6-6 6 6',
   health: 'M3 12h4l3-7 4 14 3-7h4',
   user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21a8 8 0 0 1 16 0',
+  collapse: 'M4 5h16v14H4ZM9 5v14M16 9l-3 3 3 3',
+  expand: 'M4 5h16v14H4ZM9 5v14M13 9l3 3-3 3',
   logout: 'M9 4H5v16h4M15 8l4 4-4 4M19 12H9',
   logs: 'M4 4h16v16H4ZM8 9l3 3-3 3M13 15h3',
   image: 'M4 5h16v14H4ZM4 17l6-6 4 4 3-3 3 3',

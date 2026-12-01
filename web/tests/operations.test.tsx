@@ -141,7 +141,7 @@ describe('schedules', () => {
     await expectAccessible(view.container);
     fireEvent.change(screen.getByLabelText(/^Nome/), { target: { value: 'fechamento' } });
     await choose(/Fluxo/, 'invoices');
-    await choose(/Tipo de recorrência/, 'Expressão cron');
+    fireEvent.click(screen.getByRole('radio', { name: 'Expressão cron' }));
     fireEvent.change(screen.getByRole('textbox', { name: /^Expressão cron/ }), {
       target: { value: '0 8 * *' },
     });
@@ -226,7 +226,8 @@ describe('calendars', () => {
     expect(within(table).getByText('Segunda, Terça, Quarta, Quinta, Sexta')).toBeTruthy();
     await expectAccessible(view.container);
 
-    fireEvent.change(screen.getByLabelText(/^Nome/), { target: { value: 'sao-paulo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Novo calendário' }));
+    fireEvent.change(await screen.findByLabelText(/^Nome/), { target: { value: 'sao-paulo' } });
     fireEvent.click(screen.getByRole('button', { name: 'Criar calendário' }));
     await screen.findByRole('heading', { level: 1, name: 'Calendário sao-paulo' });
     expect(lastRequest(core, 'POST', '/calendars')?.body).toEqual({
@@ -249,7 +250,8 @@ describe('calendars', () => {
     expect(put?.ifMatch).toBe('"1"');
     expect(put?.body).toEqual({ items: [{ date: '2026-01-25', name: 'Aniversário de SP' }] });
 
-    fireEvent.change(screen.getByLabelText(/^Conteúdo do arquivo/), {
+    fireEvent.click(screen.getByRole('button', { name: 'Importar arquivo' }));
+    fireEvent.change(await screen.findByLabelText(/^Conteúdo do arquivo/), {
       target: { value: '2026-07-09;Revolução Constitucionalista\n' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Importar' }));
@@ -259,11 +261,25 @@ describe('calendars', () => {
     expect(imported?.body).toBe('2026-07-09;Revolução Constitucionalista\n');
     expect(imported?.ifMatch).toBe('"2"');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar feriados nacionais' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Feriados nacionais' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar feriados nacionais' }));
     await waitFor(() => expect(core.requests.some((r) => r.path.endsWith('/seed'))).toBe(true));
     const seed = core.requests.filter((r) => r.path.endsWith('/seed')).at(-1);
     expect(seed?.body).toMatchObject({ optionalDaysOff: false });
     expect(typeof (seed?.body as { fromYear?: unknown }).fromYear).toBe('number');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Novo feriado' }));
+    fireEvent.change(await screen.findByLabelText(/^Data/), { target: { value: '2026-11-20' } });
+    fireEvent.change(screen.getByLabelText(/^Nome/), { target: { value: 'Consciência Negra' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Incluir feriado' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const added = core.requests.filter((r) => r.method === 'PUT' && r.path.endsWith('/holidays')).at(-1);
+    expect((added?.body as { items: unknown[] }).items).toContainEqual({
+      date: '2026-11-20',
+      name: 'Consciência Negra',
+    });
   });
 
   it('shows the in-use refusal when a calendar used by a schedule is deleted', async () => {
@@ -287,7 +303,7 @@ describe('calendars', () => {
     await login();
     fireEvent.click(screen.getByRole('link', { name: 'Calendários' }));
     await screen.findByRole('grid', { name: 'Calendários do ambiente' });
-    expect(screen.queryByRole('button', { name: 'Criar calendário' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Novo calendário' })).toBeNull();
     act(() => navigate(`/calendars/${IDS.calendar}`));
     await screen.findByRole('heading', { level: 1, name: 'Calendário br-nacional' });
     expect(screen.queryByRole('button', { name: 'Editar feriados' })).toBeNull();
@@ -307,6 +323,7 @@ describe('health, metrics and notifications', () => {
     expect(within(agents).getByText('Produção')).toBeTruthy();
     await expectAccessible(view.container);
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Métricas' }));
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar métricas' }));
     const metrics = await screen.findByRole('grid', { name: 'Amostras das métricas' });
     expect(within(metrics).getByText('automatrpa_queue_runs')).toBeTruthy();
@@ -332,7 +349,7 @@ describe('health, metrics and notifications', () => {
     await login();
     act(() => navigate('/flows'));
     fireEvent.click(await screen.findByRole('link', { name: 'Notificações de invoices' }));
-    await screen.findByRole('heading', { level: 1, name: 'Notificações de invoices' });
+    await screen.findByRole('heading', { level: 2, name: 'Notificações de invoices' });
     const table = screen.getByRole('grid', { name: 'Quem recebe e-mail sobre o fluxo' });
     expect(within(table).getByText('Ana Teste')).toBeTruthy();
     await expectAccessible(view.container);

@@ -11,12 +11,15 @@ import { useServices } from '../app/context';
 import { navigate, paths } from '../app/router';
 import { ErrorView, FormError, Loading, StateBadge } from '../components/common';
 import { SelectField, TextAreaInput, TextInput } from '../components/forms';
+import { PageBar } from '../components/PageBar';
 import type { EditorDiagnostic, FlowCatalog } from '../ide/CodeEditor';
 import { zip } from '../ide/zip';
 import { useT } from '../i18n/I18n';
 import { ArtifactsSection, useRunArtifacts } from './RunDetailPage';
 
 const CodeEditor = lazy(() => import('../ide/CodeEditor'));
+// The diagram reads the file in the browser to draw it; its diagnostics are still only the core's (ADR-008).
+const FlowStudio = lazy(() => import('../flow/EditorStudio'));
 
 /** The IDE works in the development environment only (DEC-25, CA-025.3). */
 const ENVIRONMENT = 'development' as const;
@@ -268,6 +271,7 @@ function RunPanel({
     <section aria-labelledby="ide-run" className="ide-run">
       <h2 id="ide-run">{t('ide.run.heading', { number: version })}</h2>
       <Form
+        className="form-grid"
         onSubmit={(e) => {
           e.preventDefault();
           const given = parseObject(parameters);
@@ -282,6 +286,7 @@ function RunPanel({
         <FormError error={runFlow.error} />
       </Form>
       <Form
+        className="form-grid"
         onSubmit={(e) => {
           e.preventDefault();
           if (source === 'captured') {
@@ -296,8 +301,14 @@ function RunPanel({
         <TextInput label={t('ide.run.step')} value={step} onChange={setStep} isRequired maxLength={64} />
         <RadioGroup value={source} onChange={(v) => setSource(v === 'captured' ? 'captured' : 'inputs')}>
           <Label>{t('ide.run.source')}</Label>
-          <Radio value="inputs">{t('ide.run.sourceInputs')}</Radio>
-          <Radio value="captured">{t('ide.run.sourceCaptured')}</Radio>
+          <Radio value="inputs">
+            <span className="box" aria-hidden="true" />
+            {t('ide.run.sourceInputs')}
+          </Radio>
+          <Radio value="captured">
+            <span className="box" aria-hidden="true" />
+            {t('ide.run.sourceCaptured')}
+          </Radio>
         </RadioGroup>
         {source === 'inputs' ? (
           <TextAreaInput label={t('ide.run.inputs')} value={inputs} onChange={setInputs} rows={3} />
@@ -332,7 +343,7 @@ export function FlowIdePage({ flowId }: { flowId: string }) {
   const active = flow.data?.activeVersion ?? undefined;
   // The source as stored (GET /flow-versions/{id}/content): the text the editor starts from.
   const content = useQuery({
-    queryKey: ['flowVersionContent', active?.id ?? ''],
+    queryKey: queryKeys.flowContent(active?.id ?? ''),
     queryFn: async ({ signal }) =>
       unwrap(
         await client.GET('/flow-versions/{versionId}/content', {
@@ -393,45 +404,70 @@ function FlowWorkbench({
     },
   });
   const unsaved = saved?.content !== content;
+  const problems = diagnostics.result?.valid === false ? diagnostics.result.diagnostics.length : 0;
   return (
     <>
-      <p>
-        <Link href={paths.flows()}>{t('ide.back')}</Link>
-      </p>
-      <h1>{t('ide.flow.heading', { key: flow.key })}</h1>
-      <div className="ide">
-        <Suspense fallback={<Loading />}>
-          <CodeEditor
-            value={initial}
-            onChange={setContent}
-            language="yaml"
-            catalog={catalog}
-            label={t('ide.flow.editor', { key: flow.key })}
-            diagnostics={diagnostics.result ? toEditor(diagnostics.result.diagnostics) : undefined}
-          />
-        </Suspense>
-        <DiagnosticsList result={diagnostics.result} error={diagnostics.error} />
-      </div>
+      <PageBar
+        current={t('flow.edit')}
+        parent={{ href: paths.flow(flow.id), label: flow.key, name: t('ide.backToFlow', { key: flow.key }) }}
+      />
       <Form
+        className="editor-head"
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();
         }}
       >
-        <TextInput label={t('ide.flow.message')} value={message} onChange={setMessage} maxLength={500} />
-        <Button type="submit" isDisabled={save.isPending || !unsaved}>
-          {t('ide.flow.save')}
-        </Button>
+        <div className="head">
+          <h1>{t('ide.flow.heading', { key: flow.key })}</h1>
+          <p role="status" className="tag">
+            {saved === undefined
+              ? t('ide.flow.neverSaved')
+              : unsaved
+                ? t('ide.flow.unsaved', { number: saved.number })
+                : t('ide.flow.saved', { number: saved.number })}
+          </p>
+        </div>
+        <div className="editor-save">
+          <TextInput label={t('ide.flow.message')} value={message} onChange={setMessage} maxLength={500} />
+          <Button type="submit" className="primary" isDisabled={save.isPending || !unsaved}>
+            {t('ide.flow.save')}
+          </Button>
+        </div>
         <FormError error={save.error} />
-        <p role="status">
-          {saved === undefined
-            ? t('ide.flow.neverSaved')
-            : unsaved
-              ? t('ide.flow.unsaved', { number: saved.number })
-              : t('ide.flow.saved', { number: saved.number })}
-        </p>
       </Form>
-      {saved !== undefined ? <RunPanel flow={flow} version={saved.number} onStarted={setRunId} /> : null}
+      <Suspense fallback={<Loading />}>
+        <FlowStudio
+          content={content}
+          bar={
+            problems > 0 ? (
+              <span className="problem-count">{t('ide.problems', { count: problems })}</span>
+            ) : null
+          }
+          code={
+            <Suspense fallback={<Loading />}>
+              <CodeEditor
+                value={initial}
+                onChange={setContent}
+                language="yaml"
+                catalog={catalog}
+                label={t('ide.flow.editor', { key: flow.key })}
+                diagnostics={diagnostics.result ? toEditor(diagnostics.result.diagnostics) : undefined}
+              />
+            </Suspense>
+          }
+        />
+      </Suspense>
+      <div className="pair ide-below">
+        <div className="panel">
+          <DiagnosticsList result={diagnostics.result} error={diagnostics.error} />
+        </div>
+        {saved !== undefined ? (
+          <div className="panel">
+            <RunPanel flow={flow} version={saved.number} onStarted={setRunId} />
+          </div>
+        ) : null}
+      </div>
       {runId !== undefined ? <LastRun key={runId} runId={runId} /> : null}
     </>
   );
@@ -459,13 +495,16 @@ export function NewFlowIdePage() {
   const options = (folders.data?.items ?? []).map((f) => ({ id: f.id, label: f.name }));
   return (
     <>
-      <p>
-        <Link href={paths.flows()}>{t('ide.back')}</Link>
-      </p>
-      <h1>{t('ide.newFlow.heading')}</h1>
-      <p>
-        <Link href={paths.ideNewStepType()}>{t('ide.newFlow.stepType')}</Link>
-      </p>
+      <PageBar
+        current={t('ide.newFlow.heading')}
+        parent={{ href: paths.flows(), label: t('flows.heading'), name: t('notifications.back') }}
+      />
+      <div className="head">
+        <h1>{t('ide.newFlow.heading')}</h1>
+        <Link className="button-link" href={paths.ideNewStepType()}>
+          {t('ide.newFlow.stepType')}
+        </Link>
+      </div>
       <div className="ide">
         <Suspense fallback={<Loading />}>
           <CodeEditor
@@ -542,9 +581,10 @@ export function NewStepTypeIdePage() {
   const result = check.data;
   return (
     <>
-      <p>
-        <Link href={paths.flows()}>{t('ide.back')}</Link>
-      </p>
+      <PageBar
+        current={t('ide.newStepType.heading')}
+        parent={{ href: paths.flows(), label: t('flows.heading'), name: t('notifications.back') }}
+      />
       <h1>{t('ide.newStepType.heading')}</h1>
       <div className="ide">
         <Suspense fallback={<Loading />}>

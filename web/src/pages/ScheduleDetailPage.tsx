@@ -17,6 +17,7 @@ import {
   usePages,
   ZonedTime,
 } from '../components/common';
+import { PageBar } from '../components/PageBar';
 import { useT } from '../i18n/I18n';
 import { RecurrenceLabel } from './SchedulesPage';
 
@@ -87,70 +88,84 @@ export function ScheduleDetailPage({ scheduleId }: { scheduleId: string }) {
 
   return (
     <>
-      <p>
-        <Link href={paths.schedules()}>{t('schedule.back')}</Link>
-      </p>
-      <h1>{t('schedule.heading', { name: schedule.name })}</h1>
-      <div className="actions">
-        <Link href={paths.runs({ schedule: schedule.id, scheduleName: schedule.name })}>
-          {t('schedule.runs')}
-        </Link>
-        {canManage ? (
-          <>
-            <Link href={paths.scheduleEdit(schedule.id)}>{t('schedule.edit')}</Link>
-            <Button isDisabled={busy} onPress={() => pause.mutate(schedule)}>
-              {schedule.status === 'active' ? t('schedule.pause') : t('schedule.resume')}
-            </Button>
-            <ConfirmButton
-              label={t('schedule.delete')}
-              heading={t('schedule.deleteHeading', { name: schedule.name })}
-              body={t('schedule.deleteBody')}
-              confirm={t('schedule.deleteConfirm')}
-              isDisabled={busy}
-              onConfirm={() => remove.mutate(schedule)}
-            />
-          </>
-        ) : null}
+      <PageBar
+        current={schedule.name}
+        parent={{ href: paths.schedules(), label: t('schedules.heading'), name: t('schedule.back') }}
+      />
+      <div className="head">
+        <h1>{t('schedule.heading', { name: schedule.name })}</h1>
+        <div className="actions">
+          <Link
+            className="button-link"
+            href={paths.runs({ schedule: schedule.id, scheduleName: schedule.name })}
+          >
+            {t('schedule.runs')}
+          </Link>
+          {canManage ? (
+            <>
+              <Button isDisabled={busy} onPress={() => pause.mutate(schedule)}>
+                {schedule.status === 'active' ? t('schedule.pause') : t('schedule.resume')}
+              </Button>
+              <Link className="button-link primary" href={paths.scheduleEdit(schedule.id)}>
+                {t('schedule.edit')}
+              </Link>
+              <ConfirmButton
+                label={t('schedule.delete')}
+                heading={t('schedule.deleteHeading', { name: schedule.name })}
+                body={t('schedule.deleteBody')}
+                confirm={t('schedule.deleteConfirm')}
+                isDisabled={busy}
+                onConfirm={() => remove.mutate(schedule)}
+              />
+            </>
+          ) : null}
+        </div>
       </div>
       <FormError error={pause.error ?? remove.error} />
-      <section aria-labelledby="schedule-summary">
-        <h2 id="schedule-summary">{t('schedule.summary')}</h2>
-        <dl className="fields">
-          <Field label={t('schedule.field.flow')}>{schedule.flowKey}</Field>
-          <Field label={t('schedule.field.status')}>
-            <StateBadge kind="schedule" state={schedule.status} />
-          </Field>
-          <Field label={t('schedule.field.recurrence')}>
-            <RecurrenceLabel rule={schedule.recurrence} />
-          </Field>
-          <Field label={t('schedule.field.timeZone')}>{schedule.timeZone}</Field>
-          <Field label={t('schedule.field.nextFireLocal')}>
-            <ZonedTime value={schedule.nextFireLocal} />
-          </Field>
-          <Field label={t('schedule.field.nextFire')}>
-            <DateTime value={schedule.nextFireAt} />
-          </Field>
-          <Field label={t('schedule.field.lastFire')}>
-            <DateTime value={schedule.lastFireAt} />
-          </Field>
-          <Field label={t('schedule.field.calendar')}>{calendarName ?? t('schedule.noCalendar')}</Field>
-          <Field label={t('schedule.field.policy')}>
-            {t(`policy.${schedule.nonBusinessDayPolicy ?? 'none'}`)}
-          </Field>
-          <Field label={t('schedule.field.tolerance')}>
-            {t('schedule.toleranceValue', { minutes: Math.round(schedule.missedFireToleranceMs / 60_000) })}
-          </Field>
-          <Field label={t('schedule.field.createdBy')}>{schedule.createdBy}</Field>
-          <Field label={t('schedule.field.updatedAt')}>
-            <DateTime value={schedule.updatedAt} />
-          </Field>
-        </dl>
-        <h3>{t('schedule.field.rule')}</h3>
-        <pre className="code">{JSON.stringify(schedule.recurrence, null, 2)}</pre>
-        <h3>{t('schedule.field.parameters')}</h3>
-        <pre className="code">{JSON.stringify(schedule.parameters, null, 2)}</pre>
-      </section>
-      <FireHistory scheduleId={scheduleId} />
+      <dl className="facts">
+        <Field label={t('schedule.field.status')}>
+          <StateBadge kind="schedule" state={schedule.status} />
+        </Field>
+        <Field label={t('schedule.field.nextFire')}>
+          <DateTime value={schedule.nextFireAt} />
+        </Field>
+        <Field label={t('schedule.field.nextFireLocal')}>
+          <ZonedTime value={schedule.nextFireLocal} />
+        </Field>
+        <Field label={t('schedule.field.lastFire')}>
+          <DateTime value={schedule.lastFireAt} />
+        </Field>
+        <Field label={t('schedule.field.timeZone')}>{schedule.timeZone}</Field>
+        <Field label={t('schedule.field.calendar')}>{calendarName ?? t('schedule.noCalendar')}</Field>
+      </dl>
+      <div className="columns">
+        <FireHistory scheduleId={scheduleId} />
+        <section className="panel" aria-labelledby="schedule-summary">
+          <h2 id="schedule-summary">{t('schedule.summary')}</h2>
+          <dl className="properties">
+            <Field label={t('schedule.field.flow')}>{schedule.flowKey}</Field>
+            <Field label={t('schedule.field.recurrence')}>
+              <RecurrenceLabel rule={schedule.recurrence} />
+            </Field>
+            <Field label={t('schedule.field.policy')}>
+              {t(`policy.${schedule.nonBusinessDayPolicy ?? 'none'}`)}
+            </Field>
+            <Field label={t('schedule.field.tolerance')}>
+              {t('schedule.toleranceValue', {
+                minutes: Math.round(schedule.missedFireToleranceMs / 60_000),
+              })}
+            </Field>
+            <Field label={t('schedule.field.createdBy')}>{schedule.createdBy}</Field>
+            <Field label={t('schedule.field.updatedAt')}>
+              <DateTime value={schedule.updatedAt} />
+            </Field>
+          </dl>
+          <h3>{t('schedule.field.rule')}</h3>
+          <pre className="code">{JSON.stringify(schedule.recurrence, null, 2)}</pre>
+          <h3>{t('schedule.field.parameters')}</h3>
+          <pre className="code">{JSON.stringify(schedule.parameters, null, 2)}</pre>
+        </section>
+      </div>
     </>
   );
 }
@@ -169,34 +184,36 @@ function FireHistory({ scheduleId }: { scheduleId: string }) {
         <ErrorView error={fires.error} onRetry={() => void fires.refetch()} />
       ) : (
         <>
-          <Table aria-label={t('fires.tableLabel')} className="table">
-            <TableHeader>
-              <Column isRowHeader>{t('fires.column.dueLocal')}</Column>
-              <Column>{t('fires.column.due')}</Column>
-              <Column>{t('fires.column.outcome')}</Column>
-              <Column>{t('fires.column.firedAt')}</Column>
-              <Column>{t('fires.column.run')}</Column>
-            </TableHeader>
-            <TableBody items={fires.data.items} renderEmptyState={() => t('fires.empty')}>
-              {(fire) => (
-                <Row id={fire.id}>
-                  <Cell textValue={fire.dueLocal ?? fire.dueAt}>
-                    <ZonedTime value={fire.dueLocal ?? fire.dueAt} />
-                  </Cell>
-                  <Cell>
-                    <DateTime value={fire.dueAt} />
-                  </Cell>
-                  <Cell>{t(`fireOutcome.${fire.outcome}`)}</Cell>
-                  <Cell>
-                    <DateTime value={fire.firedAt} />
-                  </Cell>
-                  <Cell>
-                    {fire.runId ? <Link href={paths.run(fire.runId)}>{t('fires.openRun')}</Link> : null}
-                  </Cell>
-                </Row>
-              )}
-            </TableBody>
-          </Table>
+          <div className="table-card">
+            <Table aria-label={t('fires.tableLabel')} className="table panel-table">
+              <TableHeader>
+                <Column isRowHeader>{t('fires.column.dueLocal')}</Column>
+                <Column>{t('fires.column.due')}</Column>
+                <Column>{t('fires.column.outcome')}</Column>
+                <Column>{t('fires.column.firedAt')}</Column>
+                <Column>{t('fires.column.run')}</Column>
+              </TableHeader>
+              <TableBody items={fires.data.items} renderEmptyState={() => t('fires.empty')}>
+                {(fire) => (
+                  <Row id={fire.id}>
+                    <Cell textValue={fire.dueLocal ?? fire.dueAt}>
+                      <ZonedTime value={fire.dueLocal ?? fire.dueAt} />
+                    </Cell>
+                    <Cell>
+                      <DateTime value={fire.dueAt} />
+                    </Cell>
+                    <Cell>{t(`fireOutcome.${fire.outcome}`)}</Cell>
+                    <Cell>
+                      <DateTime value={fire.firedAt} />
+                    </Cell>
+                    <Cell>
+                      {fire.runId ? <Link href={paths.run(fire.runId)}>{t('fires.openRun')}</Link> : null}
+                    </Cell>
+                  </Row>
+                )}
+              </TableBody>
+            </Table>
+          </div>
           <Pager
             nextCursor={fires.data.page.nextCursor}
             isFirst={pages.isFirst}

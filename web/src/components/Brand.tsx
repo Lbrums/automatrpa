@@ -31,7 +31,7 @@ export function Brand() {
   return (
     <span className="brand">
       <Logo size={32} />
-      {t('app.title')}
+      <span className="brand-name">{t('app.title')}</span>
     </span>
   );
 }
