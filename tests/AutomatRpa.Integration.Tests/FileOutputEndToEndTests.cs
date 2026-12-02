@@ -233,7 +233,9 @@ public sealed class FileOutputEndToEndTests : IDisposable
         using var store = RunStore.Open(runDirectory);
         var shot = Assert.Single(store.Artifacts().Values);
         Assert.Equal(("screenshot", "screenshot", "image/png"), (shot.Name, shot.Kind, shot.MediaType));
-        Assert.Equal(core.Scalar($"SELECT a.id FROM attempts a JOIN step_runs s ON s.id = a.step_run_id WHERE s.run_id = '{runId}'"), shot.AttemptId);
+        // A dispatch the agent refused while its slots were starting is an attempt too, with no number (ADR-007, `DispatchRefused`): the
+        // screenshot belongs to the attempt that ran the step.
+        Assert.Equal(core.Scalar($"SELECT a.id FROM attempts a JOIN step_runs s ON s.id = a.step_run_id WHERE s.run_id = '{runId}' AND a.state <> 'refused'"), shot.AttemptId);
         Assert.Equal("\x89PNG\r\n\x1a\nfake screenshot", Encoding.Latin1.GetString(File.ReadAllBytes(RunStoreFiles.ArtifactFile(runDirectory, shot.Id))));
         // The API finds it by its id (DEC-131); nothing else of the failed attempt is kept.
         Assert.Equal(runId, core.Scalar($"SELECT run_id FROM artifact_locations WHERE artifact_id = '{shot.Id}'"));
