@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -40,8 +41,24 @@ def _request(method: str, url: str, *, headers: dict[str, str], body: bytes | No
     if not url.startswith("https://"):
         raise SystemExit("only https endpoints are used (RNF-002)")
     request = urllib.request.Request(url, data=body, method=method, headers=headers)
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310 - https only, checked above
-        return response.read()
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310 - https only, checked above
+            return response.read()
+    except urllib.error.HTTPError as refused:
+        raise SystemExit(f"{method} {urllib.parse.urlsplit(url).netloc} answered {refused.code}: {_reason(refused)}") from None
+
+
+def _reason(refused: urllib.error.HTTPError) -> str:
+    """The error code and description of a refusal (Entra ID AADSTS codes, Azure error codes), never a token: the
+    request's credentials are not in the answer."""
+    try:
+        answer = json.loads(refused.read(16384) or b"{}")
+    except ValueError:
+        return "no JSON error body"
+    error = answer.get("error")
+    if isinstance(error, dict):
+        return f"{error.get('code')}: {error.get('message')}"
+    return f"{error}: {str(answer.get('error_description', '')).splitlines()[0] if answer.get('error_description') else ''}"
 
 
 def github_oidc_token() -> str:
