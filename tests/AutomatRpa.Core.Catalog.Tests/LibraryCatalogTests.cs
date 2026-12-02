@@ -123,6 +123,27 @@ public sealed class LibraryCatalogTests : IDisposable
     }
 
     [Fact]
+    public void RF_024_a_wheel_built_for_another_interpreter_than_the_agents_is_refused()
+    {
+        // Finding V-7 of the Windows validation: a cffi built for CPython 3.10 installed, then failed to import in the step.
+        CatalogPackage Built(string tags)
+        {
+            var file = Path.Combine(directory, $"fake_native-1.0-{tags}.whl");
+            File.WriteAllBytes(file, Wheels.Wheel("fake-native", "1.0", "MIT"));
+            return new CatalogPackage("library", Path.GetFileName(file), file, "local_package", Path.GetFileName(file));
+        }
+
+        foreach (var tags in new[] { "cp310-cp310-win_amd64", "cp314-cp314t-win_amd64", "pp311-pypy311_pp73-win_amd64", "cp312-cp312-manylinux_2_28_x86_64" })
+        {
+            var refused = Assert.Throws<CatalogRefusedException>(() => catalog.Approve([Built(tags)], Admin));
+            Assert.Equal($"fake_native-1.0-{tags}.whl (CPython 3.12 on Windows x64)", refused.Missing.Single());
+            File.Delete(Path.Combine(directory, $"fake_native-1.0-{tags}.whl"));
+        }
+
+        Assert.Single(catalog.Approve([Built("cp39-abi3-win_amd64")], Admin));
+    }
+
+    [Fact]
     public void CA_024_4_a_package_whose_hash_differs_from_the_announced_one_is_refused()
     {
         var package = Wheel("fake-idna", "3.7") with { SourceKind = "repository", Source = "https://pypi.example.invalid/simple/", ExpectedSha256 = new string('0', 64) };

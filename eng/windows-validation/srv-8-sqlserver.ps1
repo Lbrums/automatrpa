@@ -9,9 +9,8 @@ $Root = "C:\Program Files\AutomatRPA\$Version"
 $Cli = "$Root\cli\AutomatRpa.Cli.exe"
 $ApiBase = "https://$($Fqdn):8443/api/v1"
 Clear-DnsClientCache
-$Instance = 'MSSQL16.SQLEXPRESS'
 
-Step 'SQL Server 2022 Express'
+Step 'SQL Server Express'
 $sqlSecrets = [ordered]@{ sa = (New-TestPassword); login = 'arp_reader'; password = (New-TestPassword) }
 if (-not (Get-Service 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue)) {
     Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?linkid=2216019&clcid=0x409&culture=en-us&country=us' -OutFile "$Work\SSEI.exe"
@@ -39,6 +38,9 @@ QUIET="True"
 }
 
 Step 'TLS certificate of SQL Server, port 1433, encryption forced'
+# The installer link serves the current Express release, so the instance id (MSSQL16, MSSQL17...) is read, not assumed.
+$Instance = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL').SQLEXPRESS
+"instance $Instance, version $((Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$Instance\Setup").Version)"
 $ca = Get-ChildItem Cert:\LocalMachine\My | Where-Object Subject -eq "CN=ARP $Name Test Server CA" | Sort-Object NotBefore -Descending | Select-Object -First 1
 $sql = New-SelfSignedCertificate -Subject "CN=$Fqdn" -DnsName $Fqdn -Signer $ca -KeyAlgorithm RSA -KeyLength 2048 -KeySpec KeyExchange `
     -Provider 'Microsoft RSA SChannel Cryptographic Provider' -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.1' -CertStoreLocation Cert:\LocalMachine\My -NotAfter (Get-Date).AddDays(30)
@@ -57,7 +59,9 @@ Start-Sleep -Seconds 10
 "listening on 1433: $([bool](Get-NetTCPConnection -LocalPort 1433 -State Listen -ErrorAction SilentlyContinue))"
 
 Step 'database, table and a read-only login'
-$connection = [Data.SqlClient.SqlConnection]::new("Server=$Fqdn,1433;Integrated Security=true;Encrypt=true;TrustServerCertificate=false")
+# The setup connects as SYSTEM over shared memory: over TCP to its own name, Windows authentication of the machine
+# account falls back to an anonymous logon. The TLS check is the reader's connection below, over TCP with validation.
+$connection = [Data.SqlClient.SqlConnection]::new("Server=lpc:$env:COMPUTERNAME\SQLEXPRESS;Integrated Security=true;Encrypt=true;TrustServerCertificate=true")
 $connection.Open()
 $command = $connection.CreateCommand()
 $command.CommandText = "IF DB_ID('arp_check') IS NULL CREATE DATABASE arp_check;"
@@ -70,34 +74,59 @@ IF OBJECT_ID('dbo.invoices') IS NULL BEGIN
 END
 "@
 [void]$command.ExecuteNonQuery()
-$command.CommandText = "IF SUSER_ID(@login) IS NULL EXEC('CREATE LOGIN ' + @login + ' WITH PASSWORD = ''' + @password + ''', CHECK_POLICY = OFF');"
+$command.CommandText = "IF SUSER_ID(@login) IS NULL EXEC('CREATE LOGIN ' + @login + ' WITH PASSWORD = ''' + @password + ''', CHECK_POLICY = OFF') ELSE EXEC('ALTER LOGIN ' + @login + ' WITH PASSWORD = ''' + @password + '''');"
 [void]$command.Parameters.AddWithValue('@login', $sqlSecrets.login)
 [void]$command.Parameters.AddWithValue('@password', $sqlSecrets.password)
 [void]$command.ExecuteNonQuery()
 $command.Parameters.Clear()
 $command.CommandText = "USE arp_check; IF USER_ID('arp_reader') IS NULL CREATE USER arp_reader FOR LOGIN arp_reader; ALTER ROLE db_datareader ADD MEMBER arp_reader;"
 [void]$command.ExecuteNonQuery()
-$command.CommandText = 'SELECT encrypt_option FROM sys.dm_exec_connections WHERE session_id = @@SPID;'
-"this connection encrypted: $($command.ExecuteScalar())"
+# The reader opens over TCP with the certificate validated; the administrator's connection reads how it is carried.
+$reader = [Data.SqlClient.SqlConnection]::new("Server=$Fqdn,1433;User ID=$($sqlSecrets.login);Password=$($sqlSecrets.password);Encrypt=true;TrustServerCertificate=false")
+$reader.Open()
+$command.CommandText = "SELECT c.net_transport + ', encrypted: ' + c.encrypt_option FROM sys.dm_exec_connections c JOIN sys.dm_exec_sessions s ON s.session_id = c.session_id WHERE s.login_name = 'arp_reader';"
+"the reader's connection, certificate validated: $($command.ExecuteScalar())"
+$reader.Close()
 $connection.Close()
 $sqlSecrets | ConvertTo-Json | Set-Content -Encoding ascii "$Work\sql-secrets.json"
 Set-DropFile "secrets/$Name-sql.json" "$Work\sql-secrets.json"
 Remove-Item "$Work\sql-secrets.json"
 
 Step 'drivers into the catalog'
-Assert-Cli (Invoke-Cli @('catalog', 'add', '--index', 'https://pypi.org/simple', 'python-tds==1.17.1', 'pyOpenSSL==26.4.0')) 'catalog add'
+# A catalog operation carries every dependency of the packages it adds (RF-024): pyOpenSSL brings these four.
+Assert-Cli (Invoke-Cli @('catalog', 'add', '--index', 'https://pypi.org/simple', 'python-tds==1.17.1', 'pyOpenSSL==26.4.0', 'cryptography==50.0.2', 'cffi==2.1.1', 'pycparser==3.12', 'typing-extensions==4.16.0')) 'catalog add'
 Assert-Cli (Invoke-Cli @('maintenance', 'off')) 'restart of the core'
 
 $origin = Get-DropJson 'secrets/arp-a.json'
+
+# In production a flow arrives only by promotion and runs only for an operator (DEC-27, the role matrix): the step is
+# checked in a development environment, where a developer writes the flow and runs it. On this test installation the
+# mode becomes mixed (DEC-134) and the agent of this server moves to the development environment.
+Step 'development environment, a developer, the agent in it'
+$mode = Invoke-Cli @('mode', 'set', 'mixed', '--admin', $origin.admin)
+"mode set mixed -> exit $($mode.Code) $($mode.Out) $($mode.Err)"
+$DevEnv = 'development'
 $admin = Open-ApiSession $origin.admin $origin.adminPassword
 "admin login -> $($admin.Status)"
-$types = Invoke-Api 'GET' 'step-types?environment=production&limit=200' $null $admin.Session
-"std.sql.sqlserver published: $([bool]($types.Body.items | Where-Object { $_.name -eq 'std.sql.sqlserver' }))"
+$dev = [ordered]@{ username = 'arp-w8-dev'; password = (New-TestPassword) }
+$user = Invoke-Api 'POST' 'users' @{ username = $dev.username; displayName = 'W-8 developer'; password = $dev.password } $admin.Session $admin.Csrf
+"create developer -> $($user.Status)"
+$grant = Invoke-Api 'POST' 'role-grants' @{ userId = $user.Body.id; role = 'developer'; environment = $DevEnv } $admin.Session $admin.Csrf
+"grant developer in $DevEnv -> $($grant.Status)"
+$developer = Open-ApiSession $dev.username $dev.password
+"developer login -> $($developer.Status), roles $($developer.Body.roles | ConvertTo-Json -Compress)"
+Assert-Cli (Invoke-Cli @('uninstall', 'agent')) 'uninstall agent'
+Remove-Item -Recurse -Force "$env:ProgramData\AutomatRpa\agent"
+$code = Invoke-Cli @('agent', 'enrollment-code', '--environment', $DevEnv)
+if ($code.Code -ne 0) { Assert-Cli $code 'enrollment code' }
+Assert-Cli (Invoke-Cli @('install', 'agent', '--binary', "$Root\agent\AutomatRpa.Agent.exe", '--slots', '2', '--python', 'C:\Program Files\Python312\python.exe')) 'install agent'
+Assert-Cli (Invoke-Cli @('agent', 'enroll', '--core', "https://$($Fqdn):7443", '--name', "agent-$Name-dev") @($code.Out)) 'agent enroll'
+$types = Invoke-Api 'GET' "step-types?environment=$DevEnv&limit=200" $null $developer.Session
+"GET step-types -> $($types.Status); std.sql.sqlserver published: $([bool]($types.Body.items | Where-Object { $_.name -eq 'std.sql.sqlserver' }))"
 
-Step 'secret, flow, authorization and allowed destination'
-$secret = Invoke-Api 'POST' 'secrets' @{ environment = 'production'; name = 'arp-check-sql'; type = 'username_password'; value = @{ username = $sqlSecrets.login; password = $sqlSecrets.password } } $admin.Session $admin.Csrf
+Step 'secret, flow, allowed destination'
+$secret = Invoke-Api 'POST' 'secrets' @{ environment = $DevEnv; name = 'arp-check-sql'; type = 'username_password'; value = @{ username = $sqlSecrets.login; password = $sqlSecrets.password } } $admin.Session $admin.Csrf
 "create secret -> $($secret.Status)"
-if ($secret.Status -eq 409) { $secret = [pscustomobject]@{ Body = ((Invoke-Api 'GET' 'secrets?environment=production' $null $admin.Session).Body.items | Where-Object name -eq 'arp-check-sql') } }
 $caPem = "-----BEGIN CERTIFICATE-----`n" + [Convert]::ToBase64String($ca.RawData, 'InsertLineBreaks').Replace("`r`n", "`n") + "`n-----END CERTIFICATE-----`n"
 $indented = ($caPem.TrimEnd("`n") -split "`n" | ForEach-Object { "        $_" }) -join "`n"
 $flowText = @"
@@ -119,30 +148,30 @@ outputs:
   rows: `${{ steps.query.outputs.rows }}
   row_count: `${{ steps.query.outputs.row_count }}
 "@
-$folders = Invoke-Api 'GET' 'folders?environment=production' $null $admin.Session
-$folderId = $folders.Body.items[0].id
-$flow = Invoke-Api 'POST' 'flows' @{ environment = 'production'; folderId = $folderId; content = $flowText; message = 'W-8' } $admin.Session $admin.Csrf
+$folders = Invoke-Api 'GET' "folders?environment=$DevEnv" $null $developer.Session
+$flow = Invoke-Api 'POST' 'flows' @{ environment = $DevEnv; folderId = $folders.Body.items[0].id; content = $flowText; message = 'W-8' } $developer.Session $developer.Csrf
 "create flow -> $($flow.Status) $(if ($flow.Status -ne 201) { $flow.Body | ConvertTo-Json -Depth 8 -Compress })"
-if ($flow.Status -eq 409) { $flow = [pscustomobject]@{ Body = ((Invoke-Api 'GET' 'flows?environment=production' $null $admin.Session).Body.items | Where-Object key -eq 'arp_sql_check') } }
 $flowId = $flow.Body.id
+$allow = Invoke-Api 'PUT' "network-allowlist?environment=$DevEnv" @{ items = @(@{ host = $Fqdn; port = 1433 }) } $admin.Session $admin.Csrf
+"allowlist -> $($allow.Status) $($allow.Body.digest)"
+# The agent receives the list over its channel; the slot rule is applied once it has it.
+$until = (Get-Date).AddMinutes(2)
+do { Start-Sleep -Seconds 5; $shown = Invoke-Cli @('slot', 'firewall', 'show') } while ($shown.Out -match ': 0 destination' -and (Get-Date) -lt $until)
+Assert-Cli (Invoke-Cli @('slot', 'firewall', 'apply')) 'slot firewall apply'
 
 function Start-CheckRun([string] $What) {
-    $run = Invoke-Api 'POST' 'runs' @{ flow = @{ id = $flowId } } $admin.Session $admin.Csrf
-    "$($What): trigger -> $($run.Status)"
+    $run = Invoke-Api 'POST' 'runs' @{ flow = @{ id = $flowId } } $developer.Session $developer.Csrf
+    "$($What): trigger -> $($run.Status) $(if ($run.Status -ge 300) { $run.Body | ConvertTo-Json -Compress })"
     $runId = $run.Body.id
     $until = (Get-Date).AddMinutes(10)
-    do { Start-Sleep -Seconds 5; $state = Invoke-Api 'GET' "runs/$runId" $null $admin.Session } while ($state.Body.state -in 'queued', 'running' -and (Get-Date) -lt $until)
+    do { Start-Sleep -Seconds 5; $state = Invoke-Api 'GET' "runs/$runId" $null $developer.Session } while ($state.Body.state -in 'queued', 'running' -and (Get-Date) -lt $until)
     "$($What): run $runId -> $($state.Body.state) $($state.Body.error | ConvertTo-Json -Compress)"
     "$($What): outputs $($state.Body.outputs | ConvertTo-Json -Depth 6 -Compress)"
-    $steps = Invoke-Api 'GET' "runs/$runId/step-runs" $null $admin.Session
+    $steps = Invoke-Api 'GET' "runs/$runId/step-runs" $null $developer.Session
     foreach ($s in $steps.Body.items) { "$($What): step $($s.stepId) $($s.state) $($s.error | ConvertTo-Json -Compress)" }
 }
 
 # Without the authorization the step gets no value and fails as a permanent error (CA-011.3).
-$allow = Invoke-Api 'PUT' 'network-allowlist?environment=production' @{ items = @(@{ host = $Fqdn; port = 1433 }) } $admin.Session $admin.Csrf
-"allowlist -> $($allow.Status) $($allow.Body.digest)"
-Assert-Cli (Invoke-Cli @('slot', 'firewall', 'apply')) 'slot firewall apply'
-Assert-Cli (Invoke-Cli @('slot', 'firewall', 'show')) 'slot firewall show'
 Start-CheckRun 'not authorized'
 $authorized = Invoke-Api 'PUT' "secrets/$($secret.Body.id)/flows" @{ flows = @($flowId) } $admin.Session $admin.Csrf
 "authorize the flow -> $($authorized.Status)"

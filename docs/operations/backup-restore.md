@@ -75,7 +75,8 @@ A restore runs only while the core is in maintenance mode (ADR-013, rule 7), and
 On **another server**, three steps remain after the restore:
 
 - **TLS certificate.** Set it once the restore is applied: `automatrpa tls set-certificate --tls-pfx <file>`, then
-  restart the core (`automatrpa maintenance off` again). Until then, the core does not start operating.
+  restart the core (`automatrpa maintenance off` again). Until then, the core does not start operating: only the
+  local administration channel answers, so that the certificate can be set (finding V-6 of the Windows validation).
 - **Promotion key.** Create a new one (`automatrpa promotion key create`). Then pin it again in each
   production that imports from this installation (ADR-010).
 - **Agents.** Enroll them again (DEC-94). They pin the old server's TLS key.
