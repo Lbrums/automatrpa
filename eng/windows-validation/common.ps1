@@ -88,16 +88,16 @@ function Open-ApiSession([string] $User, [string] $Password) {
 
 # The release files of $Version from the drop, checked against SHA256SUMS and unpacked under $Root\{core,agent,cli}.
 function Install-ReleaseFiles([string] $Version, [string] $Root) {
-    $drop = "$Work\drop-$Version"
-    New-Item -ItemType Directory -Force -Path $drop | Out-Null
-    Get-DropFile "$Version/SHA256SUMS" "$drop\SHA256SUMS"
-    foreach ($line in Get-Content "$drop\SHA256SUMS") {
+    $files = "$Work\drop-$Version"
+    New-Item -ItemType Directory -Force -Path $files | Out-Null
+    Get-DropFile "$Version/SHA256SUMS" "$files\SHA256SUMS"
+    foreach ($line in Get-Content "$files\SHA256SUMS") {
         $hash, $file = $line -split '  ', 2
         if ($file -notlike '*.zip') { continue }
-        Get-DropFile "$Version/$file" "$drop\$file"
-        if ((Get-FileHash -Algorithm SHA256 "$drop\$file").Hash.ToLowerInvariant() -ne $hash) { throw "$file does not match SHA256SUMS" }
+        Get-DropFile "$Version/$file" "$files\$file"
+        if ((Get-FileHash -Algorithm SHA256 "$files\$file").Hash.ToLowerInvariant() -ne $hash) { throw "$file does not match SHA256SUMS" }
         $part = ($file -split '-')[1]
-        Expand-Archive -Force -Path "$drop\$file" -DestinationPath "$Root\$part"
+        Expand-Archive -Force -Path "$files\$file" -DestinationPath "$Root\$part"
         "$file ok -> $Root\$part"
     }
 }

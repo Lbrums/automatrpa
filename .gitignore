@@ -60,6 +60,8 @@ desktop.ini
 *.pfx
 *.p12
 *.pem
+# The public half of the release key is published on purpose (RNF-012, DEC-153).
+!eng/release-signing-key.pub.pem
 *.key
 *.crt
 *.db
