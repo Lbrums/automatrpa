@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -114,7 +115,10 @@ public sealed class CoreCertificateStore(string dataDirectory) : ICoreCertificat
         }
         catch (CryptographicException e)
         {
-            throw new ArgumentException("the TLS certificate is not a PKCS#12 file that opens with this password", nameof(data), e);
+            // The system's reason goes with it: on Windows the key is also imported into the service account's key
+            // store, which can fail for other reasons than the password (finding V-3).
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"the TLS certificate is not a PKCS#12 file that opens with this password ({e.Message.TrimEnd('.', ' ', '\r', '\n')}, 0x{e.HResult:x8})"),
+                nameof(data), e);
         }
 
         string? problem = !certificate.HasPrivateKey ? "the TLS certificate file has no private key"

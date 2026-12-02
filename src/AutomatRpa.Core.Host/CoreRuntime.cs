@@ -247,6 +247,13 @@ public sealed class CoreRuntime : IAsyncDisposable
                 await runtime.StartApiAsync().ConfigureAwait(false);
                 options.Log.WriteLine("maintenance mode: only the local administration channel answers, the API answers 503 and nothing is dispatched");
             }
+            else if (!runtime.HasCertificate())
+            {
+                // A backup restored on another server has no TLS certificate: the certificate belongs to the server (DEC-94).
+                // The core then waits for one on the local administration channel instead of stopping, so that
+                // 'automatrpa tls set-certificate' can reach it (Windows validation, finding V-6).
+                options.Log.WriteLine("the core has no TLS certificate: only the local administration channel answers (set one with 'automatrpa tls set-certificate', then restart the core with 'automatrpa maintenance off')");
+            }
             else
             {
                 await runtime.StartOperationAsync().ConfigureAwait(false);
@@ -259,6 +266,12 @@ public sealed class CoreRuntime : IAsyncDisposable
             await runtime.DisposeAsync().ConfigureAwait(false);
             throw;
         }
+    }
+
+    private bool HasCertificate()
+    {
+        using var certificate = certificates.Load();
+        return certificate is not null;
     }
 
     private SqliteConnection Open()

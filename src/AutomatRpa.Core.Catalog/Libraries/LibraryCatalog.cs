@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using AutomatRpa.Abstractions.Audit;
+using AutomatRpa.Abstractions.Catalog;
 using AutomatRpa.Core.Persistence;
 using Microsoft.Data.Sqlite;
 
@@ -134,6 +135,14 @@ public sealed class LibraryCatalog(SqliteConnection connection, string dataDirec
             if (pythons.Count == 0)
             {
                 pythons.Add(DefaultPythonVersion);
+            }
+
+            // A wheel the agents' interpreters cannot import would only fail later, inside the step (finding V-7).
+            var unfit = read.Where(p => p.Kind == "library" && !kept.Contains(p.Id)).SelectMany(p => pythons.Where(v => !WheelTags.Fits(p.FileName, v))
+                .Select(v => $"{p.FileName} (CPython {v} on Windows x64)")).ToList();
+            if (unfit.Count > 0)
+            {
+                throw new CatalogRefusedException("the operation has wheels the agents' interpreters cannot import: take the build for each cataloged CPython on Windows x64, or a pure wheel", unfit);
             }
 
             var libraries = catalog.Where(e => e.Kind == "library").Select(e => (e.Id, e.Name, e.Version, New: false))
@@ -464,7 +473,7 @@ public sealed class LibraryCatalog(SqliteConnection connection, string dataDirec
     }
 
     private sealed record ReadPackage(string Id, string Kind, string Name, string Version, string Normalized, string Sha256, string? License,
-        string SourceKind, string? Source, string Path, IReadOnlyList<Requirement> Requires);
+        string SourceKind, string? Source, string Path, IReadOnlyList<Requirement> Requires, string FileName);
 
     private ReadPackage Read(CatalogPackage package)
     {
@@ -554,7 +563,7 @@ public sealed class LibraryCatalog(SqliteConnection connection, string dataDirec
 
         var normalized = PythonVersion.TryParse(version)?.Normalized() ?? version;
         return new ReadPackage(Guid.CreateVersion7(clock.GetUtcNow()).ToString(), package.Kind, name, version, normalized, sha, license.Trim(),
-            package.SourceKind, package.Source, package.Path, requires);
+            package.SourceKind, package.Source, package.Path, requires, package.FileName);
     }
 
     private static string Normalize(string kind, string name) => kind == "library" ? Requirement.Normalize(name) : name.ToLowerInvariant();

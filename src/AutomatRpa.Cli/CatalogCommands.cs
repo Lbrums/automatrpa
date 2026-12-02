@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AutomatRpa.Abstractions.Catalog;
 using AutomatRpa.Protocol.Admin.V1;
 using Google.Protobuf;
 using Grpc.Core;
@@ -182,6 +183,15 @@ public static class CatalogCommands
             using var web = http is null ? new HttpClient() : new HttpClient(http, disposeHandler: false);
             web.Timeout = TimeSpan.FromMinutes(10);
             var packages = new List<(CatalogPackageHeader, string)>();
+            // The wheel each agent interpreter can import: the cataloged CPython versions, or 3.12 while there is none
+            // (DEC-128); the core refuses any other (finding V-7).
+            var listed = await client.ListCatalogAsync(new ListCatalogRequest(), new CallOptions(deadline: DateTime.UtcNow.AddSeconds(30))).ConfigureAwait(false);
+            var pythons = listed.Entries.Where(e => e.Kind == "python").Select(e => e.Version).Distinct(StringComparer.Ordinal).ToList();
+            if (pythons.Count == 0)
+            {
+                pythons.Add("3.12");
+            }
+
             foreach (var item in wanted)
             {
                 var parts = item.Split("==", 2);
@@ -191,10 +201,10 @@ public static class CatalogCommands
                     return Program.Usage;
                 }
 
-                var (file, url, sha) = await FindWheel(web, root, parts[0], parts[1]).ConfigureAwait(false) ?? (null!, null!, null!);
+                var (file, url, sha) = await FindWheel(web, root, parts[0], parts[1], pythons).ConfigureAwait(false) ?? (null!, null!, null!);
                 if (file is null)
                 {
-                    error.WriteLine($"the index has no wheel of {parts[0]} {parts[1]} for Windows x64 or any platform, with a sha256 hash");
+                    error.WriteLine($"the index has no wheel of {parts[0]} {parts[1]} for CPython {string.Join(", ", pythons)} on Windows x64, or pure, with a sha256 hash");
                     return AdminCommands.Failed;
                 }
 
@@ -226,7 +236,7 @@ public static class CatalogCommands
         }
     }
 
-    private static async Task<(string File, Uri Url, string Sha256)?> FindWheel(HttpClient web, Uri root, string name, string version)
+    private static async Task<(string File, Uri Url, string Sha256)?> FindWheel(HttpClient web, Uri root, string name, string version, IReadOnlyList<string> pythons)
     {
         var project = new Uri(root, System.Text.RegularExpressions.Regex.Replace(name, "[-_.]+", "-").ToLowerInvariant() + "/");
         using var request = new HttpRequestMessage(HttpMethod.Get, project);
@@ -263,15 +273,13 @@ public static class CatalogCommands
                 continue;
             }
 
-            var platform = tags[^1];
-            var rank = platform == "any" ? 1 : platform.Split('.').Contains("win_amd64", StringComparer.Ordinal) ? 0 : -1;
-            if (rank >= 0)
+            if (pythons.All(p => WheelTags.Fits(filename, p)))
             {
-                candidates.Add((filename, new Uri(project, url), sha.ToLowerInvariant(), rank));
+                candidates.Add((filename, new Uri(project, url), sha.ToLowerInvariant(), WheelTags.Preference(filename)));
             }
         }
 
-        var best = candidates.OrderBy(c => c.Rank).FirstOrDefault();
+        var best = candidates.OrderByDescending(c => c.Rank).ThenBy(c => c.File, StringComparer.Ordinal).FirstOrDefault();
         return best.File is null ? null : (best.File, best.Url, best.Sha256);
     }
 

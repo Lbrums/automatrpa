@@ -216,6 +216,27 @@ public sealed class BackupRestoreTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task CA_018_4_a_restore_applied_by_a_normal_start_on_another_server_waits_for_its_tls_certificate()
+    {
+        await Installation();
+        var installationId = core!.Setup.Current()!.Id;
+        Assert.Equal(Cli.Ok, Run(null, "backup", "create", "--out", BackupFile).Code);
+        await Start(DataB, maintenance: true);
+        var restored = Restore();
+        Assert.True(restored.Code == Cli.Ok, restored.Err);
+
+        // 'automatrpa maintenance off' starts the core normally: it applies the restore and, with no certificate of
+        // this server yet, keeps the local administration channel open instead of stopping (finding V-6).
+        await Start(DataB);
+        Assert.Equal(installationId, core!.Setup.Current()!.Id);
+        Assert.False(core!.Operating);
+        var tls = Run(null, "tls", "set-certificate", "--tls-self-signed", "localhost");
+        Assert.True(tls.Code == Cli.Ok, tls.Err);
+        await Start(DataB);
+        Assert.True(core!.Operating);
+    }
+
+    [Fact]
     public async Task CA_018_4_a_wrong_passphrase_or_another_recovery_key_restores_nothing()
     {
         await Installation();

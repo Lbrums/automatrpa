@@ -4,11 +4,13 @@ the DER that openssl verifies, and a P-256 JWK becomes the PEM public key. Run: 
 from __future__ import annotations
 
 import base64
+import io
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,6 +21,25 @@ def _der_integer(data: bytes, at: int) -> tuple[int, int]:
     assert data[at] == 0x02
     length = data[at + 1]
     return int.from_bytes(data[at + 2:at + 2 + length], "big"), at + 2 + length
+
+
+class Refusals(unittest.TestCase):
+    """A refused token exchange or Key Vault call names its error code, so a workflow log says why (DEC-153)."""
+
+    @staticmethod
+    def _refusal(body: bytes) -> "urllib.error.HTTPError":
+        return urllib.error.HTTPError("https://login.example/token", 401, "Unauthorized", None, io.BytesIO(body))  # type: ignore[arg-type]
+
+    def test_entra_code_and_first_line_of_the_description(self) -> None:
+        refused = self._refusal(b'{"error": "invalid_client", "error_description": "AADSTS700213: No matching federated identity record.\\r\\nTrace ID: x"}')
+        self.assertEqual(azure_oidc._reason(refused), "invalid_client: AADSTS700213: No matching federated identity record.")
+
+    def test_azure_error_object(self) -> None:
+        refused = self._refusal(b'{"error": {"code": "Forbidden", "message": "no keys/get permission"}}')
+        self.assertEqual(azure_oidc._reason(refused), "Forbidden: no keys/get permission")
+
+    def test_body_that_is_not_json(self) -> None:
+        self.assertEqual(azure_oidc._reason(self._refusal(b"<html>")), "no JSON error body")
 
 
 class SignatureFormats(unittest.TestCase):
