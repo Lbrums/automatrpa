@@ -49,7 +49,7 @@ public sealed class CoreCertificateStore(string dataDirectory) : ICoreCertificat
         var pkcs12 = OperatingSystem.IsWindows() ? UserProtectedData.Unprotect(stored, Purpose) : stored;
         try
         {
-            return X509CertificateLoader.LoadPkcs12(pkcs12, null);
+            return X509CertificateLoader.LoadPkcs12(pkcs12, null, OperatingSystem.IsWindows() ? X509KeyStorageFlags.UserKeySet : X509KeyStorageFlags.DefaultKeySet);
         }
         finally
         {
@@ -110,8 +110,11 @@ public sealed class CoreCertificateStore(string dataDirectory) : ICoreCertificat
         X509Certificate2 certificate;
         try
         {
+            // On Windows the key goes into the user key set of the account that runs the core, whatever the file says:
+            // a PFX exported from the machine store (Export-PfxCertificate) asks for the machine key set, which the
+            // core's virtual service account may not write (NTE_PERM, finding V-3).
             certificate = X509CertificateLoader.LoadPkcs12(data, string.IsNullOrEmpty(password) ? null : password,
-                X509KeyStorageFlags.Exportable | (OperatingSystem.IsWindows() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet));
+                X509KeyStorageFlags.Exportable | (OperatingSystem.IsWindows() ? X509KeyStorageFlags.UserKeySet : X509KeyStorageFlags.EphemeralKeySet));
         }
         catch (CryptographicException e)
         {

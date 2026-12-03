@@ -161,4 +161,45 @@ public sealed class WindowsVaultProtectorTests : IDisposable
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
         }
     }
+
+    [Fact]
+    public void RNF_002_a_pfx_exported_from_the_machine_store_is_read_into_the_user_key_set_of_the_cores_account()
+    {
+        // Finding V-3 of the Windows validation: Export-PfxCertificate marks the key of a machine-store certificate
+        // for the machine key set, which the core's virtual service account may not write (NTE_PERM).
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("the machine key set is a Windows key store");
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var name = "AutomatRpa-test-tls-" + Guid.NewGuid().ToString("N");
+        using var machineKey = CngKey.Create(CngAlgorithm.ECDsaP256, name, new CngKeyCreationParameters
+        {
+            KeyCreationOptions = CngKeyCreationOptions.MachineKey,
+            ExportPolicy = CngExportPolicies.AllowExport | CngExportPolicies.AllowPlaintextExport,
+        });
+        try
+        {
+            using var signer = new ECDsaCng(machineKey);
+            var request = new CertificateRequest("CN=core.fake.example", signer, HashAlgorithmName.SHA256);
+            using var certificate = request.CreateSelfSigned(now.AddMinutes(-5), now.AddDays(30));
+            var pfx = certificate.Export(X509ContentType.Pkcs12, "fake pfx password");
+
+            using var loaded = CoreCertificateStore.FromPkcs12(pfx, "fake pfx password", now);
+
+            using var key = Assert.IsType<ECDsaCng>(loaded.GetECDsaPrivateKey());
+            Assert.False(key.Key.IsMachineKey);
+            var store = new CoreCertificateStore(directory);
+            store.Save(loaded);
+            using var stored = store.Load();
+            using var storedKey = Assert.IsType<ECDsaCng>(stored!.GetECDsaPrivateKey());
+            Assert.False(storedKey.Key.IsMachineKey);
+        }
+        finally
+        {
+            machineKey.Delete();
+        }
+    }
 }

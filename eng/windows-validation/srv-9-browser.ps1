@@ -5,8 +5,8 @@
 # wheels for CPython 3.12 on Windows x64; a step type written with the SDK is published with `python -m automatrpa
 # publish`, which carries the SDK (DEC-160); a run opens a page in the cataloged browser under a slot account, and a
 # run whose step fails keeps the screenshot as evidence. Nothing reaches the network from the step: the page is set
-# from text. Run after srv-8 on arp-a (mixed mode, the agent enrolled in development). Set $Version before this
-# script.
+# from text. Run after srv-8 on arp-a or arp-b (mixed mode, the agent enrolled in development; both hold the
+# installation of arp-a). Set $Version before this script.
 $Name = $env:COMPUTERNAME.ToLowerInvariant()
 $Fqdn = "$Name.arp.test"
 $Root = "C:\Program Files\AutomatRPA\$Version"
@@ -65,7 +65,7 @@ $wheels = @(Get-ChildItem "$Work\w9wheels\*.whl" | Where-Object { -not (Test-Cat
 if ($wheels) { Assert-Cli (Invoke-Cli (@('catalog', 'add') + $wheels)) 'catalog add (Playwright for CPython 3.12)' }
 
 Step 'a step type written with the SDK, published with python -m automatrpa publish'
-$origin = Get-DropJson "secrets/$Name.json"
+$origin = Get-DropJson 'secrets/arp-a.json'
 $admin = Open-ApiSession $origin.admin $origin.adminPassword
 $dev = [ordered]@{ username = "arp-w9-dev-$Tag"; password = (New-TestPassword) }
 $user = Invoke-Api 'POST' 'users' @{ username = $dev.username; displayName = 'W-9 developer'; password = $dev.password } $admin.Session $admin.Csrf
