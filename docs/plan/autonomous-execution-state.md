@@ -19,7 +19,11 @@ Last update: 03/12/2026.
 - Tags: `v0.4.0` (`95c6793`), `v0.5.0` (`211d5f7`) and `v1.0.0` (`36f3e6a`, the merge of #168) created on
   03/12/2026 by the `tag` workflow with the maintainer's secret `ARP_TAG_TOKEN` (the job's own token is refused a
   ref to commits with workflow files; this session may not create refs or releases).
-- Left to the maintainer: run `release.yml` from main with `version` 1.0.0 and `publish` on; delete
+- Release 1.0.0 published on 03/12/2026, on the maintainer's instruction, by `release.yml` run 47206965485 from
+  main (`36f3e6a`) with `publish`: the three win-x64 ZIPs, the SBOM, `SHA256SUMS` and `SHA256SUMS.sig`, verified
+  again here with `eng/release.py verify` against `eng/release-signing-key.pub.pem`. The repository is still
+  private; making it public is the maintainer's act.
+- Left to the maintainer: delete
   `rg-automatrpa-test` (no delete tool here, and the workaround through a deployment script was refused; the VMs
   are deallocated); listening with NVDA and the real contrast themes.
 
