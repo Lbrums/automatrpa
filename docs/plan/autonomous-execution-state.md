@@ -16,12 +16,16 @@ Last update: 03/12/2026.
   the logs screen; the screen reader pass in Chromium's accessibility tree (`web/e2e/screen-reader.spec.ts`,
   finding A-6 fixed); `release.yml` gains `publish`, which creates the GitHub release on an existing tag;
   notes in `docs/releases/1.0.0.md`.
-- Blocked here, left to the maintainer: the tags (the `tag` workflow's token is refused a tag on commits with
-  workflow files; this session may not create refs or releases), so: push `v0.4.0` (`95c6793`), `v0.5.0`
-  (`211d5f7`) and `v1.0.0` (the merge commit of that PR) from a clone, then run `release.yml` from main with
-  `version` 1.0.0 and `publish` on. Deleting `rg-automatrpa-test`: no delete tool here, and the workaround
-  through a deployment script was refused; the VMs are deallocated. Listening with NVDA and the real contrast
-  themes stay with a person.
+- Tags: `v0.4.0` (`95c6793`), `v0.5.0` (`211d5f7`) and `v1.0.0` (`36f3e6a`, the merge of #168) created on
+  03/12/2026 by the `tag` workflow with the maintainer's secret `ARP_TAG_TOKEN` (the job's own token is refused a
+  ref to commits with workflow files; this session may not create refs or releases).
+- Release 1.0.0 published on 03/12/2026, on the maintainer's instruction, by `release.yml` run 47206965485 from
+  main (`36f3e6a`) with `publish`: the three win-x64 ZIPs, the SBOM, `SHA256SUMS` and `SHA256SUMS.sig`, verified
+  again here with `eng/release.py verify` against `eng/release-signing-key.pub.pem`. The repository is still
+  private; making it public is the maintainer's act.
+- Left to the maintainer: delete
+  `rg-automatrpa-test` (no delete tool here, and the workaround through a deployment script was refused; the VMs
+  are deallocated); listening with NVDA and the real contrast themes.
 
 ## Current state (03/12/2026, earlier): M8 delivered, the v1 candidate
 

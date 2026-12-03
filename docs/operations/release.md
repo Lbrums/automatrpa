@@ -68,9 +68,11 @@ private key never exists outside the vault: not in the repository, not in a GitH
 By default the workflow publishes nothing and uploads no artifact. Publishing a version is the maintainers' act
 (DEC-152, DEC-161), in two steps:
 
-1. Push an annotated tag `v<version>` at the commit of `main` to release, from a maintainer's clone
-   (`git tag -a v1.0.0 <commit> -m "AutomatRPA 1.0.0"`, then `git push origin v1.0.0`). The `tag` workflow
-   cannot do it: GitHub refuses its token a ref to commits that carry workflow files.
+1. Create the annotated tag `v<version>` at the commit of `main` to release: run the `tag` workflow with the tag,
+   the full commit and a one-line message, or push it from a maintainer's clone. The workflow creates it through
+   the REST API with the repository secret `ARP_TAG_TOKEN` (a fine-grained token for this repository only, with
+   Contents and Workflows read and write), because GitHub refuses the job's own token a ref to commits that
+   carry workflow files.
 2. Run `release.yml` from `main`, at that commit, with the version and `publish` on. It builds, signs and
    verifies as above, then creates the GitHub release on the tag with the notes `docs/releases/<version>.md`
    and attaches the verified files. It refuses when the tag is missing or points to another commit.
