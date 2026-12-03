@@ -41,11 +41,15 @@ public sealed class CatalogEnvironments(string root, IStepTypeSource source)
     private const string Complete = ".complete";
     private readonly ConcurrentDictionary<string, SemaphoreSlim> gates = new(StringComparer.Ordinal);
 
-    /// <summary>The script that starts a Python step in its environment: the libraries go after the standard
-    /// library on <c>sys.path</c>, so none of them shadows it, and the entry file runs as <c>__main__</c>. The
-    /// interpreter runs with <c>-I -S</c>: no environment variable, no user or system site packages.</summary>
+    /// <summary>The script that starts a Python step in its environment: the entry file's folder, then the
+    /// libraries, go after the standard library on <c>sys.path</c>, so none of them shadows it, and the entry file
+    /// runs as <c>__main__</c>. The entry's folder is there as it is for <c>python main.py</c> on the developer's
+    /// workstation, so a step imports its own modules and the SDK it carries (DEC-160). The interpreter runs with
+    /// <c>-I</c>, and with <c>-S</c> when the version has catalog files: no environment variable, no user or system
+    /// site packages.</summary>
     public const string BootstrapScript = """
-        # AutomatRPA step bootstrap (RF-024, CA-024.3). Written by the agent; do not edit.
+        # AutomatRPA step bootstrap (RF-024, CA-024.3, DEC-160). Written by the agent; do not edit.
+        import os
         import runpy
         import sys
 
@@ -53,6 +57,7 @@ public sealed class CatalogEnvironments(string root, IStepTypeSource source)
         def _main() -> None:
             site, entry = sys.argv[1], sys.argv[2]
             sys.argv = [entry, *sys.argv[3:]]
+            sys.path.append(os.path.dirname(os.path.abspath(entry)))
             if site:
                 sys.path.append(site)
             runpy.run_path(entry, run_name="__main__")

@@ -245,8 +245,10 @@ public sealed partial class ProductEndToEndTests : IAsyncDisposable
             Assert.Equal(("succeeded", """{"total":"13.50"}"""), (store.Result()!.Value.Status, store.Result()!.Value.OutputsJson));
         }
 
-        // The agent ran the files it fetched: one folder per content hash, complete, with the manifest.
-        var cached = Directory.GetDirectories(Path.Combine(AgentState, "step-types"));
+        // The agent ran the files it fetched: one folder per content hash, complete, with the manifest. Next to them, the
+        // catalog folder holds the bootstrap every Python step starts with (DEC-160).
+        Assert.True(File.Exists(Path.Combine(AgentState, "step-types", "catalog", "bootstrap.py")));
+        var cached = Directory.GetDirectories(Path.Combine(AgentState, "step-types")).Where(d => Path.GetFileName(d) != "catalog").ToArray();
         Assert.Equal(2, cached.Length);
         Assert.All(cached, folder =>
         {

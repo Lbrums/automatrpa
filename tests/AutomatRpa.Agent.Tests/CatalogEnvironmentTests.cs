@@ -189,6 +189,58 @@ public sealed class CatalogEnvironmentTests : IDisposable
         Assert.EndsWith("main.py", program.Arguments[4], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DEC_160_a_python_step_imports_its_own_modules_and_never_shadows_the_standard_library(bool withCatalog)
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var manifest = """{"entry_point":{"path":"main.py"},"runtime":{"language":"python"}}""";
+        var main = "import json\nimport helper\nprint(helper.VALUE, json.dumps([1]))\n"u8.ToArray();
+        var others = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            ["helper.py"] = "VALUE = 'own module'\n"u8.ToArray(),
+            // A step's file named as a standard module must not replace it.
+            ["json.py"] = "raise RuntimeError('the standard library was shadowed')\n"u8.ToArray(),
+        };
+        var files = new[] { ("main.py", main) }.Concat(others.Select(o => (o.Key, o.Value)))
+            .Select(f => new StepTypeFile(f.Item1, Convert.ToHexStringLower(SHA256.HashData(f.Item2)), f.Item2.Length)).ToArray();
+        var version = new StepTypeRef { Name = "fake.step", Version = "1.0.0", ContentHash = StepTypeContent.Hash(manifest, files) };
+        var wheels = withCatalog ? new[] { File("library", "fake-a", Zip(("fake_a/__init__.py", "A = 1\n"))) } : [];
+        var source = new Source(wheels) { Manifest = manifest, Main = main, Others = others };
+        var python = new[] { "python3", "python" }.Select(TryFind).First(p => p is not null)!;
+        var cache = new StepTypeCache(Path.Combine(root, "step-types"), source, python);
+
+        await cache.EnsureAsync(version, cancellation);
+        var program = cache.Resolve(new Dispatch { StepType = version });
+        var start = new System.Diagnostics.ProcessStartInfo(program.FileName) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root };
+        foreach (var argument in program.Arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = await process.StandardOutput.ReadToEndAsync(cancellation);
+        var error = await process.StandardError.ReadToEndAsync(cancellation);
+        await process.WaitForExitAsync(cancellation);
+
+        Assert.True(process.ExitCode == 0, error);
+        Assert.Equal("own module [1]", output.Trim());
+        Assert.Equal(withCatalog ? ["-I", "-S"] : ["-I"], program.Arguments.TakeWhile(a => a.StartsWith('-')));
+    }
+
+    private static string? TryFind(string name)
+    {
+        try
+        {
+            return PythonFixture.Find(name);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The core's side: a list and its bytes, optionally changed on the way.</summary>
     private sealed class Source(params (CatalogFileEntry Entry, byte[] Bytes)[] files) : IStepTypeSource
     {
@@ -206,17 +258,24 @@ public sealed class CatalogEnvironmentTests : IDisposable
 
         public byte[] Main { get; init; } = [];
 
+        public IReadOnlyDictionary<string, byte[]> Others { get; init; } = new Dictionary<string, byte[]>();
+
         public Task<StepTypeFiles> ListAsync(StepTypeRef stepType, CancellationToken cancellation)
         {
             var listing = new StepTypeFiles { StepType = stepType, ManifestJson = Manifest };
-            listing.Files.Add(new FileEntry { Path = "main.py", Sha256 = Convert.ToHexStringLower(SHA256.HashData(Main)), SizeBytes = Main.Length });
+            foreach (var (path, bytes) in Others.Prepend(new("main.py", Main)))
+            {
+                listing.Files.Add(new FileEntry { Path = path, Sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), SizeBytes = bytes.Length });
+            }
+
             return Task.FromResult(listing);
         }
 
         public async Task<string> CopyAsync(StepTypeRef stepType, string path, Stream destination, CancellationToken cancellation)
         {
-            await destination.WriteAsync(Main, cancellation);
-            return Convert.ToHexStringLower(SHA256.HashData(Main));
+            var bytes = path == "main.py" ? Main : Others[path];
+            await destination.WriteAsync(bytes, cancellation);
+            return Convert.ToHexStringLower(SHA256.HashData(bytes));
         }
 
         public Task<IReadOnlyList<CatalogFileEntry>> LibrariesAsync(StepTypeRef stepType, CancellationToken cancellation) =>

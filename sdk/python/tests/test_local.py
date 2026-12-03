@@ -120,8 +120,12 @@ def test_the_sdk_opens_no_connection_of_its_own() -> None:
 def fake_cli(tmp_path: Path, code: int) -> str:
     script = tmp_path / "fake_cli.py"
     script.write_text(
-        "import json, sys\n"
+        "import json, os, sys\n"
         f"open({str(tmp_path / 'args.json')!r}, 'w').write(json.dumps(sys.argv[1:]))\n"
+        "if sys.argv[1:3] == ['step-type', 'publish']:\n"
+        "    files = sorted(os.path.relpath(os.path.join(d, f), sys.argv[3]).replace(os.sep, '/')"
+        " for d, _, fs in os.walk(sys.argv[3]) for f in fs)\n"
+        f"    open({str(tmp_path / 'published.json')!r}, 'w').write(json.dumps(files))\n"
         f"sys.exit({code})\n",
         encoding="utf-8",
     )
@@ -144,13 +148,25 @@ def test_validate_and_publish_go_through_the_product_cli(tmp_path: Path) -> None
         "a.flow.yaml",
     ]
     assert local.publish(EXAMPLE, "development", None, fake) == 0
-    assert json.loads((tmp_path / "args.json").read_text(encoding="utf-8")) == [
-        "step-type",
-        "publish",
-        str(EXAMPLE),
-        "--environment",
-        "development",
-    ]
+    arguments = json.loads((tmp_path / "args.json").read_text(encoding="utf-8"))
+    assert arguments[:2] == ["step-type", "publish"]
+    assert arguments[3:] == ["--environment", "development"]
+    # DEC-160: the folder goes with the SDK next to the step's files, from a copy that is gone afterwards.
+    assert Path(arguments[2]).name == EXAMPLE.name
+    assert not Path(arguments[2]).exists()
+    published = json.loads((tmp_path / "published.json").read_text(encoding="utf-8"))
+    assert {"manifest.json", "main.py", "automatrpa/__init__.py", "automatrpa/step.py"} <= set(published)
+    assert not [name for name in published if "__pycache__" in name or name.endswith(".pyc")]
+    assert not (EXAMPLE / "automatrpa").exists()
+
+
+def test_publish_keeps_an_sdk_the_step_carries_itself(tmp_path: Path) -> None:
+    folder = local.new(tmp_path / "own", "acme.own")
+    (folder / "automatrpa").mkdir()
+    (folder / "automatrpa" / "__init__.py").write_text("# a pinned copy\n", encoding="utf-8")
+    assert local.publish(folder, None, None, fake_cli(tmp_path, 0)) == 0
+    published = json.loads((tmp_path / "published.json").read_text(encoding="utf-8"))
+    assert [name for name in published if name.startswith("automatrpa/")] == ["automatrpa/__init__.py"]
 
 
 def test_publish_with_a_dependency_outside_the_catalog_is_refused_locally(tmp_path: Path) -> None:
