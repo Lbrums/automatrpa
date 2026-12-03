@@ -4541,6 +4541,18 @@ components:
             properties:
               reason: { type: string, enum: [obsolete, wrong_agent, wrong_state] }
               receivedAt: { type: string, format: date-time }
+        error:
+          description: >-
+            DEC-161: the error recorded for the attempt, already masked (CA-003.6); untrusted text, shown as text
+            (T-09). Only in `GET /attempts/{attemptId}`, and null without `data.view` on the run, once its data is
+            erased, or when the attempt recorded no error.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [category, message]
+              properties:
+                category: { type: string }
+                message: { type: string }
         version: { type: integer }
 
     Artifact:

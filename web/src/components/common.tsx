@@ -7,7 +7,15 @@ import { useFormatDateTime, useT } from '../i18n/I18n';
 
 export function DateTime({ value }: { value: string | null | undefined }) {
   const formatDateTime = useFormatDateTime();
-  if (!value) return <span aria-hidden="true">—</span>;
+  const t = useT();
+  // A missing time is a dash on screen and "não informado" to a screen reader, never an empty value (RNF-013).
+  if (!value)
+    return (
+      <span>
+        <span aria-hidden="true">—</span>
+        <span className="visually-hidden">{t('common.notInformed')}</span>
+      </span>
+    );
   return <time dateTime={value}>{formatDateTime(value)}</time>;
 }
 

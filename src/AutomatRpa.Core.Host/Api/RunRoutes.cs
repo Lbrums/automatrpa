@@ -502,7 +502,27 @@ public static partial class RunRoutes
                 }
 
                 var attempt = queries.StepRuns(place.RunId).SelectMany(s => s.Attempts).Single(a => a.Id == attemptId);
-                return Json(AttemptJson(attempt, AgentDirectory.Of(connection, [attempt.AgentId])));
+                var json = AttemptJson(attempt, AgentDirectory.Of(connection, [attempt.AgentId]));
+                // DEC-161: the error of the attempt, already masked (CA-003.6), to whoever may read the run's data
+                // (data.view, as its logs); null without that permission, once the data is erased, or without an error.
+                json["error"] = Visible(caller, place.EnvironmentId, place.FolderId, Identity.Permissions.DataView, place.FlowId) && !place.DataPurged
+                    && ReadError(place) is { } error
+                    ? new JsonObject { ["category"] = error.Category, ["message"] = error.Message }
+                    : null;
+                return Json(json);
+            }
+        }
+
+        private AttemptError? ReadError(AttemptPlace place)
+        {
+            try
+            {
+                using var store = RunStore.Open(data.RunDirectory(place.StorePath));
+                return store.Error(place.AttemptId);
+            }
+            catch (FileNotFoundException)
+            {
+                return null;
             }
         }
 

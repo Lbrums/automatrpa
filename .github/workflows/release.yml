@@ -1,21 +1,28 @@
-# Release candidate artifacts (RNF-012, DEC-150, DEC-153), run by hand. It builds the web UI and the hosts
-# twice and checks that both builds are the same, writes the SBOM, signs SHA256SUMS with the release key and
-# verifies the signature and every file. It publishes nothing and keeps nothing: no GitHub release, no artifact
-# and no public download until the formal conditions are met (R-11); the files a person keeps are built the same
-# way with eng/release.py. The release key is an EC P-256 key in Azure Key Vault that cannot be exported (DEC-153):
-# the job signs through the vault with the repository's managed identity, by OpenID Connect, and no secret is
-# stored in GitHub. It then verifies with the committed public key eng/release-signing-key.pub.pem.
+# Release artifacts (RNF-012, DEC-150, DEC-153, DEC-161), run by hand from main. It builds the web UI and the
+# hosts twice and checks that both builds are the same, writes the SBOM, signs SHA256SUMS with the release key and
+# verifies the signature and every file. By default it publishes nothing and keeps nothing. With `publish` (a
+# maintainer's act, DEC-161) it creates the GitHub release of the version on the tag v<version>, which a maintainer
+# pushed before at the same commit of main, and attaches the verified files. A GITHUB_TOKEN cannot push that tag:
+# GitHub refuses it a ref to commits that carry workflow files. The release key is an EC P-256 key in Azure Key
+# Vault that cannot be exported (DEC-153): the job signs through the vault with the repository's managed identity,
+# by OpenID Connect, which trusts only main, and no secret is stored in GitHub. It then verifies with the
+# committed public key eng/release-signing-key.pub.pem.
 name: release
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version of the release candidate (x.y.z)"
+        description: "Version of the release (x.y.z)"
         required: true
+      publish:
+        description: "Create the GitHub release on the existing tag v<version> (maintainers only, DEC-161)"
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  # write only for the publish step; the build and signing steps write nothing to the repository.
+  contents: write
   id-token: write
 
 env:
@@ -59,3 +66,19 @@ jobs:
           python3 eng/release.py sign-key-vault --dir "$RUNNER_TEMP/release" --vault "$ARP_RELEASE_VAULT" \
             --key "$ARP_RELEASE_KEY" --tenant "$ARP_AZURE_TENANT" --client-id "$ARP_AZURE_CLIENT_ID"
           python3 eng/release.py verify --dir "$RUNNER_TEMP/release" --public-key eng/release-signing-key.pub.pem
+      - name: Publish the GitHub release
+        if: ${{ inputs.publish }}
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main || { echo "publish runs from main only"; exit 1; }
+          tag="v$VERSION"
+          at=$(git ls-remote origin "refs/tags/$tag^{}" | cut -f1)
+          test -n "$at" || at=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
+          test -n "$at" || { echo "push the tag $tag at $GITHUB_SHA first"; exit 1; }
+          test "$at" = "$GITHUB_SHA" || { echo "$tag is at $at, not at $GITHUB_SHA"; exit 1; }
+          pre=""; case "$VERSION" in *-*) pre="--prerelease";; esac
+          notes="docs/releases/$VERSION.md"
+          test -f "$notes" || { echo "no release notes $notes"; exit 1; }
+          gh release create "$tag" --verify-tag $pre --title "AutomatRPA $VERSION" --notes-file "$notes" "$RUNNER_TEMP"/release/*

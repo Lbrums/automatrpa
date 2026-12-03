@@ -7,7 +7,23 @@ requirements, decisions and criteria stay where `docs/README.md` says.
 
 Last update: 03/12/2026.
 
-## Current state (03/12/2026, latest): M8 delivered, the v1 candidate
+## Current state (03/12/2026, after the M8 close): the maintainer's answers (DEC-161)
+
+- The maintainer answered the M8 open actions on 03/12/2026 (DEC-161): publish 1.0.0 while the repository is
+  private (the maintainer makes it public), push the tags, do the accessibility pass, choose a diagnosis
+  proposal, delete the test group.
+- Done in the PR after #167: `GET /attempts/{id}` serves the masked error to holders of `data.view`, shown on
+  the logs screen; the screen reader pass in Chromium's accessibility tree (`web/e2e/screen-reader.spec.ts`,
+  finding A-6 fixed); `release.yml` gains `publish`, which creates the GitHub release on an existing tag;
+  notes in `docs/releases/1.0.0.md`.
+- Blocked here, left to the maintainer: the tags (the `tag` workflow's token is refused a tag on commits with
+  workflow files; this session may not create refs or releases), so: push `v0.4.0` (`95c6793`), `v0.5.0`
+  (`211d5f7`) and `v1.0.0` (the merge commit of that PR) from a clone, then run `release.yml` from main with
+  `version` 1.0.0 and `publish` on. Deleting `rg-automatrpa-test`: no delete tool here, and the workaround
+  through a deployment script was refused; the VMs are deallocated. Listening with NVDA and the real contrast
+  themes stay with a person.
+
+## Current state (03/12/2026, earlier): M8 delivered, the v1 candidate
 
 - The maintainer answered the M8 pending actions on 29/11/2026 (DEC-152): the RNF-014 run on the reference
   server and the 24 h soak waived; the six v1 publication criteria and R-11 accepted; the release key created

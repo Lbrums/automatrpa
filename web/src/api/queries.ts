@@ -42,6 +42,7 @@ export const queryKeys = {
   flows: (filters: FlowFilters) => ['flows', filters] as const,
   runsAll: ['runs'] as const,
   runs: (filters: RunFilters) => ['runs', filters] as const,
+  attempt: (attemptId: string) => ['attempt', attemptId] as const,
   runAll: ['run'] as const,
   run: (runId: string) => ['run', runId] as const,
   stepRunsAll: ['stepRuns'] as const,
@@ -314,6 +315,15 @@ export function runQuery(client: ApiClient, runId: string) {
           },
         }),
       ),
+  });
+}
+
+/** GET /attempts/{id}: one attempt, with its masked error for whoever holds data.view (DEC-161). */
+export function attemptQuery(client: ApiClient, attemptId: string) {
+  return queryOptions({
+    queryKey: queryKeys.attempt(attemptId),
+    queryFn: async ({ signal }) =>
+      unwrap(await client.GET('/attempts/{attemptId}', { signal, params: { path: { attemptId } } })),
   });
 }
 

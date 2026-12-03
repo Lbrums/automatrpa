@@ -1,6 +1,9 @@
 # Creates an annotated version tag on a commit of main (DEC-83: one tag per delivered milestone), run by hand by
 # the maintainers or on their instruction. It refuses a tag that exists, a name that is not vX.Y.Z[-pre] and a
 # commit that is not on main. Pushing a tag publishes nothing: no release, no artifact (R-11, DEC-150).
+# GitHub refuses this job's token a tag on a commit that carries workflow files (every commit of main since M0
+# does), as on 03/12/2026 for v0.4.0 and v0.5.0: push the tag from a maintainer's clone instead
+# (docs/operations/release.md, section 4).
 name: tag
 
 on:

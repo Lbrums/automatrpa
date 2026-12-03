@@ -230,7 +230,7 @@ A publicação de um tipo de etapa (DEC-129 provisória) recebe um ZIP com `mani
 | `GET /step-runs/{id}` | Uma etapa e suas tentativas | `history.view` | RF-015 | ✔ |
 | `GET /step-runs/{id}/inputs` | Entradas capturadas da etapa | `data.view` | CA-025.4 | |
 | `GET /step-runs/{id}/outputs`; `GET /step-runs/{id}/outputs/{name}/rows` | Saídas; as linhas de uma saída tabular, em páginas | `data.view` | RF-010, CA-010.3 | |
-| `GET /attempts/{id}` | Uma tentativa, com os resultados recusados | `history.view` | CA-015.7 | ✔ |
+| `GET /attempts/{id}` | Uma tentativa, com os resultados recusados; o erro mascarado (`error`) só com `data.view` (DEC-161) | `history.view` | CA-015.7 | ✔ |
 | `GET /attempts/{id}/logs` | Linhas, filtro por nível e busca por texto | `data.view` | RF-015 | ✔ |
 | `GET /attempts/{id}/logs/stream` | Acompanhar ao vivo, retomado pela posição | `data.view` | ADR-009 | ✔ |
 | `GET /runs/{id}/artifacts`; `GET /artifacts/{id}` | Artefatos; metadados | `data.view` | RF-010, CA-013.3 (DEC-131) | ✔ |
