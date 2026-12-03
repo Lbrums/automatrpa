@@ -23,8 +23,9 @@ Last update: 03/12/2026.
   pass of the accessibility review; the two diagnosis proposals of the Windows validation record (attempt
   errors in the API; the reason of a refused dispatch).
 - PR #163 (web UI redesign) is open and outside the M8.
-- The Azure test group `rg-automatrpa-test` is deleted at the end of the validation (DEC-154 item 6); the
-  release group with the Key Vault stays.
+- The Azure test VMs (arp-a, arp-b, arp-dc) were deallocated on 03/12/2026 after the validation; deleting the
+  group `rg-automatrpa-test` (DEC-154 item 6) is left to the maintainer, since this environment has no tool that
+  deletes a resource group. The release group with the Key Vault stays.
 - Local environment notes: the CA1859 errors of AutomatRpa.Agent.Tests appear only with the local SDK
   (`-p:RunAnalyzers=false` for a full local build); the Linux CI job hung once in the Hosts tests on PR #165
   and passed on its one re-run.

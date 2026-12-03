@@ -1,6 +1,6 @@
 # Relatório do marco M8 — Operação e candidata à v1
 
-**Estado:** Entregue em 03/12/2026, pela DEC-152 e pela validação no Windows em VMs do Azure (DEC-154). O código do marco entrou na `main` pelos PRs #155 a #160, #162 e #164 a #166. O CI do marco (DEC-90, DEC-111) roda na cabeça do PR de fechamento, com base no fechamento do M7 (`211d5f7`); as execuções estão na seção 4. Candidata à v1, sem publicação: tornar o repositório público e publicar uma versão continuam atos do mantenedor (DEC-152, item 3).
+**Estado:** Entregue em 03/12/2026, pela DEC-152 e pela validação no Windows em VMs do Azure (DEC-154). O código do marco entrou na `main` pelos PRs #155 a #160, #162 e #164 a #166. O CI do marco (DEC-90, DEC-111) passou na cabeça do PR de fechamento, com base no fechamento do M7 (`211d5f7`); as execuções estão na seção 4. Candidata à v1, sem publicação: tornar o repositório público e publicar uma versão continuam atos do mantenedor (DEC-152, item 3).
 
 **Issues do marco (marco 6 do GitHub):** #147 (backup e restauração), #148 (atualização com drenagem), #149 (rotas descontinuadas), #150 (carga e duração), #151 (versão assinada, SBOM e *build* reproduzível), #152 (acessibilidade e guias), #153 (quotas de disco e limite de taxa, DEC-146) e #154 (aceite e fechamento).
 
@@ -62,9 +62,9 @@ Achados corrigidos, todos com teste e verificados de novo nas VMs: V-1 (modo de 
 
 | Medida | Valor |
 | --- | --- |
-| CI do marco | `build` e `docs` na cabeça do PR de fechamento, com base `211d5f7` (preenchido no PR de fechamento) |
-| Testes .NET | 1 832 no Linux local na cabeça do #165, 0 falhas depois da correção do teste de ponta a ponta; o CI do #165 e do #166 passou no Linux, no Windows Server 2022 e no 2025 |
-| Cobertura das linhas alteradas | 100% nas linhas do #165 (11 de 11); a do marco inteiro sai do CI do fechamento |
+| CI do marco | `build` (execução 47035788136) com base `211d5f7` e `docs` (47035791886) na cabeça do PR de fechamento (`13fb8c9`): todos os jobs verdes, inclusive Linux, Windows Server 2022 e 2025, `supply-chain`, `reproducible`, `web` e `python-sdk` |
+| Testes .NET | 1 833 no CI do fechamento, 0 falhas: 1 765 executados no Linux (68 pulados) e 1 463 em cada Windows Server (370 pulados) |
+| Cobertura das linhas alteradas | 94,1% (1 212 de 1 288) das linhas de produto alteradas desde o fechamento do M7, mínimo 88,2% |
 | Validação no Azure | 7 cenários (W-3 a W-9) e a verificação do V-3 em dois Windows Servers; 9 achados, 9 corrigidos |
 | Cadeia de suprimentos | Sem dependência nova de produto do #164 ao #166; licenças, auditorias e gitleaks verdes |
 
@@ -82,3 +82,4 @@ Achados corrigidos, todos com teste e verificados de novo nas VMs: V-1 (modo de 
 2. Enviar as etiquetas `v0.4.0` (`95c6793`) e `v0.5.0` (fechamento do M7, `211d5f7`); este ambiente não envia etiquetas.
 3. A passagem de acessibilidade com NVDA e o tema de contraste.
 4. Decidir sobre as duas propostas de diagnóstico da seção 5.
+5. Apagar o grupo de recursos de teste `rg-automatrpa-test` (DEC-154, item 6): as VMs foram desalocadas em 03/12/2026, mas este ambiente não tem ferramenta para apagar um grupo. O grupo da versão, com o Key Vault, fica.
