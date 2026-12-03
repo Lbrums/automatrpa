@@ -11,9 +11,12 @@ $password = New-ServerPfx $Name $Fqdn $pfx
 $set = Invoke-Cli @('tls', 'set-certificate', '--tls-pfx', $pfx) @($password)
 Remove-Item $pfx
 Assert-Cli $set 'tls set-certificate --tls-pfx'
-Start-Sleep -Seconds 10
+# The core serves a new certificate from its next start.
+Restart-Service AutomatRpaCore
+Start-Sleep -Seconds 20
 Assert-Cli (Invoke-Cli @('admin', 'status')) 'admin status'
 $request = [Net.HttpWebRequest]::Create("https://$($Fqdn):8443/api/v1/health/live")
 $response = $request.GetResponse()
 "GET /health/live -> $([int]$response.StatusCode), certificate issued by $($request.ServicePoint.Certificate.Issuer)"
+if ($request.ServicePoint.Certificate.Issuer -notlike "*ARP $Name Test Server CA*") { throw 'the core does not serve the certificate of the PFX' }
 $response.Close()
