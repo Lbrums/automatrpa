@@ -15,6 +15,8 @@ import {
   usePages,
   ZonedTime,
 } from '../components/common';
+import { Icon } from '../components/Icon';
+import { PageBar } from '../components/PageBar';
 import { useT } from '../i18n/I18n';
 import { recurrenceKind } from './recurrence';
 
@@ -47,10 +49,19 @@ export function SchedulesPage() {
 
   return (
     <>
-      <h1>{t('schedules.heading')}</h1>
-      {canManage ? (
-        <p className="actions">
-          <Link href={paths.scheduleNew(flowId ? { flowId } : undefined)}>{t('schedules.new')}</Link>
+      <PageBar current={t('schedules.heading')} />
+      <div className="head">
+        <h1>{t('schedules.heading')}</h1>
+        {canManage ? (
+          <Link className="button-link primary" href={paths.scheduleNew(flowId ? { flowId } : undefined)}>
+            {t('schedules.new')}
+          </Link>
+        ) : null}
+      </div>
+      <p className="lede">{t('schedules.lede')}</p>
+      {flowId ? (
+        <p className="filter-chip">
+          {t('schedules.filtered')} <Link href={paths.schedules()}>{t('schedules.showAll')}</Link>
         </p>
       ) : null}
       {query.isPending ? (
@@ -60,40 +71,52 @@ export function SchedulesPage() {
       ) : (
         <>
           <StaleNotice error={query.isError ? query.error : null} />
-          <Table aria-label={t('schedules.tableLabel')} className="table">
-            <TableHeader>
-              <Column isRowHeader>{t('schedules.column.name')}</Column>
-              <Column>{t('schedules.column.flow')}</Column>
-              <Column>{t('schedules.column.recurrence')}</Column>
-              <Column>{t('schedules.column.status')}</Column>
-              <Column>{t('schedules.column.nextFire')}</Column>
-              <Column>{t('schedules.column.nextFireLocal')}</Column>
-              <Column>{t('schedules.column.timeZone')}</Column>
-            </TableHeader>
-            <TableBody items={query.data.items} renderEmptyState={() => t('schedules.empty')}>
-              {(schedule) => (
-                <Row id={schedule.id}>
-                  <Cell textValue={schedule.name}>
-                    <Link href={paths.schedule(schedule.id)}>{schedule.name}</Link>
-                  </Cell>
-                  <Cell>{schedule.flowKey}</Cell>
-                  <Cell>
-                    <RecurrenceLabel rule={schedule.recurrence} />
-                  </Cell>
-                  <Cell>
-                    <StateBadge kind="schedule" state={schedule.status} />
-                  </Cell>
-                  <Cell>
-                    <DateTime value={schedule.nextFireAt} />
-                  </Cell>
-                  <Cell>
-                    <ZonedTime value={schedule.nextFireLocal} />
-                  </Cell>
-                  <Cell>{schedule.timeZone}</Cell>
-                </Row>
-              )}
-            </TableBody>
-          </Table>
+          <div className="table-card">
+            <Table aria-label={t('schedules.tableLabel')} className="table panel-table stacked">
+              <TableHeader>
+                <Column>{t('schedules.column.status')}</Column>
+                <Column isRowHeader>{t('schedules.column.name')}</Column>
+                <Column>{t('schedules.column.recurrence')}</Column>
+                <Column>{t('schedules.column.nextFire')}</Column>
+                <Column>{t('schedules.column.timeZone')}</Column>
+              </TableHeader>
+              <TableBody
+                items={query.data.items}
+                renderEmptyState={() => (
+                  <div className="empty">
+                    <Icon name="schedules" />
+                    <strong>{t('schedules.empty')}</strong>
+                  </div>
+                )}
+              >
+                {(schedule) => (
+                  <Row id={schedule.id}>
+                    <Cell>
+                      <StateBadge kind="schedule" state={schedule.status} />
+                    </Cell>
+                    <Cell textValue={schedule.name}>
+                      <Link className="flow-key" href={paths.schedule(schedule.id)}>
+                        {schedule.name}
+                      </Link>
+                      <small>{schedule.flowKey}</small>
+                    </Cell>
+                    <Cell>
+                      <RecurrenceLabel rule={schedule.recurrence} />
+                    </Cell>
+                    <Cell>
+                      <DateTime value={schedule.nextFireAt} />
+                      {schedule.nextFireLocal ? (
+                        <small>
+                          <ZonedTime value={schedule.nextFireLocal} />
+                        </small>
+                      ) : null}
+                    </Cell>
+                    <Cell>{schedule.timeZone}</Cell>
+                  </Row>
+                )}
+              </TableBody>
+            </Table>
+          </div>
           <Pager
             nextCursor={query.data.page.nextCursor}
             isFirst={pages.isFirst}

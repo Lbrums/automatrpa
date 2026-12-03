@@ -69,7 +69,8 @@ describe('web interface over the fake core', () => {
     }
     expect(await screen.findByText('Atualização reduzida: consultando a cada 3 segundos')).toBeTruthy();
     core.transition(IDS.runQueued, 'running');
-    await waitFor(() => expect(screen.getByText('Em execução')).toBeTruthy(), { timeout: 5_000 });
+    const table = screen.getByRole('grid', { name: 'Histórico e fila de execuções' });
+    await waitFor(() => expect(within(table).getByText('Em execução')).toBeTruthy(), { timeout: 5_000 });
   });
 
   it('CA_015_2_a_queued_run_shows_its_position_and_the_reason_it_waits', async () => {

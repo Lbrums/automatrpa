@@ -26,6 +26,7 @@ export interface RunFilters {
 
 export interface FlowFilters {
   environment?: EnvironmentName | undefined;
+  folder?: string | undefined;
   q?: string | undefined;
   cursor?: string | undefined;
 }
@@ -52,6 +53,11 @@ export const queryKeys = {
     ['logs', attemptId, level ?? '', q ?? ''] as const,
   folders: (environment: EnvironmentName | undefined) => ['folders', environment ?? ''] as const,
   flow: (flowId: string) => ['flow', flowId] as const,
+  flowContent: (versionId: string) => ['flowVersionContent', versionId] as const,
+  flowVersions: (flowId: string, cursor: string | undefined) =>
+    ['flow', flowId, 'versions', cursor ?? ''] as const,
+  flowSettings: (flowId: string) => ['flowSettings', flowId] as const,
+  stateVariables: (flowId: string) => ['stateVariables', flowId] as const,
   schedulesAll: ['schedules'] as const,
   schedules: (
     environment: EnvironmentName | undefined,
@@ -249,6 +255,7 @@ export function flowsQuery(client: ApiClient, filters: FlowFilters) {
           params: {
             query: {
               environment: filters.environment,
+              folder: filters.folder,
               q: filters.q || undefined,
               cursor: filters.cursor,
               limit: PAGE_SIZE,
@@ -401,4 +408,53 @@ export interface LogPageResult {
   position: number;
   /** The page was full: more lines may follow. */
   full: boolean;
+}
+
+/** The normalized text of a flow version, which never changes. */
+export function flowContentQuery(client: ApiClient, versionId: string) {
+  return queryOptions({
+    queryKey: queryKeys.flowContent(versionId),
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.GET('/flow-versions/{versionId}/content', {
+          signal,
+          params: { path: { versionId } },
+          parseAs: 'text',
+        }),
+      ),
+    staleTime: Infinity,
+  });
+}
+
+export function flowVersionsQuery(client: ApiClient, flowId: string, cursor: string | undefined) {
+  return queryOptions({
+    queryKey: queryKeys.flowVersions(flowId, cursor),
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.GET('/flows/{flowId}/versions', {
+          signal,
+          params: { path: { flowId }, query: { cursor, limit: PAGE_SIZE } },
+        }),
+      ),
+  });
+}
+
+/** The runtime settings with the ETag their change asks for (RF-008). */
+export function flowSettingsQuery(client: ApiClient, flowId: string) {
+  return queryOptions({
+    queryKey: queryKeys.flowSettings(flowId),
+    queryFn: async ({ signal }) => {
+      const outcome = await client.GET('/flows/{flowId}/settings', { signal, params: { path: { flowId } } });
+      const settings = unwrap(outcome);
+      return { settings, etag: outcome.response.headers.get('ETag') ?? '"0"' };
+    },
+  });
+}
+
+export function stateVariablesQuery(client: ApiClient, environment: EnvironmentName, flowId: string) {
+  return queryOptions({
+    queryKey: queryKeys.stateVariables(flowId),
+    queryFn: async ({ signal }) =>
+      unwrap(await client.GET('/state/variables', { signal, params: { query: { environment, flowId } } })),
+  });
 }

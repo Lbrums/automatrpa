@@ -98,7 +98,7 @@ test('CA_016_4_the_csp_header_blocks_external_and_inline_scripts', async ({ page
 
 test('React Aria styles carry the per-response nonce and break no CSP rule', async ({ page }) => {
   await login(page);
-  await page.getByRole('button', { name: /Todos os estados/ }).click();
+  await page.getByRole('button', { name: /Todas as origens/ }).click();
   await expect(page.getByRole('listbox')).toBeVisible();
   const { nonce, styles } = await page.evaluate(() => ({
     nonce: document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content,
@@ -186,7 +186,7 @@ test('CA_016_5_the_main_screens_pass_the_automatic_accessibility_check', async (
   await page.getByRole('link', { name: 'Notificações de invoices' }).click();
   await expect(page.getByRole('grid', { name: 'Quem recebe e-mail sobre o fluxo' })).toBeVisible();
   await expectAccessible(page);
-  await page.getByRole('link', { name: 'Agendas', exact: true }).click();
+  await page.getByRole('list', { name: 'Planejamento' }).getByRole('link', { name: 'Agendas' }).click();
   await expect(page.getByRole('grid', { name: 'Agendas do ambiente' })).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('link', { name: 'relatorio-diario' }).click();
@@ -209,6 +209,7 @@ test('CA_016_5_the_main_screens_pass_the_automatic_accessibility_check', async (
   await expectAccessible(page);
   await page.getByRole('link', { name: 'Saúde' }).click();
   await expect(page.getByRole('grid', { name: 'Agentes por ambiente' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Métricas' }).click();
   await page.getByRole('button', { name: 'Mostrar métricas' }).click();
   await expect(page.getByRole('grid', { name: 'Amostras das métricas' })).toBeVisible();
   await expectAccessible(page);
@@ -224,8 +225,7 @@ test('schedule form: preview and save through the API, with the refusal as the A
   await page.getByRole('textbox', { name: /^Nome/ }).fill('fechamento');
   await page.getByRole('button', { name: /Fluxo/ }).click();
   await page.getByRole('option', { name: 'invoices' }).click();
-  await page.getByRole('button', { name: /Tipo de recorrência/ }).click();
-  await page.getByRole('option', { name: 'Expressão cron' }).click();
+  await page.getByText('Expressão cron', { exact: true }).click();
   await page.getByRole('textbox', { name: /^Expressão cron/ }).fill('0 8 * *');
   await page.getByRole('button', { name: 'Ver próximos disparos' }).click();
   await expect(page.getByText('Expressão cron inválida (mensagem do servidor falso).')).toBeVisible();
@@ -266,14 +266,16 @@ test('history filters go to GET /runs and the calendar import sends the file as 
 
   await page.getByRole('link', { name: 'Calendários' }).click();
   await page.getByRole('link', { name: 'br-nacional' }).click();
+  await page.getByRole('button', { name: 'Importar arquivo' }).click();
   await page
     .getByRole('textbox', { name: /^Conteúdo do arquivo/ })
     .fill('2026-07-09;Revolução Constitucionalista');
-  await page.getByRole('button', { name: 'Importar' }).click();
+  await page.getByRole('button', { name: 'Importar', exact: true }).click();
   await expect(page.getByText('1 adicionados, 0 renomeados, 1 mantidos.')).toBeVisible();
   const imported = server.core.requests.find((r) => r.path.endsWith('/holidays/import'));
   expect(imported?.contentType).toMatch(/^text\/csv/);
   expect(imported?.ifMatch).toBe('"3"');
+  await page.getByRole('button', { name: 'Fechar' }).click();
   await expect(
     page.getByRole('grid', { name: 'Feriados do calendário' }).getByText('Revolução Constitucionalista'),
   ).toBeVisible();

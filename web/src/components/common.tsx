@@ -4,6 +4,7 @@ import { ApiError } from '../api/client';
 import type { StreamMode } from '../events/eventStream';
 import { isMessageId, type MessageId } from '../i18n/messages';
 import { useFormatDateTime, useT } from '../i18n/I18n';
+import { Icon, type IconName } from './Icon';
 
 export function DateTime({ value }: { value: string | null | undefined }) {
   const formatDateTime = useFormatDateTime();
@@ -19,6 +20,30 @@ export function DateTime({ value }: { value: string | null | undefined }) {
   return <time dateTime={value}>{formatDateTime(value)}</time>;
 }
 
+/** Each state has its own shape, so that it does not depend on color (WCAG 1.4.1). */
+const STATE_ICONS: Partial<Record<string, IconName>> = {
+  succeeded: 'stateOk',
+  up: 'stateOk',
+  active: 'stateOk',
+  approved: 'stateOk',
+  failed: 'stateBad',
+  refused: 'stateBad',
+  down: 'stateBad',
+  queued: 'stateQueued',
+  pending: 'stateQueued',
+  waiting_retry: 'stateQueued',
+  dispatched: 'stateQueued',
+  running: 'stateRunning',
+  cancelled: 'stateCancelled',
+  skipped: 'stateCancelled',
+  rejected: 'stateCancelled',
+  expired: 'stateExpired',
+  paused: 'alert',
+  degraded: 'alert',
+  unknown: 'alert',
+  warning: 'alert',
+};
+
 export function StateBadge({
   kind,
   state,
@@ -32,7 +57,8 @@ export function StateBadge({
   const label = isMessageId(id) ? t(id) : state;
   return (
     <span className="badge" data-state={state}>
-      {label}
+      <Icon name={STATE_ICONS[state] ?? 'stateInfo'} />
+      <span>{label}</span>
     </span>
   );
 }
@@ -203,6 +229,39 @@ export function ConfirmButton({
                 {confirm}
               </Button>
             </div>
+          </Dialog>
+        </Modal>
+      </ModalOverlay>
+    </DialogTrigger>
+  );
+}
+
+/** A form in a window: `children` receives how to close it. */
+export function FormDialog({
+  trigger,
+  heading,
+  primary,
+  children,
+}: {
+  trigger: string;
+  heading: string;
+  primary?: boolean;
+  children: (close: () => void) => ReactNode;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <DialogTrigger isOpen={open} onOpenChange={setOpen}>
+      <Button {...(primary ? { className: 'primary' } : {})}>{trigger}</Button>
+      <ModalOverlay className="modal-overlay" isDismissable>
+        <Modal className="modal">
+          <Dialog>
+            <div className="modal-head">
+              <Heading slot="title">{heading}</Heading>
+              <Button onPress={close}>{t('form.close')}</Button>
+            </div>
+            {children(close)}
           </Dialog>
         </Modal>
       </ModalOverlay>

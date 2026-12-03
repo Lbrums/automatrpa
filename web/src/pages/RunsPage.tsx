@@ -1,5 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import { Button, Cell, Column, Link, Row, Table, TableBody, TableHeader } from 'react-aria-components';
+import {
+  Button,
+  Cell,
+  Column,
+  Link,
+  Row,
+  Table,
+  TableBody,
+  TableHeader,
+  ToggleButton,
+} from 'react-aria-components';
 import type { Schemas } from '../api/client';
 import {
   flowChoicesQuery,
@@ -12,18 +22,14 @@ import {
 } from '../api/queries';
 import { useEnvironment, useServices } from '../app/context';
 import { navigate, paths, useLocation } from '../app/router';
-import {
-  DateTime,
-  ErrorView,
-  LiveStatus,
-  Loading,
-  Pager,
-  StaleNotice,
-  StateBadge,
-} from '../components/common';
+import { ErrorView, LiveStatus, Loading, Pager, StaleNotice, StateBadge } from '../components/common';
 import { SelectField, TextInput } from '../components/forms';
 import { useLiveEvents } from '../events/useLiveEvents';
-import { useFormatDateTime, useT } from '../i18n/I18n';
+import { Icon } from '../components/Icon';
+import { PageBar } from '../components/PageBar';
+import { TimeBar, type Segment } from '../components/TimeBar';
+import { elapsed, useFormatDuration } from '../components/timing';
+import { useFormatDateTime, useFormatDay, useFormatTime, useT } from '../i18n/I18n';
 import type { MessageId } from '../i18n/messages';
 
 const RUN_STATES: readonly RunState[] = ['queued', 'running', 'succeeded', 'failed', 'cancelled', 'expired'];
@@ -53,10 +59,66 @@ function instant(local: string | undefined): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
+type Run = Schemas['Run'];
+type ListRow = { id: string; day: string } | { id: string; run: Run };
+
+/** The history in the order it came, with a heading row before each new day. */
+function withDays(runs: readonly Run[], day: (iso: string) => string): ListRow[] {
+  const rows: ListRow[] = [];
+  let previous: string | undefined;
+  for (const run of runs) {
+    const label = day(run.requestedAt);
+    if (label !== previous) rows.push({ id: `day-${run.id}`, day: label });
+    previous = label;
+    rows.push({ id: run.id, run });
+  }
+  return rows;
+}
+
+/** Queue wait and execution of a run, on the scale of the longest finished run of the page. */
+function Timing({ run, longest }: { run: Run; longest: number }) {
+  const formatDuration = useFormatDuration();
+  const waited = elapsed(run.requestedAt, run.startedAt ?? run.finishedAt);
+  const executed = elapsed(run.startedAt, run.finishedAt);
+  const share = (ms: number) => Math.min((ms / longest) * 100, 100);
+  const segments: Segment[] = [];
+  const wait = waited === undefined ? 0 : share(waited);
+  if (waited !== undefined) segments.push({ start: 0, length: wait, tone: 'wait' });
+  const tone = run.state === 'succeeded' ? 'ok' : run.state === 'failed' ? 'bad' : 'idle';
+  if (executed !== undefined) segments.push({ start: wait, length: share(executed), tone });
+  // A run in progress has no length yet.
+  if (run.state === 'running') segments.push({ start: wait, length: 100 - wait, tone: 'run' });
+  return (
+    <span className="timing">
+      <TimeBar segments={segments} />
+      <span className="muted">
+        {executed === undefined ? <span aria-hidden="true">—</span> : formatDuration(executed)}
+      </span>
+    </span>
+  );
+}
+
+/** What is happening with a run: its place in the queue, or when it started or ended. */
+function Situation({ run }: { run: Run }) {
+  const t = useT();
+  const formatTime = useFormatTime();
+  const formatDateTime = useFormatDateTime();
+  const formatDay = useFormatDay();
+  // The day is only repeated when it is not the day the run was requested.
+  const at = (iso: string) =>
+    formatDay(iso) === formatDay(run.requestedAt) ? formatTime(iso) : formatDateTime(iso);
+  if (run.queue) return <QueueInfo queue={run.queue} />;
+  if (run.finishedAt) return <>{t('runs.situation.finished', { at: at(run.finishedAt) })}</>;
+  if (run.startedAt) return <>{t('runs.situation.started', { at: at(run.startedAt) })}</>;
+  return <>{t('runs.situation.notStarted')}</>;
+}
+
 /** GET /runs: history and queue (RF-015, CA-015.2, CA-015.3), kept current by GET /events. */
 export function RunsPage() {
   const t = useT();
   const formatDateTime = useFormatDateTime();
+  const formatTime = useFormatTime();
+  const formatDay = useFormatDay();
   const { client } = useServices();
   const { environment } = useEnvironment();
   const { search } = useLocation();
@@ -129,20 +191,30 @@ export function RunsPage() {
     folderOptions.push({ id: folder, label: folder });
   const filtered = Boolean(state || trigger || flow || folder || schedule || from || to);
 
+  const longest = Math.max(
+    1,
+    ...(query.data?.items ?? []).map((r) => elapsed(r.requestedAt, r.finishedAt) ?? 0),
+  );
+
   return (
     <>
+      <PageBar current={t('runs.heading')}>
+        <LiveStatus mode={mode} />
+      </PageBar>
       <h1>{t('runs.heading')}</h1>
-      <LiveStatus mode={mode} />
-      <div className="toolbar" role="group" aria-label={t('runs.filter.label')}>
-        <SelectField
-          label={t('runs.filter.state')}
-          options={[
-            { id: ALL, label: t('runs.filter.allStates') },
-            ...RUN_STATES.map((s) => ({ id: s, label: t(`runState.${s}`) })),
-          ]}
-          value={state ?? ALL}
-          onChange={(key) => setParam({ state: key === ALL ? undefined : key })}
-        />
+      <div className="state-tabs" role="group" aria-label={t('runs.filter.state')}>
+        {[undefined, ...RUN_STATES].map((s) => (
+          <ToggleButton
+            key={s ?? ALL}
+            isSelected={state === s}
+            onChange={() => setParam({ state: s })}
+            className="state-tab"
+          >
+            {s ? t(`runState.${s}`) : t('runs.state.all')}
+          </ToggleButton>
+        ))}
+      </div>
+      <div className="toolbar filters" role="group" aria-label={t('runs.filter.label')}>
         <SelectField
           label={t('runs.filter.flowSelect')}
           options={flowOptions}
@@ -215,49 +287,86 @@ export function RunsPage() {
       ) : (
         <>
           <StaleNotice error={query.isError ? query.error : null} />
-          <Table aria-label={t('runs.tableLabel')} className="table">
-            <TableHeader>
-              <Column isRowHeader>{t('runs.column.flow')}</Column>
-              <Column>{t('runs.column.version')}</Column>
-              <Column>{t('runs.column.state')}</Column>
-              <Column>{t('runs.column.queue')}</Column>
-              <Column>{t('runs.column.trigger')}</Column>
-              <Column>{t('runs.column.requestedAt')}</Column>
-              <Column>{t('runs.column.startedAt')}</Column>
-              <Column>{t('runs.column.finishedAt')}</Column>
-            </TableHeader>
-            <TableBody items={query.data.items} renderEmptyState={() => t('runs.empty')}>
-              {(run) => (
-                <Row id={run.id}>
-                  <Cell textValue={run.flow.key}>
-                    <Link
-                      href={paths.run(run.id)}
-                      aria-label={t('runs.open', { key: run.flow.key, at: formatDateTime(run.requestedAt) })}
-                    >
-                      {run.flow.key}
-                    </Link>
-                  </Cell>
-                  <Cell>{t('runs.version', { number: run.flowVersion.number })}</Cell>
-                  <Cell>
-                    <StateBadge kind="run" state={run.state} />
-                  </Cell>
-                  <Cell>
-                    <QueueInfo queue={run.queue} />
-                  </Cell>
-                  <Cell>{t(`trigger.${run.triggerKind}` satisfies MessageId)}</Cell>
-                  <Cell>
-                    <DateTime value={run.requestedAt} />
-                  </Cell>
-                  <Cell>
-                    <DateTime value={run.startedAt} />
-                  </Cell>
-                  <Cell>
-                    <DateTime value={run.finishedAt} />
-                  </Cell>
-                </Row>
-              )}
-            </TableBody>
-          </Table>
+          <div className="table-card">
+            <Table
+              aria-label={t('runs.tableLabel')}
+              className="table runs-table"
+              onRowAction={(key) => {
+                const run = query.data.items.find((r) => r.id === key);
+                if (run) navigate(paths.run(run.id));
+              }}
+            >
+              <TableHeader>
+                <Column>{t('runs.column.state')}</Column>
+                <Column isRowHeader>{t('runs.column.flow')}</Column>
+                <Column>{t('runs.column.situation')}</Column>
+                <Column>{t('runs.column.trigger')}</Column>
+                <Column>{t('runs.column.timing')}</Column>
+                <Column>{t('runs.column.requestedAt')}</Column>
+              </TableHeader>
+              <TableBody
+                items={
+                  sort === 'queue'
+                    ? query.data.items.map((run) => ({ id: run.id, run }))
+                    : withDays(query.data.items, formatDay)
+                }
+                dependencies={[longest]}
+                renderEmptyState={() => (
+                  <div className="empty">
+                    <Icon name="runs" />
+                    <strong>{t('runs.empty')}</strong>
+                    <p>{filtered ? t('runs.emptyFiltered') : t('runs.emptyAll')}</p>
+                    {filtered ? null : <Link href={paths.flows()}>{t('runs.emptyFlows')}</Link>}
+                  </div>
+                )}
+              >
+                {(row: ListRow) =>
+                  'day' in row ? (
+                    <Row id={row.id} className="day-row" textValue={row.day}>
+                      <Cell colSpan={6}>{row.day}</Cell>
+                    </Row>
+                  ) : (
+                    <Row id={row.id}>
+                      <Cell>
+                        <StateBadge kind="run" state={row.run.state} />
+                      </Cell>
+                      <Cell textValue={row.run.flow.key}>
+                        <Link
+                          className="flow-key"
+                          href={paths.run(row.run.id)}
+                          aria-label={t('runs.open', {
+                            key: row.run.flow.key,
+                            at: formatDateTime(row.run.requestedAt),
+                          })}
+                        >
+                          {row.run.flow.key}
+                        </Link>
+                        <small>{t('runs.version', { number: row.run.flowVersion.number })}</small>
+                      </Cell>
+                      <Cell>
+                        <Situation run={row.run} />
+                      </Cell>
+                      <Cell>{t(`trigger.${row.run.triggerKind}` satisfies MessageId)}</Cell>
+                      <Cell>
+                        <Timing run={row.run} longest={longest} />
+                      </Cell>
+                      <Cell>
+                        <time dateTime={row.run.requestedAt} title={formatDateTime(row.run.requestedAt)}>
+                          {sort === 'queue'
+                            ? formatDateTime(row.run.requestedAt)
+                            : formatTime(row.run.requestedAt)}
+                        </time>
+                      </Cell>
+                    </Row>
+                  )
+                }
+              </TableBody>
+            </Table>
+          </div>
+          <div className="legend" aria-hidden="true">
+            <span className="legend-wait">{t('runs.legend.wait')}</span>
+            <span className="legend-execution">{t('runs.legend.execution')}</span>
+          </div>
           <Pager
             nextCursor={query.data.page.nextCursor}
             isFirst={cursor === undefined}

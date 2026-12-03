@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Button,
   Label,
@@ -10,6 +10,8 @@ import {
   RouterProvider,
   Select,
   SelectValue,
+  Tooltip,
+  TooltipTrigger,
 } from 'react-aria-components';
 import {
   ApiError,
@@ -20,7 +22,9 @@ import {
   type Schemas,
 } from '../api/client';
 import { installationQuery, queryKeys, sessionQuery, type EnvironmentName } from '../api/queries';
+import { Brand } from '../components/Brand';
 import { Loading, ErrorView } from '../components/common';
+import { Icon, type IconName } from '../components/Icon';
 import type { EventSourceFactory } from '../events/eventSource';
 import { I18nProvider, useT } from '../i18n/I18n';
 import { AccountPage } from '../pages/AccountPage';
@@ -31,7 +35,6 @@ import { RunDetailPage } from '../pages/RunDetailPage';
 import { RunsPage } from '../pages/RunsPage';
 import { CalendarDetailPage } from '../pages/CalendarDetailPage';
 import { CalendarsPage } from '../pages/CalendarsPage';
-import { FlowNotificationsPage } from '../pages/FlowNotificationsPage';
 import { HealthPage } from '../pages/HealthPage';
 import { PromotionsPage } from '../pages/PromotionsPage';
 import { FlowIdePage, NewFlowIdePage, NewStepTypeIdePage } from '../pages/IdePages';
@@ -51,6 +54,10 @@ import {
 } from './context';
 import { matchRoute, navigate, paths, useLocation } from './router';
 import { SessionTimeout } from './SessionTimeout';
+import { useSidebar } from './useSidebar';
+
+// The flow screens read the flow file in the browser: loaded only when one is opened.
+const FlowDetailPage = lazy(() => import('../pages/FlowDetailPage'));
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -210,7 +217,19 @@ function EnvironmentScope({ children }: { children: ReactNode }) {
   return <EnvironmentContext.Provider value={value}>{children}</EnvironmentContext.Provider>;
 }
 
-function EnvironmentPicker() {
+/** Names an icon-only control of the collapsed menu on hover and on keyboard focus. */
+function MenuTip({ label, show, children }: { label: string; show: boolean; children: ReactNode }) {
+  return (
+    <TooltipTrigger isDisabled={!show} delay={250} closeDelay={0}>
+      {children}
+      <Tooltip placement="right" offset={10} className="nav-tooltip">
+        {label}
+      </Tooltip>
+    </TooltipTrigger>
+  );
+}
+
+function EnvironmentPicker({ collapsed }: { collapsed: boolean }) {
   const t = useT();
   const { environment, environments, mixed, setEnvironment } = useEnvironment();
   if (!mixed) return null;
@@ -225,6 +244,11 @@ function EnvironmentPicker() {
     >
       <Label>{t('nav.environment')}</Label>
       <Button>
+        {collapsed && environment ? (
+          <span className="env-short" aria-hidden="true">
+            {t(`environment.${environment}`).slice(0, 3)}
+          </span>
+        ) : null}
         <SelectValue />
       </Button>
       <Popover>
@@ -246,6 +270,7 @@ function Layout({ children }: { children: ReactNode }) {
   const { logout } = useServices();
   const { current, mixed } = useEnvironment();
   const { pathname } = useLocation();
+  const { collapsed, toggle } = useSidebar();
   // Entries the roles cannot use are not offered; the API refuses them anyway (CA-016.2).
   const showCalendars = canReadCalendars(session, current);
   const showHealth = can(session, 'metrics.read', { environment: undefined });
@@ -257,74 +282,90 @@ function Layout({ children }: { children: ReactNode }) {
     (can(session, 'promotion.request', { environment: 'development' }) ||
       can(session, 'promotion.approve', { environment: 'production' }));
   const currentPage = (prefix: string) => (pathname.startsWith(prefix) ? 'page' : undefined);
+  const entry = (href: string, icon: IconName, label: string, current: 'page' | undefined) => (
+    <li>
+      <MenuTip label={label} show={collapsed}>
+        <Link href={href} aria-current={current}>
+          <Icon name={icon} />
+          <span>{label}</span>
+        </Link>
+      </MenuTip>
+    </li>
+  );
+  const group = (id: 'operation' | 'planning' | 'platform', entries: ReactNode) => (
+    <div className="nav-group">
+      <p id={`nav-${id}`}>{t(`nav.group.${id}`)}</p>
+      <ul aria-labelledby={`nav-${id}`}>{entries}</ul>
+    </div>
+  );
   return (
-    <>
+    <div className="app-shell" data-collapsed={collapsed || undefined}>
       <a className="skip-link" href="#main">
         {t('app.skipToContent')}
       </a>
-      <header className="app-header">
-        <span className="brand">{t('app.title')}</span>
+      <header className="app-sidebar">
+        <Brand />
+        <EnvironmentPicker collapsed={collapsed} />
         <nav aria-label={t('nav.label')}>
-          <ul>
-            <li>
-              <Link href={paths.flows()} aria-current={currentPage('/flows')}>
-                {t('nav.flows')}
-              </Link>
-            </li>
-            <li>
-              <Link
-                href={paths.runs()}
-                aria-current={currentPage('/runs') ?? (pathname === '/' ? 'page' : undefined)}
-              >
-                {t('nav.runs')}
-              </Link>
-            </li>
-            <li>
-              <Link href={paths.schedules()} aria-current={currentPage('/schedules')}>
-                {t('nav.schedules')}
-              </Link>
-            </li>
-            {showCalendars ? (
-              <li>
-                <Link href={paths.calendars()} aria-current={currentPage('/calendars')}>
-                  {t('nav.calendars')}
-                </Link>
-              </li>
-            ) : null}
-            {showIde ? (
-              <li>
-                <Link href={paths.ideNewFlow()} aria-current={currentPage('/ide')}>
-                  {t('nav.ide')}
-                </Link>
-              </li>
-            ) : null}
-            {showPromotions ? (
-              <li>
-                <Link href={paths.promotions()} aria-current={currentPage('/promotions')}>
-                  {t('nav.promotions')}
-                </Link>
-              </li>
-            ) : null}
-            {showHealth ? (
-              <li>
-                <Link href={paths.health()} aria-current={currentPage('/health')}>
-                  {t('nav.health')}
-                </Link>
-              </li>
-            ) : null}
-          </ul>
+          {group(
+            'operation',
+            <>
+              {entry(
+                paths.runs(),
+                'runs',
+                t('nav.runs'),
+                currentPage('/runs') ?? (pathname === '/' ? 'page' : undefined),
+              )}
+              {entry(paths.flows(), 'flows', t('nav.flows'), currentPage('/flows'))}
+              {showIde ? entry(paths.ideNewFlow(), 'ide', t('nav.ide'), currentPage('/ide')) : null}
+              {showPromotions
+                ? entry(paths.promotions(), 'promotions', t('nav.promotions'), currentPage('/promotions'))
+                : null}
+            </>,
+          )}
+          {group(
+            'planning',
+            <>
+              {entry(paths.schedules(), 'schedules', t('nav.schedules'), currentPage('/schedules'))}
+              {showCalendars
+                ? entry(paths.calendars(), 'calendars', t('nav.calendars'), currentPage('/calendars'))
+                : null}
+            </>,
+          )}
+          {showHealth
+            ? group('platform', entry(paths.health(), 'health', t('nav.health'), currentPage('/health')))
+            : null}
         </nav>
-        <EnvironmentPicker />
-        <Link href={paths.account()} className="user" aria-current={currentPage('/account')}>
-          {t('nav.user', { name: session.user.displayName })}
-        </Link>
-        <Button onPress={() => void logout()}>{t('nav.logout')}</Button>
+        <MenuTip label={t('nav.expand')} show={collapsed}>
+          <Button className="nav-toggle" aria-expanded={!collapsed} onPress={toggle}>
+            <Icon name={collapsed ? 'expand' : 'collapse'} />
+            <span>{collapsed ? t('nav.expand') : t('nav.collapse')}</span>
+          </Button>
+        </MenuTip>
+        <div className="account">
+          <MenuTip label={t('nav.account')} show={collapsed}>
+            <Link href={paths.account()} className="user" aria-current={currentPage('/account')}>
+              <Icon name="user" />
+              <span>
+                <strong>{session.user.displayName}</strong>
+                <small>{t('nav.account')}</small>
+              </span>
+            </Link>
+          </MenuTip>
+          <MenuTip label={t('nav.logout')} show={collapsed}>
+            <Button className="icon-button" aria-label={t('nav.logout')} onPress={() => void logout()}>
+              <Icon name="logout" />
+            </Button>
+          </MenuTip>
+        </div>
       </header>
-      <main id="main" tabIndex={-1}>
-        {children}
-      </main>
+      <div className="app-body">
+        <main id="main" tabIndex={-1}>
+          {children}
+        </main>
+      </div>
       <SessionTimeout />
-    </>
+    </div>
   );
 }
 
@@ -359,8 +400,12 @@ function Screen() {
       return <AccountPage />;
     case 'promotions':
       return <PromotionsPage />;
-    case 'flowNotifications':
-      return <FlowNotificationsPage key={route.flowId} flowId={route.flowId} />;
+    case 'flow':
+      return (
+        <Suspense fallback={<Loading />}>
+          <FlowDetailPage key={route.flowId} flowId={route.flowId} section={route.section} />
+        </Suspense>
+      );
     case 'ideFlow':
       return <FlowIdePage key={route.flowId} flowId={route.flowId} />;
     case 'ideNewFlow':

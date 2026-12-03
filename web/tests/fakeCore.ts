@@ -62,6 +62,60 @@ export const IDS = {
 /** A flow the fake validator refuses: it names a step type the catalog lacks. */
 export const UNKNOWN_STEP_TYPE = 'nao_existe.etapa@1.0.0';
 
+const PREVIOUS_VERSION = '0190a000-0000-7000-8000-000000000ef2';
+/** A fictitious flow with branches, a loop, credentials and state, for the flow screens. */
+const INVOICES_YAML = `schema: automatrpa/flow/v1
+id: invoices
+description: Baixa as faturas do portal e confere os valores
+params:
+  month:
+    type: string
+    required: true
+    description: Mês de referência
+state:
+  variables:
+    last_invoice:
+      type: int
+      default: 0
+steps:
+  - id: download
+    uses: std.http.request@1.0.0
+    with:
+      url: https://portal.exemplo.test/faturas
+    credentials:
+      auth: portal_login
+    retry:
+      max: 3
+  - id: each_invoice
+    foreach:
+      items: \${{ steps.download.outputs.items }}
+      as: invoice
+      max_parallel: 4
+      steps:
+        - id: check
+          uses: custom.check_invoice@1.0.0
+          with:
+            number: \${{ invoice.number }}
+  - id: decide
+    choose:
+      - when: \${{ steps.each_invoice.outputs.total > 0 }}
+        steps:
+          - id: notify
+            uses: std.mail.send@1.0.0
+            credentials:
+              smtp: mail_sender
+      - otherwise:
+          - id: nothing
+            stop:
+              status: succeeded
+              message: Nenhuma fatura no mês
+outputs:
+  total: \${{ steps.each_invoice.outputs.total }}
+finally:
+  - id: cleanup
+    uses: std.files.delete@1.0.0
+`;
+
 export const FAKE_USER = { username: 'ana.teste', password: 'senha-de-teste-falsa' };
 export const SESSION_COOKIE = 'arp_test_session';
 
@@ -230,6 +284,24 @@ export class FakeCore {
 
   /** Flow sources by version id, for the IDE (GET /flow-versions/{id}/content). */
   readonly flowSources = new Map<string, string>();
+  /** The runtime settings by flow, with their revision (RF-008). */
+  readonly flowSettings = new Map<string, { settings: S['FlowSettings']; revision: number }>();
+  /** The persistent state of the production flow `invoices` (RF-028). */
+  readonly variables: S['StateVariable'][] = [
+    {
+      id: '0190a000-0000-7000-8000-000000000b01',
+      environment: 'production',
+      scope: 'flow',
+      flowId: null,
+      name: 'last_invoice',
+      type: 'int',
+      value: 4812,
+      writers: [],
+      revision: 7,
+      updatedBy: 'ana.teste',
+      updatedAt: '2026-11-20T11:00:00Z',
+    },
+  ];
   /** The promotion requests of mixed mode (RF-027). */
   readonly promotions: S['PromotionRequest'][] = [];
   /** Whether self-approval is on in the fake installation (DEC-53). */
@@ -334,6 +406,72 @@ export class FakeCore {
       },
     ]);
     return run;
+  }
+
+  /** The versions of a flow, newest first; `invoices` also keeps the one before the active. */
+  private versionsOf(flow: S['Flow']): S['FlowVersionSummary'][] {
+    const active = flow.activeVersion;
+    if (!active) return [];
+    const summary = { ...active, origin: 'ide' as const, createdBy: 'ana.teste' };
+    if (flow.key !== 'invoices') return [summary];
+    const earlier = {
+      id: PREVIOUS_VERSION,
+      number: 2,
+      contentHash: `sha256:${'b'.repeat(64)}`,
+      createdAt: '2026-11-01T12:00:00Z',
+      origin: 'ide' as const,
+      createdBy: 'bruno.teste',
+    };
+    return [summary, earlier];
+  }
+
+  /** The routes of the flow detail screen: versions, settings, state and the production files. */
+  private handleFlowDetail(req: FakeRequest, p: string): FakeResponse | undefined {
+    const method = req.method;
+    const yaml = (text: string) => ({
+      status: 200,
+      text,
+      headers: { 'Content-Type': 'text/yaml; charset=utf-8' },
+    });
+    if (method === 'GET' && p === `/flow-versions/${IDS.version}/content`) return yaml(INVOICES_YAML);
+    if (method === 'GET' && p === `/flow-versions/${PREVIOUS_VERSION}/content`)
+      return yaml(INVOICES_YAML.replace('max_parallel: 4', 'max_parallel: 2'));
+    if (p === '/state/variables' && method === 'GET') {
+      const flowId = req.query.get('flowId');
+      const items = this.variables.map((v) => ({ ...v, flowId }));
+      return { status: 200, body: { items } };
+    }
+    const m = /^\/flows\/([^/]+)\/(versions|settings|active-version|revert)$/.exec(p);
+    if (!m) return undefined;
+    const flow = this.flows.find((f) => f.id === m[1]);
+    if (!flow) return problem(404, 'resource.not_found');
+    if (m[2] === 'versions' && method === 'GET')
+      return {
+        status: 200,
+        body: { items: this.versionsOf(flow), page: { limit: 50, nextCursor: null } },
+      };
+    if (m[2] === 'settings') {
+      const stored = this.flowSettings.get(flow.id) ?? { settings: {}, revision: 0 };
+      if (method === 'PUT') {
+        if (req.header('If-Match') !== `"${stored.revision}"`)
+          return problem(412, 'resource.version_mismatch');
+        stored.settings = req.body as S['FlowSettings'];
+        stored.revision += 1;
+        this.flowSettings.set(flow.id, stored);
+      }
+      return { status: 200, body: stored.settings, headers: { ETag: `"${stored.revision}"` } };
+    }
+    const wanted =
+      m[2] === 'revert'
+        ? this.versionsOf(flow)[1]
+        : this.versionsOf(flow).find(
+            (v) => v.id === (req.body as { versionId?: string } | undefined)?.versionId,
+          );
+    if (m[2] === 'versions') return undefined;
+    if (!wanted) return problem(409, 'flow.no_previous_version');
+    flow.activeVersion = wanted;
+    flow.version += 1;
+    return { status: 200, body: flow };
   }
 
   /** The routes of the IDE (RF-025): validation, flow versions, runs of a step alone and step types. */
@@ -729,6 +867,8 @@ export class FakeCore {
     if (secondFactor) return secondFactor;
     const promotion = this.handlePromotions(req, p);
     if (promotion) return promotion;
+    const detail = this.handleFlowDetail(req, p);
+    if (detail) return detail;
     const ide = this.handleIde(req, p);
     if (ide) return ide;
     if (p === '/flows') {

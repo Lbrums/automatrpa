@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Form, Input, Label, Text, TextField } from 'react-aria-components';
 import { ApiError, unwrap } from '../api/client';
+import { Logo } from '../components/Brand';
 import { useServices } from '../app/context';
 import { useErrorMessage } from '../components/common';
 import { useT } from '../i18n/I18n';
@@ -50,7 +51,11 @@ export function LoginPage() {
 
   return (
     <main id="main" className="login">
-      <h1>{t('app.title')}</h1>
+      <div className="login-intro">
+        <Logo size={56} />
+        <h1>{t('app.title')}</h1>
+        <p>{t('login.tagline')}</p>
+      </div>
       <Form className="login-form" onSubmit={(e) => void onSubmit(e)} aria-labelledby="login-heading">
         <h2 id="login-heading" data-page-title>
           {t('login.heading')}
