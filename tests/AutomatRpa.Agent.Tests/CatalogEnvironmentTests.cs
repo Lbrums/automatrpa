@@ -15,6 +15,7 @@ namespace AutomatRpa.Agent.Tests;
 public sealed class CatalogEnvironmentTests : IDisposable
 {
     private static readonly StepTypeRef Version = new() { Name = "fake.step", Version = "1.0.0", ContentHash = "sha256:00" };
+    private static readonly string[] PythonNames = ["python3", "python"];
 
     private readonly string root = Directory.CreateTempSubdirectory("arp-catalog-env-").FullName;
 
@@ -208,7 +209,7 @@ public sealed class CatalogEnvironmentTests : IDisposable
         var version = new StepTypeRef { Name = "fake.step", Version = "1.0.0", ContentHash = StepTypeContent.Hash(manifest, files) };
         var wheels = withCatalog ? new[] { File("library", "fake-a", Zip(("fake_a/__init__.py", "A = 1\n"))) } : [];
         var source = new Source(wheels) { Manifest = manifest, Main = main, Others = others };
-        var python = new[] { "python3", "python" }.Select(TryFind).First(p => p is not null)!;
+        var python = PythonNames.Select(TryFind).First(p => p is not null)!;
         var cache = new StepTypeCache(Path.Combine(root, "step-types"), source, python);
 
         await cache.EnsureAsync(version, cancellation);
@@ -258,7 +259,7 @@ public sealed class CatalogEnvironmentTests : IDisposable
 
         public byte[] Main { get; init; } = [];
 
-        public IReadOnlyDictionary<string, byte[]> Others { get; init; } = new Dictionary<string, byte[]>();
+        public Dictionary<string, byte[]> Others { get; init; } = [];
 
         public Task<StepTypeFiles> ListAsync(StepTypeRef stepType, CancellationToken cancellation)
         {
