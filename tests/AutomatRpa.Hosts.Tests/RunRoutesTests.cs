@@ -833,6 +833,17 @@ public sealed partial class RunRoutesTests : IAsyncDisposable
         var (readerStatus, hidden, _) = await Send(reader, HttpMethod.Get, $"attempts/{attempt}");
         Assert.Equal(HttpStatusCode.OK, readerStatus);
         Assert.Null(hidden!["error"]);
+
+        // A run without its store (Data model, section 8.2) still serves the attempt, with no error.
+        SqliteConnection.ClearAllPools();
+        foreach (var file in Directory.GetFiles(Path.Combine(Data, path), RunStore.FileName + "*"))
+        {
+            File.Delete(file);
+        }
+
+        var (lostStatus, lost, _) = await Send(ops, HttpMethod.Get, $"attempts/{attempt}");
+        Assert.Equal(HttpStatusCode.OK, lostStatus);
+        Assert.Null(lost!["error"]);
     }
 
     private List<RunLogLine> Logs(string runId, string attempt)
