@@ -577,7 +577,10 @@ public sealed class LibraryCatalog(SqliteConnection connection, string dataDirec
     {
         try
         {
-            using var zip = new ZipArchive(info.OpenRead(), ZipArchiveMode.Read);
+            // The stream has its own using: when the archive is not a ZIP, its constructor throws and would leave the
+            // file open (on Windows, then, nothing can delete it).
+            using var stream = info.OpenRead();
+            using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
             var refused = zip.Entries.Where(e => !e.FullName.EndsWith('/'))
                 .Select(e => (e.FullName, Problem: StepTypeContent.PathProblem(e.FullName)))
                 .FirstOrDefault(e => e.Problem is not null);
