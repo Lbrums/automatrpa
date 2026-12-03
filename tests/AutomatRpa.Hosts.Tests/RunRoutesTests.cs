@@ -796,6 +796,45 @@ public sealed partial class RunRoutesTests : IAsyncDisposable
         Assert.Equal(("succeeded", "manual", "ops"), ((string)run!["state"]!, (string)run["triggerKind"]!, (string)run["triggeredBy"]!));
     }
 
+    [Fact]
+    public async Task DEC_161_an_attempt_shows_its_masked_error_only_to_who_may_read_the_runs_data()
+    {
+        await Start();
+        User("ops", "operator");
+        User("reader", "reader");
+        var flowId = Flow("greet", "folder-a");
+        await StartAgent();
+        var ops = await Login("ops");
+        var runId = await Trigger(ops, flowId);
+        Assert.Equal("succeeded", await Eventually(() => State(runId), s => s is "succeeded" or "failed", 90));
+        var attempt = Query($"SELECT a.id FROM attempts a JOIN step_runs s ON s.id = a.step_run_id WHERE s.run_id = '{runId}' AND s.node_id = 'greet';",
+            r => r.GetString(0)).Single();
+
+        // No error recorded: null.
+        var (status, none, _) = await Send(ops, HttpMethod.Get, $"attempts/{attempt}");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.True(none!.AsObject().ContainsKey("error"));
+        Assert.Null(none["error"]);
+
+        // What the core records for a failed attempt (already masked, CA-003.6), untrusted text served as JSON (T-09).
+        var path = Query($"SELECT store_path FROM runs WHERE id = '{runId}';", r => r.GetString(0)).Single();
+        using (var store = RunStore.Open(Path.Combine(Data, path)))
+        {
+            store.WriteAttemptError(attempt, new AttemptError("permanent", "driver exited: <b>no module</b> ***", "{\"exitCode\":1}"), DateTimeOffset.UtcNow);
+        }
+
+        var (_, shown, _) = await Send(ops, HttpMethod.Get, $"attempts/{attempt}");
+        Assert.Equal("permanent", (string?)shown!["error"]!["category"]);
+        Assert.Equal("driver exited: <b>no module</b> ***", (string?)shown["error"]!["message"]);
+        Assert.False(shown["error"]!.AsObject().ContainsKey("details"));
+
+        // A reader sees the attempt but not its data (data.view): no error.
+        var reader = await Login("reader");
+        var (readerStatus, hidden, _) = await Send(reader, HttpMethod.Get, $"attempts/{attempt}");
+        Assert.Equal(HttpStatusCode.OK, readerStatus);
+        Assert.Null(hidden!["error"]);
+    }
+
     private List<RunLogLine> Logs(string runId, string attempt)
     {
         var path = Query($"SELECT store_path FROM runs WHERE id = '{runId}';", r => r.GetString(0)).Single();

@@ -10,7 +10,7 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | --- | --- | --- | --- |
 | Relatório de Descoberta | [`discovery-report.md`](discovery-report.md) | Problema, objetivos, público, escopo da v1, casos de uso, restrições, riscos | v1.0 |
 | Especificação de Requisitos | [`requirements/specification.md`](requirements/specification.md) | RF-001 a RF-029, RNF-001 a RNF-020, critérios de aceitação (CA-xxx.n), matriz de rastreabilidade | Aprovada |
-| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-160 e índice de ADRs | Vigente |
+| Registro de decisões | [`decisions.md`](decisions.md) | DEC-01 a DEC-161 e índice de ADRs | Vigente |
 | ADRs | [`adr/`](adr/) | Decisões arquiteturais (ADR-nnn) | ADR-001 a 013 aceitas |
 | Arquitetura v0 e modelo de ameaças | [`architecture/architecture-v0.md`](architecture/architecture-v0.md) | Componentes, princípios AP-01 a AP-08, implantação, ameaças T-01 a T-15 | Proposta; princípios AP-01 a AP-08 aprovados (DEC-71) |
 | Modelo de dados | [`architecture/data-model.md`](architecture/data-model.md) e [`architecture/schema/`](architecture/schema/) | Armazenamentos, tabelas, restrições, máquinas de estados, consistência, retenção e capacidade | Aceito (DEC-79) |
@@ -33,9 +33,10 @@ Este diretório é a **fonte de verdade** do projeto a partir da criação do re
 | Instalação segura e guarda da recuperação | [`operations/installation-security.md`](operations/installation-security.md) | Sequência mínima, endurecimento, custódia e limites do que foi validado | Regras do instalador do M3 |
 | Instalação da 0.1 | [`operations/installation.md`](operations/installation.md) | Comandos do instalador, configuração inicial, agente, uso e remoção (RNF-010, DEC-115 a DEC-119) | Escrita para o M3; validação por pessoa externa pendente |
 | Backup e restauração | [`operations/backup-restore.md`](operations/backup-restore.md) | O que o backup guarda, restauração em modo de manutenção, RPO e RTO (RF-018, RNF-015, CA-018.4, DEC-145) | Escrita no M8; restauração entre servidores Windows pendente |
-| Artefatos de release | [`operations/release.md`](operations/release.md) | Build reproduzível, SBOM, assinatura e verificação (RNF-012, DEC-150) | Escrita no M8; chave no Azure Key Vault (DEC-153) |
+| Artefatos de release | [`operations/release.md`](operations/release.md) | Build reproduzível, SBOM, assinatura e verificação (RNF-012, DEC-150) | Escrita no M8; chave no Azure Key Vault (DEC-153); publicação pelo mantenedor (DEC-161) |
+| Notas da versão 1.0.0 | [`releases/1.0.0.md`](releases/1.0.0.md) | O que a versão traz, os arquivos e como verificá-los | Escrita em 03/12/2026 (DEC-161) |
 | Guias de uso | [`guides/README.md`](guides/README.md) | Índice dos guias (instalação, operação, fluxos, etapas, API, segurança e privacidade) e a documentação de uso de cada requisito (RNF-018) | Escritos no M8, em inglês (DEC-15) |
-| Revisão de acessibilidade | [`quality/accessibility-review.md`](quality/accessibility-review.md) | Revisão WCAG 2.2 AA das telas principais, achados, correções e o que falta a uma pessoa (RNF-013) | Feita no M8 sem tecnologia assistiva; leitor de tela pendente |
+| Revisão de acessibilidade | [`quality/accessibility-review.md`](quality/accessibility-review.md) | Revisão WCAG 2.2 AA das telas principais, achados, correções e o que falta a uma pessoa (RNF-013) | Feita no M8; passagem de leitor de tela pela árvore de acessibilidade em 03/12/2026 (DEC-161), escuta com NVDA ainda de uma pessoa |
 | Teste de carga | [`quality/load-test.md`](quality/load-test.md) | Teste do RNF-014 em escala de CI, medições e o que falta no servidor de referência (DEC-151) | Escrito no M8; servidor de referência dispensado (DEC-152) |
 | Validação no Windows | [`quality/windows-validation.md`](quality/windows-validation.md) | Cenários W-1 a W-9 em VMs do Azure, achados V-1 a V-9 e as propostas que saíram deles (DEC-154) | Escrita no M8; executada em 02 e 03/12/2026 |
 | Estado consolidado em 16/11 | [`plan/delivery-status-2026-11-16.md`](plan/delivery-status-2026-11-16.md) | Merges, PRs preparados, testes, decisões e orçamento do Actions bloqueando CI | M3 parcial, M8 não entregue |

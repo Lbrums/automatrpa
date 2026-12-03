@@ -169,6 +169,9 @@ export class FakeCore {
     ],
   ]);
 
+  /** The masked error of an attempt as GET /attempts/{id} serves it to a holder of data.view (DEC-161). */
+  readonly attemptErrors = new Map<string, NonNullable<S['Attempt']['error']>>();
+
   /** Kept files by run; `forbidden` answers 403 as for a user without data.view on the folder. */
   readonly artifacts = new Map<string, S['Artifact'][] | 'forbidden'>([
     [IDS.runQueued, 'forbidden'],
@@ -775,6 +778,20 @@ export class FakeCore {
       const items = this.artifacts.get(m[1] ?? '');
       if (items === 'forbidden') return problem(403, 'permission.denied');
       return items ? { status: 200, body: { items } } : problem(404, 'resource.not_found');
+    }
+    m = /^\/attempts\/([^/]+)$/.exec(p);
+    if (m) {
+      const id = m[1] ?? '';
+      const attempt = [...this.steps.values()]
+        .flat()
+        .flatMap((s) => s.attempts ?? [])
+        .find((a) => a.id === id);
+      return attempt
+        ? {
+            status: 200,
+            body: { ...attempt, error: this.attemptErrors.get(id) ?? null } satisfies S['Attempt'],
+          }
+        : problem(404, 'resource.not_found');
     }
     m = /^\/attempts\/([^/]+)\/logs$/.exec(p);
     if (m) {

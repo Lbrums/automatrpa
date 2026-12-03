@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from 'react-aria-components';
 import type { Schemas } from '../api/client';
-import { queryKeys, runQuery, stepRunsQuery } from '../api/queries';
+import { attemptQuery, queryKeys, runQuery, stepRunsQuery } from '../api/queries';
 import { useServices } from '../app/context';
 import { paths } from '../app/router';
 import { DateTime, ErrorView, Field, LiveStatus, Loading, StateBadge } from '../components/common';
@@ -42,10 +42,12 @@ export function AttemptLogsPage({ runId, attemptId }: { runId: string; attemptId
     position: steps.data?.position,
     // Gated on having data, not on the last fetch succeeding: a failed refetch keeps the stream (ADR-009).
     ready: run.data !== undefined && steps.data !== undefined,
-    screenKeys: [queryKeys.run(runId), queryKeys.stepRuns(runId)],
+    screenKeys: [queryKeys.run(runId), queryKeys.stepRuns(runId), queryKeys.attempt(attemptId)],
     refreshOnOpen: [queryKeys.run(runId)],
   });
 
+  // The attempt alone carries its error (DEC-161); refetched when the step runs change, so a failure shows up.
+  const detail = useQuery({ ...attemptQuery(client, attemptId), enabled: steps.data !== undefined });
   const step = steps.data?.items.find((s) => (s.attempts ?? []).some((a) => a.id === attemptId));
   const attempt = step?.attempts?.find((a) => a.id === attemptId);
   // An attempt the step runs do not list (or step runs that could not be read) has an unknown state: its
@@ -73,7 +75,7 @@ export function AttemptLogsPage({ runId, attemptId }: { runId: string; attemptId
       </p>
       <h1>{heading}</h1>
       {attempt ? <StateBadge kind="attempt" state={attempt.state} /> : null}
-      {attempt ? <AttemptSummary attempt={attempt} run={run.data} /> : null}
+      {attempt ? <AttemptSummary attempt={attempt} run={run.data} error={detail.data?.error} /> : null}
       <form
         className="toolbar"
         onSubmit={(e) => {
@@ -131,7 +133,15 @@ export function AttemptLogsPage({ runId, attemptId }: { runId: string; attemptId
  * the results refused because they arrived after the attempt was reassigned, with their reception time
  * (CA-015.7, DEC-59).
  */
-function AttemptSummary({ attempt, run }: { attempt: Schemas['Attempt']; run: Schemas['Run'] | undefined }) {
+function AttemptSummary({
+  attempt,
+  run,
+  error,
+}: {
+  attempt: Schemas['Attempt'];
+  run: Schemas['Run'] | undefined;
+  error: Schemas['Attempt']['error'] | undefined;
+}) {
   const t = useT();
   const rejected = attempt.rejectedResults ?? [];
   return (
@@ -155,6 +165,12 @@ function AttemptSummary({ attempt, run }: { attempt: Schemas['Attempt']; run: Sc
         </Field>
         {attempt.failureCategory ? (
           <Field label={t('run.field.failure')}>{t(`failure.${attempt.failureCategory}`)}</Field>
+        ) : null}
+        {error ? (
+          // Untrusted text from the step, already masked by the core (CA-003.6): rendered as text (T-09).
+          <Field label={t('attempt.field.error')}>
+            <span className="attempt-error">{error.message}</span>
+          </Field>
         ) : null}
       </dl>
       {rejected.length > 0 ? (

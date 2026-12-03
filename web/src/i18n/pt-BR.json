@@ -236,6 +236,8 @@
   "attempt.field.dispatchedAt": "Despachada em",
   "attempt.field.startedAt": "Iniciada em",
   "attempt.field.finishedAt": "Terminada em",
+  "attempt.field.error": "Erro da tentativa",
+  "common.notInformed": "não informado",
   "attempt.rejectedHeading": "Resultados recusados",
   "attempt.rejected": "Resultado recusado ({reason}), recebido em",
   "schedules.heading": "Agendas",

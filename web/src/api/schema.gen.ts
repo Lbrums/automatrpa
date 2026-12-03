@@ -2064,6 +2064,11 @@ export interface components {
             agent?: string;
             /** Format: date-time */
             dispatchedAt?: string;
+            /** @description DEC-161: the error recorded for the attempt, already masked (CA-003.6); untrusted text, shown as text (T-09). Only in `GET /attempts/{attemptId}`, and null without `data.view` on the run, once its data is erased, or when the attempt recorded no error. */
+            error?: null | {
+                category: string;
+                message: string;
+            };
             failureCategory?: components["schemas"]["FailureCategory"] | null;
             /** Format: date-time */
             finishedAt?: string | null;
