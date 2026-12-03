@@ -84,10 +84,15 @@ próprio arquivo JSON.
 Depois de `automatrpa login`, e somente num ambiente de desenvolvimento (CA-005.4):
 
 ```sh
-automatrpa step-type publish my-step
+python -m automatrpa publish my-step       # a partir de sdk/python; chama automatrpa step-type publish
 automatrpa step-type list
 ```
 
+- Um agente não instala nada, então um passo escrito com o SDK o leva junto: `python -m automatrpa publish`
+  envia a pasta com o SDK como o pacote `automatrpa` ao lado de `main.py`, a menos que a pasta já tenha o seu.
+  `automatrpa step-type publish` envia a pasta como ela está. No agente, a pasta do arquivo de entrada fica no
+  caminho de importação depois da biblioteca padrão, como em `python main.py`, então um passo também importa
+  os próprios módulos (DEC-160).
 - Um nome novo cria o tipo de passo, e um nome conhecido acrescenta uma versão. Uma versão publicada nunca
   muda.
 - O core recusa uma dependência que não está no catálogo (CA-024.2).

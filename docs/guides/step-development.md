@@ -83,10 +83,15 @@ own JSON file.
 After `automatrpa login`, and in a development environment only (CA-005.4):
 
 ```sh
-automatrpa step-type publish my-step
+python -m automatrpa publish my-step       # from sdk/python; it calls automatrpa step-type publish
 automatrpa step-type list
 ```
 
+- An agent installs nothing, so a step written with the SDK carries it: `python -m automatrpa publish` sends
+  the folder with the SDK as the `automatrpa` package next to `main.py`, unless the folder has one of its own.
+  `automatrpa step-type publish` sends the folder as it is. On the agent, the entry file's folder is on the
+  import path after the standard library, as with `python main.py`, so a step also imports its own modules
+  (DEC-160).
 - A new name creates the step type, and a known name adds a version. A published version never changes.
 - The core refuses a dependency that is not in the catalog (CA-024.2).
 - An administrator adds libraries, interpreters and browsers to the catalog with the `automatrpa catalog`

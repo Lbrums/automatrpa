@@ -242,8 +242,9 @@ public sealed class StepTypeCache(string root, IStepTypeSource source, string? p
         var libraries = Libraries(folder);
         return language switch
         {
-            // -I: the environment and the user's site packages stay out of the step (CA-024.3).
-            "python" when libraries.Count == 0 => new StepProgram(python ?? throw new StepTypeException("this agent has no Python interpreter configured for python step types"), ["-I", file], outputs),
+            // -I: the environment and the user's site packages stay out of the step (CA-024.3); the bootstrap puts the
+            // entry's folder on the path after the standard library (DEC-160).
+            "python" when libraries.Count == 0 => new StepProgram(python ?? throw new StepTypeException("this agent has no Python interpreter configured for python step types"), ["-I", catalog.Bootstrap, string.Empty, file], outputs),
             // With the catalog: -S also leaves out the interpreter's site packages; the step sees the standard library
             // and its own libraries only, from a folder it cannot write (CA-024.3).
             "python" => CatalogProgram(catalog.Resolve(libraries), file, outputs),

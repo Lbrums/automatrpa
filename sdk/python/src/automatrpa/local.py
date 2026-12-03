@@ -8,7 +8,8 @@ developer's workstation.
 - ``check`` compares the step's dependencies with the catalog the core exports (RF-024) and warns about each one
   outside it (CA-005.2); the core refuses them again at publication (CA-024.2).
 - ``validate`` and ``publish`` call the product CLI, so there is one validator (CA-001.3) and one way to the core,
-  with the developer's own login; the core publishes only in a development environment (CA-005.4).
+  with the developer's own login; the core publishes only in a development environment (CA-005.4). ``publish``
+  sends the folder with this SDK next to the step's files, since an agent installs nothing (DEC-160).
 
 This module opens no network connection and reads no secret from anywhere but the files it is given.
 """
@@ -338,7 +339,24 @@ def publish(
         missing = check_dependencies(read_manifest(folder), read_catalog(catalog_file.read_text(encoding="utf-8")))
         if missing:
             raise LocalError("dependencies outside the catalog: " + ", ".join(missing))
-    arguments = ["step-type", "publish", str(folder)]
-    if environment:
-        arguments += ["--environment", environment]
-    return call_cli(arguments, cli)
+    with tempfile.TemporaryDirectory(prefix="automatrpa-publish-") as staging:
+        staged = carry_sdk(folder, Path(staging))
+        arguments = ["step-type", "publish", str(staged)]
+        if environment:
+            arguments += ["--environment", environment]
+        return call_cli(arguments, cli)
+
+
+def _not_built(directory: str, names: list[str]) -> set[str]:
+    return {name for name in names if name == "__pycache__" or name.endswith((".pyc", ".pyo"))}
+
+
+def carry_sdk(folder: Path, staging: Path) -> Path:
+    """A copy of the step type folder that carries this SDK as the ``automatrpa`` package next to its files, unless
+    the folder has one of its own (DEC-160). An agent runs the entry file with the folder on the import path, after
+    the standard library, as ``python main.py`` does here; nothing is installed on the agent."""
+    staged = staging / folder.resolve().name
+    shutil.copytree(folder, staged, ignore=_not_built)
+    if not (staged / "automatrpa").exists():
+        shutil.copytree(Path(__file__).resolve().parent, staged / "automatrpa", ignore=_not_built)
+    return staged
