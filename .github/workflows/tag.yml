@@ -1,8 +1,8 @@
 # Creates an annotated version tag on a commit of main (DEC-83: one tag per delivered milestone), run by hand by
 # the maintainers or on their instruction. It refuses a tag that exists, a name that is not vX.Y.Z[-pre] and a
 # commit that is not on main. Pushing a tag publishes nothing: no release, no artifact (R-11, DEC-150).
-# GitHub refused this job's token a git push of a tag on a commit that carries workflow files (every commit of main
-# since M0 does) on 03/12/2026, so the tag is created through the REST API.
+# GitHub refuses the job's own token a tag on a commit that carries workflow files (every commit of main since M0
+# does), so the tag is created through the REST API with the repository secret ARP_TAG_TOKEN.
 name: tag
 
 on:
@@ -34,8 +34,12 @@ jobs:
           TAG: ${{ inputs.tag }}
           COMMIT: ${{ inputs.commit }}
           MESSAGE: ${{ inputs.message }}
-          GH_TOKEN: ${{ github.token }}
+          # GITHUB_TOKEN cannot create a ref to commits that carry workflow files (refused on 03/12/2026, both by
+          # git push and by the REST API). ARP_TAG_TOKEN is a maintainer's fine-grained token for this repository
+          # only, with Contents and Workflows read and write.
+          GH_TOKEN: ${{ secrets.ARP_TAG_TOKEN }}
         run: |
+          test -n "$GH_TOKEN" || { echo "the repository secret ARP_TAG_TOKEN is missing"; exit 1; }
           echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "not a version tag: $TAG"; exit 1; }
           echo "$COMMIT" | grep -Eq '^[0-9a-f]{40}$' || { echo "give the full SHA"; exit 1; }
           printf '%s' "$MESSAGE" | grep -q '^[^[:cntrl:]]\{1,200\}$' || { echo "one line of 1 to 200 characters"; exit 1; }
