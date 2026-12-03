@@ -1,9 +1,8 @@
 # Creates an annotated version tag on a commit of main (DEC-83: one tag per delivered milestone), run by hand by
 # the maintainers or on their instruction. It refuses a tag that exists, a name that is not vX.Y.Z[-pre] and a
 # commit that is not on main. Pushing a tag publishes nothing: no release, no artifact (R-11, DEC-150).
-# GitHub refuses this job's token a tag on a commit that carries workflow files (every commit of main since M0
-# does), as on 03/12/2026 for v0.4.0 and v0.5.0: push the tag from a maintainer's clone instead
-# (docs/operations/release.md, section 4).
+# GitHub refused this job's token a git push of a tag on a commit that carries workflow files (every commit of main
+# since M0 does) on 03/12/2026, so the tag is created through the REST API.
 name: tag
 
 on:
@@ -35,14 +34,17 @@ jobs:
           TAG: ${{ inputs.tag }}
           COMMIT: ${{ inputs.commit }}
           MESSAGE: ${{ inputs.message }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "not a version tag: $TAG"; exit 1; }
           echo "$COMMIT" | grep -Eq '^[0-9a-f]{40}$' || { echo "give the full SHA"; exit 1; }
           printf '%s' "$MESSAGE" | grep -q '^[^[:cntrl:]]\{1,200\}$' || { echo "one line of 1 to 200 characters"; exit 1; }
           git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$COMMIT is not on main"; exit 1; }
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then echo "$TAG exists"; exit 1; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" -m "$MESSAGE" "$COMMIT"
-          git push origin "refs/tags/$TAG"
-          echo "pushed $TAG at $COMMIT"
+          # Through the REST API (an annotated tag object, then its ref): GitHub refuses this token a git push
+          # of a tag on a commit that carries workflow files.
+          object=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -X POST -f tag="$TAG" -f message="$MESSAGE" \
+            -f object="$COMMIT" -f type=commit -f "tagger[name]=github-actions[bot]" \
+            -f "tagger[email]=41898282+github-actions[bot]@users.noreply.github.com" --jq .sha)
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -X POST -f ref="refs/tags/$TAG" -f sha="$object" --jq .ref
+          echo "created $TAG at $COMMIT"
