@@ -1,9 +1,11 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using AutomatRpa.Abstractions.Audit;
 using AutomatRpa.Abstractions.Catalog;
+using AutomatRpa.Abstractions.StepTypes;
 using AutomatRpa.Core.Persistence;
 using Microsoft.Data.Sqlite;
 
@@ -554,6 +556,7 @@ public sealed class LibraryCatalog(SqliteConnection connection, string dataDirec
             }
 
             (name, version) = (package.Name.ToLowerInvariant(), package.Version);
+            ArchiveProblem(info, package.FileName);
         }
 
         if (string.IsNullOrWhiteSpace(license))
@@ -564,6 +567,29 @@ public sealed class LibraryCatalog(SqliteConnection connection, string dataDirec
         var normalized = PythonVersion.TryParse(version)?.Normalized() ?? version;
         return new ReadPackage(Guid.CreateVersion7(clock.GetUtcNow()).ToString(), package.Kind, name, version, normalized, sha, license.Trim(),
             package.SourceKind, package.Source, package.Path, requires, package.FileName);
+    }
+
+    /// <summary>An interpreter or a browser is a ZIP the agent expands with the rules of a step type's files: an
+    /// archive with an entry it would refuse, such as a name with backslashes, is refused here, when the catalog
+    /// takes it, and not at each dispatch on every agent (RF-013, RF-024; finding V-8 of the Windows validation).
+    /// </summary>
+    private static void ArchiveProblem(FileInfo info, string fileName)
+    {
+        try
+        {
+            using var zip = new ZipArchive(info.OpenRead(), ZipArchiveMode.Read);
+            var refused = zip.Entries.Where(e => !e.FullName.EndsWith('/'))
+                .Select(e => (e.FullName, Problem: StepTypeContent.PathProblem(e.FullName)))
+                .FirstOrDefault(e => e.Problem is not null);
+            if (refused.Problem is not null)
+            {
+                throw new ArgumentException($"'{fileName}' has an entry the agents refuse, '{refused.FullName}': {refused.Problem}", nameof(info));
+            }
+        }
+        catch (InvalidDataException e)
+        {
+            throw new ArgumentException($"'{fileName}' is not a ZIP archive", nameof(info), e);
+        }
     }
 
     private static string Normalize(string kind, string name) => kind == "library" ? Requirement.Normalize(name) : name.ToLowerInvariant();

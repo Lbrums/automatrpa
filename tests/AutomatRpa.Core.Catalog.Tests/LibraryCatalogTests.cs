@@ -123,6 +123,23 @@ public sealed class LibraryCatalogTests : IDisposable
     }
 
     [Fact]
+    public void RF_024_an_interpreter_or_browser_archive_with_an_entry_the_agents_refuse_is_refused_when_cataloged()
+    {
+        // Windows PowerShell's Compress-Archive writes backslashes; the agents expand only forward slashes, so the
+        // catalog refuses the archive instead of every dispatch of its steps (finding V-8 of the Windows validation).
+        var backslashes = Path.Combine(directory, "chromium-backslash.zip");
+        File.WriteAllBytes(backslashes, Wheels.Zip(("chrome-headless-shell-win64\\chrome-headless-shell.exe", "fake browser")));
+        var notZip = Path.Combine(directory, "python-not-zip.zip");
+        File.WriteAllText(notZip, "not a zip");
+
+        var refused = Assert.Throws<ArgumentException>(() => catalog.Approve([new CatalogPackage("browser", "chromium-backslash.zip", backslashes, "local_package", null, "chromium-headless-shell", "1248.0", "BSD-3-Clause")], Admin));
+        Assert.Contains("chrome-headless-shell-win64\\chrome-headless-shell.exe", refused.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => catalog.Approve([new CatalogPackage("python", "python-not-zip.zip", notZip, "local_package", null, "python", "3.12.10", "PSF-2.0")], Admin));
+        Assert.Empty(catalog.Entries());
+        Assert.Single(catalog.Approve([Archive("browser", "chromium-headless-shell", "1248.0", "fake browser")], Admin));
+    }
+
+    [Fact]
     public void RF_024_a_wheel_built_for_another_interpreter_than_the_agents_is_refused()
     {
         // Finding V-7 of the Windows validation: a cffi built for CPython 3.10 installed, then failed to import in the step.
