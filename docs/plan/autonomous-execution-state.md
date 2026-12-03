@@ -5,9 +5,31 @@ what was done, what is in progress and the exact next task. A new session reads 
 against Git and GitHub; the repository wins when they differ. It is a working record, not a source of truth:
 requirements, decisions and criteria stay where `docs/README.md` says.
 
-Last update: 29/11/2026.
+Last update: 03/12/2026.
 
-## Current state (29/11/2026, latest): M8 code on main, exit pending human actions
+## Current state (03/12/2026, latest): M8 delivered, the v1 candidate
+
+- The maintainer answered the M8 pending actions on 29/11/2026 (DEC-152): the RNF-014 run on the reference
+  server and the 24 h soak waived; the six v1 publication criteria and R-11 accepted; the release key created
+  (Azure Key Vault, DEC-153); the Windows checks on Azure VMs (DEC-154); provisional decisions DEC-120 to
+  DEC-151 confirmed; open findings resolved autonomously (DEC-155 to DEC-160).
+- Windows validation on Azure (`docs/quality/windows-validation.md`): W-3 to W-9 passed on Windows Server
+  2022 (A) and 2025 (B); findings V-1 to V-9 fixed in PRs #162, #164, #165 and #166 (V-3 confirmed on B with
+  build 0.9.0-validation.4, see the report).
+- `docs/plan/m8-report.md` records the M8 as delivered; M8 is in `eng/milestones.json`; GitHub milestone 6
+  and issues #147 to #154 closed by the close PR.
+- Open for the maintainers: make the repository public and publish a release (DEC-152 item 3); push the tags
+  `v0.4.0` (`95c6793`) and `v0.5.0` (`211d5f7`), which the proxy here refuses; the NVDA and contrast-theme
+  pass of the accessibility review; the two diagnosis proposals of the Windows validation record (attempt
+  errors in the API; the reason of a refused dispatch).
+- PR #163 (web UI redesign) is open and outside the M8.
+- The Azure test group `rg-automatrpa-test` is deleted at the end of the validation (DEC-154 item 6); the
+  release group with the Key Vault stays.
+- Local environment notes: the CA1859 errors of AutomatRpa.Agent.Tests appear only with the local SDK
+  (`-p:RunAnalyzers=false` for a full local build); the Linux CI job hung once in the Hosts tests on PR #165
+  and passed on its one re-run.
+
+## Earlier state (29/11/2026): M8 code on main, exit pending human actions
 
 - Merged: #148 as PR #158 (`2317880`); #151 as PR #159 (`0da9716`), with the reproducibility fix (the
   orchestration module's `[LoggerMessage]` methods in one class, `Log`, checked by
