@@ -63,3 +63,6 @@ jobs:
           done
           python3 eng/azure_drop.py --account "$ARP_DROP_ACCOUNT" --container drop --prefix scripts \
             --tenant "$ARP_AZURE_TENANT" --client-id "$ARP_AZURE_CLIENT_ID" "$RUNNER_TEMP"/scripts/*
+
+# Present since the republication of the repository (DEC-162): GitHub registers a workflow only when a push to
+# the default branch changes its file.

@@ -28,3 +28,6 @@ jobs:
           if [ -f eng/release-signing-key.pub.pem ]; then
             cmp eng/release-signing-key.pub.pem "$RUNNER_TEMP/release-signing-key.pub.pem" && echo "the committed public key matches the vault"
           fi
+
+# Present since the republication of the repository (DEC-162): GitHub registers a workflow only when a push to
+# the default branch changes its file.

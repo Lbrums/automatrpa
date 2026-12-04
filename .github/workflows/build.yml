@@ -266,3 +266,6 @@ jobs:
           git clean -xdfq -e .dotnet
           python3 eng/release.py build --out "$RUNNER_TEMP/second" --version 0.0.0-ci
           python3 eng/release.py compare "$RUNNER_TEMP/first" "$RUNNER_TEMP/second"
+
+# Present since the republication of the repository (DEC-162): GitHub registers a workflow only when a push to
+# the default branch changes its file.

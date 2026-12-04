@@ -48,3 +48,6 @@ jobs:
             bytes=$((bytes + size))
           done < old.txt
           echo "Deleted $count artifacts, $bytes bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+
+# Present since the republication of the repository (DEC-162): GitHub registers a workflow only when a push to
+# the default branch changes its file.

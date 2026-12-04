@@ -82,3 +82,6 @@ jobs:
           notes="docs/releases/$VERSION.md"
           test -f "$notes" || { echo "no release notes $notes"; exit 1; }
           gh release create "$tag" --verify-tag $pre --title "AutomatRPA $VERSION" --notes-file "$notes" "$RUNNER_TEMP"/release/*
+
+# Present since the republication of the repository (DEC-162): GitHub registers a workflow only when a push to
+# the default branch changes its file.
