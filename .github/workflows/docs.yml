@@ -25,3 +25,6 @@ jobs:
             npx --yes markdown-link-check@3.12.2 -q -c .github/markdown-link-check.json "$f" || fail=1
           done
           exit $fail
+
+# Present since the republication of the repository (DEC-162): GitHub registers a workflow only when a push to
+# the default branch changes its file.
