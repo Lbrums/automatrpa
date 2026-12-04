@@ -8,6 +8,9 @@
     <InstallerPlatform>x64</InstallerPlatform>
     <DefineConstants>ProductVersion=$(ProductVersion)</DefineConstants>
     <SuppressValidation Condition="'$(SuppressValidation)' == ''">false</SuppressValidation>
+    <!-- ICE38/ICE43: the per-machine Start menu shortcut keeps its key path in HKLM (ALLUSERS=1), which these
+         per-user checks do not know about. ICE60: .NET assemblies carry a version without a language. -->
+    <SuppressIces>ICE38;ICE43;ICE60</SuppressIces>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Shared\Shared.wxs" />

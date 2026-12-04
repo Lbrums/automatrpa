@@ -105,9 +105,13 @@ public static class InstallerCommands
 
         var server = context.Server;
         var service = InstallCommands.CoreService;
-        var current = server.ServiceCommandLine(service);
         var work = context.WorkFolder("core");
-        DeleteJournal(work);
+        if (Recover(core: true, work, context, output, error) is { } recovered)
+        {
+            return recovered;
+        }
+
+        var current = server.ServiceCommandLine(service);
         var previous = current is null ? null : ServiceCommandLine.Parse(current);
         var install = new List<string> { "install", "core", "--binary", binary };
         AddOption(install, "--data", options, previous?.Value("--data"));
@@ -186,9 +190,13 @@ public static class InstallerCommands
 
         var server = context.Server;
         var service = InstallCommands.AgentService;
-        var current = server.ServiceCommandLine(service);
         var work = context.WorkFolder("agent");
-        DeleteJournal(work);
+        if (Recover(core: false, work, context, output, error) is { } recovered)
+        {
+            return recovered;
+        }
+
+        var current = server.ServiceCommandLine(service);
         var previous = current is null ? null : ServiceCommandLine.Parse(current);
         var install = new List<string> { "install", "agent", "--binary", binary };
         AddOption(install, "--state", options, previous?.Value("--state"));
@@ -344,9 +352,32 @@ public static class InstallerCommands
         return failures == 0 ? Program.Ok : AdminCommands.Failed;
     }
 
+    // A journal left by an installer step that never finished (a power loss, a killed process): its rollback runs
+    // first, so the data copied before an interrupted upgrade comes back before anything else changes. Null when
+    // there was nothing to put back or it was put back; otherwise the failed rollback's exit code.
+    private static int? Recover(bool core, string work, InstallerContext context, TextWriter output, TextWriter error)
+    {
+        if (ReadJournal(work) is null)
+        {
+            return null;
+        }
+
+        output.WriteLine($"an earlier installer step on the {(core ? "core" : "agent")} did not finish: putting it back first");
+        var code = Rollback(core, context, output, error);
+        return code == Program.Ok ? null : code;
+    }
+
     private static int Commit(bool core, InstallerContext context, TextWriter output)
     {
-        DeleteJournal(context.WorkFolder(core ? "core" : "agent"));
+        var work = context.WorkFolder(core ? "core" : "agent");
+        // The new version runs on its migrated data: the copy taken before the upgrade is no longer needed.
+        if (ReadJournal(work) is { Snapshot: { } snapshot } && Directory.Exists(snapshot))
+        {
+            Directory.Delete(snapshot, recursive: true);
+            output.WriteLine($"deleted the copy of the data taken before the upgrade ({snapshot})");
+        }
+
+        DeleteJournal(work);
         output.WriteLine("installer step committed");
         return Program.Ok;
     }

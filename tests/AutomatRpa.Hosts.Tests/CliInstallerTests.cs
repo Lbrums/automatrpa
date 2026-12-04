@@ -137,6 +137,29 @@ public sealed class CliInstallerTests : IDisposable
     }
 
     [Fact]
+    public void RNF_010_an_upgrade_interrupted_before_its_rollback_is_put_back_by_the_next_run_first()
+    {
+        CoreInstalled(OldCore);
+        var before = server.Services["AutomatRpaCore"];
+        adminFailures = int.MaxValue;
+        Assert.Equal(1, Run("installer", "configure", "core", "--binary", NewCore).Code);
+        // The power went off: no rollback ran, and the new core had migrated the data.
+        File.WriteAllText(Path.Combine(Data, "platform.db"), "migrated");
+        adminFailures = 0;
+        server.Steps.Clear();
+
+        var (code, output, _) = Run("installer", "configure", "core", "--binary", NewCore);
+
+        Assert.Equal(0, code);
+        Assert.Contains("did not finish: putting it back first", output, StringComparison.Ordinal);
+        Assert.Equal($"command line AutomatRpaCore {before}", server.Steps[2]);
+        // The second upgrade copied the data as it was before the first one.
+        Assert.Equal("before", File.ReadAllText(Path.Combine(root, "installer", "core", "data-before-upgrade", "platform.db")));
+        Assert.Equal(0, Run("installer", "commit", "core").Code);
+        Assert.False(Directory.Exists(Path.Combine(root, "installer", "core", "data-before-upgrade")));
+    }
+
+    [Fact]
     public void RNF_010_the_rollback_of_a_first_install_removes_the_service_and_its_rule()
     {
         Assert.Equal(0, Run("installer", "configure", "core", "--binary", NewCore).Code);
@@ -200,6 +223,7 @@ public sealed class CliInstallerTests : IDisposable
         Assert.Contains("takes work again", output, StringComparison.Ordinal);
 
         // A new interpreter from the package replaces the old one; the slots stay.
+        Assert.Equal(0, Run("installer", "commit", "agent").Code);
         server.Steps.Clear();
         server.Services["AutomatRpaAgent"] = CommandLine.Format([NewAgent, "run", "--service", "--state", @"D:\arp agent", "--slot-account", "robot-1"]);
         Assert.Equal(0, Run("installer", "configure", "agent", "--binary", NewAgent, "--python", @"C:\Program Files\AutomatRPA\1.2.0\python\python.exe").Code);
@@ -236,6 +260,7 @@ public sealed class CliInstallerTests : IDisposable
         Assert.Equal(0, Run("installer", "configure", "agent", "--binary", NewAgent, "--slots", "3").Code);
         Assert.Contains("slot bot-3", server.Steps);
         Assert.Empty(channel);
+        Assert.Equal(0, Run("installer", "commit", "agent").Code);
 
         server.Services["AutomatRpaAgent"] = CommandLine.Format([OldAgent, "run", "--service", "--slot-account", "alpha", "--slot-account", "beta"]);
         var (code, _, error) = Run("installer", "configure", "agent", "--binary", NewAgent);
