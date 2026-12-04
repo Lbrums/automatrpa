@@ -1,4 +1,4 @@
-<Project Sdk="WixToolset.Sdk/5.0.2">
+<Project Sdk="WixToolset.Sdk/7.0.1">
   <!-- AutomatRPA-Setup-x64.exe (ADR-014). Built by installer/build.ps1 after the two packages and the setup interface;
        DotNetVersion is the pinned .NET 10 runtime of prerequisites.json. -->
   <PropertyGroup>

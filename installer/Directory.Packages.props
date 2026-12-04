@@ -4,15 +4,15 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <!-- MS-RL. WiX Toolset 5.0.2, the last release whose binaries carry the MS-RL alone (6.0 and later need the Open
-         Source Maintenance Fee EULA, refused for the same reason as in ADR-005): the extensions of the packages, the
-         Burn engine and the API of the setup interface. Build tools, except the Burn engine, the custom actions of
-         the Util extension and the API of the setup interface, which ship inside the installers as MS-RL files
-         (THIRD-PARTY-NOTICES.md). -->
-    <PackageVersion Include="WixToolset.Util.wixext" Version="5.0.2" />
-    <PackageVersion Include="WixToolset.Netfx.wixext" Version="5.0.2" />
-    <PackageVersion Include="WixToolset.Bal.wixext" Version="5.0.2" />
-    <PackageVersion Include="WixToolset.BootstrapperApplicationApi" Version="5.0.2" />
+    <!-- WiX Toolset 7.0.1: MS-RL source, binaries under the Open Source Maintenance Fee EULA, accepted by the maintainer
+         (ADR-014, DEC-163; AcceptEula in Directory.Build.props; reviews in eng/license-reviews.json). The extensions of
+         the packages, the Burn engine and the API of the setup interface. Build tools, except the Burn engine, the
+         custom actions of the Util extension and the API of the setup interface, which ship inside the installers as
+         unmodified MS-RL files (THIRD-PARTY-NOTICES.txt). -->
+    <PackageVersion Include="WixToolset.Util.wixext" Version="7.0.1" />
+    <PackageVersion Include="WixToolset.Netfx.wixext" Version="7.0.1" />
+    <PackageVersion Include="WixToolset.Bal.wixext" Version="7.0.1" />
+    <PackageVersion Include="WixToolset.BootstrapperApplicationApi" Version="7.0.1" />
     <!-- MIT. The .NET Framework 4.7.2 reference assemblies, so the setup interface builds without a targeting pack
          on the build machine. Not shipped. -->
     <PackageVersion Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" />

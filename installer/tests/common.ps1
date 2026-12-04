@@ -142,7 +142,7 @@ function Test-AdminOnlyWrite([string] $Path) {
     -not $bad
 }
 
-function Assert-Server([string] $Version) {
+function Assert-Server([string] $Version, [switch] $Unconfigured) {
     $service = Get-Service AutomatRpaCore -ErrorAction SilentlyContinue
     Check ($null -ne $service -and $service.Status -eq 'Running') 'AutomatRpaCore runs'
     $line = Get-ServiceCommandLine 'AutomatRpaCore'
@@ -150,12 +150,19 @@ function Assert-Server([string] $Version) {
     $account = (Get-CimInstance Win32_Service -Filter "Name='AutomatRpaCore'").StartName
     Check ($account -like 'NT SERVICE\*') "the core runs under its virtual account ($account), not SYSTEM"
     Check (Test-AdminOnlyWrite (Join-Path $script:ProgramRoot $Version)) 'only administrators can change the program folder'
-    Check ($null -ne (Get-NetTCPConnection -State Listen -LocalPort 8443 -ErrorAction SilentlyContinue)) 'the web console listens on 8443'
+    if ($Unconfigured) {
+        # The web console needs the TLS certificate of the initial setup: before it, only the local admin channel answers.
+        Check ((Invoke-Cli @('admin', 'status')).Out -match 'configured: no') 'the installation waits for its initial setup'
+    } else {
+        Check ($null -ne (Get-NetTCPConnection -State Listen -LocalPort 8443 -ErrorAction SilentlyContinue)) 'the web console listens on 8443'
+    }
     Check ($null -ne (Get-NetFirewallRule -DisplayName 'AutomatRPA core' -ErrorAction SilentlyContinue)) 'the inbound firewall rule exists'
     $ports = (Get-NetFirewallRule -DisplayName 'AutomatRPA core' -ErrorAction SilentlyContinue | Get-NetFirewallPortFilter).LocalPort
     Check (@($ports | Sort-Object) -join ',' -eq '7443,8443') "the rule opens only the two ports ($($ports -join ','))"
-    $page = Invoke-WebRequest -Uri 'https://localhost:8443/' -SkipCertificateCheck -SkipHttpErrorCheck
-    Check ($page.StatusCode -eq 200) "the web console answers ($($page.StatusCode))"
+    if (-not $Unconfigured) {
+        $page = Invoke-WebRequest -Uri 'https://localhost:8443/' -SkipCertificateCheck -SkipHttpErrorCheck
+        Check ($page.StatusCode -eq 200) "the web console answers ($($page.StatusCode))"
+    }
     $path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
     Check ($path -like "*\AutomatRPA\$Version\cli*") 'the CLI is on the system PATH'
 }

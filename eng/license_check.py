@@ -8,9 +8,10 @@ eng/license-reviews.json holds a review of that exact version and license file (
 other license fails. Adding a license to the list, or a review to the file, needs maintainer approval.
 
 The installers' packages (installer/, ADR-014) may also carry the licenses of INSTALLER_ALLOWED: the WiX Toolset
-5.0.2 is MS-RL, a file-level reciprocal license whose files ship unmodified inside the installers with their notice
-(installer/THIRD-PARTY-NOTICES.txt) and never link into the product. A package also used by the product keeps the
-product's list.
+is MS-RL, a file-level reciprocal license whose files ship unmodified inside the installers with their notice
+(installer/THIRD-PARTY-NOTICES.txt) and never link into the product. Its 7.x packages ship the Open Source
+Maintenance Fee EULA as their license file, reviewed as MS-RL in eng/license-reviews.json (DEC-163). A package also
+used by the product keeps the product's list.
 
 Usage: license_check.py [--packages <global packages folder>]
 Standard library only. Exit code 0 when every package passes.

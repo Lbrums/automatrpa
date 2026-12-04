@@ -25,6 +25,7 @@ public sealed class CliInstallerTests : IDisposable
     private int adminFailures;
     private bool drainFails;
     private long? freeBytes;
+    private readonly HashSet<int> busyPorts = [];
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 
@@ -49,6 +50,7 @@ public sealed class CliInstallerTests : IDisposable
             HealthTimeout = TimeSpan.FromMilliseconds(300),
             HealthInterval = TimeSpan.FromMilliseconds(10),
             FreeBytes = _ => freeBytes,
+            PortFree = port => !busyPorts.Contains(port),
             Protect = path => server.Steps.Add($"protect {Path.GetFileName(path)}"),
         };
         var code = InstallerCommands.TryRun(args, output, error, context) ?? -1;
@@ -83,6 +85,29 @@ public sealed class CliInstallerTests : IDisposable
         Assert.Equal(0, Run("installer", "commit", "core").Code);
         Assert.False(File.Exists(Path.Combine(root, "installer", "core", "journal.json")));
         Assert.Contains("nothing to roll back", Run("installer", "rollback", "core").Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RNF_010_a_first_install_on_a_busy_port_stops_before_anything_changes()
+    {
+        busyPorts.Add(7443);
+        var (code, _, error) = Run("installer", "configure", "core", "--binary", NewCore, "--api-port", "");
+
+        Assert.Equal(1, code);
+        Assert.Contains("the port 7443 is in use by another program", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(server.Steps, s => s.StartsWith("service ", StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(root, "installer", "core", "journal.json")));
+    }
+
+    [Fact]
+    public void RNF_010_an_empty_port_from_the_package_keeps_the_port_the_service_runs_with()
+    {
+        CoreInstalled(OldCore);
+        busyPorts.Add(8443);
+        var (code, _, error) = Run("installer", "configure", "core", "--binary", NewCore, "--api-port", "", "--agent-port", "", "--data", "");
+
+        Assert.Equal((0, string.Empty), (code, error));
+        Assert.Contains($"service AutomatRpaCore {NewCore} | run --service --data {Data} --api-endpoint 0.0.0.0:9443 --agent-endpoint 0.0.0.0:9444", server.Steps);
     }
 
     [Fact]

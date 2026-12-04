@@ -19,5 +19,8 @@
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
     <NuGetAuditLevel>low</NuGetAuditLevel>
+    <!-- WiX Toolset 7 asks every build to accept its Open Source Maintenance Fee EULA; the maintainer accepted it for
+         this project (ADR-014, DEC-163). The fee is owed by whoever builds the installers to earn revenue. -->
+    <AcceptEula>wix7</AcceptEula>
   </PropertyGroup>
 </Project>

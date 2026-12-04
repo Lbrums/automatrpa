@@ -121,8 +121,8 @@ public static class InstallCommands
           (Windows services under virtual accounts; an elevated terminal on the server; the data stays)
         """;
 
-    private const int DefaultApiPort = 8443;
-    private const int DefaultAgentPort = 7443;
+    internal const int DefaultApiPort = 8443;
+    internal const int DefaultAgentPort = 7443;
 
     /// <summary>Runs <paramref name="args"/> when it is an install command; null otherwise.</summary>
     public static int? TryRun(string[] args, TextWriter output, TextWriter error, IServerInstaller? installer = null)

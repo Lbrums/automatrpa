@@ -13,9 +13,9 @@
       },
       "WixToolset.BootstrapperApplicationApi": {
         "type": "Direct",
-        "requested": "[5.0.2, )",
-        "resolved": "5.0.2",
-        "contentHash": "frVyP8xhlk2N1aDsTSuFJzra8tdOkeWjgs8UbwbA7dHVkm9ID0w/GUhl9vHPTCg9k4DTzmF2XT3AgX+SsjuXMQ=="
+        "requested": "[7.0.1, )",
+        "resolved": "7.0.1",
+        "contentHash": "/f7J6Lek4N3Vr1TSFcmM4QFuSc3ZP/irZAxq+v18ATUlQqnRNmOgTWCvr6XsBSGCupBh+J7+w+s9Va2ZHdJbFQ=="
       },
       "Microsoft.NETFramework.ReferenceAssemblies.net472": {
         "type": "Transitive",
@@ -26,9 +26,9 @@
     ".NETFramework,Version=v4.7.2/win-x64": {
       "WixToolset.BootstrapperApplicationApi": {
         "type": "Direct",
-        "requested": "[5.0.2, )",
-        "resolved": "5.0.2",
-        "contentHash": "frVyP8xhlk2N1aDsTSuFJzra8tdOkeWjgs8UbwbA7dHVkm9ID0w/GUhl9vHPTCg9k4DTzmF2XT3AgX+SsjuXMQ=="
+        "requested": "[7.0.1, )",
+        "resolved": "7.0.1",
+        "contentHash": "/f7J6Lek4N3Vr1TSFcmM4QFuSc3ZP/irZAxq+v18ATUlQqnRNmOgTWCvr6XsBSGCupBh+J7+w+s9Va2ZHdJbFQ=="
       }
     }
   }

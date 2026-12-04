@@ -188,6 +188,12 @@ python eng/release.py build --out out\release --version 1.1.0
 pwsh installer\build.ps1 -Version 1.1.0 -ReleaseDir out\release -OutDir out\installers
 ```
 
+Os instaladores são gerados com o WiX Toolset 7, cujos binários vêm com o EULA de *Open Source Maintenance Fee*
+([wixtoolset.org/osmf](https://wixtoolset.org/osmf/)). O projeto o aceitou (ADR-014, DEC-163), e o *build* declara
+isso (`AcceptEula` em `installer/Directory.Build.props`). Quem gera os instaladores a partir de um *fork* aceita o
+mesmo EULA e deve a taxa ao projeto WiX quando o usa em atividade com receita acima de US$ 10 mil por ano. O EULA
+nunca alcança quem só executa os instaladores, e os arquivos do WiX dentro deles continuam sob a MS-RL.
+
 O `build.ps1` baixa uma vez os pré-requisitos de `installer/prerequisites.json` e recusa um arquivo cujo *hash* não
 confere, gera a interface, os dois pacotes, o programa de instalação e o ZIP portátil, e os assina quando há
 certificado configurado ([assinatura-de-codigo.md](assinatura-de-codigo.md)). Para atualizar um pré-requisito, mude a

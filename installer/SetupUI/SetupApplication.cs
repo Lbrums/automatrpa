@@ -76,7 +76,7 @@ namespace AutomatRpa.Setup
         internal void Plan(LaunchAction action)
         {
             this.Model.PlannedAction = action;
-            this.engine.Plan(action);
+            this.engine.Plan(action, BundleScope.Default);
         }
 
         // Kept out of Run: the WPF assemblies load only when this method is compiled, so an unattended run on Server

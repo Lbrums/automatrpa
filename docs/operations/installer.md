@@ -184,6 +184,12 @@ python eng/release.py build --out out\release --version 1.1.0
 pwsh installer\build.ps1 -Version 1.1.0 -ReleaseDir out\release -OutDir out\installers
 ```
 
+The installers are built with the WiX Toolset 7, whose binary release comes with its Open Source Maintenance Fee
+EULA ([wixtoolset.org/osmf](https://wixtoolset.org/osmf/)). The project accepted it (ADR-014, DEC-163), and the build
+declares that (`AcceptEula` in `installer/Directory.Build.props`). Whoever builds the installers from a fork accepts
+the same EULA, and owes the WiX project its fee when they use it in revenue-generating work above US$10,000 a year.
+It never binds the people who only run the installers, and the WiX files inside them stay under the MS-RL.
+
 `build.ps1` downloads the prerequisites of `installer/prerequisites.json` once and refuses a file whose hash differs,
 builds the setup interface, the two packages, the setup program and the portable ZIP, and signs them when a
 certificate is configured ([code-signing.md](code-signing.md)). To update a prerequisite, change its version, URL and

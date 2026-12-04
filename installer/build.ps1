@@ -159,11 +159,11 @@ $bundle = Join-Path $bundleOut 'AutomatRPA-Setup-x64.exe'
 if ($signtool) {
     # The engine is signed inside the bundle, then the bundle (WiX: burn detach and reattach).
     $wix = Join-Path $work 'wix'
-    Invoke-Checked dotnet @('tool', 'install', 'wix', '--version', '5.0.2', '--tool-path', $wix)
+    Invoke-Checked dotnet @('tool', 'install', 'wix', '--version', '7.0.1', '--tool-path', $wix)
     $engine = Join-Path $work 'engine.exe'
-    Invoke-Checked (Join-Path $wix 'wix.exe') @('burn', 'detach', $bundle, '-engine', $engine)
+    Invoke-Checked (Join-Path $wix 'wix.exe') @('burn', 'detach', $bundle, '-engine', $engine, '-acceptEula', 'wix7')
     Invoke-Sign @($engine)
-    Invoke-Checked (Join-Path $wix 'wix.exe') @('burn', 'reattach', $bundle, '-engine', $engine, '-o', $bundle)
+    Invoke-Checked (Join-Path $wix 'wix.exe') @('burn', 'reattach', $bundle, '-engine', $engine, '-o', $bundle, '-acceptEula', 'wix7')
     Invoke-Sign @($bundle)
 }
 

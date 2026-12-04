@@ -48,9 +48,8 @@ function Test-Standalone {
     Check ($code -in 0, 3010) "the setup program succeeded ($code)"
     Check (Test-Path (Join-Path $dotnet 'shared\Microsoft.AspNetCore.App')) 'the setup program installed the ASP.NET Core runtime'
     Check (Wait-Core) 'the core answers'
-    Assert-Server $Version
+    Assert-Server $Version -Unconfigured
     Assert-Runtime $Version
-    Check ((Invoke-Cli @('admin', 'status')).Out -match 'configured: no') 'the installation waits for its initial setup'
 
     Step 'initial setup, enrollment and a real automation'
     $admin = Initialize-Installation
@@ -94,9 +93,10 @@ function Test-Split {
     Step 'the server package'
     Check ((Invoke-Msi 'install' $ServerMsi 'server-install.log') -in 0, 3010) 'AutomatRPA-Server-x64.msi installed'
     Check (Wait-Core) 'the core answers'
-    Assert-Server $Version
+    Assert-Server $Version -Unconfigured
     Check ($null -eq (Get-Service AutomatRpaAgent -ErrorAction SilentlyContinue)) 'the server package installs no agent'
     $admin = Initialize-Installation
+    Assert-Server $Version
 
     Step 'the runtime package, enrolled with the server as a remote one'
     Check ((Invoke-Msi 'install' $RuntimeMsi 'runtime-install.log' @('SLOTS=3')) -in 0, 3010) 'AutomatRPA-Runtime-x64.msi installed'
@@ -122,8 +122,9 @@ function Test-Upgrade {
     Step "install $PreviousVersion"
     Check ((Invoke-Setup $previous 'install' 'upgrade-previous.log' @('Mode=Standalone', 'Slots=3')) -in 0, 3010) "the setup program of $PreviousVersion succeeded"
     Check (Wait-Core) 'the core answers'
-    Assert-Server $PreviousVersion
+    Assert-Server $PreviousVersion -Unconfigured
     $admin = Initialize-Installation
+    Assert-Server $PreviousVersion
     Register-Runtime
     $developer = New-Developer $admin
     $flow = Publish-CheckFlow $developer
@@ -209,7 +210,7 @@ function Test-Failures {
     $code = Invoke-Setup $Bundle 'install' 'failure-recovered.log' @('Mode=Server')
     Check ($code -in 0, 3010) "the installation succeeded ($code)"
     Check (Wait-Core) 'the core answers'
-    Assert-Server $Version
+    Assert-Server $Version -Unconfigured
     Check ((Invoke-Setup $Bundle 'uninstall' 'failure-uninstall.log') -in 0, 3010) 'the removal succeeded'
     Assert-Removed
 
@@ -236,7 +237,7 @@ function Test-Failures {
         $previous = Join-Path (Resolve-Path $PreviousDir).Path 'AutomatRPA-Setup-x64.exe'
         $code = Invoke-Setup $previous 'install' 'failure-downgrade.log' @('Mode=Server')
         Check ($code -ne 0) "the older setup program refuses to downgrade ($code)"
-        Assert-Server $Version
+        Assert-Server $Version -Unconfigured
         Check ((Invoke-Setup $Bundle 'uninstall' 'failure-newer-uninstall.log') -in 0, 3010) 'the removal succeeded'
     }
 }

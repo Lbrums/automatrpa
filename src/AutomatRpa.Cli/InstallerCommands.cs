@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -121,9 +123,17 @@ public static class InstallerCommands
         var data = install.IndexOf("--data") is var at && at >= 0 ? install[at + 1] : InstallerContext.DefaultData("core");
 
         var kind = previous is null ? "install" : SamePath(previous.Program, binary) ? "repair" : "upgrade";
+        var ports = new[] { Option(install, "--api-port", InstallCommands.DefaultApiPort), Option(install, "--agent-port", InstallCommands.DefaultAgentPort) };
         var journal = new InstallerJournal(kind, current, previous?.Program, null);
         if (kind == "install")
         {
+            // A port another program holds would leave a core that cannot open its API after the initial setup: the
+            // installation stops here, before anything changes (RNF-010).
+            if (BusyPorts(ports, context, error))
+            {
+                return AdminCommands.Failed;
+            }
+
             WriteJournal(work, journal);
             output.WriteLine($"installing the core service: {binary}");
         }
@@ -139,6 +149,11 @@ public static class InstallerCommands
             WriteJournal(work, journal);
             output.WriteLine($"stopping {service} ({kind} of {previous.Program})");
             server.StopService(service);
+            if (BusyPorts(ports, context, error))
+            {
+                return AdminCommands.Failed;
+            }
+
             if (kind == "upgrade")
             {
                 var snapshot = Path.Combine(work, Snapshot);
@@ -170,6 +185,21 @@ public static class InstallerCommands
             _ => "the core service runs; next: the initial setup ('automatrpa setup')",
         });
         return Program.Ok;
+    }
+
+    private static int Option(List<string> install, string name, int fallback) =>
+        install.IndexOf(name) is var at && at >= 0 && int.TryParse(install[at + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var port) ? port : fallback;
+
+    private static bool BusyPorts(int[] ports, InstallerContext context, TextWriter error)
+    {
+        var busy = ports.Where(port => !context.PortFree(port)).ToArray();
+        if (busy.Length == 0)
+        {
+            return false;
+        }
+
+        error.WriteLine($"the port {string.Join(", ", busy)} is in use by another program: free it, or choose another port (--api-port, --agent-port), then install again");
+        return true;
     }
 
     private static int ConfigureAgent(string[] args, InstallerContext context, TextWriter output, TextWriter error)
@@ -428,7 +458,8 @@ public static class InstallerCommands
     /// <summary>The package's value, else the one the service runs with, else nothing (the CLI's default).</summary>
     private static void AddOption(List<string> install, string option, Dictionary<string, string> options, string? current)
     {
-        if ((options.GetValueOrDefault(option) ?? current) is { } value)
+        // An empty value is a property the package left unset: what the service runs with stays.
+        if ((options.GetValueOrDefault(option) is { Length: > 0 } given ? given : current) is { Length: > 0 } value)
         {
             install.AddRange([option, value]);
         }
@@ -532,6 +563,25 @@ public sealed record InstallerContext(IServerInstaller Server, string Root, Func
         catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException)
         {
             return null;
+        }
+    };
+
+    /// <summary>Whether a TCP port can be opened on every address, as the core opens it.</summary>
+    public Func<int, bool> PortFree { get; init; } = port =>
+    {
+        var listener = new TcpListener(IPAddress.Any, port) { ExclusiveAddressUse = true };
+        try
+        {
+            listener.Start();
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+        finally
+        {
+            listener.Stop();
         }
     };
 

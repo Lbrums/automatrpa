@@ -5,12 +5,15 @@ AutomatRPA is licensed under the Apache License, Version 2.0 (LICENSE.txt). The 
 of the product are in THIRD-PARTY-NOTICES.md of the source repository and inside the product's folders. The
 installers add the components below.
 
-WiX Toolset 5.0.2 (Microsoft Reciprocal License, MS-RL)
+WiX Toolset 7.0.1 (Microsoft Reciprocal License, MS-RL)
 -------------------------------------------------------
-The setup program's engine (Burn), the setup interface's library WixToolset.BootstrapperApplicationApi.dll and
-mbanative.dll, and the custom action library of WixToolset.Util inside the .msi packages come from the WiX Toolset,
+The setup program's engine (Burn), the setup interface's library WixToolset.BootstrapperApplicationApi.dll and its
+native host, and the custom action library of WixToolset.Util inside the .msi packages come from the WiX Toolset,
 Copyright (c) .NET Foundation and contributors, licensed under the Microsoft Reciprocal License (MS-RL). Their
-source code is at https://github.com/wixtoolset/wix/tree/v5.0.2. They are used unmodified.
+source code is at https://github.com/wixtoolset/wix/tree/v7.0.1. They are used unmodified. The WiX Toolset's binary
+release is offered under its Open Source Maintenance Fee EULA, which the AutomatRPA project accepted to build these
+installers; that agreement binds the builders of the installers, not their users, and leaves the MS-RL governing
+these files.
 
 Microsoft Reciprocal License (MS-RL)
 

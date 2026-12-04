@@ -175,8 +175,10 @@ jobs:
             exit 0
           }
           $numeric = ($env:VERSION -split '-')[0]
+          # The takeover scenario starts from the published release's ZIPs, the upgrade one from the previous installers.
+          $from = if ($env:SCENARIO -eq 'takeover') { $env:FROM } else { $env:PREVIOUS }
           ./installer/tests/Invoke-InstallerTest.ps1 -Scenario $env:SCENARIO -InstallersDir (Join-Path $env:RUNNER_TEMP 'installers') -Version $numeric `
-            -PreviousDir (Join-Path $env:RUNNER_TEMP 'previous') -PreviousVersion $env:PREVIOUS -PreviousZipDir (Join-Path $env:RUNNER_TEMP 'zips')
+            -PreviousDir (Join-Path $env:RUNNER_TEMP 'previous') -PreviousVersion $from -PreviousZipDir (Join-Path $env:RUNNER_TEMP 'zips')
       - name: Logs
         if: ${{ failure() }}
         shell: pwsh
