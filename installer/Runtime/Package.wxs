@@ -55,8 +55,9 @@
     <CustomAction Id="RollbackAgent" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="rollback" Impersonate="no" Return="ignore" />
     <CustomAction Id="CommitAgent" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="commit" Impersonate="no" Return="ignore" />
     <CustomAction Id="RemoveAgent" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="check" />
-    <SetProperty Id="AgentPython" Sequence="execute" Before="ConfigureAgent" Value="[PYTHONDIR]python.exe" Condition="NOT PYTHONEXE" />
-    <SetProperty Id="AgentPython" Sequence="execute" Before="ConfigureAgent" Value="[PYTHONEXE]" Condition="PYTHONEXE" />
+    <!-- The interpreter (one of the two, by condition), set before the command line of ConfigureAgent is formatted. -->
+    <SetProperty Id="AgentPython" Action="SetAgentPythonPrivate" Sequence="execute" Before="SetConfigureAgent" Value="[PYTHONDIR]python.exe" Condition="NOT PYTHONEXE" />
+    <SetProperty Id="AgentPython" Action="SetAgentPythonServer" Sequence="execute" Before="SetConfigureAgent" Value="[PYTHONEXE]" Condition="PYTHONEXE" />
     <SetProperty Id="ConfigureAgent" Sequence="execute" Before="ConfigureAgent"
                  Value="&quot;[CLIDIR]automatrpa.exe&quot; installer configure agent --binary &quot;[AGENTDIR]AutomatRpa.Agent.exe&quot; --state &quot;[STATEDIR]&quot; --slots &quot;[SLOTS]&quot; --python &quot;[AgentPython]&quot; --drain-wait-min &quot;[DRAINWAIT]&quot;" />
     <SetProperty Id="RollbackAgent" Sequence="execute" Before="RollbackAgent" Value="&quot;[CLIDIR]automatrpa.exe&quot; installer rollback agent" />

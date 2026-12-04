@@ -5,6 +5,10 @@ Status: the commands the M3 demonstration test drives on clean Windows Server 20
 on a reference server; that acceptance is pending (see the M3 report). Windows Server 2019 is supported but
 has no automated run (DEC-87). Security background and recovery custody: [installation-security.md](installation-security.md).
 
+Since 1.1 the usual installation is the setup program `AutomatRPA-Setup-x64.exe`, which does every step below,
+checks the server, and upgrades, repairs and removes AutomatRPA ([installer.md](installer.md)). This guide stays for an
+installation by hand from `AutomatRPA-Portable-x64.zip` and for the commands the setup program runs.
+
 Every command runs in an **elevated** PowerShell on the server. No password, passphrase or code is ever
 given as an argument: the CLI asks for it without echo or reads it from the standard input.
 

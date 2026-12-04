@@ -18,6 +18,8 @@ public class GuideTranslationTests
         ("docs/operations/backup-restore.md", "docs/guias/backup-restauracao.md"),
         ("docs/operations/compatibility.md", "docs/guias/compatibilidade.md"),
         ("docs/operations/release.md", "docs/guias/release.md"),
+        ("docs/operations/installer.md", "docs/guias/instalador.md"),
+        ("docs/operations/code-signing.md", "docs/guias/assinatura-de-codigo.md"),
     ];
 
     [Fact]

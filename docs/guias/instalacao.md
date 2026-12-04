@@ -7,6 +7,10 @@ servidor de referência está pendente (veja o relatório do M3). O Windows Serv
 execução automatizada (DEC-87). Contexto de segurança e guarda da recuperação:
 [seguranca-da-instalacao.md](seguranca-da-instalacao.md).
 
+Desde a 1.1, a instalação normal é pelo programa de instalação `AutomatRPA-Setup-x64.exe`, que faz todos os passos
+abaixo, verifica o servidor e atualiza, repara e remove o AutomatRPA ([instalador.md](instalador.md)). Este guia fica
+para a instalação à mão a partir do `AutomatRPA-Portable-x64.zip` e para os comandos que o programa de instalação roda.
+
 Todo comando roda num PowerShell **elevado** no servidor. Nenhuma senha, frase secreta ou código é passado como
 argumento: a CLI pede o valor sem eco ou o lê da entrada padrão.
 

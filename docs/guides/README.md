@@ -5,7 +5,9 @@ with each release. The pt-BR version of every guide is in [`docs/guias`](../guia
 
 | Guide | For | File |
 | --- | --- | --- |
-| Installation | whoever installs the core and the agents | [`operations/installation.md`](../operations/installation.md), [`operations/installation-security.md`](../operations/installation-security.md) |
+| Installation with the setup program (the usual way) | whoever installs, upgrades or removes AutomatRPA | [`operations/installer.md`](../operations/installer.md) |
+| Installation with the CLI | whoever installs the core and the agents by hand | [`operations/installation.md`](../operations/installation.md), [`operations/installation-security.md`](../operations/installation-security.md) |
+| Code signing of the installers | maintainers | [`operations/code-signing.md`](../operations/code-signing.md) |
 | Operation | operators and administrators | [`operation.md`](operation.md) |
 | Backup and restore | administrators | [`operations/backup-restore.md`](../operations/backup-restore.md) |
 | Flow development | flow developers | [`flow-development.md`](flow-development.md) |
@@ -61,7 +63,7 @@ requirements.
 | RNF-007 Times and time zones | [flow development](flow-development.md), section 1; [API](api.md), section 1 |
 | RNF-008 Text encodings | [step development](step-development.md), section 5 |
 | RNF-009 Automated tests | [test strategy](../quality/test-strategy.md) |
-| RNF-010 Installer and update | [installation](../operations/installation.md), sections 1 to 6 |
+| RNF-010 Installer and update | [installer](../operations/installer.md), sections 1 to 11; [installation](../operations/installation.md), sections 1 to 6 |
 | RNF-011 Versioning | [compatibility](../operations/compatibility.md); [API](api.md), section 1 |
 | RNF-012 Supply chain | [release](../operations/release.md) |
 | RNF-013 Accessibility | [accessibility review](../quality/accessibility-review.md) |
