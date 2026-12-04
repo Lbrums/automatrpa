@@ -161,6 +161,19 @@ public static class ServiceInstaller
         Check(ChangeServiceConfigW(service, ServiceNoChange, ServiceNoChange, ServiceNoChange, commandLine, null, IntPtr.Zero, null, null, null, null));
     }
 
+    /// <summary>Stops the service and sets its whole command line, program and arguments, as it was before an upgrade
+    /// the installer rolls back (ADR-014). The service is not started.</summary>
+    /// <exception cref="Win32Exception">Windows refused, or the service does not exist.</exception>
+    public static void SetCommandLine(string name, string commandLine, TimeSpan timeout)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(commandLine);
+        using var manager = Manager();
+        using var service = Open(manager, name);
+        StopAndWait(service, name, timeout);
+        Check(ChangeServiceConfigW(service, ServiceNoChange, ServiceNoChange, ServiceNoChange, commandLine, null, IntPtr.Zero, null, null, null, null));
+    }
+
     /// <summary>Stops the service and adds <c>--maintenance</c> to its command line, or removes it, keeping the
     /// program, the other arguments and every other setting (ADR-013 rule 7, DEC-159). The service is not
     /// started.</summary>
@@ -561,8 +574,18 @@ public static class InstallationFolders
     /// read back is not the one set.</exception>
     public static void Secure(string path, SecurityIdentifier service)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(service);
+        SecureFor(path, service);
+    }
+
+    /// <summary>Creates <paramref name="path"/> when missing and gives it to SYSTEM and Administrators only, as
+    /// <see cref="Secure(string, SecurityIdentifier)"/> does for a service: the installer's journals and the copy of
+    /// a data folder before an upgrade (ADR-014).</summary>
+    public static void SecureForAdministrators(string path) => SecureFor(path, null);
+
+    private static void SecureFor(string path, SecurityIdentifier? service)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var directory = Directory.CreateDirectory(path);
         RefuseReparsePoints(directory);
         var security = new DirectorySecurity();
@@ -570,7 +593,11 @@ public static class InstallationFolders
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
         security.AddAccessRule(new FileSystemAccessRule(System, FileSystemRights.FullControl, Inherit, PropagationFlags.None, AccessControlType.Allow));
         security.AddAccessRule(new FileSystemAccessRule(Administrators, FileSystemRights.FullControl, Inherit, PropagationFlags.None, AccessControlType.Allow));
-        security.AddAccessRule(new FileSystemAccessRule(service, FileSystemRights.Modify, Inherit, PropagationFlags.None, AccessControlType.Allow));
+        if (service is not null)
+        {
+            security.AddAccessRule(new FileSystemAccessRule(service, FileSystemRights.Modify, Inherit, PropagationFlags.None, AccessControlType.Allow));
+        }
+
         directory.SetAccessControl(security);
 
         // What was there before: new owner, no entry of its own, everything from the folder.
@@ -595,7 +622,12 @@ public static class InstallationFolders
         // ADR-006 rule 7 (F-6): read the result back.
         var (rules, isProtected) = Read(path);
         var owner = directory.GetAccessControl().GetOwner(typeof(SecurityIdentifier));
-        var expected = new HashSet<string>(StringComparer.Ordinal) { System.Value, Administrators.Value, service.Value };
+        var expected = new HashSet<string>(StringComparer.Ordinal) { System.Value, Administrators.Value };
+        if (service is not null)
+        {
+            expected.Add(service.Value);
+        }
+
         if (!isProtected || !Administrators.Equals(owner) || !rules.Select(r => r.Account.Value).ToHashSet(StringComparer.Ordinal).SetEquals(expected))
         {
             throw new InvalidOperationException($"the folder '{path}' does not carry the installation's permissions after they were set");

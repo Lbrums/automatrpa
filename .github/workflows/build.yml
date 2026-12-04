@@ -12,6 +12,11 @@ on:
       base:
         description: "Commit the changed-line coverage and the secret scan compare against: the commit of the previous milestone close"
         required: true
+      scope:
+        description: "all: every job; installer: only the installers' build and installation tests (ADR-014)"
+        type: choice
+        options: [all, installer]
+        default: all
 
 permissions:
   contents: read
@@ -28,6 +33,7 @@ env:
 
 jobs:
   dotnet:
+    if: ${{ inputs.scope != 'installer' }}
     strategy:
       fail-fast: false
       matrix:
@@ -97,6 +103,7 @@ jobs:
       windows-2025: ${{ matrix.os == 'windows-2025' && steps.coverage.outputs.summary || '' }}
 
   python-sdk:
+    if: ${{ inputs.scope != 'installer' }}
     # The Python step SDK (RF-004, DEC-13; Test strategy N0 and N1): format and lint (Ruff), strict types (mypy),
     # unit tests (pytest) with the 70% line floor, and the licenses of the pinned development tools (RNF-012).
     # The conformance suite that runs the SDK under the agent is part of the dotnet job (CA-004.1).
@@ -147,6 +154,7 @@ jobs:
         run: coverage run --source=src -m pytest && coverage report --show-missing --fail-under=70
 
   web:
+    if: ${{ inputs.scope != 'installer' }}
     # The web UI (ADR-008, DEC-74; RF-015, RF-016): strict types, lint and the no-literal-text and no-raw-HTML
     # rules, the client in step with the OpenAPI document, the unit and screen tests (Vitest with axe-core), the
     # build with its CSP and size checks, and the browser tests (Playwright, headless Chromium: CA-015.1,
@@ -178,6 +186,7 @@ jobs:
         run: npm run test:e2e
 
   coverage:
+    if: ${{ inputs.scope != 'installer' }}
     # Coverage gate (Test strategy, section 6; DEC-82): merges the reports of the three platforms, then checks
     # 88.2% of the changed product lines and the per-module floors.
     needs: dotnet
@@ -207,6 +216,7 @@ jobs:
         run: python3 eng/coverage_gate.py --base "$BASE" coverage/*.cov
 
   supply-chain:
+    if: ${{ inputs.scope != 'installer' }}
     # N0 supply-chain checks (RNF-012, Test strategy section 2): licenses of every NuGet package, known
     # vulnerabilities (the restore also fails on them, see Directory.Build.props), secrets in the change, and the
     # OpenAPI lint (DEC-80).
@@ -223,6 +233,8 @@ jobs:
           node-version: "22"
       - name: Restore (locked, with NuGet audit)
         run: dotnet restore AutomatRpa.slnx --locked-mode
+      - name: Restore the installers' projects (locked)
+        run: for project in installer/*/*.csproj installer/*/*.wixproj; do (cd installer && dotnet restore "../$project" --locked-mode); done
       - name: Licenses
         run: python3 eng/license_check.py
       - name: Vulnerability report (all severities)
@@ -252,6 +264,7 @@ jobs:
         run: npx --yes @redocly/cli@2.3.0 lint docs/api/openapi.yaml
 
   reproducible:
+    if: ${{ inputs.scope != 'installer' }}
     # RNF-012 (provisional DEC-150): two builds of the release artifacts from this commit, in two folders, give the
     # same bytes; the SBOM comes with them. The web UI is left out here (the release workflow builds it).
     runs-on: ubuntu-24.04
@@ -266,6 +279,13 @@ jobs:
           git clean -xdfq -e .dotnet
           python3 eng/release.py build --out "$RUNNER_TEMP/second" --version 0.0.0-ci
           python3 eng/release.py compare "$RUNNER_TEMP/first" "$RUNNER_TEMP/second"
+
+  installer:
+    # The installers of this commit, built on Windows and installed, used, upgraded, repaired and removed on clean
+    # Windows Server 2022 and 2025 runners (ADR-014, RNF-010), signed with a throwaway test certificate.
+    uses: ./.github/workflows/installer.yml
+    with:
+      version: 1.99.0-ci
 
 # Present since the republication of the repository (DEC-162): GitHub registers a workflow only when a push to
 # the default branch changes its file.

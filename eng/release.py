@@ -6,21 +6,26 @@ Commands:
   release.py build --out <new folder> --version <x.y.z>
       Publishes the core, the agent and the CLI for win-x64 (framework-dependent, as the installer expects) with
       a deterministic build, packs each into a ZIP whose entries are sorted and carry a fixed time and mode, and
-      writes SHA256SUMS. Two builds of the same commit give the same bytes (the check of `compare`).
+      writes SHA256SUMS.txt. Two builds of the same commit give the same bytes (the check of `compare`).
   release.py sbom --out <new file> --version <x.y.z>
       Writes a CycloneDX 1.5 SBOM of what the release ships: every NuGet package of the product projects, from
       their packages.lock.json (version and content hash), and every npm package of the web UI that is not a
       development dependency, from web/package-lock.json (version and integrity). The Python SDK uses the
-      standard library only.
+      standard library only. It also lists what the installers add (ADR-014): the WiX Toolset files they carry
+      (installer/*/packages.lock.json) and the pinned .NET runtime installers and Python of
+      installer/prerequisites.json.
+  release.py sums --dir <release folder>
+      Rewrites SHA256SUMS.txt once installer/build.ps1 added the installers (AutomatRPA-Setup-x64.exe, the two
+      .msi packages and AutomatRPA-Portable-x64.zip) to the folder; refuses a folder without them.
   release.py compare <folder A> <folder B>
-      Exit 1 when the SHA256SUMS of two builds differ, with the files that differ.
+      Exit 1 when the SHA256SUMS.txt of two builds differ, with the files that differ.
   release.py sign --dir <release folder> --key <private key file (PEM)>
-      Signs SHA256SUMS with the release key (ECDSA P-256 and SHA-256, through openssl) into SHA256SUMS.sig. The
+      Signs SHA256SUMS.txt with the release key (ECDSA P-256 and SHA-256, through openssl) into SHA256SUMS.txt.sig. The
       key is read from a file, never from an argument or the environment, and never written anywhere.
   release.py verify --dir <release folder> --public-key <public key file (PEM)>
-      Checks SHA256SUMS.sig against SHA256SUMS and every file against SHA256SUMS. Exit 0 only when both hold.
+      Checks SHA256SUMS.txt.sig against SHA256SUMS.txt and every file against SHA256SUMS.txt. Exit 0 only when both hold.
   release.py sign-key-vault --dir <release folder> --vault <name> --key <name> --tenant <id> --client-id <id>
-      Signs SHA256SUMS with the release key kept in Azure Key Vault (EC P-256, not exportable; DEC-153), from a GitHub Actions job with id-token: write: the job's OIDC token is exchanged for a token
+      Signs SHA256SUMS.txt with the release key kept in Azure Key Vault (EC P-256, not exportable; DEC-153), from a GitHub Actions job with id-token: write: the job's OIDC token is exchanged for a token
       of the managed identity, Key Vault signs the SHA-256 digest (ES256) and the signature is written as DER,
       the format openssl verifies. No key or secret exists outside the vault.
   release.py public-key-key-vault --vault <name> --key <name> --tenant <id> --client-id <id> --out <new file>
@@ -57,9 +62,12 @@ HOSTS = [
     ("src/AutomatRpa.Cli/AutomatRpa.Cli.csproj", "automatrpa-cli"),
 ]
 RUNTIME = "win-x64"
-SUMS = "SHA256SUMS"
-SIGNATURE = "SHA256SUMS.sig"
-SBOM_NAME = "automatrpa-sbom.cdx.json"
+# The names of the release assets (ADR-014; DEC-150 and DEC-153 for the content, the names since the installers).
+SUMS = "SHA256SUMS.txt"
+SIGNATURE = "SHA256SUMS.txt.sig"
+SBOM_NAME = "SBOM.json"
+# The installers' files, built on Windows by installer/build.ps1 and added to the release before the sums.
+INSTALLERS = ["AutomatRPA-Setup-x64.exe", "AutomatRPA-Server-x64.msi", "AutomatRPA-Runtime-x64.msi", "AutomatRPA-Portable-x64.zip"]
 # A namespace of our own for the SBOM's serial number, derived from its content (uuid5).
 SBOM_NAMESPACE = uuid.UUID("6f0b8f1e-6a52-5d2b-9d6e-6b9b6c1a0f50")
 
@@ -163,6 +171,34 @@ def nuget_components() -> dict[str, dict]:
     return components
 
 
+def installer_components() -> dict[str, dict]:
+    """What the installers add (ADR-014): the WiX Toolset files they carry, the .NET runtime installers and Python."""
+    components: dict[str, dict] = {}
+    for lock in sorted((ROOT / "installer").glob("*/packages.lock.json")):
+        data = json.loads(lock.read_text(encoding="utf-8"))
+        for framework, packages in sorted(data.get("dependencies", {}).items()):
+            for name, info in sorted(packages.items()):
+                if not name.startswith("WixToolset.") or "resolved" not in info:
+                    continue
+                ref = f"pkg:nuget/{name}@{info['resolved']}"
+                component = components.setdefault(ref, {"type": "library", "bom-ref": ref, "name": name, "version": info["resolved"], "purl": ref,
+                                                        "licenses": [{"license": {"id": "MS-RL"}}]})
+                if "contentHash" in info:
+                    component["hashes"] = [{"alg": "SHA-512", "content": base64.b64decode(info["contentHash"]).hex()}]
+    prerequisites = json.loads((ROOT / "installer" / "prerequisites.json").read_text(encoding="utf-8"))
+    for file in prerequisites["dotnet"]["files"]:
+        name = file["name"].rsplit("-", 2)[0]
+        ref = f"pkg:generic/microsoft/{name}@{prerequisites['dotnet']['version']}?download_url={file['url']}"
+        components[ref] = {"type": "application", "bom-ref": ref, "name": name, "version": prerequisites["dotnet"]["version"], "purl": ref,
+                           "licenses": [{"license": {"id": "MIT"}}], "hashes": [{"alg": "SHA-512", "content": file["sha512"]}]}
+    python = prerequisites["python"]
+    for file in python["files"]:
+        ref = f"pkg:generic/python/python-embed-amd64@{python['version']}?download_url={file['url']}"
+        components[ref] = {"type": "application", "bom-ref": ref, "name": "python-embed-amd64", "version": python["version"], "purl": ref,
+                           "licenses": [{"license": {"id": python["license"]}}], "hashes": [{"alg": "SHA-256", "content": file["sha256"]}]}
+    return components
+
+
 def npm_components() -> dict[str, dict]:
     components: dict[str, dict] = {}
     lock = ROOT / "web" / "package-lock.json"
@@ -184,7 +220,7 @@ def npm_components() -> dict[str, dict]:
 
 
 def sbom(out: Path, version: str) -> int:
-    components = {**nuget_components(), **npm_components()}
+    components = {**nuget_components(), **npm_components(), **installer_components()}
     body = {
         "bomFormat": "CycloneDX",
         "specVersion": "1.5",
@@ -201,6 +237,17 @@ def sbom(out: Path, version: str) -> int:
     body["serialNumber"] = "urn:uuid:" + str(uuid.uuid5(SBOM_NAMESPACE, text))
     out.write_text(json.dumps(body, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(f"{out}: {len(components)} components")
+    return 0
+
+
+def sums(folder: Path) -> int:
+    """Rewrites the sums of a release folder once the installers are in it; every installer must be there."""
+    missing = [name for name in INSTALLERS if not (folder / name).is_file()]
+    if missing:
+        raise SystemExit(f"missing installers in {folder}: {', '.join(missing)}")
+    (folder / SIGNATURE).unlink(missing_ok=True)
+    write_sums(folder)
+    print((folder / SUMS).read_text(encoding="utf-8"), end="")
     return 0
 
 
@@ -233,7 +280,7 @@ def verify(folder: Path, public_key: Path) -> int:
     checked = subprocess.run([openssl(), "dgst", "-sha256", "-verify", str(public_key), "-signature", str(folder / SIGNATURE), str(folder / SUMS)],
                              capture_output=True, text=True)
     if checked.returncode != 0:
-        print("the signature of SHA256SUMS does not verify with this key", file=sys.stderr)
+        print(f"the signature of {SUMS} does not verify with this key", file=sys.stderr)
         return 1
     bad = [name for name, digest in read_sums(folder).items() if not (folder / name).is_file() or sha256(folder / name) != digest]
     for name in bad:
@@ -280,6 +327,8 @@ def main(argv: list[str]) -> int:
     s = commands.add_parser("sbom")
     s.add_argument("--out", type=Path, required=True)
     s.add_argument("--version", required=True)
+    u = commands.add_parser("sums")
+    u.add_argument("--dir", type=Path, required=True)
     c = commands.add_parser("compare")
     c.add_argument("first", type=Path)
     c.add_argument("second", type=Path)
@@ -312,6 +361,8 @@ def main(argv: list[str]) -> int:
         return sbom(args.out, args.version)
     if args.command == "compare":
         return compare(args.first, args.second)
+    if args.command == "sums":
+        return sums(args.dir)
     if args.command == "sign":
         return sign(args.dir, args.key)
     return verify(args.dir, args.public_key)

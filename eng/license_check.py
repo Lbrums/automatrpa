@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """License check of the NuGet dependencies (RNF-012, CLAUDE.md section 6).
 
-Reads every packages.lock.json under src/ and tests/ (direct and transitive packages), finds each package's
+Reads every packages.lock.json under src/, tests/ and installer/ (direct and transitive packages), finds each package's
 nuspec in the NuGet global packages folder (after a restore) and accepts only SPDX expressions made of the
 licenses compatible with Apache-2.0 listed below. A package without an SPDX expression fails the check unless
 eng/license-reviews.json holds a review of that exact version and license file (by SHA-256); a package with any
 other license fails. Adding a license to the list, or a review to the file, needs maintainer approval.
+
+The installers' packages (installer/, ADR-014) may also carry the licenses of INSTALLER_ALLOWED: the WiX Toolset
+5.0.2 is MS-RL, a file-level reciprocal license whose files ship unmodified inside the installers with their notice
+(installer/THIRD-PARTY-NOTICES.txt) and never link into the product. A package also used by the product keeps the
+product's list.
 
 Usage: license_check.py [--packages <global packages folder>]
 Standard library only. Exit code 0 when every package passes.
@@ -22,12 +27,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ALLOWED = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD", "Unicode-3.0", "PostgreSQL"}
+INSTALLER_ALLOWED = ALLOWED | {"MS-RL"}
 TOKEN = re.compile(r"[A-Za-z0-9.+-]+")
 
 
 def lock_packages() -> dict[tuple[str, str], set[str]]:
     found: dict[tuple[str, str], set[str]] = {}
-    for top in ("src", "tests"):
+    for top in ("src", "tests", "installer"):
         for lock in (ROOT / top).rglob("packages.lock.json"):
             if any(part in ("bin", "obj") for part in lock.parts):
                 continue
@@ -58,6 +64,11 @@ def license_of(packages: Path, name: str, version: str, reviewed: dict[tuple[str
     if m:
         return m.group(1).strip()
     review = reviewed.get((name.lower(), version))
+    u = re.search(r'<licenseUrl>([^<]+)</licenseUrl>', text)
+    if review is not None and "license_url" in review and re.search(r'<license\s', text) is None:
+        # An old package that names its license only by URL: the review holds that exact URL and is for a build
+        # tool that is never shipped.
+        return review["expression"] if u is not None and u.group(1).strip() == review["license_url"] and review.get("scope") == "development" else None
     f = re.search(r'<license\s+type="file"[^>]*>([^<]+)</license>', text)
     if review is None or f is None or f.group(1).strip() != review["license_file"]:
         return None
@@ -67,12 +78,12 @@ def license_of(packages: Path, name: str, version: str, reviewed: dict[tuple[str
     return review["expression"]
 
 
-def accepted(expression: str) -> bool:
+def accepted(expression: str, allowed: set[str] = ALLOWED) -> bool:
     """Every license id of the expression must be allowed. The id right after WITH is an exception (for example
     LLVM-exception), which only adds permissions, so it is not checked."""
     tokens = TOKEN.findall(expression)
     ids = [t for i, t in enumerate(tokens) if t not in ("AND", "OR", "WITH") and (i == 0 or tokens[i - 1] != "WITH")]
-    return bool(ids) and all(t in ALLOWED for t in ids)
+    return bool(ids) and all(t in allowed for t in ids)
 
 
 def main() -> int:
@@ -83,7 +94,8 @@ def main() -> int:
     reviewed = reviews()
     for (name, version), users in sorted(lock_packages().items()):
         expression = license_of(args.packages, name, version, reviewed)
-        ok = expression is not None and accepted(expression)
+        installer_only = all(user.split(os.sep)[0].split("/")[0] == "installer" for user in users)
+        ok = expression is not None and accepted(expression, INSTALLER_ALLOWED if installer_only else ALLOWED)
         print(f"{'ok  ' if ok else 'FAIL'} {name} {version}: {expression or 'no SPDX expression'}")
         if not ok:
             failures.append(f"{name} {version} ({expression or 'no SPDX expression'}) used by {', '.join(sorted(users))}")

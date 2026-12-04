@@ -1,0 +1,26 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!-- AutomatRPA-Runtime-x64.msi (ADR-014). Built by installer/build.ps1 on Windows, with the staged files of the release
+       as bind paths: StageDir\<part> holds what the package takes. -->
+  <PropertyGroup>
+    <OutputName>AutomatRPA-Runtime-x64</OutputName>
+    <OutputType>Package</OutputType>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <DefineConstants>ProductVersion=$(ProductVersion)</DefineConstants>
+    <SuppressValidation Condition="'$(SuppressValidation)' == ''">false</SuppressValidation>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Shared.wxs" />
+  </ItemGroup>
+  <ItemGroup>
+    <BindPath Include="$(StageDir)" BindName="stage" />
+    <BindPath Include="$(StageDir)\cli" BindName="cli" />
+    <BindPath Include="$(StageDir)\assets" BindName="assets" />
+    <BindPath Include="$(StageDir)\agent" BindName="agent" />
+    <BindPath Include="$(StageDir)\python" BindName="python" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" />
+    <PackageReference Include="WixToolset.Netfx.wixext" />
+  </ItemGroup>
+</Project>

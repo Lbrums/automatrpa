@@ -267,6 +267,24 @@
       "expression": "MIT-0",
       "scope": "development",
       "reason": "Dependency of pg8000 (SCRAM authentication) for the tests of std.sql.postgresql (DEC-133). MIT No Attribution is permissive, without even the notice condition of MIT, but it is not in the allowed list, so this test-only use is reviewed. Never shipped with the product."
+    },
+    {
+      "ecosystem": "nuget",
+      "package": "microsoft.netframework.referenceassemblies",
+      "version": "1.0.3",
+      "license_url": "https://github.com/Microsoft/dotnet/blob/master/LICENSE",
+      "expression": "MIT",
+      "scope": "development",
+      "reason": "The .NET Framework 4.7.2 reference assemblies the setup interface of the installers compiles against (installer/SetupUI, ADR-014), so it builds without a targeting pack. Build input only, never shipped. The nuspec names its license by URL only: the MIT License of the microsoft/dotnet repository."
+    },
+    {
+      "ecosystem": "nuget",
+      "package": "microsoft.netframework.referenceassemblies.net472",
+      "version": "1.0.3",
+      "license_url": "https://github.com/Microsoft/dotnet/blob/master/LICENSE",
+      "expression": "MIT",
+      "scope": "development",
+      "reason": "The .NET Framework 4.7.2 reference assemblies the setup interface of the installers compiles against (installer/SetupUI, ADR-014), so it builds without a targeting pack. Build input only, never shipped. The nuspec names its license by URL only: the MIT License of the microsoft/dotnet repository."
     }
   ]
 }

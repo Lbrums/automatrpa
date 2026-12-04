@@ -1,0 +1,24 @@
+AutomatRPA portable files
+=========================
+
+These are the files of the installers without an installer, for an installation by hand or by a configuration
+management tool. For a normal installation, use AutomatRPA-Setup-x64.exe instead: it does all of the steps below,
+checks the server, and upgrades and removes AutomatRPA cleanly.
+
+  core\     the core service (web console, API, schedules, queues)
+  agent\    the agent service (the runtime that runs the automations)
+  cli\      the automatrpa command line
+  python\   a private Python for the automations (Windows embeddable distribution)
+
+They need the .NET Runtime 10 and the ASP.NET Core Runtime 10 (x64) from Microsoft.
+
+1. Copy this folder to a folder only administrators can change, such as C:\Program Files\AutomatRPA\<version>.
+2. In an elevated PowerShell:
+     cli\automatrpa install core --binary "<folder>\core\AutomatRpa.Core.Host.exe"
+     cli\automatrpa setup --name <name> --mode production --admin <user> --tls-pfx <file.pfx> --recovery-key-out <new file>
+     cli\automatrpa agent enrollment-code --environment production
+     cli\automatrpa install agent --binary "<folder>\agent\AutomatRpa.Agent.exe" --python "<folder>\python\python.exe"
+     cli\automatrpa agent enroll --core https://<server>:7443 --name <name>
+   Secrets (passwords, passphrase, enrollment code) are asked without echo or read from the standard input.
+
+The guides: https://automatrpa.org/en/docs/guides/installation/

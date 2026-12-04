@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AutomatRPA Runtime (ADR-014): the agent, which runs the steps the core dispatches, each attempt under a slot account
+     in a Job Object at Low integrity (ADR-006), the CLI and, by default, a private Python interpreter (the Windows
+     embeddable distribution) readable by the slot accounts. The CLI it carries registers the agent service under its
+     virtual account (never an administrator), creates the slot accounts with random passwords handed to the agent,
+     and applies the slot egress rule, which blocks every destination until the environment's allowed list is applied
+     (installer configure agent, the same steps as install agent: DEC-96, DEC-97, DEC-115). An upgrade drains the agent
+     first (DEC-149). Uninstalling removes the service, its rule and its slot accounts, and keeps the state folder. The
+     enrollment with a core follows the package: 'automatrpa agent enroll', with the one-time code on the standard
+     input, or the setup program. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:netfx="http://wixtoolset.org/schemas/v4/wxs/netfx">
+  <?include ..\Shared\Common.wxi ?>
+
+  <Package Name="AutomatRPA Runtime" Manufacturer="$(var.Manufacturer)" Version="$(var.ProductVersion)" UpgradeCode="$(var.RuntimeUpgradeCode)"
+           Scope="perMachine" Compressed="yes" InstallerVersion="500" Language="1033">
+    <SummaryInformation Description="AutomatRPA Runtime $(var.ProductVersion)" Manufacturer="$(var.Manufacturer)" />
+    <MajorUpgrade Schedule="afterInstallFinalize" DowngradeErrorMessage="A newer AutomatRPA Runtime is installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AutomatRpa.ico" SourceFile="!(bindpath.assets)\automatrpa.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AutomatRpa.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="$(var.HelpUrl)" />
+    <Property Id="ARPHELPLINK" Value="$(var.HelpUrl)/docs/" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <netfx:DotNetCompatibilityCheck Property="DOTNET10ASPNET" RuntimeType="aspnet" Version="10.0.0" RollForward="latestPatch" Platform="x64" />
+
+    <!-- Settings, kept for the next upgrade or repair. Empty: the service keeps what it runs with, or the defaults
+         (C:\ProgramData\AutomatRpa\agent, two slots). PYTHONEXE names an interpreter of the server instead of the
+         private one; the slot accounts must be able to read it. DRAINWAIT: minutes an upgrade waits for the attempts
+         in flight. -->
+    <Property Id="STATEDIR" Secure="yes">
+      <RegistrySearch Id="RememberedStateDir" Root="HKLM" Key="SOFTWARE\AutomatRPA\Runtime" Name="StateDir" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="SLOTS" Secure="yes">
+      <RegistrySearch Id="RememberedSlots" Root="HKLM" Key="SOFTWARE\AutomatRPA\Runtime" Name="Slots" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="PYTHONEXE" Secure="yes">
+      <RegistrySearch Id="RememberedPython" Root="HKLM" Key="SOFTWARE\AutomatRPA\Runtime" Name="PythonExe" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="DRAINWAIT" Secure="yes" Value="30" />
+
+    <Feature Id="Runtime" Title="AutomatRPA Runtime" Level="1" AllowAbsent="no">
+      <ComponentGroupRef Id="Agent" />
+      <ComponentGroupRef Id="Cli" />
+      <ComponentRef Id="RuntimeSettings" />
+      <Feature Id="Python" Title="Python for the steps" Level="1">
+        <Level Value="0" Condition="PYTHONEXE" />
+        <ComponentGroupRef Id="Python" />
+      </Feature>
+    </Feature>
+
+    <CustomAction Id="ConfigureAgent" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="RollbackAgent" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="CommitAgent" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="commit" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RemoveAgent" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="check" />
+    <SetProperty Id="AgentPython" Sequence="execute" Before="ConfigureAgent" Value="[PYTHONDIR]python.exe" Condition="NOT PYTHONEXE" />
+    <SetProperty Id="AgentPython" Sequence="execute" Before="ConfigureAgent" Value="[PYTHONEXE]" Condition="PYTHONEXE" />
+    <SetProperty Id="ConfigureAgent" Sequence="execute" Before="ConfigureAgent"
+                 Value="&quot;[CLIDIR]automatrpa.exe&quot; installer configure agent --binary &quot;[AGENTDIR]AutomatRpa.Agent.exe&quot; --state &quot;[STATEDIR]&quot; --slots &quot;[SLOTS]&quot; --python &quot;[AgentPython]&quot; --drain-wait-min &quot;[DRAINWAIT]&quot;" />
+    <SetProperty Id="RollbackAgent" Sequence="execute" Before="RollbackAgent" Value="&quot;[CLIDIR]automatrpa.exe&quot; installer rollback agent" />
+    <SetProperty Id="CommitAgent" Sequence="execute" Before="CommitAgent" Value="&quot;[CLIDIR]automatrpa.exe&quot; installer commit agent" />
+    <SetProperty Id="RemoveAgent" Sequence="execute" Before="RemoveAgent" Value="&quot;[CLIDIR]automatrpa.exe&quot; installer remove agent" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveAgent" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="RollbackAgent" Before="ConfigureAgent" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="ConfigureAgent" Before="InstallFinalize" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="CommitAgent" After="ConfigureAgent" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+    </InstallExecuteSequence>
+  </Package>
+
+  <Fragment>
+    <DirectoryRef Id="VERSIONDIR">
+      <Directory Id="AGENTDIR" Name="agent" />
+      <Directory Id="PYTHONDIR" Name="python" />
+    </DirectoryRef>
+    <ComponentGroup Id="Agent" Directory="AGENTDIR">
+      <Files Include="!(bindpath.agent)\**" />
+    </ComponentGroup>
+    <ComponentGroup Id="Python" Directory="PYTHONDIR">
+      <!-- The Windows embeddable distribution of CPython (PSF-2.0), pinned with its hash in prerequisites.json. -->
+      <Files Include="!(bindpath.python)\**" />
+    </ComponentGroup>
+
+    <Component Id="RuntimeSettings" Directory="INSTALLROOT">
+      <RegistryKey Root="HKLM" Key="SOFTWARE\AutomatRPA\Runtime">
+        <RegistryValue Name="Version" Type="string" Value="$(var.ProductVersion)" KeyPath="yes" />
+        <RegistryValue Name="InstallFolder" Type="string" Value="[VERSIONDIR]" />
+        <RegistryValue Name="StateDir" Type="string" Value="[STATEDIR]" />
+        <RegistryValue Name="Slots" Type="string" Value="[SLOTS]" />
+        <RegistryValue Name="PythonExe" Type="string" Value="[PYTHONEXE]" />
+      </RegistryKey>
+    </Component>
+  </Fragment>
+</Wix>

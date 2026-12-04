@@ -72,6 +72,22 @@ public interface IServerInstaller
     /// <summary>The local ports of the inbound rule, or null when it does not exist.</summary>
     IReadOnlyCollection<int>? InboundPorts(string ruleName);
 
+    /// <summary>The service's command line, or null when it does not exist.</summary>
+    string? ServiceCommandLine(string name);
+
+    /// <summary>The service's state (<c>running</c>, <c>stopped</c>, ...), or null when it does not exist.</summary>
+    string? ServiceState(string name);
+
+    /// <summary>The SID of the service's virtual account (as text).</summary>
+    string ServiceSid(string name);
+
+    /// <summary>Stops the service; nothing when it does not run or does not exist.</summary>
+    void StopService(string name);
+
+    /// <summary>Stops the service and sets its whole command line back (the installer's rollback, ADR-014). The
+    /// service is not started.</summary>
+    void SetServiceCommandLine(string name, string commandLine);
+
     /// <summary>Hands the slot's password to the agent and sets it on the account (DEC-97): the rotation of
     /// <c>automatrpa slot rotate-password</c>, which also creates the agent's copy.</summary>
     int RotateSlotPassword(string slot, TextWriter output, TextWriter errors);
@@ -472,6 +488,28 @@ public static class InstallCommands
             if (OperatingSystem.IsWindows())
             {
                 ServiceInstaller.SetMaintenance(name, enabled, Timeout);
+            }
+        }
+
+        public string? ServiceCommandLine(string name) => OperatingSystem.IsWindows() ? ServiceInstaller.CommandLineOf(name) : null;
+
+        public string? ServiceState(string name) => OperatingSystem.IsWindows() ? ServiceInstaller.State(name) : null;
+
+        public string ServiceSid(string name) => OperatingSystem.IsWindows() ? ServiceInstaller.Sid(name).Value : throw new PlatformNotSupportedException();
+
+        public void StopService(string name)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                ServiceInstaller.Stop(name, Timeout);
+            }
+        }
+
+        public void SetServiceCommandLine(string name, string commandLine)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                ServiceInstaller.SetCommandLine(name, commandLine, Timeout);
             }
         }
 
