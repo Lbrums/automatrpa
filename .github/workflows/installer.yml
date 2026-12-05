@@ -185,7 +185,12 @@ jobs:
         shell: pwsh
         run: |
           Get-ChildItem (Join-Path $env:RUNNER_TEMP 'arp-installer-tests/logs') -File -ErrorAction SilentlyContinue | ForEach-Object {
-            "::group::$($_.Name)"; Get-Content $_.FullName -Tail 400; '::endgroup::'
+            # The lines that explain a failure, wherever they are in a long package log, then its end.
+            "::group::$($_.Name)"
+            Select-String -Path $_.FullName -Pattern 'WixQuietExec|Return value 3|\]e\d{3}:|^Error \d+|MSI \(s\).*: Note: 1: 1[0-9]{3}|CustomAction .* returned actual error' | ForEach-Object { $_.Line }
+            '--- end of the log'
+            Get-Content $_.FullName -Tail 120
+            '::endgroup::'
           }
           Get-ChildItem "$env:TEMP" -Filter 'AutomatRPA*.log' -ErrorAction SilentlyContinue | ForEach-Object { "::group::$($_.Name)"; Get-Content $_.FullName -Tail 200; '::endgroup::' }
           Get-WinEvent -LogName Application -MaxEvents 80 -ErrorAction SilentlyContinue | Where-Object ProviderName -match 'AutomatRpa|MsiInstaller|.NET Runtime' | Format-List TimeCreated, ProviderName, Message
