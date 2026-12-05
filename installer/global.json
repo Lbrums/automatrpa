@@ -1,0 +1,9 @@
+{
+  "sdk": {
+    "version": "10.0.402",
+    "rollForward": "latestPatch"
+  },
+  "msbuild-sdks": {
+    "WixToolset.Sdk": "7.0.1"
+  }
+}

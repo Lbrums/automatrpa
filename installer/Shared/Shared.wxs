@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the Server and Runtime packages share (ADR-014): the folder of the version, the CLI with the name the guides
+     use (automatrpa.exe) on the system PATH, the checks before anything is installed and the persisted settings.
+     Both packages hold the same CLI components, with the same paths and the same identifiers, so a server with both
+     counts each file twice and removes it with the last package. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <?include Common.wxi ?>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLROOT" Name="AutomatRPA">
+        <!-- One folder per version, as the guides lay it out: an upgrade installs beside the version that runs, moves
+             the services to it, then removes the old one. -->
+        <Directory Id="VERSIONDIR" Name="$(var.ProductVersion)">
+          <Directory Id="CLIDIR" Name="cli" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="Cli" Directory="CLIDIR">
+      <Files Include="!(bindpath.cli)\**" />
+      <Component Id="CliOnPath">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\AutomatRPA\Versions\$(var.ProductVersion)" Name="Cli" Type="string" Value="[CLIDIR]" KeyPath="yes" />
+        <Environment Id="CliPath" Name="PATH" Value="[CLIDIR]" Part="last" Action="set" System="yes" Permanent="no" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <!-- Checks before anything changes. Messages in English: the packages are for unattended deployment; the setup
+         program shows the same checks in the user's language. -->
+    <Property Id="WINBUILD" Secure="yes">
+      <RegistrySearch Id="WindowsBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Privileged" Message="AutomatRPA installs Windows services: run the installation as an administrator (elevated)." />
+    <Launch Condition="Installed OR VersionNT64" Message="AutomatRPA needs 64-bit Windows." />
+    <Launch Condition="Installed OR (WINBUILD &gt;= $(var.MinimumBuild))" Message="AutomatRPA needs Windows Server 2019 (build 17763) or later." />
+    <Launch Condition="Installed OR DOTNET10ASPNET = 0" Message="AutomatRPA needs the ASP.NET Core Runtime 10 (x64) and the .NET Runtime 10 (x64). Install them first, or use AutomatRPA-Setup-x64.exe, which installs them." />
+  </Fragment>
+</Wix>

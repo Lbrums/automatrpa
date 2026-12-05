@@ -1,0 +1,33 @@
+{
+  "$comment": "Prerequisites embedded in the installers (ADR-014). Versions and hashes are pinned; installer/build.ps1 downloads each file once and refuses one whose hash differs. Update with installer/update-prerequisites.py.",
+  "dotnet": {
+    "version": "10.0.15",
+    "release_date": "2026-11-10",
+    "files": [
+      {
+        "name": "dotnet-runtime-10.0.15-win-x64.exe",
+        "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.15/dotnet-runtime-10.0.15-win-x64.exe",
+        "sha512": "c202a6721d66f49086e087a58e31c448062b0718fdd66b31807d7b2b31673adae5d3ccb36fc7451e113172ce59913d6c8034a35d5cc1cf6b079d5b544f1f425b",
+        "license": "MIT"
+      },
+      {
+        "name": "aspnetcore-runtime-10.0.15-win-x64.exe",
+        "url": "https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.15/aspnetcore-runtime-10.0.15-win-x64.exe",
+        "sha512": "716a82305a97b74fed21a982af4ca0f6d2c68489b6bfd1a88d565f8dbc73591873eb6c9e5289af6686e1b0a8090501ee920bb65e83dd506ff71f6ad932edc8d1",
+        "license": "MIT"
+      }
+    ]
+  },
+  "python": {
+    "version": "3.14.10",
+    "release_date": "2026-10-25",
+    "license": "PSF-2.0",
+    "files": [
+      {
+        "name": "python-3.14.10-embed-amd64.zip",
+        "url": "https://www.python.org/ftp/python/3.14.10/python-3.14.10-embed-amd64.zip",
+        "sha256": "90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159"
+      }
+    ]
+  }
+}

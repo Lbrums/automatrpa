@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Values shared by the AutomatRPA packages (ADR-014). The upgrade codes never change: they tie every version of a
+     package together, so a newer one replaces the older (major upgrade). -->
+<Include>
+  <?define Manufacturer = "AutomatRPA" ?>
+  <?define ServerUpgradeCode = "72E5A9EF-F1B7-4410-B4D5-17A24EFDB6BD" ?>
+  <?define RuntimeUpgradeCode = "1032F6E1-F92D-4B5A-9E91-ED4FB71CF416" ?>
+  <?define BundleUpgradeCode = "88AC967C-EA6D-4693-897D-26267A4AF3A8" ?>
+  <?define HelpUrl = "https://automatrpa.org" ?>
+  <!-- Windows Server 2019 and Windows 10 1809 are build 17763: the oldest the product supports (DEC-45). -->
+  <?define MinimumBuild = "17763" ?>
+</Include>

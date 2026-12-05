@@ -1,0 +1,26 @@
+[
+  {
+    "id": "server",
+    "name": "AutomatRPA Server",
+    "name_pt": "AutomatRPA Server",
+    "description": "Core service, web console, public API and the automatrpa command line.",
+    "description_pt": "Serviço do core, console web, API pública e a linha de comando automatrpa.",
+    "available": true
+  },
+  {
+    "id": "runtime",
+    "name": "AutomatRPA Runtime",
+    "name_pt": "AutomatRPA Runtime",
+    "description": "Agent service that runs each automation in an isolated slot, with a private Python.",
+    "description_pt": "Serviço do agente que executa cada automação num slot isolado, com um Python privado.",
+    "available": true
+  },
+  {
+    "id": "studio",
+    "name": "AutomatRPA Studio (visual designer)",
+    "name_pt": "AutomatRPA Studio (editor visual)",
+    "description": "The visual, low-code flow designer planned for version 2.",
+    "description_pt": "O editor visual de fluxos, low-code, previsto para a versão 2.",
+    "available": false
+  }
+]

@@ -397,6 +397,16 @@ public sealed class CliInstallTests
 
         public IReadOnlyCollection<int>? InboundPorts(string ruleName) => [8443, 7443];
 
+        public string? ServiceCommandLine(string name) => null;
+
+        public string? ServiceState(string name) => null;
+
+        public string ServiceSid(string name) => "S-1-5-80-" + name;
+
+        public void StopService(string name) => Steps.Add($"stop {name}");
+
+        public void SetServiceCommandLine(string name, string commandLine) => Steps.Add($"command line {name} {commandLine}");
+
         public void RemoveSlotFirewall() => Steps.Add("remove slot firewall");
 
         public void RemoveSlot(string name) => Steps.Add($"remove slot {name}");

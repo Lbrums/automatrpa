@@ -1,6 +1,8 @@
-# Release artifacts (RNF-012, DEC-150, DEC-153, DEC-161), run by hand from main. It builds the web UI and the
-# hosts twice and checks that both builds are the same, writes the SBOM, signs SHA256SUMS with the release key and
-# verifies the signature and every file. By default it publishes nothing and keeps nothing. With `publish` (a
+# Release artifacts (RNF-012, DEC-150, DEC-153, DEC-161; installers: ADR-014), run by hand from main. It builds the
+# web UI and the hosts twice and checks that both builds are the same, writes the SBOM, builds the installers from the
+# same files on Windows (signed with the code-signing certificate of the repository secrets when there is one) and
+# runs every installation scenario on Windows Server 2022 and 2025; only when all pass does it write SHA256SUMS.txt
+# over every file, sign it with the release key and verify the signature and every file. By default it publishes nothing and keeps nothing. With `publish` (a
 # maintainer's act, DEC-161) it creates the GitHub release of the version on the tag v<version>, which a maintainer
 # pushed before at the same commit of main, and attaches the verified files. A GITHUB_TOKEN cannot push that tag:
 # GitHub refuses it a ref to commits that carry workflow files. The release key is an EC P-256 key in Azure Key
@@ -60,6 +62,42 @@ jobs:
           (cd web && npm run build)
           python3 eng/release.py build --out "$RUNNER_TEMP/release" --version "$VERSION"
           python3 eng/release.py compare "$RUNNER_TEMP/first" "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release
+          retention-days: 1
+
+  installer:
+    # The installers from these same files, and every installation scenario on Windows Server 2022 and 2025
+    # (ADR-014, RNF-010). Nothing is signed or published unless all of them pass.
+    needs: release
+    uses: ./.github/workflows/installer.yml
+    with:
+      version: ${{ inputs.version }}
+      release_artifact: release-files
+      signing: release
+    secrets: inherit
+
+  publish:
+    needs: [release, installer]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installers
+          path: ${{ runner.temp }}/installers
+      - name: The installers join the release
+        run: |
+          for name in AutomatRPA-Setup-x64.exe AutomatRPA-Server-x64.msi AutomatRPA-Runtime-x64.msi AutomatRPA-Portable-x64.zip; do
+            cp "$RUNNER_TEMP/installers/$name" "$RUNNER_TEMP/release/$name"
+          done
+          python3 eng/release.py sums --dir "$RUNNER_TEMP/release"
       - name: Sign through Azure Key Vault
         run: |
           test -f eng/release-signing-key.pub.pem || { echo "no eng/release-signing-key.pub.pem"; exit 1; }

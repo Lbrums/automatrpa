@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "dependencies": {
+    "native,Version=v0.0": {
+      "WixToolset.Bal.wixext": {
+        "type": "Direct",
+        "requested": "[7.0.1, )",
+        "resolved": "7.0.1",
+        "contentHash": "4Oh1yxqBIeKRlU5S9EyhW+wkGya4c2Bf+/QTwBjsftmPYoldDSZCR3srkZA7MFA0Vm7/f9RJxB0iBwiU/7c/OA=="
+      },
+      "WixToolset.Netfx.wixext": {
+        "type": "Direct",
+        "requested": "[7.0.1, )",
+        "resolved": "7.0.1",
+        "contentHash": "uI5EhFLDGUleRJiVorYkmPq3z5nzcUPTrs12bJwok1q1FIceST3gFVS29sRpz+1uKvSnP5RfIdlowngd/qwTrQ=="
+      }
+    }
+  }
+}

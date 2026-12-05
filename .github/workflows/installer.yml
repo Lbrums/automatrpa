@@ -1,0 +1,223 @@
+# The installers (ADR-014): built on Windows from the release ZIPs, then installed, used, upgraded, repaired and
+# removed on clean GitHub-hosted Windows Server 2022 and 2025 runners (RNF-010, RNF-001). Called by build.yml (each
+# code PR and milestone, DEC-111) and by release.yml, which publishes nothing unless every job here passes.
+# The installers travel between the jobs as artifacts kept one day (artifact-cleanup.yml deletes them after).
+name: installer
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Version of the installers (x.y.z[-label])"
+        type: string
+        required: true
+      previous_version:
+        description: "Version label of the earlier build the upgrade scenario starts from (same files, lower version)"
+        type: string
+        default: "0.9.0"
+      takeover_from:
+        description: "Published release whose ZIPs the takeover scenario installs by hand first"
+        type: string
+        default: "1.0.0"
+      release_artifact:
+        description: "Artifact of the caller with the release ZIPs; empty: build them here"
+        type: string
+        default: ""
+      signing:
+        description: "test: a throwaway self-signed certificate; release: the certificate of the repository secrets, when there is one"
+        type: string
+        default: test
+    secrets:
+      ARP_SIGN_PFX_BASE64:
+        required: false
+      ARP_SIGN_PFX_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  CI: "true"
+
+jobs:
+  files:
+    if: ${{ inputs.release_artifact == '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: "22"
+      - name: Release files
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          (cd web && npm ci --no-audit --no-fund && npm run build)
+          python3 eng/release.py build --out "$RUNNER_TEMP/release" --version "$VERSION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installer-release-files
+          path: ${{ runner.temp }}/release
+          retention-days: 1
+
+  build:
+    needs: files
+    if: ${{ always() && (needs.files.result == 'success' || needs.files.result == 'skipped') }}
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: installer/global.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ inputs.release_artifact != '' && inputs.release_artifact || 'installer-release-files' }}
+          path: ${{ runner.temp }}/release
+      - name: Signing certificate of the repository (release only)
+        if: ${{ inputs.signing == 'release' }}
+        shell: pwsh
+        env:
+          PFX: ${{ secrets.ARP_SIGN_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.ARP_SIGN_PFX_PASSWORD }}
+        run: |
+          if (-not $env:PFX) { Write-Warning 'no ARP_SIGN_PFX_BASE64 secret: the release installers are not signed (docs/operations/code-signing.md)'; exit 0 }
+          $path = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:PFX))
+          try {
+            $cert = Import-PfxCertificate -FilePath $path -CertStoreLocation Cert:\CurrentUser\My -Password (ConvertTo-SecureString $env:PFX_PASSWORD -AsPlainText -Force)
+          } finally { Remove-Item $path }
+          "ARP_SIGN_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+      - name: Installers
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          SIGNING: ${{ inputs.signing }}
+        run: |
+          $release = Join-Path $env:RUNNER_TEMP 'release'
+          $test = @{}
+          if ($env:SIGNING -eq 'test') { $test.TestCertificate = $true }
+          ./installer/build.ps1 -Version $env:VERSION -ReleaseDir $release -OutDir out/installers @test
+      - name: Installers of the earlier version (upgrade scenario)
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          PREVIOUS: ${{ inputs.previous_version }}
+        run: |
+          # The same files under a lower version: Windows Installer and Burn see an upgrade (ADR-014).
+          $release = Join-Path $env:RUNNER_TEMP 'release'
+          $previous = Join-Path $env:RUNNER_TEMP 'release-previous'
+          New-Item -ItemType Directory $previous | Out-Null
+          Get-ChildItem $release -Filter "automatrpa-*-$env:VERSION-win-x64.zip" | ForEach-Object {
+            Copy-Item $_.FullName (Join-Path $previous ($_.Name.Replace("-$env:VERSION-", "-$env:PREVIOUS-")))
+          }
+          $env:ARP_SIGN_THUMBPRINT = ''
+          ./installer/build.ps1 -Version $env:PREVIOUS -ReleaseDir $previous -OutDir out/previous
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installers
+          path: out/installers
+          retention-days: 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installers-previous
+          path: out/previous
+          retention-days: 1
+
+  test:
+    needs: build
+    if: ${{ always() && needs.build.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        scenario: [standalone, split, upgrade, takeover, failures, signature]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installers
+          path: ${{ runner.temp }}/installers
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installers-previous
+          path: ${{ runner.temp }}/previous
+      - name: Release files of ${{ inputs.takeover_from }}
+        if: ${{ matrix.scenario == 'takeover' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.takeover_from }}
+        run: gh release download "v$env:FROM" --repo $env:GITHUB_REPOSITORY --pattern 'automatrpa-*-win-x64.zip' --dir (Join-Path $env:RUNNER_TEMP 'zips')
+      - name: Trust the test signing certificate on this runner only
+        if: ${{ matrix.scenario == 'signature' && inputs.signing == 'test' }}
+        shell: pwsh
+        run: |
+          $cer = Join-Path $env:RUNNER_TEMP 'installers/test-signing.cer'
+          Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+      - name: Scenario ${{ matrix.scenario }}
+        shell: pwsh
+        timeout-minutes: 75
+        env:
+          VERSION: ${{ inputs.version }}
+          PREVIOUS: ${{ inputs.previous_version }}
+          FROM: ${{ inputs.takeover_from }}
+          SCENARIO: ${{ matrix.scenario }}
+          SIGNING: ${{ inputs.signing }}
+        run: |
+          if ($env:SCENARIO -eq 'signature' -and $env:SIGNING -eq 'release' -and -not (Get-AuthenticodeSignature (Join-Path $env:RUNNER_TEMP 'installers/AutomatRPA-Setup-x64.exe')).SignerCertificate) {
+            Write-Warning 'the release installers are not signed (no certificate configured): the signature scenario has nothing to check'
+            exit 0
+          }
+          $numeric = ($env:VERSION -split '-')[0]
+          # The takeover scenario starts from the published release's ZIPs, the upgrade one from the previous installers.
+          $from = if ($env:SCENARIO -eq 'takeover') { $env:FROM } else { $env:PREVIOUS }
+          ./installer/tests/Invoke-InstallerTest.ps1 -Scenario $env:SCENARIO -InstallersDir (Join-Path $env:RUNNER_TEMP 'installers') -Version $numeric `
+            -PreviousDir (Join-Path $env:RUNNER_TEMP 'previous') -PreviousVersion $from -PreviousZipDir (Join-Path $env:RUNNER_TEMP 'zips')
+      - name: Logs
+        if: ${{ failure() }}
+        shell: pwsh
+        run: |
+          Get-ChildItem (Join-Path $env:RUNNER_TEMP 'arp-installer-tests/logs') -File -ErrorAction SilentlyContinue | ForEach-Object {
+            # The lines that explain a failure, wherever they are in a long package log, then its end.
+            "::group::$($_.Name)"
+            Select-String -Path $_.FullName -Pattern 'WixQuietExec|Return value 3|\]e\d{3}:|^Error \d+|MSI \(s\).*: Note: 1: 1[0-9]{3}|CustomAction .* returned actual error' | ForEach-Object { $_.Line }
+            '--- end of the log'
+            Get-Content $_.FullName -Tail 120
+            '::endgroup::'
+          }
+          Get-ChildItem "$env:TEMP" -Filter 'AutomatRPA*.log' -ErrorAction SilentlyContinue | ForEach-Object { "::group::$($_.Name)"; Get-Content $_.FullName -Tail 200; '::endgroup::' }
+          Get-WinEvent -LogName Application -MaxEvents 80 -ErrorAction SilentlyContinue | Where-Object ProviderName -match 'AutomatRpa|MsiInstaller|.NET Runtime' | Format-List TimeCreated, ProviderName, Message
+
+  screenshots:
+    # The wizard on a real desktop, for a person to look at (not gating): each page in both languages is captured
+    # by the setup interface's own screenshot mode.
+    needs: build
+    if: ${{ always() && needs.build.result == 'success' }}
+    runs-on: windows-2025
+    continue-on-error: true
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installers
+          path: ${{ runner.temp }}/installers
+      - name: Pages of the wizard
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'screens'
+          New-Item -ItemType Directory $out | Out-Null
+          $setup = Join-Path $env:RUNNER_TEMP 'installers/AutomatRPA-Setup-x64.exe'
+          $process = Start-Process $setup -ArgumentList @("ScreenshotDir=$out") -PassThru
+          if (-not $process.WaitForExit(240000)) { $process.Kill() }
+          Get-ChildItem $out | Format-Table Name, Length
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installer-screenshots
+          path: ${{ runner.temp }}/screens
+          retention-days: 1

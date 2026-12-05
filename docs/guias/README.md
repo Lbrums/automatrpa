@@ -7,7 +7,9 @@ que cada guia em inglês tem o seu par em pt-BR (`tests/AutomatRpa.Architecture.
 
 | Guia | Para | Arquivo |
 | --- | --- | --- |
-| Instalação | quem instala o core e os agentes | [`instalacao.md`](instalacao.md), [`seguranca-da-instalacao.md`](seguranca-da-instalacao.md) |
+| Instalação pelo programa de instalação (o caminho normal) | quem instala, atualiza ou remove o AutomatRPA | [`instalador.md`](instalador.md) |
+| Instalação pela CLI | quem instala o core e os agentes à mão | [`instalacao.md`](instalacao.md), [`seguranca-da-instalacao.md`](seguranca-da-instalacao.md) |
+| Assinatura de código dos instaladores | mantenedores | [`assinatura-de-codigo.md`](assinatura-de-codigo.md) |
 | Operação | operadores e administradores | [`operacao.md`](operacao.md) |
 | Backup e restauração | administradores | [`backup-restauracao.md`](backup-restauracao.md) |
 | Desenvolvimento de fluxos | quem desenvolve fluxos | [`desenvolvimento-de-fluxos.md`](desenvolvimento-de-fluxos.md) |

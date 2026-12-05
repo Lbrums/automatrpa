@@ -1,0 +1,435 @@
+<Window x:Class="AutomatRpa.Setup.Ui.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:AutomatRpa.Setup.Ui"
+        Title="{Binding T[AppTitle]}" Width="960" Height="660" MinWidth="820" MinHeight="580"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
+        Background="{StaticResource Ground}" FontFamily="Segoe UI" FontSize="13"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" CornerRadius="0" GlassFrameThickness="0" UseAeroCaptionButtons="False" />
+  </WindowChrome.WindowChrome>
+  <Window.Resources>
+    <BooleanToVisibilityConverter x:Key="Visible" />
+    <ui:PageVisibility x:Key="OnPage" />
+    <ui:Equal x:Key="Is" />
+    <ui:StatusBrush x:Key="StatusBrush" />
+    <ui:StatusGlyph x:Key="StatusGlyph" />
+    <ui:TextVisibility x:Key="HasText" />
+  </Window.Resources>
+
+  <Grid Background="{StaticResource Ground}">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="250" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- The steps, on the left, under the brand. -->
+    <Border Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <DockPanel Margin="24,20,16,20">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,32">
+          <Image Source="pack://application:,,,/AutomatRpa.Setup;component/Assets/logo.png" Width="36" Height="36" />
+          <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="AutomatRPA" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Version, StringFormat=v{0}}" Style="{StaticResource Hint}" Margin="0" />
+          </StackPanel>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Text="automatrpa.org" />
+        <ItemsControl ItemsSource="{Binding Steps}" Focusable="False">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                <Ellipse x:Name="Dot" Width="10" Height="10" Fill="{StaticResource Line}" VerticalAlignment="Center" />
+                <TextBlock x:Name="Name" Text="{Binding Title}" Margin="12,0,0,0" Foreground="{StaticResource Muted}" />
+              </StackPanel>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Done}" Value="True">
+                  <Setter TargetName="Dot" Property="Fill" Value="{StaticResource Teal}" />
+                  <Setter TargetName="Name" Property="Foreground" Value="{StaticResource Text}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Current}" Value="True">
+                  <Setter TargetName="Dot" Property="Fill" Value="{StaticResource Brand}" />
+                  <Setter TargetName="Name" Property="Foreground" Value="{StaticResource Cyan}" />
+                  <Setter TargetName="Name" Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+              </DataTemplate.Triggers>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </DockPanel>
+    </Border>
+
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="44" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <!-- Title bar: language, minimize, close. -->
+      <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Style="{StaticResource Link}" Content="{Binding T[OtherLanguage]}" Click="OnLanguage" WindowChrome.IsHitTestVisibleInChrome="True" Margin="0,0,8,0" AutomationProperties.Name="Language" />
+        <Button Style="{StaticResource Chrome}" Content="&#xE921;" Click="OnMinimize" AutomationProperties.Name="Minimize" />
+        <Button Style="{StaticResource Chrome}" Content="&#xE8BB;" Click="OnClose" AutomationProperties.Name="{Binding T[Close]}" />
+      </StackPanel>
+
+      <ScrollViewer Grid.Row="1" Padding="40,8,40,16" Focusable="False">
+        <Grid>
+          <!-- Loading -->
+          <StackPanel Visibility="{Binding Page, Converter={StaticResource OnPage}, ConverterParameter=Loading}" VerticalAlignment="Center" Margin="0,120,0,0">
+            <TextBlock Text="{Binding T[Preparing]}" Style="{StaticResource Title}" HorizontalAlignment="Center" />
+            <ProgressBar IsIndeterminate="True" Width="280" />
+          </StackPanel>
+
+          <!-- Welcome -->
+          <StackPanel Visibility="{Binding Page, Converter={StaticResource OnPage}, ConverterParameter=Welcome}">
+            <TextBlock Text="{Binding T[WelcomeTitle]}" Style="{StaticResource Title}" FontSize="30" />
+            <TextBlock Text="{Binding T[WelcomeBody]}" FontSize="14" LineHeight="22" />
+            <Border Visibility="{Binding WelcomeNote, Converter={StaticResource HasText}}" Background="{StaticResource Card}" BorderBrush="{StaticResource Violet}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,24,0,0">
+              <TextBlock Text="{Binding WelcomeNote}" />
+            </Border>
+          </StackPanel>
+
+          <!-- License -->
+          <DockPanel Visibility="{Binding Page, Converter={StaticResource OnPage}, ConverterParameter=License}">
+            <TextBlock DockPanel.Dock="Top" Text="{Binding T[LicenseTitle]}" Style="{StaticResource Title}" />
+            <TextBlock DockPanel.Dock="Top" Text="{Binding T[LicenseIntro]}" Margin="0,0,0,12" />
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+              <CheckBox IsChecked="{Binding LicenseAccepted}" Content="{Binding T[LicenseAccept]}" />
+              <Button Style="{StaticResource Link}" Content="{Binding T[ThirdParty]}" Click="OnThirdParty" Margin="16,0,0,0" />
+            </StackPanel>
+            <TextBox Text="{Binding LicenseText, Mode=OneWay}" IsReadOnly="True" Height="330" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" />
+          </DockPanel>
+
+          <!-- Installation type -->
+          <StackPanel Visibility="{Binding Page, Converter={StaticResource OnPage}, ConverterParameter=Mode}">
+            <TextBlock Text="{Binding T[ModeTitle]}" Style="{StaticResource Title}" />
+            <RadioButton Style="{StaticResource CardChoice}" GroupName="Mode" IsChecked="{Binding Mode, Converter={StaticResource Is}, ConverterParameter=Standalone}">
+              <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{Binding T[ModeStandalone]}" FontSize="16" FontWeight="SemiBold" />
+                  <Border Background="{StaticResource Brand}" CornerRadius="6" Padding="8,1" Margin="10,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding T[Recommended]}" FontSize="11" Foreground="White" />
+                  </Border>
+                </StackPanel>
+                <TextBlock Text="{Binding T[ModeStandaloneText]}" Style="{StaticResource Hint}" FontSize="13" />
+              </StackPanel>
+            </RadioButton>
+            <RadioButton Style="{StaticResource CardChoice}" GroupName="Mode" IsChecked="{Binding Mode, Converter={StaticResource Is}, ConverterParameter=Server}">
+              <StackPanel>
+                <TextBlock Text="{Binding T[ModeServer]}" FontSize="16" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding T[ModeServerText]}" Style="{StaticResource Hint}" FontSize="13" />
+              </StackPanel>
+            </RadioButton>
+            <RadioButton Style="{StaticResource CardChoice}" GroupName="Mode" IsChecked="{Binding Mode, Converter={StaticResource Is}, ConverterParameter=Runtime}">
+              <StackPanel>
+                <TextBlock Text="{Binding T[ModeRuntime]}" FontSize="16" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding T[ModeRuntimeText]}" Style="{StaticResource Hint}" FontSize="13" />
+              </StackPanel>
+            </RadioButton>
+          </StackPanel>
+
+          <!-- Components -->
+          <StackPanel Visibility="{Binding Page, Converter={StaticResource OnPage}, ConverterParameter=Components}">
+            <TextBlock Text="{Binding T[ComponentsTitle]}" Style="{StaticResource Title}" />
+            <TextBlock Text="{Binding T[ComponentsIntro]}" Margin="0,0,0,8" />
+            <CheckBox IsChecked="{Binding HasServer, Mode=OneWay}" IsEnabled="False" Content="{Binding T[CompServer]}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding T[CompServerText]}" Style="{StaticResource Hint}" Margin="22,0,0,8" />
+            <CheckBox IsChecked="{Binding HasRuntime, Mode=OneWay}" IsEnabled="False" Content="{Binding T[CompRuntime]}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding T[CompRuntimeText]}" Style="{StaticResource Hint}" Margin="22,0,0,8" />
+            <StackPanel Visibility="{Binding HasRuntime, Converter={StaticResource Visible}}" Margin="22,0,0,0">
+              <CheckBox IsChecked="{Binding PrivatePython}" Content="{Binding T[CompPython]}" />
+              <TextBlock Text="{Binding T[CompPythonText]}" Style="{StaticResource Hint}" Margin="22,0,0,4" />
+              <DockPanel Margin="22,0,0,8" Visibility="{Binding PrivatePython, Converter={StaticResource HasText}, ConverterParameter=Invert}">
+                <Button DockPanel.Dock="Right" Content="{Binding T[Browse]}" Click="OnBrowsePython" />
+                <TextBox Text="{Binding PythonExe, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[CompPythonPath]}" />
+              </DockPanel>
+            </StackPanel>
+            <CheckBox IsChecked="True" IsEnabled="False" Content="{Binding T[CompDotnet]}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding DotnetText}" Style="{StaticResource Hint}" Margin="22,0,0,8" />
+            <ItemsControl ItemsSource="{Binding FutureComponents}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Opacity="0.6">
+                    <StackPanel Orientation="Horizontal">
+                      <CheckBox IsEnabled="False" Content="{Binding DisplayName}" FontWeight="SemiBold" />
+                      <Border BorderBrush="{StaticResource Violet}" BorderThickness="1" CornerRadius="6" Padding="6,0" Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding DataContext.T[ComingSoon], RelativeSource={RelativeSource AncestorType=Window}}" FontSize="11" Foreground="{StaticResource Violet}" />
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Text="{Binding DisplayDescription}" Style="{StaticResource Hint}" Margin="22,0,0,8" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- Location -->
+          <StackPanel Visibility="{Binding Page, Converter={StaticResource OnPage}, ConverterParameter=Location}">
+            <TextBlock Text="{Binding T[LocationTitle]}" Style="{StaticResource Title}" />
+            <TextBlock Text="{Binding T[InstallFolder]}" Style="{StaticResource Label}" />
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="{Binding T[Browse]}" Click="OnBrowseFolder" Tag="InstallFolder" />
+              <TextBox Text="{Binding InstallFolder, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[InstallFolder]}" />
+            </DockPanel>
+            <TextBlock Text="{Binding T[InstallFolderHint]}" Style="{StaticResource Hint}" />
+            <StackPanel Visibility="{Binding HasServer, Converter={StaticResource Visible}}">
+              <TextBlock Text="{Binding T[DataFolder]}" Style="{StaticResource Label}" />
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="{Binding T[Browse]}" Click="OnBrowseFolder" Tag="DataDir" />
+                <TextBox Text="{Binding DataDir, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[DataFolder]}" />
+              </DockPanel>
+              <TextBlock Style="{StaticResource Hint}" Text="{Binding DataHint}" />
+            </StackPanel>
+            <StackPanel Visibility="{Binding HasRuntime, Converter={StaticResource Visible}}">
+              <TextBlock Text="{Binding T[StateFolder]}" Style="{StaticResource Label}" />
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="{Binding T[Browse]}" Click="OnBrowseFolder" Tag="StateDir" />
+                <TextBox Text="{Binding StateDir, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[StateFolder]}" />
+              </DockPanel>
+              <TextBlock Style="{StaticResource Hint}" Text="{Binding StateHint}" />
+            </StackPanel>
+          </StackPanel>
+
+          <!-- Settings -->
+          <StackPanel Visibility="{Binding Page, Converter={StaticResource OnPage}, ConverterParameter=Configuration}">
+            <TextBlock Text="{Binding T[ConfigTitle]}" Style="{StaticResource Title}" />
+            <TextBlock Text="{Binding T[AlreadyConfigured]}" Style="{StaticResource Hint}" Visibility="{Binding HasInstalled, Converter={StaticResource Visible}}" />
+
+            <StackPanel Visibility="{Binding NewServer, Converter={StaticResource Visible}}">
+              <TextBlock Text="{Binding T[Ports]}" Style="{StaticResource Section}" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="16" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                  <TextBlock Text="{Binding T[ApiPort]}" Style="{StaticResource Label}" />
+                  <TextBox Text="{Binding ApiPort, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[ApiPort]}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="{Binding T[AgentPort]}" Style="{StaticResource Label}" />
+                  <TextBox Text="{Binding AgentPort, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[AgentPort]}" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding NewRuntime, Converter={StaticResource Visible}}">
+              <TextBlock Text="{Binding T[ConfigRuntime]}" Style="{StaticResource Section}" />
+              <TextBlock Text="{Binding T[Slots]}" Style="{StaticResource Label}" />
+              <TextBox Text="{Binding Slots, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" AutomationProperties.Name="{Binding T[Slots]}" />
+            </StackPanel>
+
+            <CheckBox IsChecked="{Binding ConfigureLater}" Content="{Binding T[ConfigureLater]}" Margin="0,16,0,0"
+                      Visibility="{Binding HasNewService, Converter={StaticResource Visible}}" />
+
+            <StackPanel Visibility="{Binding SetsUpServer, Converter={StaticResource Visible}}">
+              <TextBlock Text="{Binding T[ConfigServer]}" Style="{StaticResource Section}" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="16" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                  <TextBlock Text="{Binding T[InstallationName]}" Style="{StaticResource Label}" />
+                  <TextBox Text="{Binding InstallationName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[InstallationName]}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="{Binding T[InstallationMode]}" Style="{StaticResource Label}" />
+                  <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding InstallationMode}" AutomationProperties.Name="{Binding T[InstallationMode]}">
+                    <ComboBoxItem Tag="production" Content="{Binding T[ModeProduction]}" />
+                    <ComboBoxItem Tag="development" Content="{Binding T[ModeDevelopment]}" />
+                    <ComboBoxItem Tag="mixed" Content="{Binding T[ModeMixed]}" />
+                  </ComboBox>
+                </StackPanel>
+              </Grid>
+              <TextBlock Text="{Binding T[AdminUser]}" Style="{StaticResource Label}" />
+              <TextBox Text="{Binding AdminUser, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[AdminUser]}" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="16" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                  <TextBlock Text="{Binding T[AdminPassword]}" Style="{StaticResource Label}" />
+                  <PasswordBox x:Name="AdminPassword" PasswordChanged="OnSecret" AutomationProperties.Name="{Binding T[AdminPassword]}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="{Binding T[Confirm]}" Style="{StaticResource Label}" />
+                  <PasswordBox x:Name="AdminPasswordConfirm" PasswordChanged="OnSecret" AutomationProperties.Name="{Binding T[Confirm]}" />
+                </StackPanel>
+              </Grid>
+
+              <TextBlock Text="{Binding T[Recovery]}" Style="{StaticResource Section}" />
+              <TextBlock Text="{Binding T[RecoveryText]}" Style="{StaticResource Hint}" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="16" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                  <TextBlock Text="{Binding T[RecoveryPassphrase]}" Style="{StaticResource Label}" />
+                  <PasswordBox x:Name="RecoveryPassphrase" PasswordChanged="OnSecret" AutomationProperties.Name="{Binding T[RecoveryPassphrase]}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="{Binding T[Confirm]}" Style="{StaticResource Label}" />
+                  <PasswordBox x:Name="RecoveryPassphraseConfirm" PasswordChanged="OnSecret" AutomationProperties.Name="{Binding T[Confirm]}" />
+                </StackPanel>
+              </Grid>
+              <TextBlock Text="{Binding T[RecoveryFile]}" Style="{StaticResource Label}" />
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="{Binding T[Browse]}" Click="OnBrowseRecovery" />
+                <TextBox Text="{Binding RecoveryFile, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[RecoveryFile]}" />
+              </DockPanel>
+
+              <TextBlock Text="{Binding T[Tls]}" Style="{StaticResource Section}" />
+              <RadioButton GroupName="Tls" IsChecked="{Binding SelfSigned}" Content="{Binding T[TlsSelfSigned]}" />
+              <StackPanel Margin="22,0,0,0" Visibility="{Binding SelfSigned, Converter={StaticResource Visible}}">
+                <TextBlock Text="{Binding T[TlsNames]}" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding TlsNames, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[TlsNames]}" />
+              </StackPanel>
+              <RadioButton GroupName="Tls" IsChecked="{Binding UsesPfx}" Content="{Binding T[TlsPfx]}" />
+              <StackPanel Margin="22,0,0,0" Visibility="{Binding UsesPfx, Converter={StaticResource Visible}}">
+                <TextBlock Text="{Binding T[PfxFile]}" Style="{StaticResource Label}" />
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="{Binding T[Browse]}" Click="OnBrowsePfx" />
+                  <TextBox Text="{Binding PfxFile, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[PfxFile]}" />
+                </DockPanel>
+                <TextBlock Text="{Binding T[PfxPassword]}" Style="{StaticResource Label}" />
+                <PasswordBox x:Name="PfxPassword" PasswordChanged="OnSecret" AutomationProperties.Name="{Binding T[PfxPassword]}" />
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding EnrollsRemote, Converter={StaticResource Visible}}">
+              <TextBlock Text="{Binding T[CoreUrl]}" Style="{StaticResource Label}" />
+              <TextBox Text="{Binding CoreUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[CoreUrl]}" />
+              <TextBlock Text="{Binding T[CoreUrlHint]}" Style="{StaticResource Hint}" />
+              <TextBlock Text="{Binding T[EnrollmentCode]}" Style="{StaticResource Label}" />
+              <TextBox Text="{Binding EnrollmentCode, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" AutomationProperties.Name="{Binding T[EnrollmentCode]}" />
+              <TextBlock Text="{Binding T[EnrollmentCodeHint]}" Style="{StaticResource Hint}" />
+            </StackPanel>
+            <StackPanel Visibility="{Binding EnrollsRuntime, Converter={StaticResource Visible}}">
+              <TextBlock Text="{Binding T[AgentName]}" Style="{StaticResource Label}" />
+              <TextBox Text="{Binding AgentName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding T[AgentName]}" />
+              <StackPanel Visibility="{Binding ChoosesEnvironment, Converter={StaticResource Visible}}">
+                <TextBlock Text="{Binding T[Environment]}" Style="{StaticResource Label}" />
+                <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding EnvironmentName}" Width="240" HorizontalAlignment="Left" AutomationProperties.Name="{Binding T[Environment]}">
+                  <ComboBoxItem Tag="production" Content="{Binding T[ModeProduction]}" />
+                  <ComboBoxItem Tag="development" Content="{Binding T[ModeDevelopment]}" />
+                </ComboBox>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+
+          <!-- Checks -->
+          <StackPanel Visibility="{Binding Page, Converter={StaticResource OnPage}, ConverterParameter=Checks}">
+            <TextBlock Text="{Binding T[ChecksTitle]}" Style="{StaticResource Title}" />
+            <ItemsControl ItemsSource="{Binding Checks}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="{StaticResource Card}" CornerRadius="8" Padding="12,8" Margin="0,0,0,6">
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Left" Text="{Binding Status, Converter={StaticResource StatusGlyph}}" Foreground="{Binding Status, Converter={StaticResource StatusBrush}}" FontFamily="Segoe MDL2 Assets" FontSize="14" Width="26" VerticalAlignment="Top" Margin="0,2,0,0" />
+                      <TextBlock Text="{Binding Text}" />
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <DockPanel Margin="0,10,0,0">
+              <Button DockPanel.Dock="Right" Content="{Binding T[Recheck]}" Click="OnRecheck" IsEnabled="{Binding Busy, Converter={StaticResource Is}, ConverterParameter=False}" />
+              <TextBlock Text="{Binding ChecksSummary}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+          </StackPanel>
+
+          <!-- Summary -->
+          <StackPanel Visibility="{Binding Page, Converter={StaticResource OnPage}, ConverterParameter=Summary}">
+            <TextBlock Text="{Binding T[SummaryTitle]}" Style="{StaticResource Title}" />
+            <ItemsControl ItemsSource="{Binding Summary}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="190" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Key}" Foreground="{StaticResource Muted}" />
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- Progress -->
+          <StackPanel Visibility="{Binding Page, Converter={StaticResource OnPage}, ConverterParameter=Progress}">
+            <TextBlock Text="{Binding ProgressTitle}" Style="{StaticResource Title}" />
+            <ProgressBar Value="{Binding Progress}" Maximum="100" Margin="0,8,0,10" />
+            <TextBlock Text="{Binding Detail}" Foreground="{StaticResource Muted}" />
+            <ItemsControl ItemsSource="{Binding PostSteps}" Margin="0,20,0,0" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel Margin="0,0,0,6">
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Status, Converter={StaticResource StatusGlyph}}" Foreground="{Binding Status, Converter={StaticResource StatusBrush}}" FontFamily="Segoe MDL2 Assets" Width="26" />
+                    <TextBlock Text="{Binding Text}" />
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- Finish -->
+          <StackPanel Visibility="{Binding Page, Converter={StaticResource OnPage}, ConverterParameter=Finish}">
+            <TextBlock Text="{Binding FinishTitle}" Style="{StaticResource Title}" FontSize="28" />
+            <Border Background="{StaticResource Card}" CornerRadius="10" Padding="18" BorderThickness="1"
+                    BorderBrush="{Binding Succeeded, Converter={StaticResource StatusBrush}}">
+              <TextBlock Text="{Binding FinishBody}" LineHeight="21" />
+            </Border>
+            <WrapPanel Margin="0,20,0,0">
+              <Button Style="{StaticResource Primary}" Content="{Binding T[OpenConsole]}" Click="OnOpenConsole" Margin="0,0,8,8"
+                      Visibility="{Binding CanOpenConsole, Converter={StaticResource Visible}}" />
+              <Button Content="{Binding T[OpenGuide]}" Click="OnOpenGuide" Margin="0,0,8,8" />
+              <Button Content="{Binding T[OpenLog]}" Click="OnOpenLog" Margin="0,0,8,8" />
+            </WrapPanel>
+            <TextBlock Text="{Binding LogFile, StringFormat=Log: {0}}" Style="{StaticResource Hint}" />
+          </StackPanel>
+
+          <!-- Maintenance -->
+          <StackPanel Visibility="{Binding Page, Converter={StaticResource OnPage}, ConverterParameter=Maintenance}">
+            <TextBlock Text="{Binding MaintenanceTitle}" Style="{StaticResource Title}" />
+            <TextBlock Text="{Binding T[MaintBody]}" Margin="0,0,0,16" />
+            <Button Click="OnRepair" HorizontalContentAlignment="Stretch" Padding="16,12" Margin="0,0,0,10">
+              <StackPanel HorizontalAlignment="Left">
+                <TextBlock Text="{Binding T[Repair]}" FontSize="16" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding T[RepairText]}" Style="{StaticResource Hint}" FontSize="13" />
+              </StackPanel>
+            </Button>
+            <Button Click="OnUninstall" HorizontalContentAlignment="Stretch" Padding="16,12" Margin="0">
+              <StackPanel HorizontalAlignment="Left">
+                <TextBlock Text="{Binding T[Uninstall]}" FontSize="16" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding T[UninstallText]}" Style="{StaticResource Hint}" FontSize="13" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </ScrollViewer>
+
+      <!-- Validation and navigation. -->
+      <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="40,14">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button Content="{Binding T[Back]}" Click="OnBack" Visibility="{Binding CanGoBack, Converter={StaticResource Visible}}" />
+            <Button Style="{StaticResource Primary}" Content="{Binding NextText}" Click="OnNext" IsDefault="True"
+                    Visibility="{Binding CanGoNext, Converter={StaticResource Visible}}" IsEnabled="{Binding Busy, Converter={StaticResource Is}, ConverterParameter=False}" />
+            <Button Content="{Binding CloseText}" Click="OnClose" IsCancel="True" />
+          </StackPanel>
+          <TextBlock Text="{Binding Validation}" Foreground="{StaticResource Amber}" VerticalAlignment="Center" Margin="0,0,16,0" />
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

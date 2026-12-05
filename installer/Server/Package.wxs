@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AutomatRPA Server (ADR-014): the core (public API, web console, agent channel, queue), its web UI and the CLI.
+     The package copies the files of its version; the CLI it carries then registers the core service, protects its
+     data folder, makes the vault's key and opens the two inbound ports (installer configure core, the same steps as
+     install core, DEC-115). An upgrade copies the data folder first and moves the service to the new version; a failed
+     transaction puts the previous binary and data back. Uninstalling removes the service and its rule and keeps the
+     data folder and the vault's key. No secret passes through the package: the initial setup follows it
+     ('automatrpa setup', or the setup program). -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:netfx="http://wixtoolset.org/schemas/v4/wxs/netfx"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <?include ..\Shared\Common.wxi ?>
+
+  <Package Name="AutomatRPA Server" Manufacturer="$(var.Manufacturer)" Version="$(var.ProductVersion)" UpgradeCode="$(var.ServerUpgradeCode)"
+           Scope="perMachine" Compressed="yes" InstallerVersion="500" Language="1033">
+    <SummaryInformation Description="AutomatRPA Server $(var.ProductVersion)" Manufacturer="$(var.Manufacturer)" />
+    <!-- The old version goes after the new one is in place and its service runs: its files are not in use then. -->
+    <MajorUpgrade Schedule="afterInstallFinalize" DowngradeErrorMessage="A newer AutomatRPA Server is installed. The databases only migrate forward: restore a backup to go back (docs/operations/installation.md)." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AutomatRpa.ico" SourceFile="!(bindpath.assets)\automatrpa.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AutomatRpa.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="$(var.HelpUrl)" />
+    <Property Id="ARPHELPLINK" Value="$(var.HelpUrl)/docs/" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <netfx:DotNetCompatibilityCheck Property="DOTNET10ASPNET" RuntimeType="aspnet" Version="10.0.0" RollForward="latestPatch" Platform="x64" />
+
+    <!-- Settings, kept for the next upgrade or repair. Empty: the service keeps what it runs with, or the defaults
+         (C:\ProgramData\AutomatRpa\core, 8443 and 7443). A folder never ends with a backslash. -->
+    <Property Id="DATADIR" Secure="yes">
+      <RegistrySearch Id="RememberedDataDir" Root="HKLM" Key="SOFTWARE\AutomatRPA\Server" Name="DataDir" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="APIPORT" Secure="yes">
+      <RegistrySearch Id="RememberedApiPort" Root="HKLM" Key="SOFTWARE\AutomatRPA\Server" Name="ApiPort" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="AGENTPORT" Secure="yes">
+      <RegistrySearch Id="RememberedAgentPort" Root="HKLM" Key="SOFTWARE\AutomatRPA\Server" Name="AgentPort" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="WEBPORT" Secure="yes" Value="8443" />
+    <SetProperty Id="WEBPORT" Value="[APIPORT]" After="AppSearch" Sequence="both" Condition="APIPORT" />
+
+    <Feature Id="Server" Title="AutomatRPA Server" Level="1" AllowAbsent="no">
+      <ComponentGroupRef Id="Core" />
+      <ComponentGroupRef Id="Cli" />
+      <ComponentRef Id="ServerSettings" />
+      <ComponentRef Id="ConsoleShortcut" />
+    </Feature>
+
+    <!-- installer configure | rollback | commit | remove core, through the Util extension's quiet runner, which
+         writes the CLI's output to the installation log. -->
+    <CustomAction Id="ConfigureCore" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="RollbackCore" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="CommitCore" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="commit" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RemoveCore" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="check" />
+    <SetProperty Id="ConfigureCore" Sequence="execute" Before="ConfigureCore"
+                 Value="&quot;[CLIDIR]automatrpa.exe&quot; installer configure core --binary &quot;[COREDIR]AutomatRpa.Core.Host.exe&quot; --data &quot;[DATADIR]&quot; --api-port &quot;[APIPORT]&quot; --agent-port &quot;[AGENTPORT]&quot;" />
+    <SetProperty Id="RollbackCore" Sequence="execute" Before="RollbackCore" Value="&quot;[CLIDIR]automatrpa.exe&quot; installer rollback core" />
+    <SetProperty Id="CommitCore" Sequence="execute" Before="CommitCore" Value="&quot;[CLIDIR]automatrpa.exe&quot; installer commit core" />
+    <SetProperty Id="RemoveCore" Sequence="execute" Before="RemoveCore" Value="&quot;[CLIDIR]automatrpa.exe&quot; installer remove core" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveCore" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="RollbackCore" Before="ConfigureCore" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="ConfigureCore" Before="InstallFinalize" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="CommitCore" After="ConfigureCore" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+    </InstallExecuteSequence>
+  </Package>
+
+  <Fragment>
+    <DirectoryRef Id="VERSIONDIR">
+      <Directory Id="COREDIR" Name="core" />
+    </DirectoryRef>
+    <ComponentGroup Id="Core" Directory="COREDIR">
+      <!-- The core's publish folder with the built web UI in web\ and the initial catalog in catalog\. -->
+      <Files Include="!(bindpath.core)\**" />
+    </ComponentGroup>
+
+    <Component Id="ServerSettings" Directory="INSTALLROOT">
+      <RegistryKey Root="HKLM" Key="SOFTWARE\AutomatRPA\Server">
+        <RegistryValue Name="Version" Type="string" Value="$(var.ProductVersion)" KeyPath="yes" />
+        <RegistryValue Name="InstallFolder" Type="string" Value="[VERSIONDIR]" />
+        <RegistryValue Name="DataDir" Type="string" Value="[DATADIR]" />
+        <RegistryValue Name="ApiPort" Type="string" Value="[APIPORT]" />
+        <RegistryValue Name="AgentPort" Type="string" Value="[AGENTPORT]" />
+      </RegistryKey>
+    </Component>
+
+    <!-- The web console on this server, in the Start menu. The certificate of an evaluation installation is
+         self-signed: the browser asks once. -->
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ShortcutFolder" Name="AutomatRPA" />
+    </StandardDirectory>
+    <Component Id="ConsoleShortcut" Directory="ShortcutFolder">
+      <util:InternetShortcut Id="WebConsole" Name="AutomatRPA web console" Target="https://localhost:[WEBPORT]/" Type="url" />
+      <RemoveFolder Id="RemoveShortcutFolder" On="uninstall" />
+      <RegistryValue Root="HKLM" Key="SOFTWARE\AutomatRPA\Server" Name="ConsoleShortcut" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Fragment>
+</Wix>

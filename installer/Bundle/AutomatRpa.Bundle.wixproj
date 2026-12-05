@@ -1,0 +1,22 @@
+<Project Sdk="WixToolset.Sdk/7.0.1">
+  <!-- AutomatRPA-Setup-x64.exe (ADR-014). Built by installer/build.ps1 after the two packages and the setup interface;
+       DotNetVersion is the pinned .NET 10 runtime of prerequisites.json. -->
+  <PropertyGroup>
+    <OutputName>AutomatRPA-Setup-x64</OutputName>
+    <OutputType>Bundle</OutputType>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <DefineConstants>ProductVersion=$(ProductVersion);DotNetVersion=$(DotNetVersion)</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <BindPath Include="$(StageDir)" BindName="stage" />
+    <BindPath Include="$(StageDir)\assets" BindName="assets" />
+    <BindPath Include="$(StageDir)\ui" BindName="ui" />
+    <BindPath Include="$(StageDir)\prerequisites" BindName="prerequisites" />
+    <BindPath Include="$(PackagesDir)" BindName="packages" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Bal.wixext" />
+    <PackageReference Include="WixToolset.Netfx.wixext" />
+  </ItemGroup>
+</Project>

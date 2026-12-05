@@ -1,0 +1,28 @@
+<Project Sdk="WixToolset.Sdk/7.0.1">
+  <!-- AutomatRPA-Server-x64.msi (ADR-014). Built by installer/build.ps1 on Windows, with the staged files of the release
+       as bind paths: StageDir\<part> holds what the package takes. -->
+  <PropertyGroup>
+    <OutputName>AutomatRPA-Server-x64</OutputName>
+    <OutputType>Package</OutputType>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <DefineConstants>ProductVersion=$(ProductVersion)</DefineConstants>
+    <SuppressValidation Condition="'$(SuppressValidation)' == ''">false</SuppressValidation>
+    <!-- ICE38/ICE43: the per-machine Start menu shortcut keeps its key path in HKLM (ALLUSERS=1), which these
+         per-user checks do not know about. ICE60: .NET assemblies carry a version without a language. -->
+    <SuppressIces>ICE38;ICE43;ICE60</SuppressIces>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Shared.wxs" />
+  </ItemGroup>
+  <ItemGroup>
+    <BindPath Include="$(StageDir)" BindName="stage" />
+    <BindPath Include="$(StageDir)\cli" BindName="cli" />
+    <BindPath Include="$(StageDir)\assets" BindName="assets" />
+    <BindPath Include="$(StageDir)\core" BindName="core" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" />
+    <PackageReference Include="WixToolset.Netfx.wixext" />
+  </ItemGroup>
+</Project>

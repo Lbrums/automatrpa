@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AutomatRPA-Setup-x64.exe (ADR-014): the interactive and unattended setup program, a Burn bundle with every package
+     inside it, so it installs offline. It chains the .NET Runtime 10 and the ASP.NET Core Runtime 10 (Microsoft's
+     installers, kept when AutomatRPA is removed), then AutomatRPA Server and AutomatRPA Runtime as the mode asks:
+     Standalone takes both, Server the first, Runtime the second. The setup interface (SetupUI, .NET Framework 4.7.2,
+     in the box on every supported Windows Server) collects the settings, checks the server, shows the progress and,
+     after the packages, runs the initial setup and the enrollment through the CLI with the secrets on its standard
+     input, never on a command line or in a log. Unattended: /quiet with Mode=, InstallFolder=, ApiPort= ... on the
+     command line (docs/operations/installer.md). -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal"
+     xmlns:netfx="http://wixtoolset.org/schemas/v4/wxs/netfx">
+  <?include ..\Shared\Common.wxi ?>
+
+  <Bundle Name="AutomatRPA" Manufacturer="$(var.Manufacturer)" Version="$(var.ProductVersion)" UpgradeCode="$(var.BundleUpgradeCode)"
+          IconSourceFile="!(bindpath.assets)\automatrpa.ico" AboutUrl="$(var.HelpUrl)" HelpUrl="$(var.HelpUrl)/docs/" Compressed="yes">
+    <BootstrapperApplication SourceFile="!(bindpath.ui)\AutomatRpa.Setup.exe">
+      <Payload SourceFile="!(bindpath.ui)\AutomatRpa.Setup.exe.config" />
+      <Payload SourceFile="!(bindpath.ui)\mbanative.dll" />
+      <Payload SourceFile="!(bindpath.ui)\WixToolset.BootstrapperApplicationApi.dll" />
+      <Payload SourceFile="!(bindpath.stage)\LICENSE.txt" Name="LICENSE.txt" />
+      <Payload SourceFile="!(bindpath.stage)\THIRD-PARTY-NOTICES.txt" Name="THIRD-PARTY-NOTICES.txt" />
+      <Payload SourceFile="!(bindpath.stage)\components.json" Name="components.json" />
+    </BootstrapperApplication>
+
+    <!-- The settings. Each can be given on the command line (Name=value) and is kept for the next run of the setup
+         program on this server. Secrets are never variables: the interface hands them to the CLI. -->
+    <Variable Name="Mode" Value="Standalone" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="InstallFolder" Type="formatted" Value="[ProgramFiles64Folder]AutomatRPA" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="DataDir" Value="" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="ApiPort" Value="8443" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="AgentPort" Value="7443" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="StateDir" Value="" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="Slots" Value="2" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="PythonExe" Value="" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="DrainWait" Value="30" bal:Overridable="yes" />
+    <!-- Test only: the interface saves a picture of each page in both languages to this folder and installs nothing
+         (the screenshots job of .github/workflows/installer.yml). -->
+    <Variable Name="ScreenshotDir" Value="" bal:Overridable="yes" />
+
+    <netfx:DotNetCoreSearch Id="DotNet10Search" RuntimeType="core" Platform="x64" MajorVersion="10" Variable="DotNetRuntime10Version" />
+    <netfx:DotNetCoreSearch Id="AspNet10Search" RuntimeType="aspnet" Platform="x64" MajorVersion="10" Variable="AspNetRuntime10Version" />
+
+    <Chain>
+      <!-- Microsoft's installers, as published (signed by Microsoft; Burn checks their hash). They stay installed when
+           AutomatRPA is removed: other programs may use them. -->
+      <ExePackage Id="DotNetRuntime10" DisplayName=".NET Runtime $(var.DotNetVersion) (x64)" PerMachine="yes" Permanent="yes" Vital="yes"
+                  DetectCondition="DotNetRuntime10Version &gt;= v$(var.DotNetVersion)" Protocol="burn" Cache="remove"
+                  InstallArguments="/install /quiet /norestart /log &quot;[DotNetRuntime10Log]&quot;" LogPathVariable="DotNetRuntime10Log">
+        <ExePackagePayload SourceFile="!(bindpath.prerequisites)\dotnet-runtime-$(var.DotNetVersion)-win-x64.exe" />
+      </ExePackage>
+      <ExePackage Id="AspNetRuntime10" DisplayName="ASP.NET Core Runtime $(var.DotNetVersion) (x64)" PerMachine="yes" Permanent="yes" Vital="yes"
+                  DetectCondition="AspNetRuntime10Version &gt;= v$(var.DotNetVersion)" Protocol="burn" Cache="remove"
+                  InstallArguments="/install /quiet /norestart /log &quot;[AspNetRuntime10Log]&quot;" LogPathVariable="AspNetRuntime10Log">
+        <ExePackagePayload SourceFile="!(bindpath.prerequisites)\aspnetcore-runtime-$(var.DotNetVersion)-win-x64.exe" />
+      </ExePackage>
+      <RollbackBoundary />
+      <MsiPackage Id="ServerMsi" SourceFile="!(bindpath.packages)\AutomatRPA-Server-x64.msi" Vital="yes"
+                  InstallCondition="Mode ~= &quot;Standalone&quot; OR Mode ~= &quot;Server&quot;">
+        <MsiProperty Name="INSTALLROOT" Value="[InstallFolder]" />
+        <MsiProperty Name="DATADIR" Value="[DataDir]" />
+        <MsiProperty Name="APIPORT" Value="[ApiPort]" />
+        <MsiProperty Name="AGENTPORT" Value="[AgentPort]" />
+      </MsiPackage>
+      <MsiPackage Id="RuntimeMsi" SourceFile="!(bindpath.packages)\AutomatRPA-Runtime-x64.msi" Vital="yes"
+                  InstallCondition="Mode ~= &quot;Standalone&quot; OR Mode ~= &quot;Runtime&quot;">
+        <MsiProperty Name="INSTALLROOT" Value="[InstallFolder]" />
+        <MsiProperty Name="STATEDIR" Value="[StateDir]" />
+        <MsiProperty Name="SLOTS" Value="[Slots]" />
+        <MsiProperty Name="PYTHONEXE" Value="[PythonExe]" />
+        <MsiProperty Name="DRAINWAIT" Value="[DrainWait]" />
+      </MsiPackage>
+    </Chain>
+  </Bundle>
+</Wix>
