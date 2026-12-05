@@ -14,6 +14,7 @@ namespace AutomatRpa.Setup
         private readonly ManualResetEvent finished = new ManualResetEvent(false);
         private IBootstrapperCommand? command;
         private int exitCode;
+        private IntPtr quietWindow;
 
         /// <summary>The engine of the bundle.</summary>
         internal IEngine Engine => this.engine;
@@ -58,8 +59,12 @@ namespace AutomatRpa.Setup
             }
             else
             {
-                this.engine.Detect();
-                this.finished.WaitOne();
+                using (var window = HiddenWindow.Create())
+                {
+                    this.quietWindow = window.Handle;
+                    this.engine.Detect();
+                    HiddenWindow.Pump(this.finished);
+                }
             }
 
             this.engine.Quit(this.exitCode);
@@ -145,7 +150,16 @@ namespace AutomatRpa.Setup
                 return;
             }
 
-            this.engine.Apply(this.Interactive ? this.Model.WindowHandle : IntPtr.Zero);
+            try
+            {
+                this.engine.Apply(this.Interactive ? this.Model.WindowHandle : this.quietWindow);
+            }
+            catch (Exception e) when (!this.Interactive)
+            {
+                // An unattended setup that cannot start must still end, with the engine's code.
+                this.engine.Log(LogLevel.Error, $"the setup could not start applying: {e.Message}");
+                this.Finish(e.HResult != 0 ? e.HResult : 1603);
+            }
         }
 
         /// <inheritdoc/>
