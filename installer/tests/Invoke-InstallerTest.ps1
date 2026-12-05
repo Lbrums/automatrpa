@@ -42,11 +42,21 @@ function Test-Standalone {
     # Some runner images register .NET 10 runtime packages with Windows Installer: they are removed first, or the
     # setup program would see them installed while their files are aside.
     $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
-    Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+    $removed = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue |
         Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match '^Microsoft (\.NET|ASP\.NET Core) .*(Runtime|Host|Host FX Resolver).* 10\.' -and $_.PSChildName -match '^\{' } |
         ForEach-Object {
             Write-Host "  removing $($_.DisplayName) from the runner"
             [void](Invoke-Program 'msiexec.exe' @('/x', $_.PSChildName, '/qn', '/norestart'))
+            $_.PSChildName
+        })
+    # Visual Studio on the runner holds a reference on those packages' dependency providers, so the providers outlive
+    # the removal and the .NET setup would still find the runtime "present" through them. The providers of the packages
+    # removed above go too (each names its package's product code).
+    Get-ChildItem 'HKLM:\SOFTWARE\Classes\Installer\Dependencies' -ErrorAction SilentlyContinue |
+        Where-Object { $removed -contains $_.GetValue('') } |
+        ForEach-Object {
+            Write-Host "  removing the dependency provider $($_.PSChildName) of a removed package"
+            Remove-Item $_.PSPath -Recurse -Force
         }
     if (Test-Path $dotnet) { Rename-Item $dotnet 'dotnet-runner-aside' }
     $env:DOTNET_ROOT = $null
