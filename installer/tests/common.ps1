@@ -91,8 +91,9 @@ function Invoke-Cli([string[]] $Arguments, [string[]] $Lines = @(), [string] $Cl
 
 function Assert-Cli($Result, [string] $What, [switch] $Quiet) {
     Check ($Result.Code -eq 0) "$What (exit $($Result.Code))"
-    if (-not $Quiet -and $Result.Out) { $Result.Out -split "`n" | ForEach-Object { "    $_" } }
-    if ($Result.Err) { $Result.Err -split "`n" | ForEach-Object { "    stderr: $_" } }
+    # Written to the host, never to the pipeline: a function that calls this returns only its own value.
+    if (-not $Quiet -and $Result.Out) { $Result.Out -split "`n" | ForEach-Object { Write-Host "    $_" } }
+    if ($Result.Err) { $Result.Err -split "`n" | ForEach-Object { Write-Host "    stderr: $_" } }
     if ($Result.Code -ne 0) { throw "$What failed" }
 }
 
@@ -243,8 +244,12 @@ steps:
       csv: "item,amount\nfake-a,10.50\nfake-b,99.99\nfake-c,0.01\n"
       column: amount
     timeout: 120s
-outputs:
-  total: `${{ steps.total.outputs.total }}
+  - id: exact
+    choose:
+      - when: `${{ steps.total.outputs.total != decimal("110.50") || steps.total.outputs.rows != 3 }}
+        steps:
+          - id: wrong_total
+            stop: { status: failed, message: "the step computed a wrong total" }
 "@
     $folders = Invoke-Api 'GET' "folders?environment=$Environment" $null $dev.Session
     $created = Invoke-Api 'POST' 'flows' @{ environment = $Environment; folderId = $folders.Body.items[0].id; content = $content; message = 'installer test' } $dev.Session $dev.Csrf
@@ -263,12 +268,16 @@ function Invoke-Automation($Developer, [string] $FlowId) {
     $script:RunState = $null
     [void](Wait-Until { $script:RunState = Invoke-Api 'GET' "runs/$runId" $null $dev.Session; $script:RunState.Body.state -notin 'queued', 'running' } 600)
     $state = $script:RunState
-    Check ($state.Body.state -eq 'succeeded') "the run $runId succeeded ($($state.Body.state) $($state.Body.error | ConvertTo-Json -Compress))"
+    # The flow stops as failed unless the step computed exactly 110.50 over 3 rows, so success proves the total.
+    Check ($state.Body.state -eq 'succeeded') "the run $runId succeeded with the exact total ($($state.Body.state) $($state.Body.failureCategory))"
     if ($state.Body.state -ne 'succeeded') {
         $steps = Invoke-Api 'GET' "runs/$runId/step-runs" $null $dev.Session
-        foreach ($step in @($steps.Body.items)) { Write-Host "    step $($step.stepId) $($step.state) $($step.error | ConvertTo-Json -Compress)" }
+        foreach ($step in @($steps.Body.items)) {
+            $detail = Invoke-Api 'GET' "step-runs/$($step.id)" $null $dev.Session
+            Write-Host "    step $($step.nodeId) $($step.state) $($step.failureCategory)"
+            foreach ($attempt in @($detail.Body.attempts)) { Write-Host "      attempt $($attempt.number) $($attempt.state) $($attempt.error | ConvertTo-Json -Compress -Depth 6)" }
+        }
     }
-    Check ("$($state.Body.outputs.total)" -eq '110.50') "the automation computed the exact total ($($state.Body.outputs | ConvertTo-Json -Compress))"
     $runId
 }
 
