@@ -26,7 +26,7 @@
     <!-- The settings. Each can be given on the command line (Name=value) and is kept for the next run of the setup
          program on this server. Secrets are never variables: the interface hands them to the CLI. -->
     <Variable Name="Mode" Value="Standalone" bal:Overridable="yes" Persisted="yes" />
-    <Variable Name="InstallFolder" Value="[ProgramFiles64Folder]AutomatRPA" bal:Overridable="yes" Persisted="yes" />
+    <Variable Name="InstallFolder" Type="formatted" Value="[ProgramFiles64Folder]AutomatRPA" bal:Overridable="yes" Persisted="yes" />
     <Variable Name="DataDir" Value="" bal:Overridable="yes" Persisted="yes" />
     <Variable Name="ApiPort" Value="8443" bal:Overridable="yes" Persisted="yes" />
     <Variable Name="AgentPort" Value="7443" bal:Overridable="yes" Persisted="yes" />
