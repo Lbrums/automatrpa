@@ -50,22 +50,25 @@ function Test-Standalone {
             $_.PSChildName
         })
     # Visual Studio on the runner holds a reference on those packages' dependency providers, so the providers outlive
-    # the removal and the .NET setup would still find the runtime "present" through them. The providers of the packages
-    # removed above go too (each names its package's product code).
+    # the removal; the providers of the packages removed above go too (each names its package's product code).
     Get-ChildItem 'HKLM:\SOFTWARE\Classes\Installer\Dependencies' -ErrorAction SilentlyContinue |
         Where-Object { $removed -contains $_.GetValue('') } |
         ForEach-Object {
             Write-Host "  removing the dependency provider $($_.PSChildName) of a removed package"
             Remove-Item $_.PSPath -Recurse -Force
         }
-    # What Windows Installer still knows of .NET, so a failure below can be told apart from the runner's leftovers.
-    try {
-        $installer = New-Object -ComObject WindowsInstaller.Installer
-        foreach ($product in $installer.Products) {
-            $name = $installer.ProductInfo($product, 'ProductName')
-            if ($name -match '\.NET') { Write-Host "  still registered: $name $($installer.ProductInfo($product, 'VersionString')) $product" }
+    # Windows Installer's own record covers every context (per machine and per user), which the Uninstall keys above
+    # do not: a .NET runtime product still recorded there is removed too, and listed.
+    Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData\*\Products\*\InstallProperties' -ErrorAction SilentlyContinue |
+        Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match '\.NET' } |
+        ForEach-Object {
+            $sid = Split-Path (Split-Path $_.PSParentPath -Parent) -Leaf
+            Write-Host "  still recorded by Windows Installer: $($_.DisplayName) $($_.DisplayVersion) ($sid)"
+            if ($_.DisplayName -match '^Microsoft (\.NET|ASP\.NET Core) .*(Runtime|Host|Host FX Resolver).* 1\d\.' -and
+                $_.PSObject.Properties['UninstallString'] -and $_.UninstallString -match '(\{[0-9A-Fa-f-]{36}\})') {
+                [void](Invoke-Program 'msiexec.exe' @('/x', $Matches[1], '/qn', '/norestart'))
+            }
         }
-    } catch { Write-Host "  (cannot list the installed products: $($_.Exception.Message))" }
     if (Test-Path $dotnet) { Rename-Item $dotnet 'dotnet-runner-aside' }
     $env:DOTNET_ROOT = $null
     Check (-not (Test-Path (Join-Path $dotnet 'shared\Microsoft.AspNetCore.App'))) 'no ASP.NET Core runtime before the setup'
