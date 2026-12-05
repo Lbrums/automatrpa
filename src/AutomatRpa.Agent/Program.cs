@@ -137,7 +137,21 @@ public static class Program
                 return new LogShippingWork(new RefusingWork(), logs);
             }
 
-            (host, readiness) = SlotStepHosts.Create(Path.Combine(state, "slots.json"), slotAccounts, stepTypes);
+            try
+            {
+                (host, readiness) = SlotStepHosts.Create(Path.Combine(state, "slots.json"), slotAccounts, stepTypes);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Installing the agent again over its state (a repair, an upgrade) gives every folder in it to the
+                // Administrators (DEC-115), so the agent may no longer grant the slots read access to its step type
+                // cache. The cache is the agent's to rebuild: it is made anew, owned by the agent, and the step types
+                // come again from the core.
+                log.WriteLine("the step type cache is no longer the agent's own (the agent was installed again over its state): it is made anew");
+                Directory.Delete(stepTypes, recursive: true);
+                stepTypes = Directory.CreateDirectory(stepTypes).FullName;
+                (host, readiness) = SlotStepHosts.Create(Path.Combine(state, "slots.json"), slotAccounts, stepTypes);
+            }
         }
         else
         {
