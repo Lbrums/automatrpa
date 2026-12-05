@@ -121,7 +121,8 @@ uninstalled first. The upgrade:
   version's folder.
 
 The upgrade also takes over an installation made by hand with the 1.0 ZIP files and the CLI, keeping its data and
-settings. A version older than the installed one is refused (exit code `1638`): the databases only migrate forward.
+settings; the folder of those ZIP files is no longer used, and you delete it once the new version runs (the setup
+program removes only what it installed). A version older than the installed one is refused (exit code `1638`): the databases only migrate forward.
 For a planned upgrade, a backup first is still good practice (`automatrpa backup create`, [backup-restore.md](backup-restore.md)).
 
 ## 7. Repair and removal

@@ -125,7 +125,8 @@ desinstalar antes. A atualização:
   anterior.
 
 A atualização também assume uma instalação feita à mão com os ZIPs da 1.0 e a CLI, mantendo os dados e as
-configurações. Uma versão mais antiga que a instalada é recusada (código `1638`): os bancos só migram para frente.
+configurações; a pasta desses ZIPs deixa de ser usada, e você a apaga depois que a nova versão estiver rodando (o
+programa de instalação remove só o que instalou). Uma versão mais antiga que a instalada é recusada (código `1638`): os bancos só migram para frente.
 Numa atualização planejada, um backup antes continua sendo boa prática (`automatrpa backup create`,
 [backup-restauracao.md](backup-restauracao.md)).
 

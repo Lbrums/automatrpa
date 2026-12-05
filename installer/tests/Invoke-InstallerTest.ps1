@@ -188,6 +188,9 @@ function Test-Takeover {
     Check ((Get-RunIds $developer) -contains $before) 'the run history is kept'
     [void](Invoke-Automation $developer $flow)
     Check ((Invoke-Setup $Bundle 'uninstall' 'takeover-uninstall.log') -in 0, 3010) 'the removal succeeded'
+    # The folder of the 1.0 ZIP files is not the setup program's: the administrator deletes it (installer guide, 6).
+    Check (Test-Path $root) "the hand-made folder of $PreviousVersion is left to the administrator"
+    Remove-Item $root -Recurse -Force
     Assert-Removed
 }
 
