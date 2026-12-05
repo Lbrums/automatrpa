@@ -39,11 +39,11 @@ function Test-Standalone {
     # The runner's own .NET goes aside, so the setup program must install the runtimes it carries (offline: they are
     # inside it, nothing is downloaded).
     $dotnet = Join-Path $env:ProgramFiles 'dotnet'
-    # Some runner images register .NET 10 runtime packages with Windows Installer: they are removed first, or the
+    # Some runner images register .NET 10 (and later) runtime packages with Windows Installer: they are removed first, or the
     # setup program would see them installed while their files are aside.
     $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
     $removed = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue |
-        Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match '^Microsoft (\.NET|ASP\.NET Core) .*(Runtime|Host|Host FX Resolver).* 10\.' -and $_.PSChildName -match '^\{' } |
+        Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match '^Microsoft (\.NET|ASP\.NET Core) .*(Runtime|Host|Host FX Resolver).* 1\d\.' -and $_.PSChildName -match '^\{' } |
         ForEach-Object {
             Write-Host "  removing $($_.DisplayName) from the runner"
             [void](Invoke-Program 'msiexec.exe' @('/x', $_.PSChildName, '/qn', '/norestart'))
@@ -58,6 +58,14 @@ function Test-Standalone {
             Write-Host "  removing the dependency provider $($_.PSChildName) of a removed package"
             Remove-Item $_.PSPath -Recurse -Force
         }
+    # What Windows Installer still knows of .NET, so a failure below can be told apart from the runner's leftovers.
+    try {
+        $installer = New-Object -ComObject WindowsInstaller.Installer
+        foreach ($product in $installer.Products) {
+            $name = $installer.ProductInfo($product, 'ProductName')
+            if ($name -match '\.NET') { Write-Host "  still registered: $name $($installer.ProductInfo($product, 'VersionString')) $product" }
+        }
+    } catch { Write-Host "  (cannot list the installed products: $($_.Exception.Message))" }
     if (Test-Path $dotnet) { Rename-Item $dotnet 'dotnet-runner-aside' }
     $env:DOTNET_ROOT = $null
     Check (-not (Test-Path (Join-Path $dotnet 'shared\Microsoft.AspNetCore.App'))) 'no ASP.NET Core runtime before the setup'
