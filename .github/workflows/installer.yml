@@ -163,6 +163,7 @@ jobs:
           Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
       - name: Scenario ${{ matrix.scenario }}
         shell: pwsh
+        timeout-minutes: 75
         env:
           VERSION: ${{ inputs.version }}
           PREVIOUS: ${{ inputs.previous_version }}

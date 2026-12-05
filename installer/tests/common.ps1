@@ -38,9 +38,17 @@ function New-TestPassword {
 }
 
 # Runs a program and returns its exit code; the program's own log goes to $Logs.
-function Invoke-Program([string] $File, [string[]] $Arguments) {
+function Invoke-Program([string] $File, [string[]] $Arguments, [int] $TimeoutMinutes = 20) {
     Write-Host "  > $(Split-Path $File -Leaf) $($Arguments -join ' ')"
-    $process = Start-Process -FilePath $File -ArgumentList $Arguments -Wait -PassThru -NoNewWindow
+    # Waits for this process only (Start-Process -Wait also waits for every process it started), and never forever.
+    $process = Start-Process -FilePath $File -ArgumentList $Arguments -PassThru -NoNewWindow
+    $null = $process.Handle   # keeps the handle open, so the exit code stays readable
+    if (-not $process.WaitForExit($TimeoutMinutes * 60 * 1000)) {
+        Write-Host "  < still running after $TimeoutMinutes minutes: stopped"
+        Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $process.Id } | ForEach-Object { Write-Host "    child: $($_.Name) $($_.CommandLine)" }
+        $process.Kill($true)
+        return -1
+    }
     Write-Host "  < exit $($process.ExitCode)"
     $process.ExitCode
 }
