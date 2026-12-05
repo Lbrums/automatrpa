@@ -141,7 +141,7 @@ Copy-Item (Join-Path $installer 'components.json') (Join-Path $stage 'components
 Invoke-Sign @(Get-ChildItem $stage\core, $stage\agent, $stage\cli -Recurse -Include 'AutomatRpa*.dll', 'AutomatRpa*.exe', 'automatrpa.exe' | ForEach-Object FullName)
 
 # --- Setup interface, packages, setup program -----------------------------------------------------------------------
-$common = @('-c', 'Release', '--nologo', "-p:ProductVersion=$numeric", "-p:StageDir=$stage")
+$common = @('-c', 'Release', '--nologo', '--no-incremental', "-p:ProductVersion=$numeric", "-p:StageDir=$stage")
 Invoke-Checked dotnet (@('build', (Join-Path $installer 'SetupUI\AutomatRpa.Setup.csproj'), '-o', (Join-Path $stage 'ui')) + $common)
 Invoke-Sign @((Join-Path $stage 'ui\AutomatRpa.Setup.exe'))
 

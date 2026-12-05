@@ -202,6 +202,22 @@ public static class InstallerCommands
         return true;
     }
 
+    /// <summary>The interpreter the installed agent runs with, unless it is the private Python of the version the
+    /// package replaces (<c>&lt;version&gt;\python\python.exe</c> next to its <c>agent</c> folder), which goes away
+    /// with that version: then the package's own interpreter is taken.</summary>
+    private static string? PreviousPython(ServiceCommandLine? previous)
+    {
+        if (previous?.Value("--python") is not { Length: > 0 } python)
+        {
+            return null;
+        }
+
+        // The service's paths are Windows paths whatever the platform the tests run on.
+        var agent = previous.Program.LastIndexOfAny(['\\', '/']) is var a and > 0 ? previous.Program[..a] : null;
+        var version = agent?.LastIndexOfAny(['\\', '/']) is int v and > 0 ? agent[..v] : null;
+        return version is not null && string.Equals(python, version + @"\python\python.exe", StringComparison.OrdinalIgnoreCase) ? null : python;
+    }
+
     private static int ConfigureAgent(string[] args, InstallerContext context, TextWriter output, TextWriter error)
     {
         if (ParseOptions(args, ["--binary", "--slots", "--state", "--python", "--drain-wait-min"]) is not { } options || !options.TryGetValue("--binary", out var binary))
@@ -230,19 +246,15 @@ public static class InstallerCommands
         var previous = current is null ? null : ServiceCommandLine.Parse(current);
         var install = new List<string> { "install", "agent", "--binary", binary };
         AddOption(install, "--state", options, previous?.Value("--state"));
-        AddOption(install, "--python", options, previous?.Value("--python"));
+        AddOption(install, "--python", options, PreviousPython(previous));
         var slots = previous?.Values("--slot-account") ?? [];
-        if (options.TryGetValue("--slots", out var count))
+        if (slots.Count == 0 && options.TryGetValue("--slots", out var count) && count.Length > 0)
         {
             install.AddRange(["--slots", count]);
-            if (slots.Count > 0)
-            {
-                // The names stay as they were: only their number may change.
-                install.AddRange(["--slot-prefix", SlotPrefix(slots) ?? InstallCommands.DefaultSlotPrefix]);
-            }
         }
         else if (slots.Count > 0)
         {
+            // The slots stay as they were, names and number (ADR-014 item 4); 'automatrpa install agent' changes them.
             if (SlotPrefix(slots) is not { } prefix)
             {
                 error.WriteLine($"the agent's slots ({string.Join(", ", slots)}) are not <prefix>1..<prefix>n: install it again with 'automatrpa install agent'");
@@ -458,8 +470,9 @@ public static class InstallerCommands
     /// <summary>The package's value, else the one the service runs with, else nothing (the CLI's default).</summary>
     private static void AddOption(List<string> install, string option, Dictionary<string, string> options, string? current)
     {
-        // An empty value is a property the package left unset: what the service runs with stays.
-        if ((options.GetValueOrDefault(option) is { Length: > 0 } given ? given : current) is { Length: > 0 } value)
+        // ADR-014 item 4: what the installed service runs with wins over the package's value, which only a first
+        // installation takes; an empty value is a property the package left unset.
+        if ((current is { Length: > 0 } ? current : options.GetValueOrDefault(option)) is { Length: > 0 } value)
         {
             install.AddRange([option, value]);
         }

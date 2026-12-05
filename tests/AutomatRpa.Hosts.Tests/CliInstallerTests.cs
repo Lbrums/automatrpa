@@ -18,6 +18,7 @@ public sealed class CliInstallerTests : IDisposable
     private const string NewCore = @"C:\Program Files\AutomatRPA\1.2.0\core\AutomatRpa.Core.Host.exe";
     private const string OldAgent = @"C:\Program Files\AutomatRPA\1.1.0\agent\AutomatRpa.Agent.exe";
     private const string NewAgent = @"C:\Program Files\AutomatRPA\1.2.0\agent\AutomatRpa.Agent.exe";
+    private const string NewPython = @"C:\Program Files\AutomatRPA\1.2.0\python\python.exe";
 
     private readonly string root = Directory.CreateTempSubdirectory("arp-installer-").FullName;
     private readonly Server server = new();
@@ -105,6 +106,16 @@ public sealed class CliInstallerTests : IDisposable
         CoreInstalled(OldCore);
         busyPorts.Add(8443);
         var (code, _, error) = Run("installer", "configure", "core", "--binary", NewCore, "--api-port", "", "--agent-port", "", "--data", "");
+
+        Assert.Equal((0, string.Empty), (code, error));
+        Assert.Contains($"service AutomatRpaCore {NewCore} | run --service --data {Data} --api-endpoint 0.0.0.0:9443 --agent-endpoint 0.0.0.0:9444", server.Steps);
+    }
+
+    [Fact]
+    public void RNF_010_the_ports_and_folder_of_the_installed_core_win_over_the_package_defaults()
+    {
+        CoreInstalled(OldCore);
+        var (code, _, error) = Run("installer", "configure", "core", "--binary", NewCore, "--api-port", "8443", "--agent-port", "7443", "--data", @"D:\other");
 
         Assert.Equal((0, string.Empty), (code, error));
         Assert.Contains($"service AutomatRpaCore {NewCore} | run --service --data {Data} --api-endpoint 0.0.0.0:9443 --agent-endpoint 0.0.0.0:9444", server.Steps);
@@ -334,11 +345,13 @@ public sealed class CliInstallerTests : IDisposable
     }
 
     [Fact]
-    public void RNF_010_more_slots_on_an_upgrade_keep_the_names_of_the_existing_ones_and_odd_names_stop_it()
+    public void RNF_010_an_upgrade_keeps_the_installed_slots_and_replaces_only_the_private_python_of_the_old_version_and_odd_names_stop_it()
     {
-        server.Services["AutomatRpaAgent"] = CommandLine.Format([OldAgent, "run", "--service", "--slot-account", "bot-1", "--slot-account", "bot-2"]);
-        Assert.Equal(0, Run("installer", "configure", "agent", "--binary", NewAgent, "--slots", "3").Code);
-        Assert.Contains("slot bot-3", server.Steps);
+        var oldPython = @"C:\Program Files\AutomatRPA\1.1.0\python\python.exe";
+        server.Services["AutomatRpaAgent"] = CommandLine.Format([OldAgent, "run", "--service", "--slot-account", "bot-1", "--slot-account", "bot-2", "--python", oldPython]);
+        Assert.Equal(0, Run("installer", "configure", "agent", "--binary", NewAgent, "--slots", "3", "--python", NewPython).Code);
+        Assert.EndsWith($"--slot-account bot-1 --slot-account bot-2 --python {NewPython}", server.Steps.Single(s => s.StartsWith($"service AutomatRpaAgent {NewAgent} |", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.DoesNotContain("slot bot-3", server.Steps);
         Assert.Empty(channel);
         Assert.Equal(0, Run("installer", "commit", "agent").Code);
 

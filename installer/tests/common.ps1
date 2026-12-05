@@ -257,6 +257,25 @@ steps:
     $created.Body.id
 }
 
+# A property of an API object, or null when the object has none (the scripts run in strict mode).
+function Get-Field($Object, [string] $Name) {
+    if ($null -ne $Object -and $Object.PSObject.Properties[$Name]) { $Object.$Name } else { $null }
+}
+
+# What the services say about themselves, after a failed run: their channels and the end of their logs.
+function Show-Diagnostics {
+    foreach ($command in @(@('admin', 'status'), @('slot', 'status'))) {
+        $result = Invoke-Cli $command
+        Write-Host "    automatrpa $($command -join ' '): exit $($result.Code)"
+        "$($result.Out)`n$($result.Err)" -split "`n" | Where-Object { $_ } | ForEach-Object { Write-Host "      $_" }
+    }
+    Get-ChildItem $script:DataRoot -Recurse -File -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object FullName -notlike '*\installer\*' |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 4 | ForEach-Object {
+            Write-Host "    --- $($_.FullName)"
+            Get-Content $_.FullName -Tail 60 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "      $_" }
+        }
+}
+
 # Runs the flow: the run must succeed with the exact total, computed by the step in an isolated slot. Returns the
 # run's id.
 function Invoke-Automation($Developer, [string] $FlowId) {
@@ -269,14 +288,15 @@ function Invoke-Automation($Developer, [string] $FlowId) {
     [void](Wait-Until { $script:RunState = Invoke-Api 'GET' "runs/$runId" $null $dev.Session; $script:RunState.Body.state -notin 'queued', 'running' } 600)
     $state = $script:RunState
     # The flow stops as failed unless the step computed exactly 110.50 over 3 rows, so success proves the total.
-    Check ($state.Body.state -eq 'succeeded') "the run $runId succeeded with the exact total ($($state.Body.state) $($state.Body.failureCategory))"
+    Check ($state.Body.state -eq 'succeeded') "the run $runId succeeded with the exact total ($($state.Body.state) $(Get-Field $state.Body failureCategory))"
     if ($state.Body.state -ne 'succeeded') {
         $steps = Invoke-Api 'GET' "runs/$runId/step-runs" $null $dev.Session
         foreach ($step in @($steps.Body.items)) {
             $detail = Invoke-Api 'GET' "step-runs/$($step.id)" $null $dev.Session
-            Write-Host "    step $($step.nodeId) $($step.state) $($step.failureCategory)"
-            foreach ($attempt in @($detail.Body.attempts)) { Write-Host "      attempt $($attempt.number) $($attempt.state) $($attempt.error | ConvertTo-Json -Compress -Depth 6)" }
+            Write-Host "    step $($step.nodeId) $($step.state) $(Get-Field $step failureCategory) $(Get-Field $step pendingReason)"
+            foreach ($attempt in @(Get-Field $detail.Body attempts | Where-Object { $_ })) { Write-Host "      attempt $($attempt.number) $($attempt.state) $(Get-Field $attempt error | ConvertTo-Json -Compress -Depth 6)" }
         }
+        Show-Diagnostics
     }
     $runId
 }
