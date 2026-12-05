@@ -48,14 +48,12 @@ test('RNF_013_screen_reader_menu_history_and_run_detail_read_by_name_and_in_orde
 
   const grid = page.getByRole('grid', { name: 'Histórico e fila de execuções' });
   await expect(grid.getByRole('columnheader')).toHaveText([
-    'Fluxo',
-    'Versão',
     'Estado',
-    'Fila',
+    'Fluxo',
+    'Situação',
     'Origem',
+    'Espera e execução',
     'Solicitada em',
-    'Iniciada em',
-    'Terminada em',
   ]);
   // The state of each run is text, not a color alone.
   const done = grid.getByRole('row', { name: /daily_report/ });
@@ -65,8 +63,8 @@ test('RNF_013_screen_reader_menu_history_and_run_detail_read_by_name_and_in_orde
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Execução de daily_report');
   await expect(page.locator('main').getByRole('heading')).toHaveText([
     'Execução de daily_report',
-    'Resumo',
     'Etapas',
+    'Resumo',
     'Arquivos da execução',
   ]);
   await expect(page.getByRole('status').first()).toHaveText('Atualização em tempo real');
@@ -107,8 +105,10 @@ test('RNF_013_screen_reader_schedule_form_names_each_field_and_reads_a_refused_s
   // The calendar is read by its name, never by its id.
   await expect(form.getByRole('button', { name: /Calendário$/ })).not.toContainText('0190a000');
 
-  await form.getByRole('button', { name: /Tipo de recorrência/ }).click();
-  await page.getByRole('option', { name: 'Expressão cron' }).click();
+  // The kinds are a radio group read by name; a pointer selects one by its visible label.
+  const kinds = form.getByRole('radiogroup', { name: 'Tipo de recorrência' });
+  await kinds.getByText('Expressão cron', { exact: true }).click();
+  await expect(kinds.getByRole('radio', { name: 'Expressão cron' })).toBeChecked();
   await form.getByRole('textbox', { name: 'Expressão cron' }).fill('0 8 *');
   await form.getByRole('button', { name: 'Salvar agenda' }).click();
   await expect(page.getByRole('alert')).toContainText(
