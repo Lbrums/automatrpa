@@ -111,6 +111,61 @@ public sealed class CliInstallerTests : IDisposable
     }
 
     [Fact]
+    public void RNF_010_an_upgrade_onto_a_port_taken_while_the_core_was_stopped_fails_for_the_rollback()
+    {
+        CoreInstalled(OldCore);
+        busyPorts.Add(9444);
+        var (code, _, error) = Run("installer", "configure", "core", "--binary", NewCore);
+
+        Assert.Equal(1, code);
+        Assert.Contains("the port 9444 is in use", error, StringComparison.Ordinal);
+        Assert.Contains("stop AutomatRpaCore", server.Steps);
+        Assert.DoesNotContain(server.Steps, s => s.StartsWith("service ", StringComparison.Ordinal));
+        Assert.True(File.Exists(Path.Combine(root, "installer", "core", "journal.json")));
+    }
+
+    [Fact]
+    public void RNF_010_a_binary_the_service_cannot_run_fails_the_core_and_the_agent_for_the_rollback()
+    {
+        server.Problem = "not a program";
+        var core = Run("installer", "configure", "core", "--binary", NewCore);
+        var agent = Run("installer", "configure", "agent", "--binary", NewAgent, "--slots", "2");
+
+        Assert.NotEqual(0, core.Code);
+        Assert.Contains("the core service was not configured", core.Error, StringComparison.Ordinal);
+        Assert.NotEqual(0, agent.Code);
+        Assert.Contains("the agent service was not configured", agent.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RNF_010_the_port_check_sees_a_port_another_program_listens_on()
+    {
+        var context = new InstallerContext(server, root, _ => 0, _ => 0);
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Any, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        try
+        {
+            Assert.False(context.PortFree(port));
+        }
+        finally
+        {
+            listener.Stop();
+        }
+
+        Assert.True(context.PortFree(port));
+    }
+
+    [Fact]
+    public void RNF_010_the_installer_commands_run_only_on_windows_without_a_context()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "on Windows the real context would act on this machine");
+        using var error = new StringWriter();
+        Assert.Equal(69, InstallerCommands.TryRun(["installer", "configure", "core", "--binary", NewCore], TextWriter.Null, error));
+        Assert.Contains("runs on the Windows server only", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RNF_010_an_upgrade_keeps_the_data_folder_ports_and_run_limit_of_the_service_and_copies_the_data_first()
     {
         CoreInstalled(OldCore, "--run-limit", "12");
@@ -314,6 +369,7 @@ public sealed class CliInstallerTests : IDisposable
     [InlineData("installer", "configure", "core", "--binary")]
     [InlineData("installer", "configure", "core", "--binary", "a.exe", "--slots", "2")]
     [InlineData("installer", "configure", "agent", "--binary", "a.exe", "--drain-wait-min", "0")]
+    [InlineData("installer", "configure", "agent", "--slots", "2")]
     [InlineData("installer", "rollback", "core", "--binary", "a.exe")]
     [InlineData("installer", "upgrade", "core")]
     [InlineData("installer", "configure", "core", "--binary", "a.exe", "--data", @"D:\data"" --api-port 8443")]
@@ -355,7 +411,9 @@ public sealed class CliInstallerTests : IDisposable
 
         public Dictionary<string, string> States { get; } = [];
 
-        public string? BinaryProblem(string executable) => null;
+        public string? Problem { get; set; }
+
+        public string? BinaryProblem(string executable) => Problem;
 
         public void GrantTraverse(string path, IReadOnlyCollection<string> slotSids) => Steps.Add($"traverse {path}");
 
