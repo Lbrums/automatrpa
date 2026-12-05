@@ -641,7 +641,7 @@ public sealed record InstallerContext(IServerInstaller Server, string Root, Func
     }
 
     /// <summary>The installer on this Windows server.</summary>
-    internal static InstallerContext Windows(TextWriter output, TextWriter error) =>
+    public static InstallerContext Windows(TextWriter output, TextWriter error) =>
         new(new InstallCommands.WindowsServerInstaller(),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AutomatRpa", "installer"),
             command => AdminCommands.TryRun(command, null, output, error, null) ?? Program.Usage,

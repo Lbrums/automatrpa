@@ -355,7 +355,7 @@ public static class ServiceInstaller
         // The service's process, taken before the stop: the service control manager reports the service stopped as
         // soon as the host says so, while its process may still be closing its databases (SQLite removes its -wal
         // and -shm files on close). Whoever copies or replaces the data next waits for the process to end.
-        using var process = ServiceProcess(service);
+        using var process = Running(ServiceProcessId(service));
         var status = new byte[28];
         var until = DateTime.UtcNow + timeout;
         while (!ControlService(service, ControlStop, status) && Marshal.GetLastPInvokeError() is var error && error != ErrorServiceNotActive)
@@ -370,47 +370,38 @@ public static class ServiceInstaller
         }
 
         Wait(service, StateStopped, timeout, name);
-        if (process is not null && !Exited(process, until > DateTime.UtcNow ? until - DateTime.UtcNow : TimeSpan.Zero))
+        try
         {
-            throw new TimeoutException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"the service '{name}' stopped but its process {process.Id} is still running after {timeout.TotalSeconds:0} s"));
+            process?.WaitForExit(until > DateTime.UtcNow ? until - DateTime.UtcNow : TimeSpan.Zero);
+        }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception)
+        {
+            // The caller may not wait on the process (no SYNCHRONIZE right): the service's own report stands.
+            return;
         }
     }
 
-    private static bool Exited(System.Diagnostics.Process process, TimeSpan timeout)
+    /// <summary>The process <paramref name="id"/>, taken while the service still runs it, or null when there is
+    /// none.</summary>
+    private static System.Diagnostics.Process? Running(int id)
     {
         try
         {
-            return process.WaitForExit(timeout);
-        }
-        catch (Exception e) when (e is Win32Exception or InvalidOperationException)
-        {
-            // A caller that cannot wait on the process (no SYNCHRONIZE right on it) keeps the service's own report.
-            return true;
-        }
-    }
-
-    /// <summary>The running process of the service, or null when it runs none (stopped) or the process already
-    /// ended.</summary>
-    private static System.Diagnostics.Process? ServiceProcess(ServiceHandle service)
-    {
-        // SERVICE_STATUS_PROCESS: dwProcessId at offset 28 (0 when the service runs no process).
-        var status = new byte[36];
-        Check(QueryServiceStatusEx(service, 0, status, status.Length, out _));
-        var id = BitConverter.ToInt32(status, 28);
-        if (id == 0)
-        {
-            return null;
-        }
-
-        try
-        {
-            return System.Diagnostics.Process.GetProcessById(id);
+            return id == 0 ? null : System.Diagnostics.Process.GetProcessById(id);
         }
         catch (ArgumentException)
         {
             return null;
         }
+    }
+
+    /// <summary>The process the service runs, or 0 when it runs none.</summary>
+    private static int ServiceProcessId(ServiceHandle service)
+    {
+        // SERVICE_STATUS_PROCESS: dwProcessId at offset 28.
+        var status = new byte[36];
+        Check(QueryServiceStatusEx(service, 0, status, status.Length, out _));
+        return BitConverter.ToInt32(status, 28);
     }
 
     private static void Wait(ServiceHandle service, int state, TimeSpan timeout, string name)

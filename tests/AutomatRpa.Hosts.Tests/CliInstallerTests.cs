@@ -168,6 +168,19 @@ public sealed class CliInstallerTests : IDisposable
     }
 
     [Fact]
+    public void RNF_010_the_context_of_this_server_keeps_its_journal_under_the_common_application_data_and_protects_folders()
+    {
+        var context = InstallerContext.Windows(TextWriter.Null, TextWriter.Null);
+        Assert.Equal(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AutomatRpa", "installer"),
+            context.Root);
+        var folder = Path.Combine(root, "protected");
+        Directory.CreateDirectory(folder);
+        context.Protect(folder);
+        Assert.True(Directory.Exists(folder));
+    }
+
+    [Fact]
     public void RNF_010_the_installer_commands_run_only_on_windows_without_a_context()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "on Windows the real context would act on this machine");
