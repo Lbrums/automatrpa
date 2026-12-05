@@ -62,7 +62,7 @@ function Test-Standalone {
     Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData\*\Products\*\InstallProperties' -ErrorAction SilentlyContinue |
         Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match '\.NET' } |
         ForEach-Object {
-            $sid = Split-Path (Split-Path $_.PSParentPath -Parent) -Leaf
+            $sid = Split-Path (Split-Path (Split-Path $_.PSParentPath -Parent) -Parent) -Leaf
             Write-Host "  still recorded by Windows Installer: $($_.DisplayName) $($_.DisplayVersion) ($sid)"
             if ($_.DisplayName -match '^Microsoft (\.NET|ASP\.NET Core) .*(Runtime|Host|Host FX Resolver).* 1\d\.' -and
                 $_.PSObject.Properties['UninstallString'] -and $_.UninstallString -match '(\{[0-9A-Fa-f-]{36}\})') {
