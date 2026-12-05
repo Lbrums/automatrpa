@@ -39,6 +39,15 @@ function Test-Standalone {
     # The runner's own .NET goes aside, so the setup program must install the runtimes it carries (offline: they are
     # inside it, nothing is downloaded).
     $dotnet = Join-Path $env:ProgramFiles 'dotnet'
+    # Some runner images register .NET 10 runtime packages with Windows Installer: they are removed first, or the
+    # setup program would see them installed while their files are aside.
+    $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+        Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match '^Microsoft (\.NET|ASP\.NET Core) .*(Runtime|Host|Host FX Resolver).* 10\.' -and $_.PSChildName -match '^\{' } |
+        ForEach-Object {
+            Write-Host "  removing $($_.DisplayName) from the runner"
+            [void](Invoke-Program 'msiexec.exe' @('/x', $_.PSChildName, '/qn', '/norestart'))
+        }
     if (Test-Path $dotnet) { Rename-Item $dotnet 'dotnet-runner-aside' }
     $env:DOTNET_ROOT = $null
     Check (-not (Test-Path (Join-Path $dotnet 'shared\Microsoft.AspNetCore.App'))) 'no ASP.NET Core runtime before the setup'
