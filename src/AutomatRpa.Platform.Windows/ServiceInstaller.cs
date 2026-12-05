@@ -352,6 +352,10 @@ public static class ServiceInstaller
 
     private static void StopAndWait(ServiceHandle service, string name, TimeSpan timeout)
     {
+        // The service's process, taken before the stop: the service control manager reports the service stopped as
+        // soon as the host says so, while its process may still be closing its databases (SQLite removes its -wal
+        // and -shm files on close). Whoever copies or replaces the data next waits for the process to end.
+        using var process = ServiceProcess(service);
         var status = new byte[28];
         var until = DateTime.UtcNow + timeout;
         while (!ControlService(service, ControlStop, status) && Marshal.GetLastPInvokeError() is var error && error != ErrorServiceNotActive)
@@ -366,6 +370,47 @@ public static class ServiceInstaller
         }
 
         Wait(service, StateStopped, timeout, name);
+        if (process is not null && !Exited(process, until > DateTime.UtcNow ? until - DateTime.UtcNow : TimeSpan.Zero))
+        {
+            throw new TimeoutException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"the service '{name}' stopped but its process {process.Id} is still running after {timeout.TotalSeconds:0} s"));
+        }
+    }
+
+    private static bool Exited(System.Diagnostics.Process process, TimeSpan timeout)
+    {
+        try
+        {
+            return process.WaitForExit(timeout);
+        }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException)
+        {
+            // A caller that cannot wait on the process (no SYNCHRONIZE right on it) keeps the service's own report.
+            return true;
+        }
+    }
+
+    /// <summary>The running process of the service, or null when it runs none (stopped) or the process already
+    /// ended.</summary>
+    private static System.Diagnostics.Process? ServiceProcess(ServiceHandle service)
+    {
+        // SERVICE_STATUS_PROCESS: dwProcessId at offset 28 (0 when the service runs no process).
+        var status = new byte[36];
+        Check(QueryServiceStatusEx(service, 0, status, status.Length, out _));
+        var id = BitConverter.ToInt32(status, 28);
+        if (id == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return System.Diagnostics.Process.GetProcessById(id);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     private static void Wait(ServiceHandle service, int state, TimeSpan timeout, string name)
